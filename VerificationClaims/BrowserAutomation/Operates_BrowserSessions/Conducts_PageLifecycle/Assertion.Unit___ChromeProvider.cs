@@ -7,7 +7,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
@@ -415,7 +417,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "<tr><td>Twice</td><td><span>Twin</span><span>Twin</span></td><td>f</td></tr>"
                 + "<tr><td>First</td><td><span>Grace</span></td><td>g</td></tr>"
                 + "<tr><td>Second</td><td><span>Grace</span></td><td>h</td></tr>"
-                + "<tr><td>Shadowed</td><td><span id=host></span></td><td>i</td></tr></table>"
+                + "<tr><td>Shadowed</td><td><span id=host></span></td><td>i</td></tr>"
+                + "<tr><td>Captioned</td><td><table><caption><span>Caption Name</span></caption><tr><td>j</td></tr>"
+                + "</table></td><td>k</td></tr>"
+                + "<tr><td>Aria</td><td><div role=table><span>Aria Name</span></div></td><td>l</td></tr></table>"
                 + "<table id=other><tr><th>Name</th><th>Result</th></tr><tr><td><span>Elsewhere</span></td>"
                 + "<td>Other</td></tr></table>"
                 + "<table class=pair><tr><th>Name</th></tr></table><table class=pair><tr><th>Name</th></tr></table>"
@@ -448,6 +453,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(Disposition.Absent, Assert.Single(none.Details).Observation);
                     Assert.Empty(none.Details[0].Cells);
                 }
+                ProviderObservation captioned = Keyed(page, "#t", "Name", "text=\"Caption Name\"", "Result");
+                ProviderObservation aria = Keyed(page, "#t", "Name", "text=\"Aria Name\"", "Result");
+                Assert.Equal(new[] { "read:row-missing", "read:row-missing" }, new[] { captioned.ProviderCode, aria.ProviderCode });
+                Assert.All(new[] { captioned, aria }, nested => Assert.Equal(ProviderOperationStatus.Completed, nested.Status));
                 foreach (KeyValuePair<string, string> refused in new[]
                 {
                     new KeyValuePair<string, string>("text=\"Twin\"", "read:key-duplicate"),
@@ -484,6 +493,97 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
                 _output.WriteLine("snapshot-unstable answers across a continuous rerender: " + unstable + " of 20");
             });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Retarget from the page's own getter on the held table's key header, which the provider's
+        //◇               read script calls while it evaluates the keys.
+        //◇   Because:    The held table then stops being the authored target between the first and third operations,
+        //◇               deterministically and with no seam in the provider.
+        [Fact]
+        public void ChromeProvider_KeyedRowAnswersUnknown_WhenTheHeldTableStopsBeingTheAuthoredTargetDuringTheRead()
+        {
+            const string html = "<table id=t><tr><th id=keyHeader>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<script>let moved = false;"
+                + " const own = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get;"
+                + " Object.defineProperty(document.getElementById('keyHeader'), 'textContent', { get() {"
+                + " if (!moved) { moved = true; const held = document.getElementById('t'); held.id = 'held';"
+                + " const wrapper = document.createElement('table'); wrapper.id = 't'; held.replaceWith(wrapper);"
+                + " wrapper.insertRow().insertCell().appendChild(held); }"
+                + " return own.call(this); } });</script>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation retargeted = Keyed(page, "#t", "Name", "text=\"Ada\"", "Result");
+                Assert.Equal("read:snapshot-unstable", retargeted.ProviderCode);
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, retargeted.Status);
+                Assert.Empty(Assert.Single(retargeted.Details).Cells);
+                Assert.Equal("Held", Actual(Keyed(page, "#held", "Name", "text=\"Ada\"", "Result")));
+                Assert.Equal("read:header-missing", Keyed(page, "#t", "Name", "text=\"Ada\"", "Result").ProviderCode);
+            });
+        }
+
+        private const string ControlFault = "control fault no caller reads";
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void DropControlFault()
+        {
+            new TaskCompletionSource<bool>().SetException(new InvalidOperationException(ControlFault));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Watch the process's unobserved task faults for the faulted read's selector, beside a
+        //◇               control fault dropped after the page retired.
+        //◇   Because:    No caller holds the release's joined task, so only its finalizer can show its fault was never
+        //◇               read; the control shows the finalizer ran. Handle disposal itself is not visible from here.
+        [Fact]
+        public void ChromeProvider_KeyedReadReleasesWithNoUnobservedFault_WhenItsReadFaultsOrItsFirstAnswerIsLate()
+        {
+            const string html = "<table id=t><tr><th>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<button id=busy onclick=\"setTimeout(() => { const end = Date.now() + 4000;"
+                + " while (Date.now() < end) {} }, 0)\">busy</button>";
+            var unobserved = new List<string>();
+            EventHandler<UnobservedTaskExceptionEventArgs> seen = (sender, fault) =>
+            {
+                lock (unobserved) unobserved.Add(fault.Exception.ToString());
+            };
+            TaskScheduler.UnobservedTaskException += seen;
+            try
+            {
+                WithReadPage(html, page =>
+                {
+                    Stopwatch wall = Stopwatch.StartNew();
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#busy", null, Cut(Budget), CancellationToken.None).Status);
+                    _output.WriteLine("busy click returned after " + wall.ElapsedMilliseconds + " ms");
+                    ProviderObservation late = page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null,
+                        ImmutableArray.Create("Result"), keyElement: "text=\"Ada\""), "#t", Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    _output.WriteLine("late read answered " + late.Status + " after " + wall.ElapsedMilliseconds + " ms");
+                    Assert.Equal(ProviderOperationStatus.Expired, late.Status);
+                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                    _output.WriteLine("next read answered after " + wall.ElapsedMilliseconds + " ms");
+                    ProviderObservation faulted = Keyed(page, "#t", "Name", "[data-release-fault", "Result");
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, faulted.Status);
+                    Assert.Equal("read:query-unreadable", faulted.ProviderCode);
+                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                });
+                DropControlFault();
+                string[] faults = new string[0];
+                for (int pass = 0; pass < 50 && !faults.Any(fault => fault.Contains(ControlFault)); pass++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    lock (unobserved) faults = unobserved.ToArray();
+                    if (!faults.Any(fault => fault.Contains(ControlFault))) Thread.Sleep(100);
+                }
+                foreach (string fault in faults) _output.WriteLine("unobserved: " + fault);
+                Assert.Contains(faults, fault => fault.Contains(ControlFault));
+                Assert.DoesNotContain(faults, fault => fault.Contains("data-release-fault"));
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= seen;
+            }
         }
 
         private static string Named(string name, string tail)
