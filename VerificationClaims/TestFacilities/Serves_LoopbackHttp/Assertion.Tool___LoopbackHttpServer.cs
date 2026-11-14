@@ -42,7 +42,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         }
 
         [Fact]
-        public void LoopbackHttpServer_LogsADelayedRequestOnArrival_AndAnswersNoEarlierThanItsDelay()
+        public void LoopbackHttpServer_AnswersADelayedRequestNoEarlierThanItsDelay()
         {
             using (var server = new LoopbackHttpServer())
             {
@@ -52,12 +52,10 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
 
                 Task<string> exchange = Task.Run(() => Exchange(server.Port, "GET /slow HTTP/1.1\r\nHost: x\r\n\r\n"));
                 Assert.True(server.AwaitRequests(1, Watchdog), "the delayed request was never logged");
-                TimeSpan logged = elapsed.Elapsed;
                 Assert.True(exchange.Wait(Watchdog), "the delayed answer never came");
                 TimeSpan answered = elapsed.Elapsed;
 
                 Assert.StartsWith("HTTP/1.1 200 ", exchange.Result);
-                Assert.True(logged < delay, "the request was logged only after " + logged);
                 Assert.True(answered >= delay, "the answer came after " + answered + ", before its delay");
                 LoopbackHttpRequest request = Assert.Single(server.Requests());
                 Assert.False(request.HasQuery);
@@ -85,11 +83,13 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Dispose explicitly inside a using statement and assert what that Dispose did.
+        //◇   Choice:     Dispose explicitly inside a using statement and assert what that Dispose did. The request
+        //◇               is held five minutes, so its log entry stands while its answer cannot have been sent.
         //◇   Because:    The using statement releases the server when an assertion ends the case first; after the
-        //◇               explicit Dispose, the second one returns at once.
+        //◇               explicit Dispose, the second one returns at once. A held answer shows logging before
+        //◇               answering without timing the test thread.
         [Fact]
-        public void LoopbackHttpServer_Dispose_EndsAHeldDelayAndClosesItsConnection_ThenRefusesConnections()
+        public void LoopbackHttpServer_LogsAHeldRequestBeforeAnswering_ThenDisposeEndsTheDelayAndRefusesConnections()
         {
             using (var server = new LoopbackHttpServer())
             {
@@ -97,6 +97,8 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                 server.Answer("/held", new LoopbackHttpAnswer(200, "never", delay: TimeSpan.FromMinutes(5)));
                 Task<string> held = Task.Run(() => Exchange(port, "GET /held HTTP/1.1\r\nHost: x\r\n\r\n"));
                 Assert.True(server.AwaitRequests(1, Watchdog), "the held request was never logged");
+                Assert.False(held.IsCompleted, "the held request's exchange ended before Dispose");
+                Assert.Equal("/held", Assert.Single(server.Requests()).Path);
                 var elapsed = Stopwatch.StartNew();
 
                 server.Dispose();
