@@ -5,8 +5,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     internal enum PriorityStep { None, RaiseThread, LowerClass, RestoreClass, ReturnThread }
 
     //◆ Invariant:    The submitting thread is raised before the class is lowered and returned only once the class
-    //◆               stands restored, so that thread is never at its ordinary level while this bracket holds the
-    //◆               class lowered. A failed step stays owed and is asked again, never assumed done.
+    //◆               stands restored, so that thread is never left unraised while this bracket holds the class
+    //◆               lowered. A failed restore or return stays owed and is asked again, never assumed done.
     internal sealed class PriorityBracket
     {
         private bool _threadRaised;

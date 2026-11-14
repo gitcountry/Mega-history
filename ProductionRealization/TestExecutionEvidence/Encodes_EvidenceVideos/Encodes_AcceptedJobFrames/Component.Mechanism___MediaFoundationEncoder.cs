@@ -447,6 +447,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 int shutdown = Native.MFShutdown();
                 if (shutdown != 0) throw new COMException("MFShutdown did not establish platform teardown", shutdown);
             }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Check the bracket after MFShutdown, not before the first native teardown step.
+            //◇   Because:    An owing bracket must not keep sessions, decode handles and the platform context held.
+            //◇               The one submitted teardown is never replayed, so no step runs twice.
             if (_bracket.Owed)
                 throw new InvalidOperationException("the encoder's process class or submitting thread is not put back");
             lock (_gate)
@@ -463,8 +467,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ Scope:        Submit one native body to the owner, or collect its retained answer, and return at once.
         //◆ BoundInference:
-        //◆   From:       Unfinished while a body submitted for the same key has not delivered.
-        //◆   Warrants:   That operation may still act or retain delivery for its exact call asked again.
+        //◆   From:       Unfinished.
+        //◆   Warrants:   A body submitted for the same key has not delivered. It may still act, or retain its
+        //◆               delivery for the exact call asked again.
         private object Run(string key, EncodeJob job, string path, MonotonicCut cut, CancellationToken cancellation,
             Func<object> body, NativeStep step, int argument, SinkWriterSession sourceSession, out EncodeStatus refused)
         {
@@ -613,6 +618,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
         //◆ Precondition: The owner thread, before a body other than retirement. The handle is closed here unless it
         //◆               names the thread this call raised.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Windows scheduling priorities.
+        //◇   Fact:       A thread at Highest in a Below-Normal process has base priority 8, the base of a Normal
+        //◇               thread in a Normal process.
         private void Enter(Work work)
         {
             IntPtr thread = work.Submitter;
@@ -648,7 +657,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         //◆ Invariant:    Only the submitting thread opens this handle, on itself, so it names that exact thread. A
-        //◆               pool thread is never named, and a failed open names none.
+        //◆               pool thread is never named, and a failed open names none. Begin and Run open it only after
+        //◆               the owner thread exists, into an empty queue, while admission is open, so the owner takes
+        //◆               every opened handle into Enter. A retirement Work carries none.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     RuntimeHostComposition.CreateWorker and RunWorker.
+        //◇   Fact:       The only production composition submits from the worker's main thread, which itself
+        //◇               retires the encoder, so a submitter does not end while its return is owed.
         private static IntPtr Submitter()
         {
             if (Thread.CurrentThread.IsThreadPoolThread) return IntPtr.Zero;
