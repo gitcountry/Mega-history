@@ -543,6 +543,122 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
+        //◆   Covers:     One worker whose kicked execution keeps a read cursor with an unobserved close, beside a
+        //◆               later execution whose video that hold postpones. Its censuses end blocked with nothing
+        //◆               pending, also once the read has ended, and its retirement closes the held writer with
+        //◆               nothing completed or reclaimed. A later worker composed the supported way then takes both
+        //◆               courses, completes their video and reclaims their frames.
+        //◆   Excludes:   The worker's process, its exit code and its pacing, which WorkerCourse, ProcessExit and
+        //◆               RuntimeCommandEntry own. A real stalled read: the cursor's close is held by the substitute.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     WorkerCourse.Drain, ProcessExit.AwaitRetirement and RuntimeCommandEntry.RunWorker.
+        //◇   Fact:       A whole trustworthy census with blocked work and none pending ends the sweeps Unavailable.
+        //◇               Recovery retirement Settled without native custody then lets the worker exit with code 1.
+        [Fact]
+        public void Recovery_LeavesAnOwedReadCursorToRetirement_ThenALaterWorkerFinishesBothCourses()
+        {
+            OwesOneEvidenceClose stalled = null;
+            TwoJobRoot prepared = Prepared(reads: inner => stalled = new OwesOneEvidenceClose(inner), framed: true);
+            stalled.Hold(prepared.Target);
+            bool retired = false;
+            WorkerObligationsOffer successor = null;
+            bool successorRetired = false;
+            try
+            {
+                string seen;
+                Assert.True(Blocked(prepared, 4, out seen), "the first worker's censuses never ended blocked with"
+                    + " nothing pending: " + seen);
+                Assert.Equal(1, stalled.Owed);
+                Assert.Empty(prepared.Media.Asked);
+                //◆ BoundInference:
+                //◆   From:       A later census still blocked after the stalled read ended, with the kicked
+                //◆               execution's writer still held.
+                //◆   Warrants:   No ordinary pass closes that cursor. Only retirement does.
+                stalled.Ease();
+                Assert.True(Blocked(prepared, 1, out seen), "the census after the read ended was not blocked: "
+                    + seen);
+                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
+
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.True(closed.Status == ReconcileStatus.Settled && !closed.NativeCustodyOwed,
+                    "the first worker's retirement answered " + closed.Status + ": " + closed.Reason);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
+                Assert.Empty(prepared.Media.Asked);
+                //◆ Invariant:    The first worker leaves the accepted video and its frames owed.
+                foreach (ExecutionBinding binding in new[] { prepared.Target, prepared.LaterPage })
+                {
+                    ExecutionFactsOffer record = binding == prepared.Target ? prepared.TargetRecord
+                        : prepared.LaterRecord;
+                    Assert.Empty(ProgressOf(record, prepared.Root, binding));
+                    Assert.Empty(ArtifactsOf(record, prepared.Root, binding));
+                    Assert.Empty(AbsencesOf(record, prepared.Root, binding));
+                    Assert.Equal(binding == prepared.Target ? 2 : 1, Frames(prepared, binding).Length);
+                }
+
+                var media = new EndsOneAttemptThenEncodes();
+                successor = Successor(prepared, media);
+                for (int at = 0; at < 24 && Completed(prepared) < 3; at++)
+                    successor.Dispatch.RunDispatch(new RunDispatchRequest(prepared.Target, Cut()),
+                        CancellationToken.None);
+                Assert.Equal(3, Completed(prepared));
+                Assert.Equal(3, media.Asked.Count);
+                for (int at = 0; at < 8 && (Frames(prepared, prepared.Target).Length > 0
+                    || Frames(prepared, prepared.LaterPage).Length > 0); at++)
+                    successor.Dispatch.RunDispatch(new RunDispatchRequest(prepared.Target, Cut()),
+                        CancellationToken.None);
+                Assert.Empty(Frames(prepared, prepared.Target));
+                Assert.Empty(Frames(prepared, prepared.LaterPage));
+                Assert.Equal(2, AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
+                Assert.Single(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
+
+                List<string> ended = Retired(successor);
+                successorRetired = true;
+                Assert.True(ended.Count == 0, string.Join("; ", ended));
+            }
+            catch (Exception primary)
+            {
+                if (successor != null && !successorRetired) Retired(successor);
+                stalled.Ease();
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Sweep whole censuses as WorkerCourse does, and report whether one ended with blocked work,
+        //◆               no pending work and no partial or expired page.
+        private static bool Blocked(TwoJobRoot prepared, int censuses, out string seen)
+        {
+            var told = new List<string>();
+            for (int census = 0; census < censuses; census++)
+            {
+                int pending = 0;
+                bool blocked = false;
+                bool untrusted = false;
+                for (int page = 0; page < 8; page++)
+                {
+                    DispatchSummary pass = Swept(prepared);
+                    told.Add(pass.Standing + "/" + pass.Pending + (pass.Partial ? "/partial" : ""));
+                    if (pass.Partial || pass.Standing == DispatchStanding.Expired) untrusted = true;
+                    pending += pass.Pending;
+                    if (pass.Standing == DispatchStanding.Unavailable) blocked = true;
+                    if (pass.TraversalComplete) break;
+                }
+                if (blocked && !untrusted && pending == 0)
+                {
+                    seen = string.Join(" ", told);
+                    return true;
+                }
+            }
+            seen = string.Join(" ", told);
+            return false;
+        }
+
+        //◆ Scope:
         //◆   Covers:     An owner that departed without binding its handoff gets one durably bound, and the
         //◆               origin's Commands writer is given back at that pass's own boundary with no Retire
         //◆               asked, while this execution's video job is still pending and its prefix unsealed.
@@ -2392,6 +2508,85 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             internal EndsOneAttemptThenEncodes Media { get; }
         }
 
+        //◆ Scope:
+        //◆   Covers:     The real record read, except that the first Evidence cursor opened for one named execution
+        //◆               answers its close Owed, as a read still acting on its handle would, until the case eases
+        //◆               it. After that its close reaches the real cursor.
+        //◆   Excludes:   Any other cursor or read, which pass through untouched.
+        private sealed class OwesOneEvidenceClose : IRecordRead
+        {
+            private readonly IRecordRead _real;
+            private string _named;
+            private volatile bool _stalled = true;
+
+            internal OwesOneEvidenceClose(IRecordRead real) { _real = real; }
+
+            internal int Owed { get; private set; }
+
+            internal void Hold(ExecutionBinding binding) { _named = binding.ExecutionId; }
+
+            internal void Ease() { _stalled = false; }
+
+            public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _real.DiscoverActivation(root, executionId, cut, cancellation); }
+
+            public string ExecutionFolderKey(string executionId) { return _real.ExecutionFolderKey(executionId); }
+
+            public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _real.ReadActivation(readRoot, binding, cut, cancellation); }
+
+            public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _real.ReadSources(readRoot, binding, cut, cancellation); }
+
+            public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _real.ReadReleasedHandoff(binding, commands, cut, cancellation); }
+
+            public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix,
+                out ICommandFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            { return _real.OpenCommands(readRoot, prefix, out reader, cut, cancellation); }
+
+            public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
+                out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                RecordReadStatus status = _real.OpenEvidence(readRoot, prefix, out reader, out fault, out close, cut,
+                    cancellation);
+                if (reader == null || _named == null || prefix?.Binding == null
+                    || !string.Equals(prefix.Binding.ExecutionId, _named, StringComparison.Ordinal))
+                    return status;
+                _named = null;
+                reader = new StalledCursor(this, reader);
+                return status;
+            }
+
+            private sealed class StalledCursor : IEvidenceFactReader
+            {
+                private readonly OwesOneEvidenceClose _owner;
+                private readonly IEvidenceFactReader _real;
+
+                internal StalledCursor(OwesOneEvidenceClose owner, IEvidenceFactReader real)
+                {
+                    _owner = owner;
+                    _real = real;
+                }
+
+                public EvidencePage ReadNext(int maximumFacts, long maximumBytes, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.ReadNext(maximumFacts, maximumBytes, cut, cancellation); }
+
+                public ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
+                {
+                    if (!_owner._stalled) return _real.Close(cut, cancellation);
+                    _owner.Owed++;
+                    return new ReaderCloseAnswer(ReaderCloseStatus.Owed, RecordFault.Busy);
+                }
+            }
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the exact invocation-derived binding identities and choose their roles by ordinal order.
         //◇   Because:    The real folder cursor must put the independent execution on a later page.
@@ -2401,8 +2596,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Choice:     Let one case supply the completeness assessor and default the rest.
         //◇   Because:    Only the case that must reach the materialization gate needs an established
         //◇               assessment. Every other case here is a stronger control without one.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give each window one frame file of known bytes only where a case asks for framed windows.
+        //◇   Because:    Only a case that checks frames kept or reclaimed needs real promised inputs.
         private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null,
-            Func<IRecordCourseFactory, IRecordCourseFactory> courses = null)
+            Func<IRecordCourseFactory, IRecordCourseFactory> courses = null,
+            Func<IRecordRead, IRecordRead> reads = null, bool framed = false)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -2417,20 +2616,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer targetRecord = DepartedWithWindows(root, target, producers,
-                    Window(FirstWindowId, 100L, 600L), Window(SecondWindowId, 900L, 1400L));
+                    framed ? Framed(rootPath, target, FirstWindowId, 100L, 600L, 1L)
+                        : Window(FirstWindowId, 100L, 600L),
+                    framed ? Framed(rootPath, target, SecondWindowId, 900L, 1400L, 2L)
+                        : Window(SecondWindowId, 900L, 1400L));
                 ExecutionFactsOffer laterRecord = DepartedWithWindows(root, laterPage, producers,
-                    Window(FirstWindowId, 100L, 600L));
+                    framed ? Framed(rootPath, laterPage, FirstWindowId, 100L, 600L, 1L)
+                        : Window(FirstWindowId, 100L, 600L));
                 var media = new EndsOneAttemptThenEncodes();
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
-                var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null,
-                    TimeProvider.System);
-                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options,
+                WorkerObligationsOffer worker = Composed(root, owned, facts,
                     courses == null ? facts.Courses : courses(facts.Courses),
-                    facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
-                    CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
-                    new UnstartedVideoRetirement(), new UnstartedQualification(),
-                    new UnstartedQualificationRetirement(), assessed ?? new UnassessedCompleteness(),
-                    new OwnedSelf(), new NoHostReading());
+                    reads == null ? facts.Read : reads(facts.Read), media, assessed ?? new UnassessedCompleteness());
                 Assert.NotNull(worker.Recovery);
                 Assert.NotNull(worker.Dispatch);
                 return new TwoJobRoot(owned, rootPath, root, target, laterPage, targetRecord, laterRecord,
@@ -2454,6 +2651,78 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 new RunDispatchRequest(prepared.Target, Cut()), CancellationToken.None);
             Assert.NotNull(summary);
             return summary;
+        }
+
+        //◆ Scope:        Compose one worker through the public worker factory over the shared root, with the
+        //◆               exclusion directory beside it.
+        private static WorkerObligationsOffer Composed(StorageRoot root, string owned, ExecutionFactsOffer facts,
+            IRecordCourseFactory courses, IRecordRead read, EndsOneAttemptThenEncodes media,
+            IEvidenceCompleteness assessed)
+        {
+            var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null, TimeProvider.System);
+            return ExecutionObligationsBox.CreateWorker(options, courses, read, facts.Outcome,
+                CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)),
+                media, new UnstartedVideoRetirement(), new UnstartedQualification(),
+                new UnstartedQualificationRetirement(), assessed, new OwnedSelf(), new NoHostReading());
+        }
+
+        //◆ Scope:        A later worker over the same root, composed the same supported way with its own real Record.
+        private static WorkerObligationsOffer Successor(TwoJobRoot prepared, EndsOneAttemptThenEncodes media)
+        {
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            return Composed(prepared.Root, prepared.Owned, facts, facts.Courses, facts.Read, media,
+                new UnassessedCompleteness());
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Write one frame file of known bytes into the execution's own frames folder, and name it as
+        //◆               the one accepted frame of an otherwise arranged boundary window.
+        private static WindowFact Framed(string rootPath, ExecutionBinding binding, string windowId, long from,
+            long to, long sequence)
+        {
+            string frames = Path.Combine(rootPath, binding.ExecutionId.ToLowerInvariant(), "frames");
+            Directory.CreateDirectory(frames);
+            File.WriteAllBytes(Path.Combine(frames, "frame-" + windowId + ".jpg"), KnownBytes);
+            var frame = new FrameReference("frame-" + windowId, "frames/frame-" + windowId + ".jpg",
+                Bound(KnownBytes), null, Observed(from), Observed(from), FrameRepresentation.Observed, sequence);
+            return new WindowFact(windowId, null, TriggerClass.ExecutionTimeout, Video(), "profile-digest-held",
+                Observed(from), Observed(to), false, Observed(from), ImmutableArray.Create(frame),
+                ImmutableArray<MissingExtent>.Empty, Cause);
+        }
+
+        private static string[] Frames(TwoJobRoot prepared, ExecutionBinding binding)
+        {
+            string frames = Path.Combine(prepared.RootPath, binding.ExecutionId.ToLowerInvariant(), "frames");
+            return Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0];
+        }
+
+        private static int Completed(TwoJobRoot prepared)
+        {
+            int completed = CompletedOf(prepared);
+            foreach (JobProgress row in ProgressOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage))
+                if (row.Standing == JobStanding.Completed) completed++;
+            return completed;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire a later worker's recovery and dispatch and report each observed answer.
+        private static List<string> Retired(WorkerObligationsOffer worker)
+        {
+            var failures = new List<string>();
+            try
+            {
+                ReconcileAnswer closed = worker.Recovery.Retire(Cut(), CancellationToken.None);
+                if (closed.Status != ReconcileStatus.Settled)
+                    failures.Add("the later worker's recovery retirement answered " + closed.Status + ": "
+                        + closed.Reason);
+                ReaderCloseAnswer given = worker.DispatchRetirement.Retire(Cut(), CancellationToken.None);
+                if (given.Status != ReaderCloseStatus.Retired)
+                    failures.Add("the later worker's dispatch retirement answered " + given.Status);
+            }
+            catch (Exception failure) { failures.Add("the later worker's retirement threw: " + failure.Message); }
+            return failures;
         }
 
         //◆ Duty:

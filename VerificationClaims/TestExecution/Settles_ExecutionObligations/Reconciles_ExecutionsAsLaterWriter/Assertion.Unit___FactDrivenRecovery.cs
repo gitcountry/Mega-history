@@ -1386,8 +1386,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, custody, read, union);
             Reached(recovery, Request(binding));
             ScriptedEvidenceCursor cursor = Assert.Single(read.Opened);
-            Assert.Equal(ReconcileStatus.Busy,
-                recovery.ReconcileExecution(Request(binding), CancellationToken.None).Status);
+            CursorBlocked(recovery.ReconcileExecution(Request(binding), CancellationToken.None));
             Assert.Equal(1, read.Opened.Count);
             read.ScriptClose(ScriptedEvidenceCursor.Retired());
             ExecutionBinding other = Binding("exec-02", "activation-01");
@@ -1598,9 +1597,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Reached(recovery, Request(binding));
             ScriptedEvidenceCursor owed = Assert.Single(read.Opened);
             int sourceReadsAfterFirst = read.SourceReads;
-            ReconcileAnswer second = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
-            Assert.Equal(ReconcileStatus.Busy, second.Status);
-            Assert.True(second.NativeCustodyOwed);
+            CursorBlocked(recovery.ReconcileExecution(Request(binding), CancellationToken.None));
             Assert.Equal(1, read.Opened.Count);
             Assert.Equal(sourceReadsAfterFirst, read.SourceReads);
             Assert.Equal(1, owed.Closes);
@@ -4265,6 +4262,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static void Reached(IRecovery recovery, ReconcileRequest request)
         {
             recovery.ReconcileExecution(request, CancellationToken.None);
+        }
+
+        //◆ Invariant:    A course whose read cursor close is owed answers blocked on native custody, which only
+        //◆               retirement discharges, rather than Busy as for a pass in flight.
+        private static void CursorBlocked(ReconcileAnswer answer)
+        {
+            Assert.True(answer.Status == ReconcileStatus.Unavailable && answer.NativeCustodyOwed,
+                "the pass answered " + answer.Status + ", NativeCustodyOwed=" + answer.NativeCustodyOwed + ": "
+                    + answer.Reason);
+            Assert.Equal(new[] { ReconcilePending.NativeCustodyOwed }, answer.Pending);
         }
 
         private static IRecovery Recovery(RecordCourseOffers offers, RecoveryCustody custody)
