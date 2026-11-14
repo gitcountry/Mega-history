@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.ReplaceText);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.CheckHttpStatus);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -146,7 +146,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.ReplaceText);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.CheckHttpStatus);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());

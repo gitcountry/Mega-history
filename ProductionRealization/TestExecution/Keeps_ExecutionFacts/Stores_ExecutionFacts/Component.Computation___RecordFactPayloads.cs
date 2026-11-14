@@ -917,15 +917,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    V3 and V4 accept intents through WaitCondition and derive the old comparison defaults. V5
-        //◆               reaches SetVerificationPoint, and V6 and later reach ReplaceText. V7 and V8 read a pattern
-        //◆               vector. V8 reads an activation's declared-request presence byte.
+        //◆               reaches SetVerificationPoint, V6 and V7 reach ReplaceText, and V8 reaches CheckHttpStatus. V7
+        //◆               and V8 read a pattern vector. V8 reads an activation's declared-request presence byte.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
             var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
-                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.ReplaceText);
+                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint
+                : format == RecordFormat.V8 ? (int)CommandIntent.CheckHttpStatus : (int)CommandIntent.ReplaceText);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);

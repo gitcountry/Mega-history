@@ -175,7 +175,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    REQ-020 classification uses each operation's safe default. REQ-023 distinguishes neutral
         //◆               standalone waits from verification-only soft failure. Pure-read failure uses the existing
-        //◆               continuation allowance.
+        //◆               continuation allowance, and so does a status check, which changes no page state.
         private static EffectiveClassification Classify(CommandIntent intent, WaitIntent wait)
         {
             if (intent == CommandIntent.WaitCondition)
@@ -183,7 +183,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ? EffectiveClassification.Neutral
                     : EffectiveClassification.ContinuationPermitted;
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
-                || intent == CommandIntent.ObserveValue)
+                || intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckHttpStatus)
                 return EffectiveClassification.ContinuationPermitted;
             //◆ Invariant:    Field replacement remains a Blocking state change.
             return EffectiveClassification.Blocking;

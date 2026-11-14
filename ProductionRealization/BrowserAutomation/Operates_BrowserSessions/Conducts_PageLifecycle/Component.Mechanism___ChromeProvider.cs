@@ -2296,6 +2296,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
                         call = _owner.Run(() => _page.SetViewportSizeAsync(width, height));
                         break;
+                    case CommandIntent.CheckHttpStatus:
+                        return Checked(authoredTarget, timeout, cut, cancellation);
                     default:
                         return Outcome(ProviderOperationStatus.Failed, false, "unsupported:" + intent.ToString());
                 }
@@ -2309,6 +2311,67 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return Outcome(ProviderOperationStatus.Completed, true, "completed");
                 }
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
+            }
+
+            //◆ Duty:
+            //◆   Actor:      Provider
+            //◆   Do:         Join the rooted path to the page's current http or https origin and fail before any
+            //◆               request unless the joined address keeps that origin. Send one GET from a fresh driver
+            //◆               request context with no redirect or retry, and dispose that context, unread answer
+            //◆               included, inside the owned call. Only a completed call gives a status.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     A fresh request context from the driver for each check, never the browser context's own.
+            //◇   Because:    The browser context's request context shares the page's cookie jar both ways. A fresh one
+            //◇               has its own empty store, which the check discards with it.
+            private ProviderOperationOutcome Checked(string path, int timeout, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                string origin;
+                string pagePath;
+                string joinedOrigin;
+                string joinedPath;
+                if (!Address(_page.Url, out origin, out pagePath)
+                    || !Address(origin + path, out joinedOrigin, out joinedPath)
+                    || !string.Equals(joinedOrigin, origin, StringComparison.Ordinal))
+                    return Outcome(ProviderOperationStatus.Failed, false, "check:origin");
+                IPlaywright driver;
+                lock (_owner._gate) driver = _owner._driver;
+                if (driver == null) return Outcome(ProviderOperationStatus.Failed, false, "check:no-driver");
+                string address = origin + path;
+                Task<int> call = _owner.Run(() => Status(driver, address, timeout));
+                ReadFault(call);
+                Ended ended = _owner.Await(call, cut, cancellation);
+                if (ended != Ended.Completed) Unsettled(call);
+                if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, "check:Expired");
+                if (ended == Ended.Cancelled)
+                    return Outcome(ProviderOperationStatus.CompletionUnknown, false, "check:Cancelled");
+                if (call.Status != TaskStatus.RanToCompletion)
+                    return Outcome(Classify(call.Exception, cut), false, "check:" + Describe(call.Exception));
+                return Outcome(ProviderOperationStatus.Completed, true, "completed",
+                    checkedStatus: new HttpStatusCheckFacts(origin, call.Result));
+            }
+
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Pinned Playwright SDK
+            //◇   Fact:       A context from IPlaywright.APIRequest has its own cookie storage. MaxRedirects 0 follows
+            //◇               no redirect and MaxRetries 0 retries nothing. A status other than 2xx does not throw
+            //◇               while FailOnStatusCode is false.
+            private static async Task<int> Status(IPlaywright driver, string address, int timeout)
+            {
+                IAPIRequestContext isolated = await driver.APIRequest.NewContextAsync(
+                    new APIRequestNewContextOptions { Timeout = timeout }).ConfigureAwait(false);
+                try
+                {
+                    IAPIResponse answer = await isolated.GetAsync(address, new APIRequestContextOptions
+                    {
+                        MaxRedirects = 0, MaxRetries = 0, Timeout = timeout, FailOnStatusCode = false
+                    }).ConfigureAwait(false);
+                    return answer.Status;
+                }
+                finally
+                {
+                    await isolated.DisposeAsync().ConfigureAwait(false);
+                }
             }
 
             //◆ Duty:
@@ -3596,11 +3659,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             private ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered, string code,
-                RequestObservationFacts requests = null)
+                RequestObservationFacts requests = null, HttpStatusCheckFacts checkedStatus = null)
             {
                 DiagnosticsCollection collection;
                 return new ProviderOperationOutcome(status, delivered, code, TakeEntries(out collection), collection,
-                    requests);
+                    requests, checkedStatus);
             }
 
             private ProviderObservation Observation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, string code = null)

@@ -1,4 +1,4 @@
-//◆ Scope: Reads the five suffix cells by which an ActivateTarget row declares one browser request.
+//◆ Scope: Reads the request cells of an ActivateTarget row's declared request and of a CheckHttpStatus row.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -9,10 +9,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               a canonical status from 100 to 599 and canonical close milliseconds. The address has a nonempty
     //◆               authority without user-info and a path, and no query, fragment, backslash, space or control
     //◆               character anywhere. Anything else refuses; the close point's budget is the rules' to judge.
+    //◆ Invariant:    A status check is exactly three cells: a rooted path with no query, fragment, backslash, space or
+    //◆               control character, and a canonical status from 100 to 599.
     internal static class RequestDeclaration
     {
         private const string Marker = "expectRequest/v1";
         private const int Cells = 7;
+        private const int CheckCells = 3;
         private const string Http = "http://";
         private const string Https = "https://";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
@@ -26,6 +29,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (PathStart(cells[4]) < 0) return "malformed Address field for " + command;
             if (Status(cells[5]) < 0) return "malformed Status field for " + command;
             return Canonical(cells[6], MaximumMilliseconds) < 0 ? "malformed Close field for " + command : null;
+        }
+
+        internal static string CheckRefusal(ImmutableArray<string> cells, string command)
+        {
+            string shape = ScriptRowFields.Exactly(cells, CheckCells, command);
+            if (shape != null) return shape;
+            if (!RootedPath(cells[1])) return "malformed Path field for " + command;
+            return Status(cells[2]) < 0 ? "malformed Status field for " + command : null;
+        }
+
+        private static bool RootedPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path[0] != '/') return false;
+            for (int at = 0; at < path.Length; at++)
+            {
+                char unit = path[at];
+                if (unit <= ' ' || unit == '\u007f' || unit == '?' || unit == '#' || unit == '\\') return false;
+            }
+            return true;
         }
 
         //◆ Precondition: Refusal accepted the cells.

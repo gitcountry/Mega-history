@@ -141,7 +141,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
             if (!Valid(request)) return RefusedEffect(new Course(false, false), BrowserRefusal.Invalid);
-            bool stateChanging = StateChanging(request.Intent);
+            bool issued = Issued(request.Intent);
             var course = new Course(request.Intent == CommandIntent.WaitCondition, Counting(request.ReadSelection));
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
@@ -161,7 +161,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     course.Page = page;
                     course.Append(page.BeginOperationSpan());
-                    return stateChanging ? Act(binding, request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
+                    return issued ? Act(binding, request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
                 }
                 finally
                 {
@@ -291,7 +291,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             Settle(course, request.Session, outcome);
             if (watch != null && course.FinalSucceeded) Judge(course, declared, outcome.Requests);
+            if (request.Intent == CommandIntent.CheckHttpStatus && course.FinalSucceeded)
+                JudgeCheck(course, request, outcome.Checked);
             return ConcludedEffect(course, cut, cancellation);
+        }
+
+        //◆ Invariant:    Only a completed check's own answer decides, and it records one status detail. An equal status
+        //◆               keeps success and another status fails. A completed answer without a status is Unobservable.
+        private static void JudgeCheck(Course course, PerformRequest request, HttpStatusCheckFacts facts)
+        {
+            string expected = request.ExpectedValues[0];
+            course.Details = ImmutableArray.Create(HttpStatusCheck.Detail(request.AuthoredTarget, expected, facts));
+            if (facts == null) course.RequestUnobservable = true;
+            else if (!HttpStatusCheck.Equal(expected, facts)) course.Settled(true, false, true);
         }
 
         //◆ Invariant:    Only a completed action's own sealed window decides, and it records one status detail. One
@@ -631,6 +643,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption || intent == CommandIntent.ReplaceText;
         }
+
+        //◆ Invariant:    A status check changes no page state, yet its request may change the server's, so it is issued
+        //◆               like a state change and never sent again once its issuance stands.
+        private static bool Issued(CommandIntent intent)
+        {
+            return StateChanging(intent) || intent == CommandIntent.CheckHttpStatus;
+        }
         //◆ Invariant:    HTTP spans include pre-first-call and inter-poll time. Idle facts retain their own window.
         private static void FinishDiagnostics(Course course)
         {
@@ -675,7 +694,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             if (Probe(request.ReadSelection)
                 && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
-            if (StateChanging(request.Intent)) return Valid(request.Attempt);
+            //◆ Invariant:    A status check carries one rooted plain path, no value and one canonical status, even if a
+            //◆               typed request bypassed vocabulary and wire validation.
+            if (request.Intent == CommandIntent.CheckHttpStatus
+                && !HttpStatusCheck.Checkable(request.AuthoredTarget, request.Value, request.ExpectedValues)) return false;
+            if (Issued(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             if (!readOnly || request.Attempt != null) return false;
             return request.SingleObservation ? request.PollInterval == TimeSpan.Zero : request.PollInterval > TimeSpan.Zero;
