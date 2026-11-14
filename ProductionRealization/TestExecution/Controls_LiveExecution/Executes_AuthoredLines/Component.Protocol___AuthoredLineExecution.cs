@@ -108,6 +108,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (binding == null || string.IsNullOrEmpty(requestId) || line == null || arrival == null
                 || facts == null)
                 return Answer(LineStatus.Refused, "the line request is not complete");
+            //◆ Invariant:    A request declaration rides only an activation. Refuse one on any other intent with the
+            //◆               input shape, before replay and admission, so it can neither return a remembered answer,
+            //◆               re-drive a pending admission nor reach the record.
+            if (line.ExpectedRequest != null && line.Intent != CommandIntent.ActivateTarget)
+                return Answer(LineStatus.Refused, "a request declaration rides only a target activation");
 
             LineAnswer remembered;
             LineReplayStanding standing = _state.ReadLastAnswer(binding, requestId, line, out remembered);

@@ -91,7 +91,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
             //◆ Invariant:    A declared request rides only an activation and closes strictly inside the frozen
             //◆               budget, with nonempty method and origin, a rooted path and a status from 100 to 599. A
-            //◆               refused declaration stays in frozen meaning for recording.
+            //◆               refused declaration on an activation stays in frozen meaning for recording; the line
+            //◆               owner refuses one on any other intent before replay and admission.
             if (line.ExpectedRequest != null && !Declarable(line.Intent, line.ExpectedRequest, effectiveTimeout))
                 refusal = RefusalExplanation.Invalid;
 
