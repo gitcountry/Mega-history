@@ -295,7 +295,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             TerminalPersistence persistence = terminal == null
                 ? TerminalPersistence.NotApplicable : TerminalPersistence.Durable;
             LineStatus status = Status(fact, continuation);
-            return new LineAnswer(status, Message(fact), continuation, terminal, persistence,
+            return new LineAnswer(status, Message(fact, status), continuation, terminal, persistence,
                 ObservedValue(fact, status));
         }
 
@@ -333,12 +333,84 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
         }
 
-        private static string Message(CommandFact fact)
+        //◆ Invariant:    Explain only the accepted result. Preview comparison cells from readable page text or counts,
+        //◆               never authored action inputs, field values or arbitrary attributes.
+        private static string Message(CommandFact fact, LineStatus status)
         {
             if (fact == null || fact.Result == null) return "the authored line's outcome is not established";
+            if (status == LineStatus.Passed || status == LineStatus.Neutral) return null;
+            CommandObservations observations = fact.Result.Observations;
+            string cause = FailureCause(observations?.ProviderCode);
             if (fact.Result.Kind == ObjectiveResultKind.Unobservable)
-                return "the authored operation's result is not observable";
+                return cause ?? "the authored operation's result is not observable";
+            if (status == LineStatus.Unestablished) return null;
+            if (fact.Result.Kind == ObjectiveResultKind.WaitExpired)
+                return cause ?? "the wait condition did not settle";
+            ProtectedCommandMeaning meaning = fact.Admission?.Meaning;
+            if (meaning != null && (meaning.Intent == CommandIntent.VerifyProperty || meaning.Intent == CommandIntent.VerifyCollection))
+            {
+                BrowserReadKind? read = meaning.ReadSelection?.Kind;
+                if (read == BrowserReadKind.TextContent || read == BrowserReadKind.TableRow || read == BrowserReadKind.ChildElementCount)
+                {
+                    ComparisonCell mismatch = FirstObservedMismatch(observations);
+                    if (mismatch != null && mismatch.Matcher == "ordinal-equals")
+                        return "verification did not match: expected " + Preview(mismatch.ProtectedExpected)
+                            + ", observed " + Preview(mismatch.ProtectedObserved);
+                }
+                return cause ?? "verification failed; see the recorded row for details";
+            }
+            return cause ?? "the operation failed; see the recorded row for details";
+        }
+
+        private static ComparisonCell FirstObservedMismatch(CommandObservations observations)
+        {
+            if (observations == null || observations.Details.IsDefault) return null;
+            foreach (CommandDetail detail in observations.Details)
+            {
+                if (detail == null || detail.Cells.IsDefault) continue;
+                foreach (ComparisonCell cell in detail.Cells)
+                    if (cell != null && cell.Observation == Disposition.Observed && !cell.Matched
+                        && cell.ProtectedExpected != null && cell.ProtectedObserved != null)
+                        return cell;
+            }
             return null;
+        }
+
+        private static string FailureCause(string code)
+        {
+            switch (code)
+            {
+                case "target-duplicate":
+                case "read:target-duplicate": return "the target matched more than one element";
+                case "target-missing-at-lapse": return "the target was not found before the operation deadline";
+                case "read:target-missing": return "the target was not found";
+                case "read:attribute-absent": return "the target has no such attribute";
+                case "read:row-missing": return "no table row matched the key";
+                case "read:row-duplicate": return "more than one table row matched the key";
+                case "read:key-column-missing": return "the key column was not found";
+                case "read:column-missing": return "a requested column was not found";
+                case "call:Expired":
+                case "call:timeout": return "the browser operation timed out";
+                case "call:playwright": return "the browser could not complete the action";
+                default: return null;
+            }
+        }
+
+        //◆ Invariant:    Bound the preview before copying. Omit text that cannot be shown as a plain quoted row value.
+        private static string Preview(string text)
+        {
+            const int maximum = 80;
+            int length = text.Length <= maximum ? text.Length : maximum;
+            if (length < text.Length && text[length - 1] >= '\uD800' && text[length - 1] <= '\uDBFF') length--;
+            char[] preview = new char[length];
+            for (int at = 0; at < length; at++)
+            {
+                char unit = text[at];
+                if (unit < ' ' || unit >= '\u007F' && unit <= '\u009F' || unit == '\u2028' || unit == '\u2029'
+                    || unit == '"' || unit == '<' || unit == '>' || unit == '&') return "(see recorded row)";
+                preview[at] = unit;
+            }
+            return "\"" + new string(preview) + (length < text.Length ? "…\"" : "\"");
         }
 
         private OwedLineFacts Settle(MonotonicCut cut, CancellationToken cancellation,
