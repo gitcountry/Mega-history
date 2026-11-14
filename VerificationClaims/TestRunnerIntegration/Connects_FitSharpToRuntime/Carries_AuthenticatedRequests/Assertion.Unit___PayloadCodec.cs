@@ -417,7 +417,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Round-trip a row keyed by element, then refuse a key element on a text selection.
-            //◇   Because:    Version 7 carries the key element text only for a table row, in place of no row key.
+            //◇   Because:    Version 7 carries the key element text only for a table row.
             var keyedLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#t", "k", ImmutableArray.Create("v"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TableRow, "Id", null, ImmutableArray.Create("Name"), keyElement: "text=\"Ada\""));
             ImmutableArray<byte> keyedBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", keyedLine));
             Assert.False(keyedBytes.IsDefault);

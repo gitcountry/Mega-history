@@ -15,10 +15,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆               It states nothing about visibility, control state or child relation.
     //◆ BoundInference:
     //◆   From:       DisabledState.
-    //◆   Warrants:   Return true when the one target matches :disabled, or when the nearest aria-disabled of true or
-    //◆               false, ASCII case ignored, on it or an ancestor across shadow hosts is true; otherwise false.
-    //◆               It is not Playwright's role-aware state: a non-disableable element inside an aria-disabled
-    //◆               container reads true.
+    //◆   Warrants:   Return true when the one target matches :disabled. Otherwise the nearest aria-disabled stated as
+    //◆               true or false, ASCII case ignored, on the target or an ancestor through shadow hosts decides, and
+    //◆               none reads false.
+    //◆               It applies no role check, so it is not Playwright's disabled state: any element under an
+    //◆               aria-disabled container reads true. It states nothing about visibility.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
@@ -50,8 +51,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               supplies it to both sides of the predicate.
         public string ProbeValue { get; }
         public string ProbeText { get; }
-        //◆ Precondition: Only a table row may name a key element, the author's selector text, and then it names no
-        //◆               RowKey.
+        //◆ Precondition: Only a table row names a key element, and then no RowKey. It is the author's selector text
+        //◆               for the element that marks the key cell, resolved inside the target table.
         public string KeyElement { get; }
 
         public static readonly BrowserReadSelection None = new BrowserReadSelection(BrowserReadKind.None,

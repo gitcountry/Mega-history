@@ -2478,12 +2478,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                //◆ Invariant:    A row keyed by element first resolves the authored table matches as handles, then
-                //◆               evaluates the key elements scoped to the authored target against them. A detached
-                //◆               table or a key outside it answers snapshot-unstable. A second keyless match appearing
-                //◆               between the two calls is not seen. Every handle is released on every exit, including a
-                //◆               late first answer. Only a visible key whose closest cell is a data row's key-column
-                //◆               cell keys that row; two in one cell refuse.
+                //◆ Invariant:    A row keyed by element takes two page calls. The first resolves the authored table
+                //◆               matches as handles; the second evaluates the key elements found under the authored
+                //◆               target against those handles. A detached table or a key the table does not contain
+                //◆               answers snapshot-unstable, and so does a key in a shadow tree under the table. A
+                //◆               second table match that appears between the calls and holds no key is not seen.
+                //◆               Every exit releases the handles.
+                //◆ Invariant:    Only a visible key whose closest cell is a data row's key-column cell keys that
+                //◆               row. Two such keys in one cell refuse, as do two keyed rows.
                 bool keyed = selection.Kind == BrowserReadKind.TableRow && selection.KeyElement != null;
                 Task<IReadOnlyList<IElementHandle>> found = null;
                 if (keyed)
@@ -2519,10 +2521,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     { "keyElement", selection.KeyElement },
                     { "tables", keyed ? found.Result : null }
                 };
-                //◆ Invariant:    Read through the same locator grammar as acts. The driver queries the matches, then
-                //◆               evaluates the script over those nodes in a second page call; the script sees them as
-                //◆               they are then, even if detached. It establishes absent, ambiguous or unreadable
-                //◆               separately.
+                //◆ Invariant:    Read through the same locator grammar as acts. The driver queries the matches in one
+                //◆               page call and evaluates the script over those nodes in a second, so the script sees
+                //◆               each node as it is then, attached or not. The script establishes absent, ambiguous
+                //◆               or unreadable separately.
                 Task<JsonElement> read = _owner.Run(() => (keyed ? Target(authoredTarget).Locator(selection.KeyElement, null)
                     : Target(authoredTarget)).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
@@ -2905,10 +2907,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Duty:
             //◆   Actor:      Provider
             //◆   Do:         Once the handle call and any later read have ended, release every handle it returned
-            //◆               through owned SDK calls, including late answers.
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Run the release continuation asynchronously.
-            //◇   Because:    It issues SDK calls, which should not run inline on a thread completing an SDK task.
+            //◆               through owned SDK calls, including a first answer that arrives late.
             private void Release(Task<IReadOnlyList<IElementHandle>> found, Task read)
             {
                 _owner.Own(Task.WhenAll(found, read ?? found).ContinueWith(ended =>

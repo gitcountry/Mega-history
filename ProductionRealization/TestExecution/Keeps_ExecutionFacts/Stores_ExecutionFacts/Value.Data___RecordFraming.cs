@@ -14,7 +14,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆               and extend only in their stated shape, without re-encoding accepted bytes or their chain.
     //◆ Invariant:    V3 gaps carry no origin. V4 adds origin. V5 adds single observation, attribute name and the
     //◆               associated codes. V6 adds conditional probe texts and the probe, selector-count and replacement
-    //◆               codes. V7 adds the length-framed expected pattern vector. V8 adds the disabled-state code.
+    //◆               codes. V7 adds the length-framed expected pattern vector. V8 adds the disabled-state code and the
+    //◆               key element text of a table row.
     //◆ Invariant:    A field or code beyond the stated layout is damage. V6 and earlier carry no pattern vector and
     //◆               read as all-literal. Unknown versions are refused.
     internal enum RecordFormat { V3, V4, V5, V6, V7, V8 }

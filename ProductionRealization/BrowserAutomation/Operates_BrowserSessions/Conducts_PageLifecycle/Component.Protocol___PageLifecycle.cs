@@ -724,7 +724,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read.Kind == BrowserReadKind.SelectorMatchCount)
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (!CanonicalCount(request.ExpectedValues[at])) return false;
-            //◆ Invariant:    An authored disabled state is exactly true or false, refused otherwise before dispatch.
+            //◆ Invariant:    An expected disabled state is exactly true or false; anything else is refused before
+            //◆               dispatch.
             if (Stated(read))
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (request.ExpectedValues[at] != "true" && request.ExpectedValues[at] != "false") return false;

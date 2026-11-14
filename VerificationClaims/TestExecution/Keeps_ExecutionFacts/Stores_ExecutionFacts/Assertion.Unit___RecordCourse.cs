@@ -3985,7 +3985,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Round-trip a keyed and a whole-cell table row through the current builder and V8 decoder.
-        //◇   Because:    Only a table row carries the key element, beside the RowKey it replaces.
+        //◇   Because:    Only a table row carries the key element, and a keyed row carries no RowKey.
         [Fact]
         public void KeyElement_RoundTripsForATableRowAtV8_AndTheWriterRefusesItOnAnyOtherKind()
         {
