@@ -1249,7 +1249,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(live));
 
-                    DecodeBackOutcome busy = encoder.DecodeBack(ScratchTarget(roots, "exec-a", live),
+                    DecodeBackOutcome busy = encoder.Raw.DecodeBack(ScratchTarget(roots, "exec-a", live),
                         represented.Length, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Busy, busy.Status);
                     Assert.Null(busy.Binding);
@@ -1353,7 +1353,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(otherScratch));
 
                     IEncodeSession refusedSession;
-                    EncodeOutcome busy = encoder.Begin(other, Cut(time, 120), CancellationToken.None, out refusedSession);
+                    EncodeOutcome busy = encoder.Raw.Begin(other, Cut(time, 120), CancellationToken.None,
+                        out refusedSession);
                     Assert.Equal(EncodeStatus.Busy, busy.Status);
                     Assert.Null(refusedSession);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(otherScratch));
@@ -1382,7 +1383,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(otherLine.Length, decoded.Frames.Count);
 
                     Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
-                    Assert.Equal(EncodeStatus.Busy, encoder.Begin(other, Cut(time, 120), CancellationToken.None,
+                    Assert.Equal(EncodeStatus.Busy, encoder.Raw.Begin(other, Cut(time, 120), CancellationToken.None,
                         out IEncodeSession afterRetirement).Status);
                     Assert.Null(afterRetirement);
                 }
@@ -1412,9 +1413,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     Assert.Equal(EncodeStatus.Started,
                         encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession raw).Status);
 
                     hold = FileOpenOplock.Open(framePath);
-                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
+                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, raw, Cut(clock, 30), hold,
                         "the held slice's caller", null);
 
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
@@ -1428,8 +1431,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Same(session, retried);
 
                     hold.Close();
-                    EncodeSlice acked = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
-                        CancellationToken.None);
+                    EncodeSlice acked = RawSliceAnswer(() => raw.EncodeFor(TimeSpan.FromSeconds(120),
+                        Cut(clock, 30), CancellationToken.None));
                     Assert.Equal(EncodeStatus.Started, acked.Status);
                     Assert.Equal(0, acked.FramesWritten);
                     Assert.False(acked.AllFramesWritten);
@@ -1504,14 +1507,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Empty(jpeg.Calls());
 
                     hold.Close();
-                    var watch = System.Diagnostics.Stopwatch.StartNew();
-                    EncodeSlice collected = raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
-                        CancellationToken.None);
-                    while (collected.Status == EncodeStatus.Unfinished && watch.Elapsed < TimeSpan.FromSeconds(60))
-                    {
-                        Thread.Sleep(2);
-                        collected = raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30), CancellationToken.None);
-                    }
+                    EncodeSlice collected = RawSliceAnswer(() => raw.EncodeFor(TimeSpan.FromSeconds(120),
+                        Cut(clock, 30), CancellationToken.None));
                     Assert.Equal(EncodeStatus.Started, collected.Status);
                     Assert.Equal(1, collected.FramesWritten);
                     Assert.True(collected.AllFramesWritten);
@@ -1813,7 +1810,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         Assert.False(held.AllFramesWritten);
                         Assert.Empty(jpeg.Calls());
 
-                        EncodeOutcome refused = encoder.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
+                        EncodeOutcome refused = encoder.Raw.Begin(EncodeJobsTestData.Job(roots.SourceRoot, "exec-a",
                             "act-1", "job-other", "attempt-1", roots.ScratchLocator("attempt-other.mp4"),
                             video, capture, exact), Cut(time, 120), CancellationToken.None, out IEncodeSession none);
                         Assert.Equal(EncodeStatus.Busy, refused.Status);
@@ -1903,7 +1900,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(notFinalized.NativeHResult.HasValue);
 
                     string blocked = roots.ScratchLocator("attempt-blocked.mp4");
-                    Assert.Equal(EncodeStatus.Busy, encoder.Begin(
+                    Assert.Equal(EncodeStatus.Busy, encoder.Raw.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
                             blocked, video, capture, opaqueWindow),
                         Cut(time, 120), CancellationToken.None, out IEncodeSession none).Status);
@@ -2227,11 +2224,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     Assert.Equal(EncodeStatus.Started,
                         encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession raw).Status);
                     hold = FileOpenOplock.Open(framePath);
-                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
+                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, raw, Cut(clock, 30), hold,
                         "the held slice's caller", () =>
                         {
-                            EncodeOutcome busy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
+                            EncodeOutcome busy = encoder.Raw.Begin(foreign, Cut(clock, 30), CancellationToken.None,
                                 out IEncodeSession none);
                             Assert.Equal(EncodeStatus.Busy, busy.Status);
                             Assert.Null(none);
@@ -2240,17 +2239,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
 
                     hold.Close();
-                    EncodeOutcome stillBusy = encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None,
+                    EncodeOutcome stillBusy = encoder.Raw.Begin(foreign, Cut(clock, 30), CancellationToken.None,
                         out IEncodeSession stillNone);
                     Assert.Equal(EncodeStatus.Busy, stillBusy.Status);
                     Assert.Null(stillNone);
-                    DecodeBackOutcome reserved = encoder.DecodeBack(ScratchTarget(roots, "exec-a", garbage), 1,
+                    DecodeBackOutcome reserved = encoder.Raw.DecodeBack(ScratchTarget(roots, "exec-a", garbage), 1,
                         Cut(clock, 30), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Busy, reserved.Status);
                     Assert.Null(reserved.Binding);
 
-                    EncodeSlice acked = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
-                        CancellationToken.None);
+                    EncodeSlice acked = RawSliceAnswer(() => raw.EncodeFor(TimeSpan.FromSeconds(120),
+                        Cut(clock, 30), CancellationToken.None));
                     Assert.Equal(EncodeStatus.Started, acked.Status);
                     Assert.Equal(0, acked.FramesWritten);
                     DecodeBackOutcome answered = encoder.DecodeBack(ScratchTarget(roots, "exec-a", garbage), 1,
@@ -2301,7 +2300,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     EncodeJob foreign = HeldFrameJob(roots, "job-2", "attempt-2", out framePath);
                     Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession session).Status);
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession _).Status);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession raw).Status);
 
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Stamp both original cuts before advancing either.
@@ -2310,7 +2311,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var owed = new EncoderRetirement[1];
                     Thread retiring = null;
                     hold = FileOpenOplock.Open(framePath);
-                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, session, Cut(clock, 30), hold,
+                    EncodeSlice unfinished = HeldSliceAtFileEntry(roots, clock, raw, Cut(clock, 30), hold,
                         "the held slice's caller", () =>
                         {
                             retiring = new Thread(() =>
@@ -2329,7 +2330,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Same(job, owed[0].Acting);
 
                     Assert.Equal(EncodeStatus.Busy,
-                        encoder.Begin(foreign, Cut(clock, 30), CancellationToken.None, out IEncodeSession none).Status);
+                        encoder.Raw.Begin(foreign, Cut(clock, 30), CancellationToken.None, out IEncodeSession none)
+                            .Status);
                     Assert.Null(none);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(foreign.ScratchLocator));
 
@@ -2387,7 +2389,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(absent));
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-1", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.Scratch, absent);
-                    DecodeBackOutcome refusedWork = encoder.DecodeBack(target, 4, Cut(clock), CancellationToken.None);
+                    DecodeBackOutcome refusedWork = encoder.Raw.DecodeBack(target, 4, Cut(clock),
+                        CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Busy, refusedWork.Status);
                     Assert.Null(refusedWork.Binding);
                     Assert.Equal(0, refusedWork.DecodedFrames);
@@ -2436,9 +2439,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         encoder.Begin(job, cut, CancellationToken.None, out IEncodeSession session).Status);
                     Assert.True(session.EncodeFor(TimeSpan.FromSeconds(120), cut, CancellationToken.None)
                         .AllFramesWritten);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, cut, CancellationToken.None, out IEncodeSession raw).Status);
 
                     clock.ArmAfterNextRead(TimeSpan.FromSeconds(31));
-                    EncodeOutcome unfinished = session.Finalize(cut, CancellationToken.None);
+                    EncodeOutcome unfinished = raw.Finalize(cut, CancellationToken.None);
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
 
                     //◆ BoundInference:
@@ -2481,20 +2486,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     MonotonicCut cut = Cut(clock, 30);
                     Assert.Equal(EncodeStatus.Started,
-                        encoder.Begin(job, cut, CancellationToken.None, out IEncodeSession session).Status);
+                        encoder.Begin(job, cut, CancellationToken.None, out IEncodeSession _).Status);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, cut, CancellationToken.None, out IEncodeSession raw).Status);
 
                     clock.ArmAfterNextRead(TimeSpan.FromSeconds(31));
-                    EncodeOutcome unfinished = session.Abandon(cut, CancellationToken.None);
+                    EncodeOutcome unfinished = raw.Abandon(cut, CancellationToken.None);
                     Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
 
                     //◆ BoundInference:
-                    //◆   From:       Busy after Unfinished, then Abandoned on the exact retry and Retired.
+                    //◆   From:       Busy once the abandoning body has answered, then Abandoned on the exact retry
+                    //◆               and Retired.
                     //◆   Warrants:   The owner retained the Abandon answer and its retirement completed.
-                    EncodeSlice stillBusy = session.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
-                        CancellationToken.None);
+                    EncodeSlice stillBusy = RawSliceAnswer(() => raw.EncodeFor(TimeSpan.FromSeconds(120),
+                        Cut(clock, 30), CancellationToken.None));
                     Assert.Equal(EncodeStatus.Busy, stillBusy.Status);
 
-                    EncodeOutcome abandoned = session.Abandon(Cut(clock, 30), CancellationToken.None);
+                    EncodeOutcome abandoned = raw.Abandon(Cut(clock, 30), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Abandoned, abandoned.Status);
                     Assert.Equal(EncoderRetirementStatus.Retired,
                         encoder.Retire(Cut(clock, 30), CancellationToken.None).Status);
@@ -3352,7 +3360,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string path = roots.InExecution("exec-a", locator);
 
                     var clock = new ManualClock();
-                    var port = new ExpiringDecodePort(roots.OwnedEncoder(clock, new FramingRulesSubstitute()), clock);
+                    var port = new ExpiringDecodePort(roots.OwnedEncoder(clock, new FramingRulesSubstitute()).Raw,
+                        clock);
                     var slot = new EncodeJobSlot();
                     var subject = new EncodingAttempt(port, null, null, slot, clock);
                     VideoVerificationRequest Request(MonotonicCut cut, string attempt) =>
@@ -3408,8 +3417,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(VideoProcessingStatus.Busy,
                         subject.VerifyExisting(Request(Cut(clock), "another-attempt"), CancellationToken.None).Status);
                     Assert.Equal(calls, port.DecodeCalls);
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Ask the same attempt again, each on a fresh cut, while it answers Pending.
+                    //◇   Because:    The port reaches the encoder itself, which answers at once while the resumed read
+                    //◇               still acts. The completed verification is the claim here.
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     VideoProcessingAnswer completed = subject.VerifyExisting(Request(Cut(clock), job.AttemptId),
                         CancellationToken.None);
+                    while (completed.Status == VideoProcessingStatus.Pending
+                        && watch.Elapsed < TimeSpan.FromSeconds(60))
+                    {
+                        Thread.Sleep(2);
+                        completed = subject.VerifyExisting(Request(Cut(clock), job.AttemptId), CancellationToken.None);
+                    }
                     Assert.Equal(VideoProcessingStatus.Verified, completed.Status);
                     Assert.Equal(locator, completed.VerifiedOutput.Locator);
                     Assert.Equal(publishedBytes.LongLength, completed.VerifiedOutput.Content.Length);
@@ -3465,7 +3485,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     MonotonicCut original = Cut(clock);
                     clock.Advance(TimeSpan.FromSeconds(5));
-                    EncodeOutcome expired = encoder.Begin(missing, original, CancellationToken.None, out session);
+                    EncodeOutcome expired = encoder.Raw.Begin(missing, original, CancellationToken.None, out session);
                     Assert.Equal(EncodeStatus.Expired, expired.Status);
                     Assert.Null(session);
 
@@ -3657,15 +3677,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆   Warrants:   The product's frame open actually arrived and remains held until the case releases it.
         //◆ Duty:
         //◆   Actor:      The case.
-        //◆   Do:         Use the owned caller thread and manual cut. Run the concurrent observation while the hold is
-        //◆               live, and close it on every exit.
+        //◆   Do:         Ask the encoder's own session, not the re-asking caller, on the owned caller thread under a
+        //◆               manual cut. Show that the ask came back while its body is held, run the concurrent
+        //◆               observation while the hold is live, then end that body's cut. Close the hold on every exit.
         private static EncodeSlice HeldSliceAtFileEntry(OwnedEncoderRootsSetup roots, ManualClock clock,
-            IEncodeSession session, MonotonicCut callerCut, FileOpenOplock hold, string what, Action whileActing)
+            IEncodeSession raw, MonotonicCut callerCut, FileOpenOplock hold, string what, Action whileActing)
         {
             var answered = new EncodeSlice[1];
             var caller = new Thread(() =>
             {
-                answered[0] = session.EncodeFor(TimeSpan.FromSeconds(120), callerCut, CancellationToken.None);
+                answered[0] = raw.EncodeFor(TimeSpan.FromSeconds(120), callerCut, CancellationToken.None);
             });
             caller.IsBackground = true;
             Assert.False(hold.WaitBreak(TimeSpan.Zero), "another opener reached the held file before this caller");
@@ -3673,11 +3694,29 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             roots.OwnedThread(caller, what);
             Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(30)), "this owner's own frame read never reached the "
                 + "held file, so no real file boundary was entered for " + what);
-            Assert.False(caller.Join(TimeSpan.Zero), "the caller ended before its held-boundary cut was advanced");
+            Assert.True(caller.Join(TimeSpan.FromSeconds(10)), what + " stayed in the encoder while its body was held");
             if (whileActing != null) whileActing();
             clock.Advance(TimeSpan.FromSeconds(31));
-            Assert.True(caller.Join(TimeSpan.FromSeconds(30)), what + " did not answer at its own cut");
             return answered[0];
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case, as the encoder's own caller once a released body may still be finishing.
+        //◆   Do:         Ask the same raw slice again, each ask on its own fresh cut, while it answers Unfinished, and
+        //◆               return the first other answer. A real-time ceiling turns a body that never answers into a
+        //◆               failed case rather than a hung run.
+        private static EncodeSlice RawSliceAnswer(Func<EncodeSlice> ask)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            EncodeSlice answer = ask();
+            while (answer.Status == EncodeStatus.Unfinished)
+            {
+                if (watch.Elapsed > TimeSpan.FromSeconds(60))
+                    throw new TimeoutException("the raw slice answered Unfinished for longer than the case's ceiling");
+                Thread.Sleep(2);
+                answer = ask();
+            }
+            return answer;
         }
 
         //◇ JustifyNonobviousChoice:
