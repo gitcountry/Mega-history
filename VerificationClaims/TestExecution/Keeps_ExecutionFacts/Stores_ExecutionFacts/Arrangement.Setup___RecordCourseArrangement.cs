@@ -288,6 +288,19 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 EffectiveClassification.ContinuationPermitted, Observed(22345682L), 4L);
         }
 
+        internal CommandAdmission DeclaringAdmission(string admissionId, long sequence, string target,
+            ExpectedRequest declared, CommandIntent intent = CommandIntent.ActivateTarget)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 19, intent, "ActivateTarget",
+                target, "group-A", "session-1", "input-digest-9", WaitIntent.NotAWait, "LoginPage",
+                ImmutableArray.Create("ActivateTarget", target, "expectRequest/v1", "POST",
+                    "http://127.0.0.1:4100/api/save", "201", "1500"),
+                null, TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None,
+                expectedRequest: declared);
+            return new CommandAdmission(new CommandReference(ExecutionId, admissionId, sequence), meaning,
+                EffectiveClassification.Blocking, Observed(22345683L), 4L);
+        }
+
         internal OperationBinding Operation(string target)
         {
             return new OperationBinding(Binding, CommandIntent.EnterText, "session-1", target, "input-digest-9");

@@ -4014,6 +4014,51 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Round-trip a declared and an undeclared activation through the current builder and V8
+        //◇               decoder, then cut the declared tail and write a declaration on another intent.
+        //◇   Because:    Only an activation carries the declaration's presence byte, so every other recorded meaning
+        //◇               keeps its V8 bytes, and a declaration can never ride a line that cannot honor it.
+        [Fact]
+        public void ExpectedRequest_RoundTripsOnAnActivationAtV8_AndTheWriterRefusesItOnAnyOtherIntent()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-expected-request"))
+            {
+                var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                    TimeSpan.FromMilliseconds(1500));
+                ImmutableArray<byte> carried = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", declared));
+                RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(carried, 1L, RecordFormat.V8);
+                Assert.True(decoded.Valid);
+                ExpectedRequest back = decoded.Fact.Command.Admission.Meaning.ExpectedRequest;
+                Assert.NotNull(back);
+                Assert.Equal("POST", back.Method);
+                Assert.Equal("http://127.0.0.1:4100", back.Origin);
+                Assert.Equal("/api/save", back.Path);
+                Assert.Equal(201, back.Status);
+                Assert.Equal(TimeSpan.FromMilliseconds(1500), back.CloseAfter);
+                Assert.Equal(CommandIntent.ActivateTarget, decoded.Fact.Command.Admission.Meaning.Intent);
+
+                ImmutableArray<byte> plain = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", null));
+                RecordedCommandDecode undeclared = RecordFactPayloads.DecodeCommand(plain, 1L, RecordFormat.V8);
+                Assert.True(undeclared.Valid);
+                Assert.Null(undeclared.Fact.Command.Admission.Meaning.ExpectedRequest);
+                Assert.True(carried.Length > plain.Length);
+                Assert.False(RecordFactPayloads.DecodeCommand(carried, 1L, RecordFormat.V7).Valid);
+                for (int cut = carried.Length - 1; cut > carried.Length - 30; cut--)
+                {
+                    byte[] shorter = new byte[cut];
+                    for (int at = 0; at < cut; at++) shorter[at] = carried[at];
+                    Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(shorter), 1L,
+                        RecordFormat.V8).Valid);
+                }
+                Assert.Throws<InvalidDataException>(() => Built(arrangement.DeclaringAdmission("adm-bad", 1L, "#name",
+                    declared, CommandIntent.EnterText)));
+                ImmutableArray<byte> typing = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", null,
+                    CommandIntent.EnterText));
+                Assert.Equal(plain.Length - 1, typing.Length);
+            }
+        }
+
         private static ImmutableArray<byte> Built(CommandAdmission admission)
         {
             var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,

@@ -82,7 +82,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             bool singleObservation = false,
             MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false,
-            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
+            ExpectedRequest expectedRequest = null)
         {
             AuthoredId = authoredId;
             Row = row;
@@ -103,6 +104,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Match = match;
             Negated = negated;
             ExpectedPatternFlags = expectedPatternFlags;
+            ExpectedRequest = expectedRequest;
         }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -135,6 +137,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               Identical text with different interpretation is a different request. A default vector is
         //◆               all-literal, as in older records.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
+        //◆ BoundInference:
+        //◆   From:       ExpectedRequest.
+        //◆   Warrants:   The frozen declaration of one browser request this action must cause. It is meaning, not a
+        //◆               consumed value, so it stays out of the input digest and distinguishes otherwise equal
+        //◆               requests. Null in older records and on rows that declare none.
+        public ExpectedRequest ExpectedRequest { get; }
     }
 
     public sealed class ObservedSession

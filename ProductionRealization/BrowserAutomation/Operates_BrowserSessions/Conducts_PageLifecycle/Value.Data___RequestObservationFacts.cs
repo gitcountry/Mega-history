@@ -1,6 +1,29 @@
-//◆ Scope: The facts one sealed request-observation window gives the page lifecycle, and their verdict.
+//◆ Scope: What a request-observation window is given to watch, the facts it gives back, and their verdict.
+using System;
+
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
+    //◆ BoundInference:
+    //◆   From:       ProviderRequestWatch.
+    //◆   Warrants:   What the provider may compare on this page's requests: exact method, and the origin and path
+    //◆               of the declared http or https address. It carries no expected status.
+    internal sealed class ProviderRequestWatch
+    {
+        internal ProviderRequestWatch(string method, string origin, string path, TimeSpan closeAfter)
+        {
+            Method = method;
+            Origin = origin;
+            Path = path;
+            CloseAfter = closeAfter;
+        }
+
+        internal string Method { get; }
+        internal string Origin { get; }
+        internal string Path { get; }
+        //◆ Invariant:    The window closes at this offset from the original cut's entry.
+        internal TimeSpan CloseAfter { get; }
+    }
+
     internal enum RequestObservationVerdict
     {
         Observed, StatusDiffers, NotObserved, NotAttributable, NoResponse, NotClosed

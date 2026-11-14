@@ -315,6 +315,53 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new[] { true, false }, decoded.ExpectedPatternFlags);
         }
 
+        private static AuthoredLine Activation(ExpectedRequest declared, CommandIntent intent = CommandIntent.ActivateTarget)
+        {
+            return new AuthoredLine("a", 7, "c", intent, WaitIntent.NotAWait, null, "#save", "",
+                ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null,
+                BrowserReadSelection.None, expectedRequest: declared);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare a declared activation with the same line undeclared by an independently counted
+        //◇               length, then corrupt and cut the tail.
+        //◇   Because:    Only an activation carries the presence byte, so every other line and every existing vector
+        //◇               keeps its bytes. Presence 1, three texts of 4, 21 and 9 code units, status 4 and ticks 8 give
+        //◇               92 bytes over the undeclared line's own presence byte.
+        [Fact]
+        public void Execute_CarriesADeclaredRequestOnlyBehindAnActivationsPresenceByte_AndRefusesItElsewhere()
+        {
+            var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                TimeSpan.FromMilliseconds(1500));
+            ImmutableArray<byte> plain = Codec.EncodeExecute(new ExecuteRequest(null, "id", Activation(null)));
+            ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", Activation(declared)));
+            Assert.False(plain.IsDefault);
+            Assert.False(carried.IsDefault);
+            Assert.Equal(0x00, plain[plain.Length - 1]);
+            Assert.Equal(plain.Length + 92, carried.Length);
+            Assert.Equal(0x01, carried[plain.Length - 1]);
+            Assert.Null(Codec.DecodeExecute(plain, "id").Line.ExpectedRequest);
+            ExpectedRequest back = Codec.DecodeExecute(carried, "id").Line.ExpectedRequest;
+            Assert.NotNull(back);
+            Assert.Equal("POST", back.Method);
+            Assert.Equal("http://127.0.0.1:4100", back.Origin);
+            Assert.Equal("/api/save", back.Path);
+            Assert.Equal(201, back.Status);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), back.CloseAfter);
+
+            byte[] bytes = carried.ToArray();
+            Assert.Null(Codec.DecodeExecute(Changed(bytes, plain.Length - 1, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(plain.ToArray(), plain.Length - 1, 1), "id"));
+            for (int length = plain.Length - 1; length < bytes.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(bytes, length), "id"));
+            Assert.Null(Codec.DecodeExecute(Extended(bytes), "id"));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                Activation(declared, CommandIntent.EnterText))).IsDefault);
+            ImmutableArray<byte> typing = Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                Activation(null, CommandIntent.EnterText)));
+            Assert.Equal(plain.Length - 1, typing.Length);
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Compare independent probe and attribute vectors, corrupting the probe's known offsets.
         //◇   Because:    Probe texts follow the attribute slot only for probe kinds. A dropped, reordered,

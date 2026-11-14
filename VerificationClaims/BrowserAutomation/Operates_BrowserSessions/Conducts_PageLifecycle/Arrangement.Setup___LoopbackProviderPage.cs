@@ -1,0 +1,108 @@
+//◆ Scope: Open one pinned real Chrome provider page on a loopback address and retire it with its owned Job.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
+namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
+{
+    //◆ Scope:
+    //◆   Covers:     A fresh provider, Job and profile per page, navigated once to the given loopback address.
+    //◆               Disposal re-asks retirement until the provider joins, then retires the Job, waits for its members
+    //◆               and removes the owned profiles.
+    //◆   Excludes:   Assertions. Unmet setup or cleanup throws InvalidOperationException.
+    internal sealed class LoopbackProviderPage : IDisposable
+    {
+        internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan PassBudget = TimeSpan.FromSeconds(5);
+        private const int RetirePasses = 20;
+        private static readonly OwnedScope Scope = new OwnedScope("scope-loopback", OwnedScopeKind.Execution);
+        private readonly JobLaunchedChrome _launcher;
+        private bool _disposed;
+
+        internal LoopbackProviderPage(string address)
+        {
+            if (PinnedChrome.ActualSha256() != PinnedChrome.Sha256)
+                throw new InvalidOperationException("the pinned Chrome image does not have its pinned hash");
+            _launcher = new JobLaunchedChrome();
+            Provider = new ChromeProvider(_launcher, new ScriptedHostObservation(TimeProvider.System),
+                new RecordingIngress(), TimeProvider.System);
+            try
+            {
+                IProviderPage page;
+                ImmutableArray<ProcessRef> members;
+                string code;
+                ProviderDiagnostics diagnostics;
+                ProviderStatus opened = Provider.Open(
+                    new BrowserLaunchTerms(PinnedChrome.Image, PinnedChrome.ProfileRoot(), 800, 600), Scope,
+                    new SessionRef("exec-loopback", "session-1", 1), Cut(Budget), CancellationToken.None,
+                    out page, out members, out code, out diagnostics);
+                if (opened != ProviderStatus.Done || page == null)
+                    throw new InvalidOperationException("the provider page did not open: " + opened + " " + code);
+                Page = page;
+                ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, address, null, Cut(Budget),
+                    CancellationToken.None);
+                if (navigated == null || navigated.Status != ProviderOperationStatus.Completed)
+                    throw new InvalidOperationException("the loopback page did not load: "
+                        + (navigated == null ? "no answer" : navigated.Status + " " + navigated.ProviderCode));
+            }
+            catch (Exception setup)
+            {
+                try { Dispose(); }
+                catch (Exception cleanup) { throw new AggregateException("loopback page setup and cleanup failed", setup, cleanup); }
+                throw;
+            }
+        }
+
+        internal ChromeProvider Provider { get; }
+        internal IProviderPage Page { get; private set; }
+
+        internal static MonotonicCut Cut(TimeSpan bound)
+        {
+            return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
+        }
+
+        //◆ Invariant:    Every cleanup step is attempted; their failures are thrown together after the last one.
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            var failures = new List<string>();
+            ProviderCloseOutcome retired = null;
+            for (int pass = 0; pass < RetirePasses; pass++)
+            {
+                retired = Provider.Retire(null, null, Cut(pass == 0 ? Budget : PassBudget), CancellationToken.None);
+                if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                Thread.Sleep(100);
+            }
+            if (retired == null || retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                failures.Add("provider retirement answered " + (retired == null ? "nothing" : retired.Status + " with "
+                    + retired.CallbacksStillRunning + " callbacks"));
+            RetireOwnedStatus job = _launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None)
+                .Status;
+            if (job != RetireOwnedStatus.Retired) failures.Add("Job retirement answered " + job);
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+            while (_launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+            if (_launcher.ActiveProcesses() != 0) failures.Add("Job members are still active");
+            if (failures.Count == 0)
+            {
+                ImmutableArray<BrowserProfileCleanup> after = Provider.RemoveOwnedProfiles();
+                if (after.IsDefault) failures.Add("owned profile cleanup answered nothing");
+                else
+                    foreach (BrowserProfileCleanup leaf in after)
+                        if (leaf == null || leaf.Status != BrowserProfileCleanupStatus.Removed
+                            && leaf.Status != BrowserProfileCleanupStatus.AlreadyAbsent
+                            && leaf.Status != BrowserProfileCleanupStatus.Retained)
+                            failures.Add("an owned profile leaf never settled");
+            }
+            _launcher.Dispose();
+            if (failures.Count != 0) throw new InvalidOperationException(string.Join("; ", failures));
+        }
+    }
+}

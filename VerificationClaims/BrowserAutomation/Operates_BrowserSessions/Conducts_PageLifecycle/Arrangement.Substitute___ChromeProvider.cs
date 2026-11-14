@@ -66,6 +66,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal MonotonicCut Cut { get; }
         internal CancellationToken Token { get; }
         internal int Index { get; }
+        internal ProviderRequestWatch Watch { get; set; }
     }
 
     internal sealed class ScriptedChromeProvider : IChromeProvider
@@ -321,10 +322,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
         }
 
-        public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
+        public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null)
         {
             Log.Add(Name + ".Execute:" + intent);
-            ProviderOperationOutcome outcome = OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation, Interlocked.Increment(ref _executes)));
+            ProviderOperationOutcome outcome = OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation, Interlocked.Increment(ref _executes)) { Watch = watch });
             _collection = outcome == null ? DiagnosticsCollection.NotCollected : outcome.Collection;
             return outcome;
         }
