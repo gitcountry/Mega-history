@@ -1245,8 +1245,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ActivationSnapshot activation = opened.Activation;
             //◆ Invariant:    An unestablished closed-job set authorizes no media, input removal or new finalization.
             bool jobSetKnown = !evidence.Rebuilt.IsDefault;
-            //◆ Invariant:    Unestablished membership of an unfinalized execution, with capture closed or any job known,
-            //◆               is answered as this named Pending obligation before any media, input removal or new
+            //◆ Invariant:    Unestablished membership of an unfinalized execution, with capture closed or any job
+            //◆               known, is answered as this named Pending obligation before any media, input removal or new
             //◆               finalization is decided. A later pass derives the membership again from its own fold.
             if (!jobSetKnown && sources.Finalized == null
                 && (evidence.CaptureClosed == true || (!evidence.Jobs.IsDefault && evidence.Jobs.Length != 0)))
