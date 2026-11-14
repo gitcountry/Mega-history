@@ -325,11 +325,12 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 QualificationRetirement settled = QualificationRetirement.Owed;
                 try
                 {
-                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "warm.jpg", jpeg, clock), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, Collected(qualification, Request(root, "warm.jpg", jpeg, clock)));
+                    int warmed = read.Calls;
                     read.AfterRead = () => retired = qualification.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
                     AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "lapsed.jpg", jpeg, clock), CancellationToken.None));
                     Assert.Equal(QualificationRetirement.Expired, retired);
-                    Assert.Equal(2, read.Calls);
+                    Assert.Equal(warmed + 1, read.Calls);
                 }
                 finally
                 {
@@ -393,6 +394,24 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
                 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0x55,
                 0xFF, 0xD9);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The waiting caller this case was written against: the same request is asked again while its
+        //◆               decode answers unfinished.
+        //◆   Excludes:   Any wait inside the decoder, which answers each call at once.
+        private static QualificationResult Collected(RepresentationQualification qualification,
+            QualificationRequest request)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            QualificationResult result = qualification.QualifyRepresentation(request, CancellationToken.None);
+            while (result != null && result.Status == QualificationStatus.Expired
+                && watch.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                Thread.Sleep(1);
+                result = qualification.QualifyRepresentation(request, CancellationToken.None);
+            }
+            return result;
         }
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)

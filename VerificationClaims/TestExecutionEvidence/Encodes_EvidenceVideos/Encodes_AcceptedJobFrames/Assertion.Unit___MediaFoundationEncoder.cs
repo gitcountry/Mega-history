@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 try
                 {
                     TimeProvider time = TimeProvider.System;
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     const string FrameName = "frames/frame-000000000001.jpg";
                     byte[] jpeg = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.Blue, Color.Red);
@@ -138,7 +138,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
                     const string FrameName = "frames/frame-000000000001.jpg";
@@ -228,7 +228,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -311,7 +311,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
 
                     ImmutableArray<TimelineInterval> tinyLine;
@@ -382,7 +382,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
 
                     ImmutableArray<TimelineInterval> lagLine;
@@ -444,7 +444,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
@@ -667,7 +667,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
@@ -755,7 +755,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
@@ -876,7 +876,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
                     var video = new VideoSpecification(DisclosureObservationsTestData.Width,
@@ -974,7 +974,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1085,7 +1085,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1217,7 +1217,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1310,7 +1310,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1407,7 +1407,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     Assert.Equal(EncodeStatus.Started,
@@ -1458,6 +1458,80 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Ask the encoder itself, not the re-asking caller, on its own thread while a real frame open
+        //◇               is held, under a manual cut that never lapses.
+        //◇   Because:    Only a call that waits on nothing can come back while its body is still held. Mutation: a
+        //◇               wait for the body keeps the caller in the call until the hold ends, so it does not return.
+        [Fact]
+        public void RawSlice_ReturnsWhileItsHeldBodyActs_AndTheNextAskCollectsThatBodyOnTheSameSession()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                FileOpenOplock hold = null;
+                try
+                {
+                    var clock = new ManualClock();
+                    var jpeg = new FramingRulesSubstitute();
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    string framePath;
+                    EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession _).Status);
+                    Assert.Equal(EncodeStatus.Started,
+                        encoder.Raw.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession raw).Status);
+
+                    hold = FileOpenOplock.Open(framePath);
+                    var answered = new EncodeSlice[1];
+                    var caller = new Thread(() =>
+                    {
+                        answered[0] = raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30), CancellationToken.None);
+                    });
+                    caller.IsBackground = true;
+                    caller.Start();
+                    roots.OwnedThread(caller, "the raw slice's caller");
+                    Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(30)),
+                        "this owner's own frame read never reached the held file");
+                    Assert.True(caller.Join(TimeSpan.FromSeconds(10)),
+                        "the caller stayed in the encoder while its submitted body was held");
+                    Assert.Equal(EncodeStatus.Unfinished, answered[0].Status);
+                    Assert.Equal(0, answered[0].FramesWritten);
+                    //◆ BoundInference:
+                    //◆   From:       Unfinished, not Busy, for the exact same step asked again while its body acts.
+                    //◆   Warrants:   The ask neither waits nor submits a second body beside the acting one.
+                    Assert.Equal(EncodeStatus.Unfinished,
+                        raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30), CancellationToken.None).Status);
+                    Assert.Empty(jpeg.Calls());
+
+                    hold.Close();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    EncodeSlice collected = raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30),
+                        CancellationToken.None);
+                    while (collected.Status == EncodeStatus.Unfinished && watch.Elapsed < TimeSpan.FromSeconds(60))
+                    {
+                        Thread.Sleep(2);
+                        collected = raw.EncodeFor(TimeSpan.FromSeconds(120), Cut(clock, 30), CancellationToken.None);
+                    }
+                    Assert.Equal(EncodeStatus.Started, collected.Status);
+                    Assert.Equal(1, collected.FramesWritten);
+                    Assert.True(collected.AllFramesWritten);
+                    Assert.Equal(1, jpeg.Calls().Length);
+                    Assert.Equal(EncodeStatus.Finalized,
+                        encoder.Begin(job, Cut(clock, 30), CancellationToken.None, out IEncodeSession same)
+                            .Status == EncodeStatus.Started
+                            ? same.Finalize(Cut(clock, 30), CancellationToken.None).Status
+                            : EncodeStatus.Failed);
+                    Assert.Equal(1, roots.OwnedDecoder().Decode(job.ScratchLocator, 3).Frames.Count);
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(clock, 30), CancellationToken.None).Status);
+                }
+                catch (Exception thrown) { primary = thrown; }
+                if (hold != null) hold.Close();
+                roots.Settle(primary);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use decodable JPEGs one byte apart at and above the frozen limit.
         //◇   Because:    Only the oversize one is refused, after the sink opens but before framing or image decode,
         //◇               isolating the accepted byte bound.
@@ -1471,7 +1545,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
                     Assert.Equal(196608L, capture.MaxJpegBytes);
@@ -1561,7 +1635,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1660,7 +1734,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1781,7 +1855,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1883,7 +1957,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -1989,7 +2063,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -2083,7 +2157,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
 
                     byte[] adverse = ZeroBodyMdhdAtMaterializedExtent();
                     string adverseFile = roots.WriteOwnedFile(roots.ScratchLocator("zero-body-mdhd.mp4"), adverse);
@@ -2143,7 +2217,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     EncodeJob foreign = HeldFrameJob(roots, "job-2", "attempt-2", out framePath);
@@ -2222,7 +2296,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     EncodeJob foreign = HeldFrameJob(roots, "job-2", "attempt-2", out framePath);
@@ -2270,7 +2344,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Empty(jpeg.Calls());
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(job.ScratchLocator));
 
-                    MediaFoundationEncoder next = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
+                    ReaskingEncoder next = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
                     Produced(next, clock, foreign);
                     Assert.Equal(1, roots.OwnedDecoder().Decode(foreign.ScratchLocator, 3).Frames.Count);
                     Assert.Equal(EncoderRetirementStatus.Retired,
@@ -2294,7 +2368,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
 
                     EncoderRetirement first = encoder.Retire(Cut(clock), CancellationToken.None);
                     Assert.Equal(EncoderRetirementStatus.Retired, first.Status);
@@ -2327,7 +2401,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(CleanupOutcome.AlreadyAbsent, encoder.RemoveScratch(residue, Cut(clock), CancellationToken.None));
 
                     string later = Path.Combine(roots.Scratch, "later-leaf");
-                    MediaFoundationEncoder provider = roots.OwnedEncoder(clock, jpeg, later);
+                    ReaskingEncoder provider = roots.OwnedEncoder(clock, jpeg, later);
                     Assert.Equal(EncoderRetirementStatus.Retired, provider.Retire(Cut(clock), CancellationToken.None).Status);
                     provider.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(later));
@@ -2354,7 +2428,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     MonotonicCut cut = Cut(clock, 30);
@@ -2402,7 +2476,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string framePath;
                     EncodeJob job = HeldFrameJob(roots, "job-1", "attempt-1", out framePath);
                     MonotonicCut cut = Cut(clock, 30);
@@ -2445,7 +2519,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
@@ -2551,28 +2625,28 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var jpeg = new FramingRulesSubstitute();
 
                     string leaf = roots.UncreatedUnderOwned("leaf");
-                    MediaFoundationEncoder provider = roots.OwnedEncoder(clock, jpeg, leaf);
+                    ReaskingEncoder provider = roots.OwnedEncoder(clock, jpeg, leaf);
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
                     provider.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(leaf));
 
                     string absentParent = roots.UncreatedUnderOwned("absent");
                     string deep = Path.Combine(absentParent, "leaf");
-                    MediaFoundationEncoder nonrecursive = roots.OwnedEncoder(clock, jpeg, deep);
+                    ReaskingEncoder nonrecursive = roots.OwnedEncoder(clock, jpeg, deep);
                     nonrecursive.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(absentParent));
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(deep));
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(deep));
 
                     string afterCut = roots.UncreatedUnderOwned("expired");
-                    MediaFoundationEncoder expired = roots.OwnedEncoder(clock, jpeg, afterCut);
+                    ReaskingEncoder expired = roots.OwnedEncoder(clock, jpeg, afterCut);
                     MonotonicCut original = Cut(clock);
                     clock.Advance(TimeSpan.FromSeconds(5));
                     expired.PrepareScratchRoot(original, CancellationToken.None);
                     Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(afterCut));
 
                     string afterWithdrawal = roots.UncreatedUnderOwned("withdrawn");
-                    MediaFoundationEncoder withdrawn = roots.OwnedEncoder(clock, jpeg, afterWithdrawal);
+                    ReaskingEncoder withdrawn = roots.OwnedEncoder(clock, jpeg, afterWithdrawal);
                     using (var cancelled = new CancellationTokenSource())
                     {
                         cancelled.Cancel();
@@ -2612,7 +2686,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string leaf = roots.UncreatedUnderOwned("obstacle");
                     var obstacle = new byte[] { 1, 2, 3, 4, 5 };
                     roots.WriteOwnedFile(leaf, obstacle);
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg, leaf);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg, leaf);
 
                     encoder.PrepareScratchRoot(Cut(clock), CancellationToken.None);
 
@@ -2623,7 +2697,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     string populated = roots.UncreatedUnderOwned("populated");
                     var kept = new byte[] { 9, 8 };
                     string keptFile = roots.WriteOwnedFile(Path.Combine(populated, "kept.bin"), kept);
-                    MediaFoundationEncoder second = roots.OwnedEncoder(clock, jpeg, populated);
+                    ReaskingEncoder second = roots.OwnedEncoder(clock, jpeg, populated);
                     second.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(populated));
                     Assert.True(OwnedEncoderRootsSetup.FilePresent(keptFile));
@@ -2664,7 +2738,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         string ambient = Path.GetFullPath(refused);
                         Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(ambient));
                         Assert.False(OwnedEncoderRootsSetup.FilePresent(ambient));
-                        MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg, refused);
+                        ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg, refused);
                         encoder.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                         Assert.False(OwnedEncoderRootsSetup.DirectoryPresent(ambient));
                         Assert.False(OwnedEncoderRootsSetup.FilePresent(ambient));
@@ -2672,7 +2746,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     }
 
                     string absolute = Path.Combine(roots.Owned, stem);
-                    MediaFoundationEncoder admitted = roots.OwnedEncoder(clock, jpeg, absolute);
+                    ReaskingEncoder admitted = roots.OwnedEncoder(clock, jpeg, absolute);
                     admitted.PrepareScratchRoot(Cut(clock), CancellationToken.None);
                     Assert.True(OwnedEncoderRootsSetup.DirectoryPresent(absolute));
 
@@ -2698,7 +2772,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification product = EncodeJobsTestData.ProductVideo();
                     var nondivisor = new VideoSpecification(product.Width, product.Height, 30,
                         product.TargetBitsPerSecond, product.MaxVideoBytes);
@@ -2767,7 +2841,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, represented.Length);
 
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
-                    MediaFoundationEncoder producer = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder producer = roots.OwnedEncoder(time, jpeg);
                     Assert.Equal(EncodeStatus.Started, producer.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, window),
@@ -2785,7 +2859,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Verify on a fresh owner that never began an encode.
                     //◇   Because:    Verification has to acquire its own native context and retire that context itself.
-                    MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
 
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Probe writers with FileShare.Read and count only Windows sharing violation 32.
@@ -2966,7 +3040,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(1, represented.Length);
 
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
-                    MediaFoundationEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     Assert.Equal(EncodeStatus.Started, producer.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
                             scratch, video, capture, window),
@@ -2981,7 +3055,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     File.Copy(scratch, published);
                     byte[] publishedBytes = File.ReadAllBytes(published);
 
-                    MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
 
@@ -3065,7 +3139,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     string candidateScratch = roots.ScratchLocator("attempt-candidate.mp4");
                     string replacementScratch = roots.ScratchLocator("attempt-replacement.mp4");
-                    MediaFoundationEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder producer = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     byte[] candidateBytes = Produced(producer, time, EncodeJobsTestData.Job(roots.SourceRoot,
                         "exec-a", "act-1", "job-1", "attempt-1", candidateScratch, video, capture,
                         candidateWindow));
@@ -3093,7 +3167,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     File.Delete(siblingMoved);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(siblingMoved));
 
-                    MediaFoundationEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    ReaskingEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
                     VideoDecodeTarget target = PublishedTarget(roots, "exec-a", PublishedName);
 
                     //◆ Invariant:    One original cut covers at most three attempts. Stop and join the probe and clear
@@ -3271,7 +3345,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         roots.ScratchLocator("attempt-1.mp4"), EncodeJobsTestData.ProductVideo(),
                         EncodeJobsTestData.ProductCapture(), window);
                     TimeProvider system = TimeProvider.System;
-                    MediaFoundationEncoder producer = roots.OwnedEncoder(system, new FramingRulesSubstitute());
+                    ReaskingEncoder producer = roots.OwnedEncoder(system, new FramingRulesSubstitute());
                     Produced(producer, system, job);
                     Assert.Equal(EncoderRetirementStatus.Retired, producer.Retire(Cut(system, 120), CancellationToken.None).Status);
                     byte[] publishedBytes = Published(roots, "exec-a", locator, job.ScratchLocator);
@@ -3367,7 +3441,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     var clock = new ManualClock();
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     string scratch = roots.ScratchLocator("attempt-1.mp4");
                     WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0, 1000,
                         EncodeJobsTestData.Frame(100, "frames/frame-000000000001.jpg", 10, "ab"));
@@ -3419,7 +3493,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider time = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(time, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     CaptureTerms capture = EncodeJobsTestData.ProductCapture();
 
                     const string FrameName = "frames/frame-000000000001.jpg";
@@ -3486,7 +3560,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     TimeProvider clock = TimeProvider.System;
                     var jpeg = new FramingRulesSubstitute();
-                    MediaFoundationEncoder encoder = roots.OwnedEncoder(clock, jpeg);
+                    ReaskingEncoder encoder = roots.OwnedEncoder(clock, jpeg);
                     const string Published = "videos/out.mp4";
                     var bytesA = new byte[16];
                     var bytesB = new byte[24];
@@ -3611,7 +3685,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇   Because:    The sink's timing is independent of picture choice. Establish the exact interval sequence
         //◇               before native work and require the full written count.
         private static DecodeBackOutcome EncodedSeries(OwnedEncoderRootsSetup roots,
-            MediaFoundationEncoder encoder, TimeProvider time, VideoSpecification video, string execution,
+            ReaskingEncoder encoder, TimeProvider time, VideoSpecification video, string execution,
             string jobId, long[] durations, out ImmutableArray<TimelineInterval> represented)
         {
             CaptureTerms capture = EncodeJobsTestData.ProductCapture();
@@ -3759,7 +3833,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆   Covers:     Run a healthy accepted job to real finalization and return its bytes for an independent
         //◆               binding.
         //◆   Excludes:   Direct observation of a particular opening, slice or ending, which its case drives itself.
-        private static byte[] Produced(MediaFoundationEncoder encoder, TimeProvider time, EncodeJob job)
+        private static byte[] Produced(ReaskingEncoder encoder, TimeProvider time, EncodeJob job)
         {
             IEncodeSession session;
             EncodeOutcome opened = encoder.Begin(job, Cut(time, 120), CancellationToken.None, out session);
