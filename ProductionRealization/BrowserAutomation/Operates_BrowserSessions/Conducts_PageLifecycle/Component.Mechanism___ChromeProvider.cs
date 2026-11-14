@@ -1748,8 +1748,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Make the page window's contents size the viewport: look up the window, then set its contents
         //◆               size, each owned, confirmed under the original cut and admitted again before the next
         //◆               submission. Code is null only when the size is set; nothing restores an earlier size.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     A contents size that cannot be confirmed fails the open or the viewport change.
+        //◇   Because:    Evidence that silently lacks part of the page is worse than a session that says why it
+        //◇               could not start. The price is that a browser without this method cannot run.
         //◇ CiteReliedOnFact:
-        //◇   Source:     Chrome DevTools Protocol Browser domain (experimental), pinned and installed Chrome
+        //◇   Source:     Chrome DevTools Protocol, Browser domain (experimental), observed on Chrome for Testing
+        //◇               149 and Chrome 157.
         //◇   Fact:       In new headless the content view follows the window's content area after a relayout;
         //◇               Browser.setContentsSize sizes that area exactly, whatever the window furniture.
         private Ended FitContents(IBrowserContext context, IPage page, int width, int height, MonotonicCut cut,

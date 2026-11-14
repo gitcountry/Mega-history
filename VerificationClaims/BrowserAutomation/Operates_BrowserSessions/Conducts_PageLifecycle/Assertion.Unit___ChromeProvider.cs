@@ -1883,7 +1883,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ Scope:
         //◆   Covers:     The first page frame after open, a distinct repaint about a second later and a
         //◆               repaint after a viewport change each show the whole configured viewport.
-        //◆   Excludes:   Frames before the page's first paint; a cast cap may downscale and pad the view.
+        //◆   Excludes:   Frames before the page's first paint; a cast cap may downscale and pad the view. A frame
+        //◆               between the driver's own resize and the contents sizing during a viewport change, which
+        //◆               can still be cropped.
         [Fact]
         public void ChromeProvider_CastsTheWholeViewport_FromTheFirstPageFrame_AndAfterAViewportChange()
         {
