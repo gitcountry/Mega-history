@@ -288,6 +288,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Wait for one method and path, never for a request count.
+        //◇   Because:    Chrome also asks the origin for its icon, at a time the page does not decide.
+        private static bool AwaitLogged(LoopbackHttpServer server, string method, string path)
+        {
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (Logged(server, method, path) == 0)
+            {
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
+        //◇ JustifyNonobviousChoice:
         //◇   Choice:     The same click also sends the declared path with GET and another path with POST, and the
         //◇               declared POST carries a query.
         //◇   Because:    A match on path or method alone counts two requests; a match on the whole URL counts none.
@@ -333,7 +347,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     TimeSpan.FromMilliseconds(1500)));
             }, "/page", (server, page) =>
             {
-                if (!server.AwaitRequests(2, TimeSpan.FromSeconds(10)))
+                if (!AwaitLogged(server, "POST", "/api/save"))
                     throw new InvalidOperationException("the page's own request never reached the server");
                 Assert.Equal("ready", Status(page));
                 RequestObservationFacts facts = Clicked(page, "#noop", Watch(server, 3000));
@@ -455,7 +469,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     var watcher = new Thread(() =>
                     {
-                        if (server.AwaitRequests(3, TimeSpan.FromSeconds(30))) withdrawal.Cancel();
+                        if (AwaitLogged(server, "GET", "/api/ping")) withdrawal.Cancel();
                     }) { IsBackground = true };
                     watcher.Start();
                     MonotonicCut cut = LoopbackProviderPage.Cut(Budget);
