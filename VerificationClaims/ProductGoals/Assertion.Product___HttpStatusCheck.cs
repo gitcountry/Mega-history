@@ -62,7 +62,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(10, run.Answers.Length);
                 Assert.Equal(PassedRow, run.Answers[2]);
                 Assert.Equal(PassedRow, run.Answers[3]);
-                Assert.StartsWith("FailedContinue: ", Thrown(run.Answers[4]));
+                Assert.Equal("FailedContinue: Expected HTTP status 200, observed 404.", Thrown(run.Answers[4]));
                 for (int at = 5; at <= 7; at++) Assert.Equal(PassedRow, run.Answers[at]);
                 Assert.Equal("Released: Failed", run.Answers[8]);
                 Assert.Equal(Void, run.Answers[9]);
