@@ -2399,6 +2399,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             if (!Number.isInteger(children) || children < 0) return answer('query-unreadable');
                             return answer('observed', 0, [String(children)]);
                         }
+                        if (kind === 10) {
+                            const up = node => node.parentElement || (node.parentNode && node.parentNode.nodeType === 11 ? node.parentNode.host || null : null);
+                            let disabled = element.matches(':disabled');
+                            for (let node = element; !disabled && node; node = up(node)) {
+                                const stated = node.getAttribute('aria-disabled');
+                                const token = stated === null ? null : stated.replace(/[A-Z]/g, letter => letter.toLowerCase());
+                                if (token === 'true') disabled = true;
+                                if (token === 'true' || token === 'false') break;
+                            }
+                            return answer('observed', 0, [disabled ? 'true' : 'false']);
+                        }
                         if (kind === 7 || kind === 8) {
                             const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz';
                             const apostrophe = String.fromCharCode(39), quoted = String.fromCharCode(34, 39, 34);
@@ -2501,7 +2512,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 for (int at = 0; at < compared.Length; at++)
                 {
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : "text";
+                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
                 var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));

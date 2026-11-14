@@ -159,6 +159,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   From:       Visibility
         //◆   Warrants:   One visibility cell with observed true/false; absent or unknown is separate.
         //◆ BoundInference:
+        //◆   From:       DisabledState
+        //◆   Warrants:   One disabledState cell with observed true/false for the one target. Missing has no cell,
+        //◆               duplicates refuse, unreadable stays unknown.
+        //◆ BoundInference:
         //◆   From:       Text probe
         //◆   Warrants:   One boolean cell for descendant-or-self normalized value or text, with full equality or
         //◆               partial containment. Both probe sides are required. Only completed evaluation establishes

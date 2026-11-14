@@ -268,6 +268,53 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Mix native, fieldset, legend, ARIA-chain and shadow-host markup, an unrelated aria-disabled
+        //◇               value and a spaced token, then enable the native control.
+        //◇   Because:    Native :disabled decides first. Otherwise the nearest true or false decides with only A–Z
+        //◇               folded, any other value lets the walk continue, and no role gate applies.
+        [Fact]
+        public void ChromeProvider_DisabledStateReadsNativeThenTheNearestAriaDisabled_LiveAndWithoutARoleGate()
+        {
+            WithReadPage("<button id=native disabled aria-disabled=false>n</button>"
+                + "<button id=enable onclick=\"document.getElementById('native').disabled=false\">e</button>"
+                + "<fieldset disabled><legend><button id=inLegend>l</button></legend><button id=inSet>s</button>"
+                + "</fieldset><div aria-disabled=TRUE><span id=plainChild>p</span>"
+                + "<button id=reEnabled aria-disabled=false>r</button>"
+                + "<div aria-disabled=maybe><button id=throughOther>o</button></div></div>"
+                + "<button id=enabled>e</button><button id=spaced aria-disabled=' true'>s</button>"
+                + "<div id=host aria-disabled=true></div><p class=twin></p><p class=twin></p>"
+                + "<script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML="
+                + "'<button id=shadowed>x</button>';</script>", page =>
+            {
+                ProviderObservation native = Read(page, BrowserReadKind.DisabledState, "#native");
+                Assert.Equal("true", Actual(native));
+                Assert.Equal("disabledState", native.Details[0].Cells[0].Column);
+                Assert.Equal("read:observed", native.ProviderCode);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#inSet")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#inLegend")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#plainChild")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#reEnabled")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#throughOther")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#enabled")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#spaced")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#shadowed")));
+
+                ProviderObservation missing = Read(page, BrowserReadKind.DisabledState, "#absent");
+                Assert.Equal(ProviderOperationStatus.Completed, missing.Status);
+                Assert.Equal("read:target-missing", missing.ProviderCode);
+                Assert.Equal(Disposition.Absent, Assert.Single(missing.Details).Observation);
+                Assert.Empty(missing.Details[0].Cells);
+                ProviderObservation ambiguous = Read(page, BrowserReadKind.DisabledState, ".twin");
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#enable",
+                    null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#native")));
+            });
+        }
+
         [Fact]
         public void ChromeProvider_ReadSelectionKeepsRawTextValueAndFalseVisibility_AndNeverManufacturesEmptyOnGetterFailure()
         {

@@ -1401,6 +1401,107 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     MatchRule.OrdinalEquals, true), CancellationToken.None).Status);
         }
 
+        //◆ Invariant:    Require each refusal to avoid dispatch; ignoring an invalid input after admission would fail.
+        [Fact]
+        public void PageLifecycle_ComparesADisabledStateByExactEquality_AndRefusesEveryOtherShapeBeforeDispatch()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var state = new BrowserReadSelection(BrowserReadKind.DisabledState, null, null,
+                ImmutableArray<string>.Empty);
+
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "true");
+            EffectFacts held = world.Pages.Perform(world.SingleVerification(session, "#submit",
+                ImmutableArray.Create("true"), Budget, selection: state), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, held.Conclusion);
+            ComparisonCell cell = Assert.Single(Assert.Single(held.Details).Cells);
+            Assert.Equal("true", cell.ProtectedObserved);
+            Assert.Equal("true", cell.ProtectedExpected);
+            Assert.True(cell.Matched);
+            Assert.Equal(ObjectiveResultKind.Failed, world.Pages.Perform(world.SingleVerification(session,
+                "#submit", ImmutableArray.Create("false"), Budget, selection: state),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Counted(world, session, state,
+                CommandIntent.VerifyProperty, ImmutableArray.Create("false"), MatchRule.OrdinalEquals, true),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Counted(world, session, state,
+                CommandIntent.WaitCondition, ImmutableArray.Create("true"), MatchRule.OrdinalEquals, false),
+                CancellationToken.None).Conclusion);
+
+            page.OnObserve = call => ScriptedPage.NoCell("target-missing");
+            foreach (bool negated in new[] { false, true })
+            {
+                EffectFacts missing = world.Pages.Perform(Counted(world, session, state,
+                    CommandIntent.VerifyProperty, ImmutableArray.Create("true"), MatchRule.OrdinalEquals, negated),
+                    CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, missing.Status);
+                Assert.Equal(ObjectiveResultKind.Failed, missing.Conclusion);
+            }
+            Assert.Equal(6, world.Log.Count("page1.Observe:DisabledState"));
+
+            foreach (PerformRequest refused in new[]
+            {
+                Counted(world, session, state, CommandIntent.VerifyProperty, ImmutableArray.Create("true"),
+                    MatchRule.Contains, false),
+                Counted(world, session, state, CommandIntent.VerifyProperty, ImmutableArray.Create("true"),
+                    MatchRule.StartsWith, false),
+                Counted(world, session, state, CommandIntent.VerifyProperty, ImmutableArray.Create("true"),
+                    MatchRule.EqualsAsciiIgnoreCase, false),
+                Counted(world, session, state, CommandIntent.WaitCondition, ImmutableArray.Create("true"),
+                    MatchRule.OrdinalEquals, true),
+                Counted(world, session, state, CommandIntent.ObserveValue, ImmutableArray<string>.Empty,
+                    MatchRule.OrdinalEquals, false),
+                Counted(world, session, state, CommandIntent.VerifyProperty, ImmutableArray<string>.Empty,
+                    MatchRule.OrdinalEquals, false),
+                Counted(world, session, state, CommandIntent.WaitCondition, ImmutableArray.Create("true", "false"),
+                    MatchRule.OrdinalEquals, false),
+                Counted(world, session, state, CommandIntent.VerifyCollection, ImmutableArray.Create("true"),
+                    MatchRule.OrdinalEquals, false),
+                Patterned(world, session, state, ImmutableArray.Create("true"), false)
+            })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(refused, CancellationToken.None).Status);
+            foreach (string spelling in new[] { "", "TRUE", "True", "FALSE", "1", "0", " true", "true ",
+                "disabled" })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session, "#submit",
+                    ImmutableArray.Create(spelling), Budget, selection: state), CancellationToken.None).Status);
+            Assert.Equal(6, world.Log.Count("page1.Observe:DisabledState"));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Answer the first poll with the other state and only the next with the awaited one.
+        //◇   Because:    A wait that settled on its first read, or on any observed state, would conclude early.
+        [Fact]
+        public void PageLifecycle_SettlesADisabledStateWaitOnTheLaterPoll_AfterWitnessingTheOtherState()
+        {
+            var state = new BrowserReadSelection(BrowserReadKind.DisabledState, null, null,
+                ImmutableArray<string>.Empty);
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                call.Index == 1 ? "true" : "false");
+            PerformRequest enabled = new PerformRequest(session, CommandIntent.WaitCondition, "#submit", null,
+                ImmutableArray.Create("false"), null, interval, world.Cut(Budget), state, false,
+                MatchRule.OrdinalEquals, false);
+            var run = new Background<EffectFacts>(() => world.Pages.Perform(enabled, CancellationToken.None));
+            world.Clock.AwaitArmed(interval, 1);
+            world.Clock.Advance(interval);
+            EffectFacts facts = run.Result();
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.Equal(2, facts.Polls.Length);
+            Assert.False(facts.Polls[0].Satisfied);
+            Assert.True(facts.Polls[1].Satisfied);
+            ComparisonCell settled = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("false", settled.ProtectedObserved);
+            Assert.Equal("false", settled.ProtectedExpected);
+            Assert.True(settled.Matched);
+        }
+
         [Fact]
         public void PageLifecycle_SettlesASelectorCountOnlyOnACompletedObservation_NeverOnAnUnreadOne()
         {

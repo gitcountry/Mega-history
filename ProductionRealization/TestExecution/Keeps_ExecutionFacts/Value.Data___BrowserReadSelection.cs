@@ -13,10 +13,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   Warrants:   Return invariant nonnegative decimal text for all target matches before single-element rules.
     //◆               Zero, multiple and hidden matches are counts.
     //◆               It states nothing about visibility, control state or child relation.
+    //◆ BoundInference:
+    //◆   From:       DisabledState.
+    //◆   Warrants:   Return true when the one target matches :disabled, or when the nearest aria-disabled of true or
+    //◆               false, ASCII case ignored, on it or an ancestor across shadow hosts is true; otherwise false.
+    //◆               It is not Playwright's role-aware state: a non-disableable element inside an aria-disabled
+    //◆               container reads true.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial, SelectorMatchCount
+        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState
     }
     public sealed class BrowserReadSelection
     {

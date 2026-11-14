@@ -5,7 +5,7 @@ using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    A payload starts with version byte 6 and one tag byte, then exactly the fields listed here for
+    //◆ Invariant:    A payload starts with version byte 7 and one tag byte, then exactly the fields listed here for
     //◆               that tag. A changed wire format needs a new version. Value constructor order has no effect. A
     //◆               question mark denotes a presence byte (0 absent, 1 present). A bracketed condition states when a
     //◆               field is carried.
@@ -64,7 +64,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
         //◆ BoundInference:
-        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 6.
+        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 7.
         //◆   Warrants:   The header carries that reply kind. Other versions or tags return null.
         //◆   LeavesOpen: Whether the body is valid and matches the outstanding request.
         //◆ Duty:

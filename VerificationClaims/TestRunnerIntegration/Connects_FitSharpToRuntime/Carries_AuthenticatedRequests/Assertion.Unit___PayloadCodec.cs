@@ -161,10 +161,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x04), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x05), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x07), ReceiverCut));
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x04), "r"));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x06), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x08), ReceiverCut));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x06), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -400,6 +400,21 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(countedBack.ProbeText);
             Assert.Equal("3", Assert.Single(Codec.DecodeExecute(countingBytes, "id").Line.ExpectedValues));
 
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Round-trip the disabled-state selection beside the same-shaped text selection, then refuse
+            //◇               the code one past it.
+            //◇   Because:    Version 7 widens the kind range by exactly one code and adds no field for it.
+            var stateLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState, null, null, ImmutableArray<string>.Empty));
+            ImmutableArray<byte> stateBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", stateLine));
+            Assert.False(stateBytes.IsDefault);
+            Assert.Equal(textBytes.Length, stateBytes.Length);
+            BrowserReadSelection stateBack = Codec.DecodeExecute(stateBytes, "id").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.DisabledState, stateBack.Kind);
+            Assert.Null(stateBack.AttributeName);
+            Assert.Null(stateBack.ProbeValue);
+            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState + 1, null, null, ImmutableArray<string>.Empty));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
+
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
                 var each = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "it's", " x"));
@@ -565,7 +580,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x06, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x07, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);

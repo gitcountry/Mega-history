@@ -15,12 +15,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    The stream head keeps its reserved kind code. Commands row codes are their kind plus one.
         internal const int StreamHeadCode = 0;
         private const string FormatFamily = "mega-record-frames/v";
-        internal const string FormatId = FormatFamily + "7";
+        internal const string FormatId = FormatFamily + "8";
+        internal const string LatestRetainedFormatId = FormatFamily + "7";
         internal const string RetainedFormatId = FormatFamily + "6";
         internal const string PriorRetainedFormatId = FormatFamily + "5";
         internal const string EarlierRetainedFormatId = FormatFamily + "4";
         internal const string EarliestFormatId = FormatFamily + "3";
-        internal const RecordFormat WriteFormat = RecordFormat.V7;
+        internal const RecordFormat WriteFormat = RecordFormat.V8;
         //◆ Invariant:    Evidence and Commands use separate code bands.
         private const int EvidenceCodeBase = 1000;
         //◆ Invariant:    Session diagnostics requires its schema tag before Identity. The retained untagged shape is
@@ -578,7 +579,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         private static RecordFormat? Established(string stated)
         {
-            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V7;
+            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V8;
+            if (string.Equals(stated, LatestRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V7;
             if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V6;
             if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
             if (string.Equals(stated, EarlierRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
@@ -784,13 +786,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    Read selection is decoded by the stated version. V3 and V4 carry no AttributeName. V5 adds
-        //◆               Attribute and its name. V6 and later add probe texts and the widened kind range.
+        //◆               Attribute and its name. V6 and later add probe texts and the widened kind range. V8 adds
+        //◆               the disabled-state code.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
                 ? (int)BrowserReadKind.TableRow
                 : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount
+                : format == RecordFormat.V8 ? (int)BrowserReadKind.DisabledState
                 : (int)BrowserReadKind.SelectorMatchCount);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
@@ -875,7 +879,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    V3 and V4 accept intents through WaitCondition and derive the old comparison defaults. V5
-        //◆               reaches SetVerificationPoint, and V6 and V7 reach ReplaceText. Only V7 reads a pattern vector.
+        //◆               reaches SetVerificationPoint, and V6 and later reach ReplaceText. V7 and V8 read a pattern
+        //◆               vector.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -1273,7 +1278,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
-            var kind = (LifecycleFactKind)TakeCode(reader, format == RecordFormat.V7
+            var kind = (LifecycleFactKind)TakeCode(reader, format == RecordFormat.V7 || format == RecordFormat.V8
                 ? (int)LifecycleFactKind.RunnerLost : (int)LifecycleFactKind.LiveOwnershipEnded);
             var boundary = (BoundaryKind)TakeCode(reader, 6);
             var observation = (BoundaryObservationKind)TakeCode(reader, 7);
@@ -2153,14 +2158,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 activated, revision, meaning);
         }
 
-        //◆ Invariant:    Only positive V7 tails add a trailer to the framed Activation. Omitted and zero settings
-        //◆               preserve the original payload bytes.
+        //◆ Invariant:    Only positive V7 and V8 tails add a trailer to the framed Activation. Omitted and zero
+        //◆               settings preserve the original payload bytes.
         private static FrozenPolicyResolution TakeFailureTail(BinaryReader reader, RecordFormat format,
             FrozenPolicyResolution policy, long trailerBytes)
         {
             PolicyTerms terms = policy?.Terms;
             CaptureTerms capture = terms?.Capture;
-            if (format != RecordFormat.V7 || capture == null || trailerBytes != sizeof(long))
+            if ((format != RecordFormat.V7 && format != RecordFormat.V8) || capture == null
+                || trailerBytes != sizeof(long))
                 throw new InvalidDataException("The activation's failure tail trailer is invalid.");
             long ticks = reader.ReadInt64();
             if (ticks <= 0 || ticks % TimeSpan.TicksPerMillisecond != 0

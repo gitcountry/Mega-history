@@ -3809,6 +3809,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 ImmutableArray.Create(WithPatternVector(beyondCoded, 1)), 1L,
                 RecordFactPayloads.WriteFormat).Valid);
 
+            //◆ Invariant:    DisabledState is admitted only from V8, the first format whose kind range includes it.
+            byte[] stateCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            stateCoded[RetainedV5SelectionKindOffset] = (byte)BrowserReadKind.DisabledState;
+            byte[] stateCurrent = WithPatternVector(stateCoded, 1);
+            Assert.Equal(RecordFormat.V8, RecordFactPayloads.WriteFormat);
+            Assert.Equal(BrowserReadKind.DisabledState, RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(stateCurrent), 1L, RecordFormat.V8).Fact.Command.Admission.Meaning
+                .ReadSelection.Kind);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(stateCurrent), 1L,
+                RecordFormat.V7).Valid);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(stateCoded), 1L,
+                RecordFormat.V6).Valid);
+            byte[] pastState = (byte[])stateCurrent.Clone();
+            pastState[RetainedV5SelectionKindOffset] = (byte)(BrowserReadKind.DisabledState + 1);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(pastState), 1L,
+                RecordFormat.V8).Valid);
+
             //◆ Invariant:    The ReplaceText intent is admitted beginning in V6.
             byte[] replacingCoded = (byte[])RetainedV5AdmissionPayload.Clone();
             replacingCoded[RetainedV5IntentOffset] = (byte)CommandIntent.ReplaceText;
@@ -4176,7 +4193,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
                 Assert.Equal((byte)RecordFactPayloads.FormatId[RecordFactPayloads.FormatId.Length - 1],
                     older[lastCharAt]);
-                foreach (string retained in new[] { RecordFactPayloads.RetainedFormatId,
+                foreach (string retained in new[] { RecordFactPayloads.LatestRetainedFormatId,
+                    RecordFactPayloads.RetainedFormatId,
                     RecordFactPayloads.PriorRetainedFormatId, RecordFactPayloads.EarlierRetainedFormatId,
                     RecordFactPayloads.EarliestFormatId })
                 {
@@ -4770,6 +4788,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordedCommandDecode current = RecordFactPayloads.DecodeCommand(loss, 1L, RecordFormat.V7);
                 Assert.True(current.Valid);
                 Assert.Equal(LifecycleFactKind.RunnerLost, current.Fact.Lifecycle.Kind);
+                Assert.True(RecordFactPayloads.DecodeCommand(loss, 1L, RecordFormat.V8).Valid);
 
                 foreach (RecordFormat retained in new[] { RecordFormat.V3, RecordFormat.V4, RecordFormat.V5, RecordFormat.V6 })
                 {

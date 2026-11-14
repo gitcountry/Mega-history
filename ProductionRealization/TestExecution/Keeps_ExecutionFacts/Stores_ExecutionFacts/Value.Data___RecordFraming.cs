@@ -10,14 +10,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆               A corrupt frame grants no repair authority.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
-    //◆ Invariant:    Format belongs to the authenticated head of each stream. New streams write V7. V6 through V3 read
+    //◆ Invariant:    Format belongs to the authenticated head of each stream. New streams write V8. V7 through V3 read
     //◆               and extend only in their stated shape, without re-encoding accepted bytes or their chain.
     //◆ Invariant:    V3 gaps carry no origin. V4 adds origin. V5 adds single observation, attribute name and the
     //◆               associated codes. V6 adds conditional probe texts and the probe, selector-count and replacement
-    //◆               codes. V7 adds the length-framed expected pattern vector.
+    //◆               codes. V7 adds the length-framed expected pattern vector. V8 adds the disabled-state code.
     //◆ Invariant:    A field or code beyond the stated layout is damage. V6 and earlier carry no pattern vector and
     //◆               read as all-literal. Unknown versions are refused.
-    internal enum RecordFormat { V3, V4, V5, V6, V7 }
+    internal enum RecordFormat { V3, V4, V5, V6, V7, V8 }
 
     internal sealed class FrameHeadScan
     {

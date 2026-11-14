@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    Write and read IPayloadCodec's version-6 order. Refuse other versions at the header and validate
+    //◆ Invariant:    Write and read IPayloadCodec's version-7 order. Refuse other versions at the header and validate
     //◆               each enum against the same declared range in both directions.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     An explicit read and write for each field.
@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 6;
+        private const byte Version = 7;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -510,7 +510,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.SelectorMatchCount);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.DisabledState);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
@@ -524,7 +524,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.SelectorMatchCount);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.DisabledState);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
             ImmutableArray<string> columns = ReadTexts(s, r);
