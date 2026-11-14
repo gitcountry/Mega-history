@@ -265,8 +265,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A pass concludes a published record and gives its course back. Two later passes whose
-        //◆               discovered host is the released one answer Settled from that fact, making, opening and
+        //◆   Covers:     A pass concludes a published record and gives its course back. A later pass whose
+        //◆               discovered host is the released one answers Settled from that fact, making, opening and
         //◆               reading nothing. Retirement then reopens the course as the Recovery writer and sweeps
         //◆               exactly the promised frames.
         //◆   Excludes:   Real frame files. The cleanup port records the promised set it is given.
@@ -285,13 +285,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, Assert.Single(offers.Created).Closes);
             Assert.Empty(recovery.ReadRetainedBindings());
             int sourceReads = read.SourceReads;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                ReconcileAnswer released = recovery.ReconcileExecution(Request(binding, ReleasedHost),
-                    CancellationToken.None);
-                Assert.True(released.Status == ReconcileStatus.Settled, released.Status + ": " + released.Reason);
-                Assert.False(released.NativeCustodyOwed);
-            }
+            ReconcileAnswer released = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(released.Status == ReconcileStatus.Settled, released.Status + ": " + released.Reason);
+            Assert.False(released.NativeCustodyOwed);
             Assert.Single(offers.Created);
             Assert.Equal(1, offers.Created[0].Opens);
             Assert.Equal(sourceReads, read.SourceReads);
@@ -491,10 +488,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A released course whose reopen keeps answering Busy is tried once more after its first
-        //◆               Busy call's cut has ended, then withheld: Unavailable with CleanupOwed, nothing swept, no
+        //◆   Covers:     A released course whose reopen keeps answering Busy is tried again inside its first Busy
+        //◆               call's cut and once more after that cut has ended, then withheld, although that last call
+        //◆               falls inside the second Busy call's own cut: Unavailable with CleanupOwed, nothing swept, no
         //◆               handle held, and no later retirement call tries it again.
-        //◆   Excludes:   Real elapsed time. An advanceable clock ends the cuts.
+        //◆   Excludes:   Real elapsed time. An advanceable clock places the calls at 0, 6 and 11 seconds against
+        //◆               10-second cuts.
         [Fact]
         public void Retire_WithholdsAReleasedCoursesSweep_WhenItStillAnswersBusyAfterItsFirstBusyCallsCut()
         {
@@ -509,26 +508,35 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { ReconcilePending.CleanupOwed }, owed.Pending);
             Assert.Equal(2, offers.Created.Count);
 
-            clock.Advance(RetirementCut + TimeSpan.FromSeconds(1));
+            clock.Advance(TimeSpan.FromSeconds(6));
+            ReconcileAnswer inside = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(inside.Status == ReconcileStatus.Pending, inside.Status + ": " + inside.Reason);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, inside.Pending);
+            Assert.Equal(3, offers.Created.Count);
+
+            clock.Advance(TimeSpan.FromSeconds(5));
             ReconcileAnswer withheld = recovery.Retire(Cut(clock), CancellationToken.None);
             Assert.True(withheld.Status == ReconcileStatus.Unavailable, withheld.Status + ": " + withheld.Reason);
             Assert.False(withheld.NativeCustodyOwed);
             Assert.Equal(new[] { ReconcilePending.CleanupOwed }, withheld.Pending);
-            Assert.Equal(3, offers.Created.Count);
-            Assert.Equal(1, offers.Created[2].Opens);
+            Assert.Equal(4, offers.Created.Count);
+            Assert.Equal(1, offers.Created[3].Opens);
 
             ReconcileAnswer after = recovery.Retire(Cut(clock), CancellationToken.None);
             Assert.True(after.Status == ReconcileStatus.Unavailable, after.Status + ": " + after.Reason);
-            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal(4, offers.Created.Count);
             Assert.Empty(cleanup.Swept);
             Assert.Empty(recovery.ReadRetainedBindings());
         }
 
         //◆ Scope:
         //◆   Covers:     Two released courses and a retirement call whose cut ends while the first is reopened.
-        //◆               The second is not reached and stays owed. The next call sweeps both and withholds neither.
-        //◆   Excludes:   Real elapsed time. The clock is advanced as the first reopen's course is made, and both
-        //◆               releases are placed in custody as a concluding close leaves them.
+        //◆               That reopen answers Expired and the second is not reached; both stay owed with no handle
+        //◆               held. The next call reopens both, sweeps both and withholds neither.
+        //◆   Excludes:   Real elapsed time. The clock is advanced as the first reopen's course is made, so that open
+        //◆               is scripted Expired, as the real open answers when its cut has ended before it acquires
+        //◆               anything; later opens are scripted Opened. Both releases are placed in custody as a
+        //◆               concluding close leaves them.
         [Fact]
         public void Retire_KeepsAnUnreachedReleasedCourseOwed_AndSweepsItOnTheNextCall()
         {
@@ -539,6 +547,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Concluding(offers, custody, new ScriptedRecordRead(), cleanup, clock);
             ReleasedUnder(custody, Binding("exec-01", "activation-01"));
             ReleasedUnder(custody, Binding("exec-02", "activation-01"));
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Expired, RecordFault.None));
             offers.Constructing = () =>
             {
                 offers.Constructing = null;
@@ -546,13 +555,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             };
             ReconcileAnswer first = recovery.Retire(Cut(clock), CancellationToken.None);
             Assert.True(first.Status == ReconcileStatus.Pending, first.Status + ": " + first.Reason);
-            Assert.Equal("exec-01", Assert.Single(offers.Created).OpenedBinding.ExecutionId);
+            Assert.False(first.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, first.Pending);
+            ScriptedCourse expired = Assert.Single(offers.Created);
+            Assert.Equal("exec-01", expired.OpenedBinding.ExecutionId);
+            Assert.Equal(1, expired.Closes);
             Assert.Empty(cleanup.Swept);
 
+            offers.ScriptOpen(ScriptedCourse.Opened());
             ReconcileAnswer second = recovery.Retire(Cut(clock), CancellationToken.None);
             Assert.True(second.Status == ReconcileStatus.Settled, second.Status + ": " + second.Reason);
-            Assert.Equal(2, offers.Created.Count);
-            Assert.Equal("exec-02", offers.Created[1].OpenedBinding.ExecutionId);
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal("exec-01", offers.Created[1].OpenedBinding.ExecutionId);
+            Assert.Equal("exec-02", offers.Created[2].OpenedBinding.ExecutionId);
             Assert.Equal(2, cleanup.Swept.Count);
             Assert.Empty(recovery.ReadRetainedBindings());
         }
