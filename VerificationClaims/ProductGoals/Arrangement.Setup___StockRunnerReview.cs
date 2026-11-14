@@ -42,9 +42,11 @@ namespace Mega.Tests.ProductGoals
             if (!File.Exists(report)) throw new InvalidOperationException("the final-wait report was never written");
         }
 
-        //◆ Scope:        Follow the actual cursor over one fixed source until it ends.
+        //◆ Scope:        Follow the actual cursor until it ends. Each Found or Partial page's answer goes to the
+        //◆               caller's own checks, if any, before its rows are kept; this judges no source itself.
         internal static List<JsonElement> ReadTimeline(StockRunnerCase runnerCase,
-            Dictionary<string, string> environment, string executionId, string activationId)
+            Dictionary<string, string> environment, string executionId, string activationId,
+            Action<JsonElement> eachPage = null)
         {
             var timeline = new List<JsonElement>();
             string after = null;
@@ -63,6 +65,7 @@ namespace Mega.Tests.ProductGoals
                     string status = answer.GetProperty("status").GetString();
                     if (status != "Found" && status != "Partial")
                         throw new InvalidOperationException("an unhealthy rows page: " + status);
+                    if (eachPage != null) eachPage(answer);
                     JsonElement timelineElement = answer.GetProperty("timeline");
                     if (timelineElement.ValueKind != JsonValueKind.Null)
                         foreach (JsonElement entry in timelineElement.EnumerateArray()) timeline.Add(entry.Clone());
