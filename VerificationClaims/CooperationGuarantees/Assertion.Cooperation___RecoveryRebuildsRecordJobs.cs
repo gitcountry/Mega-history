@@ -8,6 +8,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
@@ -1339,7 +1340,8 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               to wrap that same real factory, so the record underneath is real either way.
         private static IRecovery Spine(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
             IVideoProcessing encoder, IVideoRetirement retirement = null, IRecordCourseFactory courses = null,
-            IRepresentationQualification qualifier = null, IQualificationRetirement qualifierRetirement = null)
+            IRepresentationQualification qualifier = null, IQualificationRetirement qualifierRetirement = null,
+            IHostObservation host = null)
         {
             var options = new WorkerOptions(course.Root, course.RootPath, 16, course.PublicationRoot, course.Clock);
             WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, courses ?? facts.Courses,
@@ -1348,7 +1350,7 @@ namespace Mega.Tests.CooperationGuarantees
                 retirement ?? new ControlledVideoRetirement(), qualifier ?? new UnstartedQualification(),
                 qualifierRetirement ?? new ControlledQualificationRetirement(),
                 ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
-                new ControlledHostClock(course.Activation().Host));
+                host ?? new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }

@@ -7,9 +7,11 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -19,8 +21,10 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:        Checks how recovery passes share and keep each course's one media attempt through the real
-    //◆               Record: one worker qualifies two executions' stills in turn, and a completed job's held
-    //◆               verification is collected and frees the encoder whatever became of its shared input.
+    //◆               Record: one worker qualifies two executions' stills in turn, a completed job's held
+    //◆               verification is collected and frees the encoder whatever became of its shared input, and a
+    //◆               still's artifact or gap whose write went unacknowledged is written again, exactly, on a course
+    //◆               held until that write is accepted.
     public sealed partial class RecoveryRebuildsRecordJobsCooperationTest
     {
         private const string StillId = "still-recovered-1";
@@ -429,6 +433,284 @@ namespace Mega.Tests.CooperationGuarantees
                         && (jobId == null || string.Equals(Job, jobId, StringComparison.Ordinal));
                 }
             }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One worker over the real Record and the real qualifier, and one execution with one still
+        //◆               whose qualified artifact's first write answers Uncertain after the real record committed it.
+        //◆               The course stays owned, the worker clock moves on, and the same artifact is written again
+        //◆               before anything else for that still: the record answers Existing, no second qualification
+        //◆               is asked, the one artifact row carries the first observation and the execution settles.
+        //◆   Excludes:   Native encoding and a real owner process: the encoder and host readings are controlled.
+        [Fact]
+        public void Recovery_WritesTheSameStillArtifactAgainOnItsCourse_WhenItsLandedAcknowledgementIsLost()
+        {
+            Assert.Equal(FactWriteStatus.Existing, LostStillWrite("RecoveryLandedStillArtifact", true, 48));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same execution, whose still artifact's first write answers Uncertain without reaching
+        //◆               the real record. The same artifact is written again and the record answers Committed.
+        //◆   Excludes:   Native encoding and a real owner process: the encoder and host readings are controlled.
+        [Fact]
+        public void Recovery_WritesTheSameStillArtifactAgainOnItsCourse_WhenItsUnlandedAcknowledgementIsLost()
+        {
+            Assert.Equal(FactWriteStatus.Committed, LostStillWrite("RecoveryUnlandedStillArtifact", false, 48));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same execution with a still wider than the frozen frame width, which the real qualifier
+        //◆               refuses as over its bound, so recovery authors a gap. That gap's first write answers
+        //◆               Uncertain without reaching the real record, and the worker clock then moves on. The same gap,
+        //◆               of the first observation, is written again and committed, with no second qualification.
+        //◆   Excludes:   Native encoding and a real owner process: the encoder and host readings are controlled.
+        [Fact]
+        public void Recovery_WritesTheSameStillGapAgainOnItsCourse_WhenItsAcknowledgementIsLostAndTheClockMoves()
+        {
+            Assert.Equal(FactWriteStatus.Committed, LostStillWrite("RecoveryUnlandedStillGap", false, 1300));
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Drive one execution with one still of the given width to its settlement while the first
+        //◆               write of that still's artifact or gap answers Uncertain. Check that the course stays owned at
+        //◆               that answer, then move the worker clock on, and check that no qualification is asked after
+        //◆               the loss and that every later write and the one durable row carry the first authored
+        //◆               observation. Answer the status of the write that followed the lost one.
+        private static FactWriteStatus LostStillWrite(string caseName, bool lands, int width)
+        {
+            FactWriteStatus retried = FactWriteStatus.Unavailable;
+            new ReadSelectionRecordCourse(caseName).Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                string input;
+                Stilled(course, facts, Color.SeaGreen, width, 24, out input);
+                var lost = new LostStillAcknowledgement(facts.Courses, lands);
+                var clock = new MovedHostClock(new ControlledHostClock(course.Activation().Host));
+                EvidenceBytesOffer bytes = EvidenceBytesBox.Create(
+                    new EvidenceBytesOptions(course.RootPath, course.Clock), EvidenceBytesBox.CreateJpegRules());
+                var qualifier = new CountedQualification(bytes.Qualification);
+                IRecovery recovery = Spine(course, facts, new ControlledEncoder(new byte[] { 8, 8, 8, 8, 8, 8, 8, 8 }),
+                    courses: lost, qualifier: qualifier, qualifierRetirement: bytes.Retirement, host: clock);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    var answered = new List<string>();
+                    int asked = -1;
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    for (int pass = 0; pass < SharedPasses && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        ReconcileAnswer answer = recovery.ReconcileExecution(
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+                        reached = answer.Status;
+                        answered.Add(answer.Status + ": " + answer.Reason);
+                        if (asked < 0 && lost.Written.Count != 0)
+                        {
+                            Assert.True(reached == ReconcileStatus.Unavailable, "the pass whose still write answered"
+                                + " Uncertain answered " + reached + ": " + answer.Reason);
+                            Owned(course, facts);
+                            asked = qualifier.Asks;
+                            clock.Ahead = TimeSpan.FromMinutes(5);
+                            continue;
+                        }
+                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                            "a pass answered " + reached + ": " + string.Join(" | ", answered));
+                    }
+                    Assert.True(asked >= 0, "no write of the still was made: " + string.Join(" | ", answered));
+                    Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
+                        + SharedPasses + " passes: " + string.Join(" | ", answered));
+                    Assert.True(qualifier.Asks == asked, "the still was qualified again after its write was lost: "
+                        + asked + " asks before the loss, " + qualifier.Asks + " in all");
+                    Assert.Equal(2, lost.Written.Count);
+                    ObservationTime first = lost.Written[0];
+                    Assert.True(SameObservation(first, lost.Written[1]), "the still's write after the loss carried"
+                        + " another observation than its first");
+                    ObservationTime durable = width > 1280
+                        ? Assert.Single(PersistedRows(course, facts), row => row.Gap != null
+                            && row.Gap.Origin == EvidenceSourceKind.VerificationStills).Gap.Observed
+                        : Assert.Single(PersistedArtifacts(course, facts), row => row.JobId == null).Observed;
+                    Assert.True(SameObservation(first, durable), "the durable still row carries another observation"
+                        + " than the first one authored");
+                    retried = lost.Retried;
+                }
+                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            });
+            return retried;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       The origin's own deny-writer read answering Busy.
+        //◆   Warrants:   A writer still holds this execution's record course.
+        private static void Owned(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
+        {
+            SourceRead sources = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                CancellationToken.None);
+            Assert.True(sources.Status == RecordReadStatus.Read,
+                "the record's own source read answered " + sources.Status + "/" + sources.Fault);
+            ReleaseRead exclusion = facts.Read.ReadReleasedHandoff(course.Binding, sources.Commands,
+                course.Cut(), CancellationToken.None);
+            Assert.True(exclusion.Status == ReleaseReadStatus.Busy, "the course was given back while its still"
+                + " write stood unacknowledged: the origin's deny-writer read answered " + exclusion.Status);
+        }
+
+        private static bool SameObservation(ObservationTime first, ObservationTime other)
+        {
+            return first != null && other != null
+                && string.Equals(first.ClockDomain, other.ClockDomain, StringComparison.Ordinal)
+                && first.ReceiptTick == other.ReceiptTick && first.UtcBefore == other.UtcBefore
+                && first.UtcAfter == other.UtcAfter;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The real course factory and work port, except that the first still artifact or still gap
+        //◆               written through them answers Uncertain: after the real record committed it when it lands,
+        //◆               or without asking the real record when it does not. Each still write's observation, and the
+        //◆               real answer to the write after the lost one, are kept for the case.
+        //◆   Excludes:   Every other call and stream, which reach the real course untouched.
+        private sealed class LostStillAcknowledgement : IRecordCourseFactory
+        {
+            private readonly IRecordCourseFactory _real;
+            private readonly bool _lands;
+
+            internal LostStillAcknowledgement(IRecordCourseFactory real, bool lands) { _real = real; _lands = lands; }
+
+            internal List<ObservationTime> Written { get; } = new List<ObservationTime>();
+            internal FactWriteStatus Retried { get; private set; } = FactWriteStatus.Unavailable;
+
+            public void Create(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+                out IRecordWork work)
+            {
+                IRecordWork real;
+                _real.Create(out control, out commands, out capture, out real);
+                work = real == null ? null : new LosingWork(this, real);
+            }
+
+            private FactWriteAnswer Write(ObservationTime observed, Func<FactWriteAnswer> write)
+            {
+                Written.Add(observed);
+                if (Written.Count == 1)
+                {
+                    if (_lands) Committed("the still write whose acknowledgement is lost", write());
+                    return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Unestablished, null);
+                }
+                FactWriteAnswer answer = write();
+                if (Written.Count == 2) Retried = answer.Status;
+                return answer;
+            }
+
+            private sealed class LosingWork : IRecordWork
+            {
+                private readonly LostStillAcknowledgement _gate;
+                private readonly IRecordWork _real;
+
+                internal LosingWork(LostStillAcknowledgement gate, IRecordWork real) { _gate = gate; _real = real; }
+
+                public FactWriteAnswer RecordArtifact(QualifiedArtifact artifact, MonotonicCut cut,
+                    CancellationToken cancellation)
+                {
+                    if (artifact == null || artifact.JobId != null)
+                        return _real.RecordArtifact(artifact, cut, cancellation);
+                    return _gate.Write(artifact.Observed, () => _real.RecordArtifact(artifact, cut, cancellation));
+                }
+
+                public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
+                {
+                    if (gap == null || gap.Origin != EvidenceSourceKind.VerificationStills)
+                        return _real.RecordGap(gap, cut, cancellation);
+                    return _gate.Write(gap.Observed, () => _real.RecordGap(gap, cut, cancellation));
+                }
+
+                public FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.RecordProgress(progress, cut, cancellation); }
+
+                public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.RecordAbsence(absence, cut, cancellation); }
+
+                public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
+                    out RecordFault fault)
+                { return _real.EstablishExistingEvidence(cut, cancellation, out fault); }
+
+                public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
+                    MonotonicCut cut, CancellationToken cancellation)
+                { return _real.RecordRecoveredLifecycle(fact, terminal, cut, cancellation); }
+
+                public FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.CloseRecoveredRecording(closure, cut, cancellation); }
+
+                public FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.CloseRecoveredCapture(closure, cut, cancellation); }
+
+                public FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.DefineRecoveredJob(job, cut, cancellation); }
+
+                public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.BindRecoveredHandoff(handoff, cut, cancellation); }
+
+                public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.Finalize(finalized, cut, cancellation); }
+
+                public FactWriteAnswer RecordPublication(PublicationFact publication, MonotonicCut cut,
+                    CancellationToken cancellation)
+                { return _real.RecordPublication(publication, cut, cancellation); }
+
+                public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
+                    MonotonicCut cut, CancellationToken cancellation)
+                { return _real.CopyStablePrefixes(commands, evidence, stage, cut, cancellation); }
+            }
+        }
+
+        //◆ Scope:        The real qualifier, with a count of the asks that reach it.
+        private sealed class CountedQualification : IRepresentationQualification
+        {
+            private readonly IRepresentationQualification _real;
+
+            internal CountedQualification(IRepresentationQualification real) { _real = real; }
+
+            internal int Asks { get; private set; }
+
+            public QualificationResult QualifyRepresentation(QualificationRequest request,
+                CancellationToken cancellation)
+            {
+                Asks++;
+                return _real.QualifyRepresentation(request, cancellation);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The controlled host readings, with the worker clock's reading moved on by the case.
+        //◆   Excludes:   Any process or machine reading of its own, which reach the controlled host unchanged.
+        private sealed class MovedHostClock : IHostObservation
+        {
+            private readonly ControlledHostClock _host;
+
+            internal MovedHostClock(ControlledHostClock host) { _host = host; }
+
+            internal TimeSpan Ahead { get; set; }
+
+            public ClockReading ReadClock()
+            {
+                ClockReading read = _host.ReadClock();
+                ObservationTime at = read.Observed;
+                return new ClockReading(read.Timestamp, new ObservationTime(at.ClockDomain, at.SourceKnown,
+                    at.SourceTick, at.ReceiptTick, at.UtcDisposition, at.UtcBefore + Ahead, at.UtcAfter + Ahead,
+                    at.Shape, at.Precision));
+            }
+
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
+                CancellationToken cancellation)
+            { return _host.ObserveProcesses(request, cancellation); }
+
+            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+            { return _host.SampleMachine(request, cancellation); }
         }
     }
 }
