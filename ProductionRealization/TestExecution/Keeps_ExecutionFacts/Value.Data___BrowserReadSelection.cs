@@ -28,7 +28,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     {
         public BrowserReadSelection(BrowserReadKind kind, string keyColumn, string rowKey,
             ImmutableArray<string> columns, string attributeName = null,
-            string probeValue = null, string probeText = null)
+            string probeValue = null, string probeText = null, string keyElement = null)
         {
             Kind = kind;
             KeyColumn = keyColumn;
@@ -37,6 +37,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             AttributeName = attributeName;
             ProbeValue = probeValue;
             ProbeText = probeText;
+            KeyElement = keyElement;
         }
 
         public BrowserReadKind Kind { get; }
@@ -49,6 +50,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               supplies it to both sides of the predicate.
         public string ProbeValue { get; }
         public string ProbeText { get; }
+        //◆ Precondition: Only a table row may name a key element, the author's selector text, and then it names no
+        //◆               RowKey.
+        public string KeyElement { get; }
 
         public static readonly BrowserReadSelection None = new BrowserReadSelection(BrowserReadKind.None,
             null, null, ImmutableArray<string>.Empty);

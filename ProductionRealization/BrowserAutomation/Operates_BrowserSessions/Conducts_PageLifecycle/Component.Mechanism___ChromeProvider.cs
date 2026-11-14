@@ -2354,7 +2354,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     || selection.Kind == BrowserReadKind.TextProbePartial);
                 if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault
                     || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)
-                    || probe && (selection.ProbeValue == null || selection.ProbeText == null)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
+                    || probe && (selection.ProbeValue == null || selection.ProbeText == null)
+                    || selection.KeyElement != null && (selection.Kind != BrowserReadKind.TableRow
+                        || selection.KeyElement.Length == 0)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
@@ -2366,29 +2368,32 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         Pass probe sides as values and quote them as XPath data with bounded concat, never as
             //◆               executable JavaScript. Keep two concat arguments even without an apostrophe. Request the
             //◆               engine’s boolean result.
-                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText}) => {
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText, keyElement, tables}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
+                    const shown = node => {
+                        const style = getComputedStyle(node), box = node.getBoundingClientRect();
+                        return node.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
+                    };
                     try {
                         if (kind === 9) {
                             const matched = targets.length;
                             if (!Number.isInteger(matched) || matched < 0) return answer('query-unreadable');
                             return answer('observed', 0, [String(matched)]);
                         }
-                        if (targets.length === 0) return answer('target-missing');
-                        if (targets.length !== 1) return answer('target-duplicate');
-                        const element = targets[0];
+                        const keyed = kind === 4 && typeof keyElement === 'string';
+                        const found = keyed ? tables : targets;
+                        if (found.length === 0) return answer('target-missing');
+                        if (found.length !== 1) return answer('target-duplicate');
+                        const element = found[0];
+                        if (keyed && (!element.isConnected || targets.some(key => !element.contains(key)))) return answer('snapshot-unstable');
                         if (kind === 1) return answer('observed', 0, [text(element)]);
                         if (kind === 2) {
                             if (!['INPUT','SELECT','TEXTAREA'].includes(element.tagName)) return answer('control-unsupported');
                             const value = element.value;
                             return typeof value === 'string' ? answer('observed', 0, [value]) : answer('query-unreadable');
                         }
-                        if (kind === 3) {
-                            const style = getComputedStyle(element), box = element.getBoundingClientRect();
-                            const visible = element.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
-                            return answer('observed', 0, [visible ? 'true' : 'false']);
-                        }
+                        if (kind === 3) return answer('observed', 0, [shown(element) ? 'true' : 'false']);
                         if (kind === 5) {
                             const attribute = element.getAttribute(attributeName);
                             if (attribute === null) return answer('attribute-absent', 0);
@@ -2435,9 +2440,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             return answer('observed', 0, [held ? 'true' : 'false']);
                         }
                         if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
-                        const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]';
+                        const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]', cellSelector = 'th,td,[role=columnheader],[role=cell]';
                         const rows = Array.from(element.querySelectorAll(rowSelector)).filter(row => row.closest(tableSelector) === element);
-                        const cells = row => Array.from(row.querySelectorAll('th,td,[role=columnheader],[role=cell]')).filter(cell => cell.closest(rowSelector) === row && cell.closest(tableSelector) === element);
+                        const cells = row => Array.from(row.querySelectorAll(cellSelector)).filter(cell => cell.closest(rowSelector) === row && cell.closest(tableSelector) === element);
                         const header = cell => cell.tagName === 'TH' || cell.getAttribute('role') === 'columnheader';
                         const spans = cell => ['colspan','rowspan','aria-colspan','aria-rowspan'].some(name => cell.hasAttribute(name) && cell.getAttribute(name) !== '1');
                         let headerRow = null, headers = null;
@@ -2455,12 +2460,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (keyIndex < 0) return answer('key-column-missing');
                         const indices = columns.map(column => headers.indexOf(column));
                         if (indices.some(index => index < 0)) return answer('column-missing');
+                        const holders = keyed ? targets.filter(shown).map(key => key.closest(cellSelector)) : [];
                         let matched = null, ordinal = -1, at = 0;
                         for (const row of rows) {
                             if (row === headerRow) continue;
                             const own = cells(row);
                             if (own.length !== headers.length) return answer('row-shape-unsupported');
-                            if (text(own[keyIndex]) === rowKey) {
+                            const held = keyed ? holders.filter(holder => holder === own[keyIndex]).length : text(own[keyIndex]) === rowKey ? 1 : 0;
+                            if (held > 1) return answer('key-duplicate');
+                            if (held === 1) {
                                 if (matched !== null) return answer('row-duplicate');
                                 matched = own; ordinal = at;
                             }
@@ -2470,8 +2478,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
+                //◆ Invariant:    A row keyed by element first resolves the authored table matches as handles, then
+                //◆               evaluates the key elements scoped to the authored target against them. A detached
+                //◆               table or a key outside it answers snapshot-unstable. A second keyless match appearing
+                //◆               between the two calls is not seen. Every handle is released on every exit, including a
+                //◆               late first answer. Only a visible key whose closest cell is a data row's key-column
+                //◆               cell keys that row; two in one cell refuse.
+                bool keyed = selection.Kind == BrowserReadKind.TableRow && selection.KeyElement != null;
+                Task<IReadOnlyList<IElementHandle>> found = null;
+                if (keyed)
+                {
+                    found = _owner.Run(() => Target(authoredTarget).ElementHandlesAsync());
+                    Ended located = _owner.Await(found, cut, cancellation);
+                    if (located != Ended.Completed)
+                    {
+                        Unsettled(found);
+                        Release(found, null);
+                        return Observation(located == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty);
+                    }
+                    if (found.Status != TaskStatus.RanToCompletion) return Observation(Classify(found.Exception, cut), ImmutableArray<CommandDetail>.Empty, "read:query-unreadable");
+                    ProviderOperationStatus held = Admitted(cut, cancellation);
+                    if (held == ProviderOperationStatus.Completed) held = Lost();
+                    if (held != ProviderOperationStatus.Completed)
+                    {
+                        Release(found, null);
+                        return Observation(held, ImmutableArray<CommandDetail>.Empty);
+                    }
+                }
                 //◆ Invariant:    Playwright passes one argument object; authored values are data, including the
-                //◆               attribute name.
+                //◆               attribute name and key element.
                 var inputs = new Dictionary<string, object>
                 {
                     { "kind", (int)selection.Kind },
@@ -2480,12 +2515,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     { "columns", selection.Columns.ToArray() },
                     { "attributeName", selection.AttributeName },
                     { "probeValue", selection.ProbeValue },
-                    { "probeText", selection.ProbeText }
+                    { "probeText", selection.ProbeText },
+                    { "keyElement", selection.KeyElement },
+                    { "tables", keyed ? found.Result : null }
                 };
-                //◆ Invariant:    Read through the same locator grammar as acts. One atomic evaluation receives matched
-                //◆               nodes and establishes absent, ambiguous or unreadable separately.
-                Task<JsonElement> read = _owner.Run(() => Target(authoredTarget).EvaluateAllAsync<JsonElement>(script, inputs));
+                //◆ Invariant:    Read through the same locator grammar as acts. The driver queries the matches, then
+                //◆               evaluates the script over those nodes in a second page call; the script sees them as
+                //◆               they are then, even if detached. It establishes absent, ambiguous or unreadable
+                //◆               separately.
+                Task<JsonElement> read = _owner.Run(() => (keyed ? Target(authoredTarget).Locator(selection.KeyElement, null)
+                    : Target(authoredTarget)).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
+                if (keyed) Release(found, read);
                 if (ended != Ended.Completed) Unsettled(read);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
                 if (ended == Ended.Cancelled) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty);
@@ -2503,7 +2544,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool observed = code == "observed";
                 bool attributeAbsent = code == "attribute-absent";
                 bool missing = code == "target-missing" || code == "header-missing" || code == "key-column-missing" || code == "column-missing" || code == "row-missing";
-                bool refused = code == "target-duplicate" || code == "control-unsupported" || code == "table-unsupported" || code == "table-span-unsupported" || code == "header-duplicate" || code == "header-unsupported" || code == "row-shape-unsupported" || code == "row-duplicate";
+                bool refused = code == "target-duplicate" || code == "control-unsupported" || code == "table-unsupported" || code == "table-span-unsupported" || code == "header-duplicate" || code == "header-unsupported" || code == "row-shape-unsupported" || code == "row-duplicate" || code == "key-duplicate";
                 int count = selection.Kind == BrowserReadKind.TableRow ? selection.Columns.Length : 1;
                 if (attributeAbsent && selection.Kind != BrowserReadKind.Attribute) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
                 if ((observed || attributeAbsent) && (row < 0 || values.GetArrayLength() != (observed ? count : 0))) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
@@ -2515,7 +2556,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
-                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
+                var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey ?? selection.KeyElement : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));
                 return Observation(observed || missing || attributeAbsent ? ProviderOperationStatus.Completed : refused ? ProviderOperationStatus.Failed : ProviderOperationStatus.CompletionUnknown, ImmutableArray.Create(detail), "read:" + code);
             }
 
@@ -2859,6 +2900,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private void Unsettled(Task call)
             {
                 lock (_owner._gate) _unsettled = call;
+            }
+
+            //◆ Duty:
+            //◆   Actor:      Provider
+            //◆   Do:         Once the handle call and any later read have ended, release every handle it returned
+            //◆               through owned SDK calls, including late answers.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Run the release continuation asynchronously.
+            //◇   Because:    It issues SDK calls, which should not run inline on a thread completing an SDK task.
+            private void Release(Task<IReadOnlyList<IElementHandle>> found, Task read)
+            {
+                _owner.Own(Task.WhenAll(found, read ?? found).ContinueWith(ended =>
+                {
+                    if (found.Status != TaskStatus.RanToCompletion) return;
+                    foreach (IElementHandle handle in found.Result) _owner.Run(() => handle.DisposeAsync().AsTask());
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default));
             }
 
             //◆ Invariant:    Every count, act and read uses the SDK locator over unchanged authored text.

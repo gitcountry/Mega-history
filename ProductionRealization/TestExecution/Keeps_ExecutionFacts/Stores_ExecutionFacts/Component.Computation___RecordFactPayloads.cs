@@ -777,6 +777,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
+            //◆ Invariant:    Only table rows carry the key element text.
+            if (value.Kind == BrowserReadKind.TableRow) Put(writer, value.KeyElement);
+            else if (value.KeyElement != null)
+                throw new InvalidDataException("A recorded key element names no table row.");
             //◆ Invariant:    Only text probes carry the two probe texts.
             if (!Probe(value.Kind)) return;
             if (value.ProbeValue == null || value.ProbeText == null)
@@ -787,7 +791,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    Read selection is decoded by the stated version. V3 and V4 carry no AttributeName. V5 adds
         //◆               Attribute and its name. V6 and later add probe texts and the widened kind range. V8 adds
-        //◆               the disabled-state code.
+        //◆               the disabled-state code and a table row's key element.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
@@ -801,8 +805,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             ImmutableArray<string> columns = TakeTexts(reader, cap);
             string attributeName = format == RecordFormat.V3 || format == RecordFormat.V4
                 ? null : TakeText(reader, cap);
+            string keyElement = format == RecordFormat.V8 && kind == BrowserReadKind.TableRow
+                ? TakeText(reader, cap) : null;
             if (format == RecordFormat.V3 || format == RecordFormat.V4 || format == RecordFormat.V5 || !Probe(kind))
-                return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
+                return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName,
+                    keyElement: keyElement);
             //◆ Precondition: A decoded text probe needs both sides of its predicate.
             string probeValue = TakeText(reader, cap);
             string probeText = TakeText(reader, cap);

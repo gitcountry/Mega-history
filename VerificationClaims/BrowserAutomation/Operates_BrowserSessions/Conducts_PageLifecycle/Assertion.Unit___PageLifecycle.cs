@@ -1502,6 +1502,50 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(settled.Matched);
         }
 
+        //◆ Invariant:    Require each refusal to avoid dispatch; ignoring an invalid input after admission would fail.
+        [Fact]
+        public void PageLifecycle_KeysATableRowByExactlyOneOfRowKeyOrKeyElement_AndRefusesEveryOtherKeyingBeforeDispatch()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            ImmutableArray<string> result = ImmutableArray.Create("Result");
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "Approved");
+            var keyed = new BrowserReadSelection(BrowserReadKind.TableRow, "Employee", null, result,
+                keyElement: "text=\"Ada\"");
+            Assert.Equal(ObjectiveResultKind.Succeeded,
+                world.Pages.Perform(Collected(world, session, keyed), CancellationToken.None).Conclusion);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(Collected(world, session,
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Employee", "Ada", result)),
+                CancellationToken.None).Conclusion);
+            Assert.Equal(2, world.Log.Count("page1.Observe:TableRow"));
+
+            foreach (BrowserReadSelection refused in new[]
+            {
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Employee", "Ada", result, keyElement: "text=\"Ada\""),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Employee", null, result),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Employee", null, result, keyElement: ""),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, result, keyElement: "text=\"Ada\"")
+            })
+                Assert.Equal(EffectStatus.Refused,
+                    world.Pages.Perform(Collected(world, session, refused), CancellationToken.None).Status);
+            Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session, "#status",
+                ImmutableArray.Create("Approved"), Budget, selection: new BrowserReadSelection(
+                    BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty, keyElement: "text=\"Ada\"")),
+                CancellationToken.None).Status);
+            Assert.Equal(2, world.Log.Count("page1.Observe:TableRow"));
+            Assert.Equal(0, world.Log.Count("page1.Observe:TextContent"));
+        }
+
+        private static PerformRequest Collected(PageLifecycleWorld world, SessionRef session,
+            BrowserReadSelection selection)
+        {
+            return new PerformRequest(session, CommandIntent.VerifyCollection, "#pay", null,
+                ImmutableArray.Create("Approved"), null, TimeSpan.Zero, world.Cut(Budget), selection, true,
+                MatchRule.OrdinalEquals, false);
+        }
+
         [Fact]
         public void PageLifecycle_SettlesASelectorCountOnlyOnACompletedObservation_NeverOnAnUnreadOne()
         {

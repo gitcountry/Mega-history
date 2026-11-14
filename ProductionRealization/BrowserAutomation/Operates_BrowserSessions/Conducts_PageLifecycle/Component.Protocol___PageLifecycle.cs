@@ -668,8 +668,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read == null || read.Columns.IsDefault) return false;
             if (read.Kind == BrowserReadKind.TableRow)
             {
+                //◆ Invariant:    A row is keyed by exactly one of a whole-cell RowKey or a nonempty key element.
                 if (request.Intent != CommandIntent.VerifyCollection || string.IsNullOrEmpty(read.KeyColumn)
-                    || read.RowKey == null || read.Columns.Length == 0 || read.Columns.Length != request.ExpectedValues.Length) return false;
+                    || (read.RowKey == null) == (read.KeyElement == null) || read.KeyElement == ""
+                    || read.Columns.Length == 0 || read.Columns.Length != request.ExpectedValues.Length) return false;
                 for (int at = 0; at < read.Columns.Length; at++)
                 {
                     if (string.IsNullOrEmpty(read.Columns[at])) return false;
@@ -679,7 +681,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             else
             {
-                if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                if (read.KeyColumn != null || read.RowKey != null || read.KeyElement != null
+                    || read.Columns.Length != 0) return false;
                 //◆ Invariant:    A text probe has the owner’s fixed true expectation. A supplied expected value is
                 //◆               refused.
                 if (request.Intent == CommandIntent.VerifyProperty && Probe(read))

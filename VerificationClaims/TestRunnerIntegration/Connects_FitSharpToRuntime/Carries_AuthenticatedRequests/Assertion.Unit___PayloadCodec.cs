@@ -415,6 +415,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState + 1, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
 
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Round-trip a row keyed by element, then refuse a key element on a text selection.
+            //◇   Because:    Version 7 carries the key element text only for a table row, in place of no row key.
+            var keyedLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#t", "k", ImmutableArray.Create("v"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TableRow, "Id", null, ImmutableArray.Create("Name"), keyElement: "text=\"Ada\""));
+            ImmutableArray<byte> keyedBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", keyedLine));
+            Assert.False(keyedBytes.IsDefault);
+            BrowserReadSelection keyedBack = Codec.DecodeExecute(keyedBytes, "id").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.TableRow, keyedBack.Kind);
+            Assert.Equal("Id", keyedBack.KeyColumn);
+            Assert.Null(keyedBack.RowKey);
+            Assert.Equal("text=\"Ada\"", keyedBack.KeyElement);
+            Assert.Equal(new[] { "Name" }, keyedBack.Columns.ToArray());
+            Assert.Null(Codec.DecodeExecute(textBytes, "id").Line.ReadSelection.KeyElement);
+            var misplacedKey = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty, keyElement: "k"));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", misplacedKey)).IsDefault);
+
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
                 var each = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty, null, "it's", " x"));

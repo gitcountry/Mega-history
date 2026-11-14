@@ -14,10 +14,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               Execution?(Binding), ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
     //◆               2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent,
     //◆               OperationTimeout?(TimeSpan), Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields,
-    //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a text
-    //◆               probe] ProbeValue, ProbeText), SingleObservationRequested, Match, Negated,
-    //◆               ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count)). Intent reaches
-    //◆               ReplaceText without adding another field.
+    //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a table
+    //◆               row] KeyElement, [Kind is a text probe] ProbeValue, ProbeText), SingleObservationRequested, Match,
+    //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count)). Intent
+    //◆               reaches ReplaceText without adding another field.
     //◆               3 End: Binding?(Binding), SupportedCompletionFailed.
     //◆               4 AwaitRelease: Binding?(Binding), TerminalIdentity.
     //◆               129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.

@@ -3983,6 +3983,44 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Round-trip a keyed and a whole-cell table row through the current builder and V8 decoder.
+        //◇   Because:    Only a table row carries the key element, beside the RowKey it replaces.
+        [Fact]
+        public void KeyElement_RoundTripsForATableRowAtV8_AndTheWriterRefusesItOnAnyOtherKind()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-key-element"))
+            {
+                foreach (string rowKey in new[] { null, "row-3" })
+                {
+                    string keyElement = rowKey == null ? "text=\"Ada\"" : null;
+                    CommandAdmission admission = arrangement.CollectingAdmission("adm-key", 1L, "#grid",
+                        new BrowserReadSelection(BrowserReadKind.TableRow, "Id", rowKey, ImmutableArray.Create("Name"),
+                            keyElement: keyElement));
+                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(Built(admission), 1L,
+                        RecordFormat.V8);
+                    Assert.True(decoded.Valid);
+                    BrowserReadSelection back = decoded.Fact.Command.Admission.Meaning.ReadSelection;
+                    Assert.Equal(BrowserReadKind.TableRow, back.Kind);
+                    Assert.Equal("Id", back.KeyColumn);
+                    Assert.Equal(rowKey, back.RowKey);
+                    Assert.Equal(keyElement, back.KeyElement);
+                    Assert.Equal(new[] { "Name" }, back.Columns);
+                }
+                CommandAdmission misplaced = arrangement.CollectingAdmission("adm-bad", 1L, "#grid",
+                    new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "id",
+                        keyElement: "text=\"Ada\""));
+                Assert.Throws<InvalidDataException>(() => Built(misplaced));
+            }
+        }
+
+        private static ImmutableArray<byte> Built(CommandAdmission admission)
+        {
+            var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,
+                ContinuationKind.Continue, 0, admission.Revision);
+            return RecordFactPayloads.BuildCommand(CommandFactKind.Admission, fact, null);
+        }
+
         private static byte[] RetainedStreamWithPayload(RecordCourseArrangement arrangement,
             ActivationSnapshot activation, byte[] payload, byte version)
         {

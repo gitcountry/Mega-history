@@ -390,6 +390,95 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        private static ProviderObservation Keyed(IProviderPage page, string target, string keyColumn, string keyElement,
+            params string[] columns)
+        {
+            return page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, keyColumn, null,
+                ImmutableArray.Create(columns), keyElement: keyElement), target, Cut(Budget), CancellationToken.None);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give each lookalike key its own row with its own result, and rerender one table continuously.
+        //◇   Because:    A first-match, substring, wrong-column, nested, hidden or page-wide key would read that row's
+        //◇               result. A read across a rerender must answer unknown or the current row, never another.
+        [Fact]
+        public void ChromeProvider_KeysARowByOneVisibleKeyElementInItsOwnKeyCell_AndNeverByALookalike()
+        {
+            const string html = "<table id=t><tr><th>Result</th><th>Name</th><th>Note</th></tr>"
+                + "<tr><td>Rejected</td><td><span>Ada Lovelace Jr</span> <span>EMP-2</span></td><td>a</td></tr>"
+                + "<tr><td>Approved</td><td><span>Ada Lovelace</span> <span>EMP-1</span></td><td>b</td></tr>"
+                + "<tr><td>Column</td><td>Other</td><td><span>Wrong Column</span></td></tr>"
+                + "<tr><td>Nested</td><td><table><tr><th>Name</th></tr><tr><td><span>Nested Name</span></td></tr>"
+                + "</table></td><td>c</td></tr>"
+                + "<tr><td>Hidden</td><td><span style=display:none>Hidden Name</span></td><td>d</td></tr>"
+                + "<tr><td>Shown</td><td><span style=display:none>Pair</span><span>Pair</span></td><td>e</td></tr>"
+                + "<tr><td>Twice</td><td><span>Twin</span><span>Twin</span></td><td>f</td></tr>"
+                + "<tr><td>First</td><td><span>Grace</span></td><td>g</td></tr>"
+                + "<tr><td>Second</td><td><span>Grace</span></td><td>h</td></tr></table>"
+                + "<table id=other><tr><th>Name</th><th>Result</th></tr><tr><td><span>Elsewhere</span></td>"
+                + "<td>Other</td></tr></table>"
+                + "<table class=pair><tr><th>Name</th></tr></table><table class=pair><tr><th>Name</th></tr></table>"
+                + "<table id=live><tr><th>Name</th><th>Result</th></tr><tr><td><span>Bob</span></td><td>Other</td></tr>"
+                + "<tr><td><span>Ada</span></td><td>Current</td></tr></table>"
+                + "<script>setInterval(() => { const live = document.getElementById('live');"
+                + " live.replaceWith(live.cloneNode(true)); }, 0);</script>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation named = Keyed(page, "#t", "Name", "text=\"Ada Lovelace\"", "Result", "Note");
+                Assert.Equal(ProviderOperationStatus.Completed, named.Status);
+                Assert.Equal("read:observed", named.ProviderCode);
+                CommandDetail detail = Assert.Single(named.Details);
+                Assert.Equal("text=\"Ada Lovelace\"", detail.Identity);
+                Assert.Equal("#t", detail.ParentIdentity);
+                Assert.Equal(new[] { "Result", "Note" }, detail.Cells.Select(cell => cell.Column).ToArray());
+                Assert.Equal(new[] { "Approved", "b" }, detail.Cells.Select(cell => cell.ProtectedObserved).ToArray());
+                Assert.All(detail.Cells, cell => Assert.Equal(1, cell.Row));
+                Assert.Equal("Shown", Actual(Keyed(page, "#t", "Name", "text=\"Pair\"", "Result")));
+                Assert.Equal("Approved", Actual(Row(page, "#t", "Name", "Ada Lovelace EMP-1", "Result")));
+
+                foreach (string lookalike in new[] { "text=\"Wrong Column\"", "text=\"Nested Name\"",
+                    "text=\"Hidden Name\"", "text=\"Elsewhere\"", "text=\"Ada\"", "text=\"Nobody\"" })
+                {
+                    ProviderObservation none = Keyed(page, "#t", "Name", lookalike, "Result");
+                    Assert.Equal(ProviderOperationStatus.Completed, none.Status);
+                    Assert.Equal("read:row-missing", none.ProviderCode);
+                    Assert.Equal(Disposition.Absent, Assert.Single(none.Details).Observation);
+                    Assert.Empty(none.Details[0].Cells);
+                }
+                foreach (KeyValuePair<string, string> refused in new[]
+                {
+                    new KeyValuePair<string, string>("text=\"Twin\"", "read:key-duplicate"),
+                    new KeyValuePair<string, string>("text=\"Grace\"", "read:row-duplicate")
+                })
+                {
+                    ProviderObservation ambiguous = Keyed(page, "#t", "Name", refused.Key, "Result");
+                    Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                    Assert.Equal(refused.Value, ambiguous.ProviderCode);
+                    Assert.Empty(Assert.Single(ambiguous.Details).Cells);
+                }
+                ProviderObservation absent = Keyed(page, "#absent", "Name", "text=\"Ada\"", "Result");
+                Assert.Equal(ProviderOperationStatus.Completed, absent.Status);
+                Assert.Equal("read:target-missing", absent.ProviderCode);
+                Assert.Equal(Disposition.Absent, Assert.Single(absent.Details).Observation);
+                ProviderObservation twoTables = Keyed(page, ".pair", "Name", "text=\"Ada\"", "Name");
+                Assert.Equal(ProviderOperationStatus.Failed, twoTables.Status);
+                Assert.Equal("read:target-duplicate", twoTables.ProviderCode);
+
+                int unstable = 0;
+                for (int attempt = 0; attempt < 20; attempt++)
+                {
+                    ProviderObservation live = Keyed(page, "#live", "Name", "text=\"Ada\"", "Result");
+                    if (live.Status == ProviderOperationStatus.CompletionUnknown)
+                    {
+                        Assert.Equal("read:snapshot-unstable", live.ProviderCode);
+                        unstable++;
+                    }
+                    else Assert.Equal("Current", Actual(live));
+                }
+                _output.WriteLine("snapshot-unstable answers across a continuous rerender: " + unstable + " of 20");
+            });
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Witness the caret in the page and record per-character key events.
         //◇   Because:    A replacement fill cannot pass the insertion test; a middle caret controls against append-only

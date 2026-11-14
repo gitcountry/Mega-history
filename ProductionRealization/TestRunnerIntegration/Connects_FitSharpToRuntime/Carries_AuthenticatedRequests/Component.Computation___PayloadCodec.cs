@@ -506,6 +506,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ Invariant:    Probe kinds write two present texts after the attribute name. The encoder refuses a probe
         //◆               missing either side.
+        //◆ Invariant:    A table row writes its key element text after the attribute name. The encoder refuses a key
+        //◆               element on any other kind.
         private void WriteReadSelection(MemoryStream s, BinaryWriter w, BrowserReadSelection value)
         {
             WriteFlag(s, w, value != null);
@@ -515,6 +517,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
             WriteText(s, w, value.AttributeName);
+            if (value.Kind == BrowserReadKind.TableRow) WriteText(s, w, value.KeyElement);
+            else if (value.KeyElement != null) throw new ArgumentException("key element");
             if (!Probe(value.Kind)) return;
             if (value.ProbeValue == null || value.ProbeText == null) throw new ArgumentException("probe");
             WriteText(s, w, value.ProbeValue);
@@ -529,7 +533,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             string rowKey = ReadText(s, r);
             ImmutableArray<string> columns = ReadTexts(s, r);
             string attributeName = ReadText(s, r);
-            if (!Probe(kind)) return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName);
+            string keyElement = kind == BrowserReadKind.TableRow ? ReadText(s, r) : null;
+            if (!Probe(kind))
+                return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName, keyElement: keyElement);
             string probeValue = ReadText(s, r);
             if (probeValue == null) throw new ArgumentException("probe");
             string probeText = ReadText(s, r);
