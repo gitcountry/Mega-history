@@ -202,7 +202,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆   Covers:     Pinned real Chrome against the loopback server: the declared POST answered with the expected
     //◆               status passes only after the close point, beside another method and another path. A slow request
     //◆               sent before the window opened and answered inside it does not count. A popup page's request
-    //◆               does not count. The click's request beside one same-path request from a page timer settles
+    //◆               does not count. Two same-path requests from the click and a later one from a page timer settle
     //◆               unknown. A different status fails. An answer held past the close point settles unknown.
     //◆               Withdrawal before the close point never closes the window. The next unwatched row has no window,
     //◆               and a new window counts only its own request and pairs only its own response.
@@ -338,23 +338,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     The click sends the declared request once and starts one 300 ms page timer that sends the
-        //◇               same method and path once more, inside the window.
-        //◇   Because:    Method, origin and path cannot tell the action's request from the timer's, so it never passes;
-        //◇               one timer, not a poll, keeps the count exact.
+        //◇   Choice:     The click sends the declared request twice at once and starts one 300 ms page timer that
+        //◇               sends the same method and path once more, inside the window.
+        //◇   Because:    Method, origin and path cannot tell the action's request from the others, so it never
+        //◇               passes. Back-to-back events and one arriving after the click returned are both counted; one
+        //◇               timer, not a poll, keeps the count exact.
         [Fact]
-        public void Provider_SettlesUnknown_WhenTheClicksRequestHasOneIndependentSamePathRequestBesideIt()
+        public void Provider_SettlesUnknown_WhenTheClickSendsTheDeclaredRequestTwice_AndAPageTimerSendsItAgainLater()
         {
             WithLoopback(server =>
             {
                 server.Answer("/page", Html("<button id=\"save\" onclick=\"fetch('/api/save',{method:'POST'});"
-                    + "setTimeout(()=>fetch('/api/save',{method:'POST'}),300)\">Save</button>"));
+                    + "fetch('/api/save',{method:'POST'});setTimeout(()=>fetch('/api/save',{method:'POST'}),300)\">"
+                    + "Save</button>"));
                 server.Answer("/api/save", new LoopbackHttpAnswer(201, "{}", "application/json"));
             }, "/page", (server, page) =>
             {
                 RequestObservationFacts facts = Clicked(page, "#save", Watch(server, 1500));
-                Assert.Equal(2, Logged(server, "POST", "/api/save"));
-                Assert.Equal(2, facts.Matches);
+                Assert.Equal(3, Logged(server, "POST", "/api/save"));
+                Assert.Equal(3, facts.Matches);
                 Assert.Equal(RequestObservationVerdict.NotAttributable, facts.Verdict(201));
             });
         }
