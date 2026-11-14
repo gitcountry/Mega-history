@@ -255,9 +255,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(typed.Length, checkedStatus.Length);
             Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(replaced, "id").Line.Intent);
             Assert.Equal(CommandIntent.EnterText, Codec.DecodeExecute(typed, "id").Line.Intent);
-            Assert.Equal(CommandIntent.CheckHttpStatus, Codec.DecodeExecute(checkedStatus, "id").Line.Intent);
-            Assert.Equal(CommandIntent.CheckHttpStatus, Codec.DecodeExecute(Changed(replaced.ToArray(),
-                PayloadVectors.ExecuteIntentOffset, 15), "id").Line.Intent);
+            ExecuteRequest checkDecoded = Codec.DecodeExecute(checkedStatus, "id");
+            Assert.NotNull(checkDecoded);
+            Assert.Equal(CommandIntent.CheckHttpStatus, checkDecoded.Line.Intent);
+            ExecuteRequest codeDecoded = Codec.DecodeExecute(Changed(replaced.ToArray(),
+                PayloadVectors.ExecuteIntentOffset, 15), "id");
+            Assert.NotNull(codeDecoded);
+            Assert.Equal(CommandIntent.CheckHttpStatus, codeDecoded.Line.Intent);
             var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)16, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
             Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 16),
