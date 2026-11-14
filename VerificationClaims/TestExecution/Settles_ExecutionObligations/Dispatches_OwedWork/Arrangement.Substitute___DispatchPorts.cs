@@ -25,9 +25,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         internal void Validates(string observed, ExecutionBinding binding)
         {
+            Validates(observed, binding, null);
+        }
+
+        internal void Validates(string observed, ExecutionBinding binding, ParticipantIdentity host)
+        {
             lock (_gate)
                 _answers[observed] = new ActivationRead(RecordReadStatus.Read, RecordFault.None,
-                    new ActivationSnapshot(binding, null, null, null, null, null, null, null, null, 0, null), null);
+                    new ActivationSnapshot(binding, null, null, null, null, null, host, null, null, 0, null), null);
         }
 
         internal void Answers(string observed, RecordReadStatus status)
@@ -89,8 +94,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly Dictionary<string, Queue<ReconcileAnswer>> _answers =
             new Dictionary<string, Queue<ReconcileAnswer>>(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _asked = new List<string>();
+        private readonly List<ReconcileRequest> _requests = new List<ReconcileRequest>();
 
         internal IReadOnlyList<string> Asked { get { lock (_gate) return _asked.ToArray(); } }
+
+        internal ParticipantIdentity HostAskedFor(string executionId)
+        {
+            lock (_gate)
+            {
+                for (int i = _requests.Count - 1; i >= 0; i--)
+                {
+                    ReconcileRequest asked = _requests[i];
+                    if (string.Equals(asked.Binding.ExecutionId, executionId, StringComparison.OrdinalIgnoreCase))
+                        return asked.ActivatedHost;
+                }
+                return null;
+            }
+        }
 
         internal int AskedFor(string executionId)
         {
@@ -152,6 +172,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             lock (_gate)
             {
                 _asked.Add(request.Binding.ExecutionId);
+                _requests.Add(request);
                 Queue<ReconcileAnswer> queued;
                 if (!_answers.TryGetValue(request.Binding.ExecutionId, out queued) || queued.Count == 0)
                     answer = new ReconcileAnswer(ReconcileStatus.Settled, ImmutableArray<ReconcilePending>.Empty,

@@ -61,6 +61,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptNoCourse() { _constructNothing = true; }
 
+        //◆ Invariant:    A case may act when a course is asked for, before it is made or opened.
+        internal Action Constructing { get; set; }
+
         public void Create(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
             out IRecordWork work)
         {
@@ -72,6 +75,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 work = null;
                 return;
             }
+            Constructing?.Invoke();
             var course = new ScriptedCourse(_open, _close);
             if (_write != null) course.ScriptWrite(_write);
             if (_artifactAnswers != null) course.ScriptArtifactAnswers(_artifactAnswers);
@@ -1237,6 +1241,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Retirements++;
             return new VideoRetirement(_status, null, null, null);
         }
+    }
+
+    //◇ JustifyNonobviousChoice:
+    //◇   Choice:     Use neutral timestamp reads and only an explicit Advance to lapse time.
+    //◇   Because:    Incidental extra reads cannot move a case's intended cut end to a different operation.
+    internal sealed class AdvanceableRecoveryClock : TimeProvider
+    {
+        private readonly object _gate = new object();
+        private long _now = 1_000_000_000L;
+
+        public override long TimestampFrequency { get { return TimeSpan.TicksPerSecond; } }
+
+        public override long GetTimestamp() { lock (_gate) return _now; }
+
+        internal void Advance(TimeSpan by) { lock (_gate) _now += by.Ticks; }
+
+        public override DateTimeOffset GetUtcNow() { return new DateTimeOffset(2026, 11, 13, 0, 0, 0, TimeSpan.Zero); }
+
+        public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+        { throw new NotSupportedException("this clock creates no timer"); }
     }
 
     //◆ Scope:

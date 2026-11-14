@@ -214,7 +214,8 @@ namespace Mega.Tests.CooperationGuarantees
                 try
                 {
                     var cut = new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20));
-                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, cut), CancellationToken.None);
+                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, null, cut),
+                        CancellationToken.None);
                     Assert.Equal(1, observed.EncodeCalls);
                     Assert.Equal(1, observed.VerifyCalls);
                     Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
@@ -223,7 +224,7 @@ namespace Mega.Tests.CooperationGuarantees
                     RecordedEvidenceRead before = ReadAcceptedEvidence(course, facts);
                     Assert.DoesNotContain(before.Rows, row => row.Artifact != null
                         || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
-                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, course.Cut()),
+                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, null, course.Cut()),
                         CancellationToken.None);
                     Assert.Equal(1, observed.EncodeCalls);
                     Assert.Equal(2, observed.VerifyCalls);
@@ -543,7 +544,7 @@ namespace Mega.Tests.CooperationGuarantees
                     for (int pass = 1; pass <= HeldPasses; pass++)
                     {
                         ReconcileAnswer answer = recovery.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                         Assert.True(answer.Status == ReconcileStatus.Pending
                                 || answer.Status == ReconcileStatus.Unavailable,
                             "held pass " + pass + " answered " + answer.Status + "/" + Pending(answer)
@@ -585,7 +586,7 @@ namespace Mega.Tests.CooperationGuarantees
                     for (int pass = 1; pass <= ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
                     {
                         ReconcileAnswer answer = recovery.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                         reached = answer.Status;
                         Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
                             "the released pass " + pass + " answered " + reached + "/" + Pending(answer)
@@ -655,7 +656,7 @@ namespace Mega.Tests.CooperationGuarantees
                     for (int pass = 0; pass < 7 && reached != ReconcileStatus.Settled; pass++)
                     {
                         ReconcileAnswer answer = recovery.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                         reached = answer.Status;
                         Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
                             "Shared frame " + frame.Identity + " on pass " + (pass + 1)
@@ -730,7 +731,7 @@ namespace Mega.Tests.CooperationGuarantees
                     for (int pass = 0; pass < ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
                     {
                         ReconcileAnswer answer = later.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                         reached = answer.Status;
                         Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
                             reached + "/" + Pending(answer) + ": " + answer.Reason);
@@ -945,7 +946,7 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 for (int pass = 0; pass < HeldPasses && gate.Withheld == 0; pass++)
                     declined = losing.ReconcileExecution(
-                        new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                 //◆ Invariant:    Exactly one completion was declined, it was this job's own Completed submission,
                 //◆               and the real record had already committed this job's artifact when it was declined.
                 Assert.Equal(1, gate.Withheld);
@@ -1053,7 +1054,7 @@ namespace Mega.Tests.CooperationGuarantees
                     for (int pass = 0; pass < HeldPasses && reached != ReconcileStatus.Settled; pass++)
                     {
                         ReconcileAnswer answer = fresh.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                         reached = answer.Status;
                         Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
                             reached + "/" + Pending(answer) + ": " + answer.Reason);
@@ -1337,7 +1338,7 @@ namespace Mega.Tests.CooperationGuarantees
             ReconcileStatus expected)
         {
             ReconcileAnswer answer = recovery.ReconcileExecution(
-                new ReconcileRequest(course.Binding, course.Cut()), CancellationToken.None);
+                new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
             Assert.True(answer.Status == expected,
                 "this pass answered " + answer.Status + " where " + expected + " was expected; its own reason is "
                     + (answer.Reason == null ? "absent" : "\"" + answer.Reason + "\"")
