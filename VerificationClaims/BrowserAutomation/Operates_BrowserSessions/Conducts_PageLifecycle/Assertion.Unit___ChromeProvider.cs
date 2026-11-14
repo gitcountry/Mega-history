@@ -479,6 +479,73 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        private static string Named(string name, string tail)
+        {
+            return "role=table[name=\"" + name + "\" s] >> " + tail;
+        }
+
+        private static void Missing(ProviderObservation observation)
+        {
+            Assert.Equal(ProviderOperationStatus.Completed, observation.Status);
+            Assert.Equal("read:target-missing", observation.ProviderCode);
+            Assert.Empty(Assert.Single(observation.Details).Cells);
+        }
+
+        //◆ Scope:        The count diagnosis: both authored forms over a plain named table with one body row, then
+        //◆               each lookalike shape in its own named table, with what each form matched.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Count the matches of each form beside its child count.
+        //◇   Because:    The diagnosis must name what a selector resolved to, not only whether the read passed.
+        [Fact]
+        public void ChromeProvider_CountDiagnosis_ReadsBothAuthoredFormsOnAPlainTable_AndNamesWhatEachLookalikeMatched()
+        {
+            const string head = "<thead><tr><th>Pay run</th></tr></thead>";
+            const string row = "<tr><td>Run 1</td></tr>";
+            const string html = "<table aria-label='Overview Grid'>" + head + "<tbody>" + row + "</tbody></table>"
+                + "<table aria-label='Two Bodies'>" + head + "<tbody>" + row + "</tbody><tbody>" + row + "</tbody></table>"
+                + "<table aria-label='Header Body'><tbody><tr><th>Pay run</th></tr></tbody><tbody>" + row
+                + "</tbody></table>"
+                + "<table aria-label='Shared Body'><tbody><tr><th>Pay run</th></tr>" + row + "</tbody></table>"
+                + "<table aria-label='Nested'>" + head + "<tbody><tr><td><table><tbody>" + row
+                + "</tbody></table></td></tr></tbody></table>"
+                + "<table aria-label='Spacer'>" + head + "<tbody>" + row + "<tr style='display:none'><td></td></tr>"
+                + "</tbody></table>"
+                + "<table aria-label='Late'>" + head + "<tbody id=late></tbody></table>"
+                + "<button id=fill onclick=\"document.getElementById('late').insertAdjacentHTML('beforeend','" + row
+                + "')\">fill</button>"
+                + "<table role=grid aria-label='Role Grid'>" + head + "<tbody>" + row + "</tbody></table>";
+            const string body = "tbody", second = "role=rowgroup >> nth=1";
+            WithReadPage(html, page =>
+            {
+                Assert.Equal("1", Actual(Count(page, Named("Overview Grid", body))));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Overview Grid", body))));
+                Assert.Equal("2", Actual(Count(page, Named("Overview Grid", "role=rowgroup"))));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Overview Grid", second))));
+
+                foreach (string ambiguous in new[] { "Two Bodies", "Header Body", "Nested" })
+                {
+                    Assert.Equal("2", Actual(Count(page, Named(ambiguous, body))));
+                    ProviderObservation twice = Read(page, BrowserReadKind.ChildElementCount, Named(ambiguous, body));
+                    Assert.Equal(ProviderOperationStatus.Failed, twice.Status);
+                    Assert.Equal("read:target-duplicate", twice.ProviderCode);
+                    Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named(ambiguous, second))));
+                }
+                Assert.Equal("2", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Shared Body", body))));
+                Missing(Read(page, BrowserReadKind.ChildElementCount, Named("Shared Body", second)));
+                Assert.Equal("2", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Spacer", body))));
+                Assert.Equal("1", Actual(Count(page, Named("Spacer", "tbody >> tr >> visible=true"))));
+
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Late", body))));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#fill", null,
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Late", body))));
+
+                Missing(Read(page, BrowserReadKind.ChildElementCount, Named("Role Grid", body)));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount,
+                    "role=grid[name=\"Role Grid\" s] >> tbody")));
+            });
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Witness the caret in the page and record per-character key events.
         //◇   Because:    A replacement fill cannot pass the insertion test; a middle caret controls against append-only
