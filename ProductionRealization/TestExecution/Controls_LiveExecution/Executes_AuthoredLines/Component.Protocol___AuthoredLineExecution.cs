@@ -338,20 +338,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
         }
 
-        //◆ Invariant:    Explain only the accepted result. Preview page text, table cells, counts or disabled state.
-        //◆               Omit authored action inputs, field values and arbitrary attributes.
+        //◆ Invariant:    Explain only the accepted result. A row may preview page text, table cells, counts,
+        //◆               disabled state or HTTP status codes. Omit authored action inputs, field values and
+        //◆               arbitrary attributes.
         private static string Message(CommandFact fact, LineStatus status)
         {
             if (fact == null || fact.Result == null) return "the authored line's outcome is not established";
             if (status == LineStatus.Passed || status == LineStatus.Neutral) return null;
             CommandObservations observations = fact.Result.Observations;
-            string cause = FailureCause(observations?.ProviderCode);
+            ProtectedCommandMeaning meaning = fact.Admission?.Meaning;
+            string cause = HttpFailureMessage(fact, meaning, observations) ?? FailureCause(observations?.ProviderCode);
             if (fact.Result.Kind == ObjectiveResultKind.Unobservable)
                 return cause ?? "the authored operation's result is not observable";
             if (status == LineStatus.Unestablished) return null;
             if (fact.Result.Kind == ObjectiveResultKind.WaitExpired)
                 return cause ?? "the wait condition did not settle";
-            ProtectedCommandMeaning meaning = fact.Admission?.Meaning;
             if (meaning != null && (meaning.Intent == CommandIntent.VerifyProperty || meaning.Intent == CommandIntent.VerifyCollection))
             {
                 BrowserReadKind? read = meaning.ReadSelection?.Kind;
@@ -367,6 +368,76 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return cause ?? "verification failed; see the recorded row for details";
             }
             return cause ?? "the operation failed; see the recorded row for details";
+        }
+
+        private static string HttpFailureMessage(CommandFact fact, ProtectedCommandMeaning meaning,
+            CommandObservations observations)
+        {
+            if (meaning == null || fact.Uncertainty != UncertaintyKind.None
+                || observations == null || observations.Details.IsDefault || observations.Details.Length != 1)
+                return null;
+            ExpectedRequest request = meaning.Intent == CommandIntent.ActivateTarget ? meaning.ExpectedRequest : null;
+            bool check = meaning.Intent == CommandIntent.CheckHttpStatus;
+            if (request == null && !check) return null;
+
+            CommandDetail detail = observations.Details[0];
+            if (detail == null || detail.ParentIdentity != null || detail.Cells.IsDefault || detail.Cells.Length != 1)
+                return null;
+            ComparisonCell cell = detail.Cells[0];
+            if (cell == null || cell.Row != 0 || cell.Column != "httpStatus" || cell.Matcher != "ordinal-equals"
+                || cell.Matched || detail.Observation != cell.Observation || HttpStatusNumber(cell.ProtectedExpected) == 0)
+                return null;
+
+            if (request != null)
+            {
+                if (detail.Identity != "observed-request:" + request.Method + " " + request.Origin + request.Path
+                    || HttpStatusNumber(cell.ProtectedExpected) != request.Status)
+                    return null;
+            }
+            else if (!SameHttpCheck(detail.Identity, meaning.OriginalTarget, detail.Stage == "no-status"))
+                return null;
+
+            ObjectiveResultKind result = fact.Result.Kind;
+            if (detail.Stage == "status-differs" && result == ObjectiveResultKind.Failed
+                && cell.Observation == Disposition.Observed && HttpStatusNumber(cell.ProtectedObserved) != 0
+                && cell.ProtectedObserved != cell.ProtectedExpected)
+                return "expected HTTP status " + cell.ProtectedExpected + ", observed " + cell.ProtectedObserved;
+            if (cell.ProtectedObserved != null) return null;
+            if (request != null && detail.Stage == "not-observed" && result == ObjectiveResultKind.Failed
+                && cell.Observation == Disposition.Absent)
+                return "no matching request was observed before the window closed";
+            if (result != ObjectiveResultKind.Unobservable || cell.Observation != Disposition.Unavailable) return null;
+            if (check) return detail.Stage == "no-status" ? "the GET did not establish an HTTP status" : null;
+            switch (detail.Stage)
+            {
+                case "not-attributable": return "more than one request matched before the window closed";
+                case "no-response": return "the matching request had no response before the window closed";
+                case "not-closed": return "the request observation window was not confirmed closed";
+                default: return null;
+            }
+        }
+
+        private static bool SameHttpCheck(string identity, string path, bool noStatus)
+        {
+            const string prefix = "api-request:GET ";
+            if (string.IsNullOrEmpty(path) || path[0] != '/' || identity == null) return false;
+            if (noStatus) return identity == prefix + path;
+            int authority = identity.StartsWith(prefix + "https://", StringComparison.Ordinal) ? prefix.Length + 8
+                : identity.StartsWith(prefix + "http://", StringComparison.Ordinal) ? prefix.Length + 7 : -1;
+            if (authority < 0) return false;
+            int pathStart = authority;
+            while (pathStart < identity.Length && identity[pathStart] != '/') pathStart++;
+            if (pathStart == authority || identity.Length - pathStart != path.Length) return false;
+            for (int at = 0; at < path.Length; at++)
+                if (identity[pathStart + at] != path[at]) return false;
+            return true;
+        }
+
+        private static int HttpStatusNumber(string text)
+        {
+            if (text == null || text.Length != 3 || text[0] < '1' || text[0] > '5'
+                || text[1] < '0' || text[1] > '9' || text[2] < '0' || text[2] > '9') return 0;
+            return 100 * (text[0] - '0') + 10 * (text[1] - '0') + (text[2] - '0');
         }
 
         private static ComparisonCell FirstObservedMismatch(CommandObservations observations)
