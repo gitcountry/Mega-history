@@ -198,6 +198,17 @@ Thread.startDaemon('cx28-bounded-mega-course') {
       def actual = build.result.toString()
       report.builds.add([stimulus:stimulus.name,runId:stimulus.run,label:stimulus.label,ordinal:stimulus.ordinal,job:job.fullName,number:build.number,url:build.absoluteUrl,result:actual,archive:build.artifacts.collect{it.relativePath}])
       if(actual != stimulus.result) { throw new IllegalStateException('actual Jenkins result differs for '+stimulus.name+': '+actual) }
+      if (__COURSE__ == 'LocalHttp' && stimulus.name == 'red') {
+        // The campaign archives this receipt only after qualifying the intended assertion failure.
+        def receipt = build.artifactManager.root().child('run/' + stimulus.run + '/course-receipt.json')
+        if (!receipt.exists()) { throw new IllegalStateException('qualified LocalHttp red receipt missing for ' + stimulus.run) }
+        def receiptStream = receipt.open()
+        def evidence
+        try { evidence = new JsonSlurper().parseText(receiptStream.getText('UTF-8').replaceFirst('^\uFEFF', '')) } finally { receiptStream.close() }
+        if (evidence.run != 'jenkins-' + stimulus.run || evidence.verdict != 'FAIL') {
+          throw new IllegalStateException('qualified LocalHttp red receipt differs for ' + stimulus.run)
+        }
+      }
       if (__COURSE__ == 'Giga') {
         def archiveRoot = build.artifactManager.root()
         def prefix = 'run/' + stimulus.run + '/'
