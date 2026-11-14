@@ -1356,7 +1356,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 JobProgress completion = ProgressOf(evidence, job.JobId);
                 if (completion == null || completion.Standing != JobStanding.Completed) continue;
                 ImmutableArray<WindowFact> owned = WindowsOf(evidence, job);
-                if (!AnyReclaimable(evidence, jobs, owned)) continue;
+                //◆ Invariant:    A verification this job's attempt carries is collected even once no input is left to
+                //◆               reclaim, so the answer the encoder keeps for it is never left uncollected.
+                if (!AnyReclaimable(evidence, jobs, owned) && (completion.Output == null
+                    || !_custody.CarriesVerification(binding, job.JobId, completion.AttemptId,
+                        completion.Output.RelativePath))) continue;
                 CutEnd beforeConfirming = End(cut, cancellation);
                 if (beforeConfirming != CutEnd.None)
                     return Answer(beforeConfirming == CutEnd.Expired
@@ -2610,9 +2614,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               published output.
         //◆   Warrants:   The accepted completion no longer authorizes removal. Absent, Pending, Busy, Unavailable and
         //◆               other unestablished answers leave that authority intact.
-        //◆ Invariant:    At most one verification per pass for a job with an eligible removal. Its answer rides on
-        //◆               the job's attempt slot until read once; a verification not yet answered, still acting or cut
-        //◆               short withholds that job's removal. A slot held by another attempt leaves it unverified.
+        //◆ Invariant:    At most one verification per pass for a job with an eligible removal or a verification its
+        //◆               attempt carries. Its answer rides on the job's attempt slot until read once; a verification
+        //◆               not yet answered, still acting, Busy, Uncertain or cut short withholds that job's removal and
+        //◆               keeps the slot, since the encoder may still keep it. A slot held by another attempt withholds
+        //◆               the removal too, which is not a verification that failed to disprove.
         private bool Disproved(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress completion,
             out string refusal, out bool verifying, MonotonicCut cut, CancellationToken cancellation)
@@ -2621,18 +2627,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             verifying = false;
             if (completion.Output == null
                 || string.IsNullOrEmpty(completion.Output.RelativePath)
-                || string.IsNullOrEmpty(completion.AttemptId)
-                || !Holds(binding, control, job.JobId, completion.AttemptId))
+                || string.IsNullOrEmpty(completion.AttemptId))
                 return false;
+            if (!Holds(binding, control, job.JobId, completion.AttemptId))
+            {
+                verifying = true;
+                refusal = "another media attempt of this execution holds its one slot, so the inputs this completed"
+                    + " output was built from are not reclaimed against it yet";
+                return false;
+            }
             VideoProcessingAnswer standing = Asked(binding, tenure, job.JobId, completion.AttemptId,
                 completion.Output.RelativePath, null, new VideoVerificationRequest(binding, job,
                     WindowsOf(evidence, job), Specification(activation), Capture(activation), completion.AttemptId,
                     completion.Output.RelativePath, cut));
             verifying = standing == null || standing.Status == VideoProcessingStatus.Expired
-                || standing.Status == VideoProcessingStatus.Cancelled
+                || standing.Status == VideoProcessingStatus.Cancelled || standing.Status == VideoProcessingStatus.Busy
+                || standing.Status == VideoProcessingStatus.Uncertain
                 || (standing.Status == VideoProcessingStatus.Pending && standing.Pending == VideoPendingReason.NativeTail);
             if (verifying)
             {
+                _custody.MarkVerification(binding, control, job.JobId, completion.AttemptId,
+                    completion.Output.RelativePath);
                 refusal = "the verification of this execution's own completed output is still outstanding, so the"
                     + " inputs it was built from are not reclaimed against it yet";
                 return false;

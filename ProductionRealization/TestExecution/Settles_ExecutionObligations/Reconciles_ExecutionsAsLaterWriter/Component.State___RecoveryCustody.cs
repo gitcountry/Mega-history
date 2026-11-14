@@ -425,7 +425,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     if (held == null || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
                         || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)) return false;
                     _held[i] = _held[i].Attempting(new MediaAttempt(held.JobId, held.AttemptId, held.Scratch,
-                        held.Artifact, held.Completion, publishedPath, expectedContent));
+                        held.Artifact, held.Completion, publishedPath, expectedContent, verifying: held.Verifying));
                     return true;
                 }
             }
@@ -469,10 +469,49 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
                         || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)) continue;
                     _held[i] = _held[i].Attempting(new MediaAttempt(held.JobId, held.AttemptId, held.Scratch,
-                        held.Artifact, held.Completion, held.PublishedPath, held.ExpectedContent, path, video, still));
+                        held.Artifact, held.Completion, held.PublishedPath, held.ExpectedContent, path, video, still,
+                        held.Verifying));
                     return;
                 }
             }
+        }
+
+        //◆ Invariant:    Mark the exact attempt whose deferred verification of its job's completed output at this
+        //◆               path it carries, matched later by binding, job, attempt and path.
+        internal void MarkVerification(ExecutionBinding binding, IRecordControl control, string jobId,
+            string attemptId, string outputPath)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)
+                        || held == null || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
+                        || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)) continue;
+                    _held[i] = _held[i].Attempting(new MediaAttempt(held.JobId, held.AttemptId, held.Scratch,
+                        held.Artifact, held.Completion, held.PublishedPath, held.ExpectedContent, held.AnswerPath,
+                        held.Video, held.Still, outputPath));
+                    return;
+                }
+            }
+        }
+
+        internal bool CarriesVerification(ExecutionBinding binding, string jobId, string attemptId, string outputPath)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if (Same(_held[i].Binding, binding) && held != null && held.Verifying != null
+                        && string.Equals(held.JobId, jobId, StringComparison.Ordinal)
+                        && string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)
+                        && string.Equals(held.Verifying, outputPath, StringComparison.Ordinal)) return true;
+                }
+            }
+            return false;
         }
 
         //◆ Invariant:    Read without taking: the answer stays until replaced, cleared by a published verification,
@@ -817,7 +856,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
             internal MediaAttempt(string jobId, string attemptId, string scratch, QualifiedArtifact artifact,
                 JobProgress completion, string publishedPath = null, ContentBinding expectedContent = null,
-                string answerPath = null, VideoProcessingAnswer video = null, QualificationResult still = null)
+                string answerPath = null, VideoProcessingAnswer video = null, QualificationResult still = null,
+                string verifying = null)
             {
                 JobId = jobId;
                 AttemptId = attemptId;
@@ -829,6 +869,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 AnswerPath = answerPath;
                 Video = video;
                 Still = still;
+                Verifying = verifying;
             }
             internal string JobId { get; }
             internal string AttemptId { get; }
@@ -842,6 +883,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal string AnswerPath { get; }
             internal VideoProcessingAnswer Video { get; }
             internal QualificationResult Still { get; }
+            //◆ Invariant:    The completed output path whose deferred verification this attempt carries; null for
+            //◆               every other attempt.
+            internal string Verifying { get; }
         }
 
         private sealed class Released
