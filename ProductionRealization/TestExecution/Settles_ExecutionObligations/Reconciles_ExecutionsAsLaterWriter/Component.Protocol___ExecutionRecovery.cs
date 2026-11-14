@@ -1,4 +1,4 @@
-//◆ Scope: Orders later-writer handoff, media settlement and finalization under Record custody.
+//◆ Scope: Orders later-writer handoff, media settlement, input reclamation and finalization under Record custody.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
