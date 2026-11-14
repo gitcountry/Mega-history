@@ -1,26 +1,33 @@
 //◆ Scope: Checks how recovery passes share and keep each course's one media attempt through the real Record.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Threading;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:        Checks how recovery passes share and keep each course's one media attempt through the real
-    //◆               Record: one worker qualifies two executions' stills in turn.
+    //◆               Record: one worker qualifies two executions' stills in turn, and a completed job's held
+    //◆               verification is collected and frees the encoder whatever became of its shared input.
     public sealed partial class RecoveryRebuildsRecordJobsCooperationTest
     {
         private const string StillId = "still-recovered-1";
         private const string StillPath = "frames/still-recovered-1.jpg";
         private const int TurnRounds = 12;
+        private const string OtherProfileDigest = "profile-digest-coop-other";
+        private const int SharedPasses = 24;
 
         //◆ Scope:
         //◆   Covers:     One worker over the real Record and the real qualifier, passing over two executions of one
@@ -151,6 +158,277 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(completed.JobId, absence.CompletedJobId);
             Assert.False(File.Exists(input), "the eligible frame still stands at " + input);
             Assert.True(File.Exists(still), "the still's own file is gone from " + still);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One worker over the real Record passing over two executions of one root. The first has two
+        //◆               completed jobs, from two profiles, whose windows share their one eligible frame; the other
+        //◆               has one job still to encode. Both executions' media go through one control that keeps an
+        //◆               admitted verification's answer for that exact request, as the encoder does. The shared frame
+        //◆               is removed once, by the job whose verification was delivered first; each job's verification
+        //◆               is delivered once; the control ends holding nothing; and the other execution, answered Busy
+        //◆               while an answer was kept, encodes and settles.
+        //◆   Excludes:   Native encoding and decoding and a real owner process: media and host readings are
+        //◆               controlled.
+        [Fact]
+        public void Recovery_RemovesASharedInputOnlyAfterItsOwnVerification_AndFreesTheEncoderForAnotherExecution()
+        {
+            new ReadSelectionRecordCourse("RecoverySharedInputEncoder").Run(course => course.Sibling().Run(sibling =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                ExecutionFactsOffer siblingFacts = sibling.Records();
+                string shared = SharedByTwoProfiles(course, facts);
+                string own;
+                WriteClosedCapture(sibling, siblingFacts, Overlapping(sibling, WindowId, 100L, 600L,
+                    ImmutableArray.Create(Eligible(sibling, out own))));
+                var delivery = new OneDelivery(course.RootPath);
+                IRecovery recovery = Spine(course, facts, delivery);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    var answered = new List<string>();
+                    ReconcileStatus first = ReconcileStatus.Pending;
+                    ReconcileStatus second = ReconcileStatus.Pending;
+                    for (int pass = 0; pass < SharedPasses && delivery.Kept == null; pass++)
+                        first = Turn(recovery, course, answered);
+                    Assert.True(delivery.Kept != null, "no verification of a shared-input job was admitted: "
+                        + string.Join(" | ", answered));
+                    for (int pass = 0; pass < SharedPasses && delivery.Count("busy", sibling.Binding, null) == 0;
+                        pass++)
+                        second = Turn(recovery, sibling, answered);
+                    Assert.True(delivery.Count("busy", sibling.Binding, null) != 0, "the other execution's media were"
+                        + " never answered Busy while an answer was kept: " + string.Join(" | ", answered));
+                    for (int round = 0; round < SharedPasses
+                        && (first != ReconcileStatus.Settled || second != ReconcileStatus.Settled); round++)
+                    {
+                        if (first != ReconcileStatus.Settled) first = Turn(recovery, course, answered);
+                        if (second != ReconcileStatus.Settled) second = Turn(recovery, sibling, answered);
+                    }
+                    Assert.True(first == ReconcileStatus.Settled && second == ReconcileStatus.Settled,
+                        "both executions did not settle within " + SharedPasses + " rounds: "
+                            + string.Join(" | ", answered) + "; media: " + delivery.Seen());
+                    VerifiedBeforeRemoval(course, facts, delivery, shared);
+                    Assert.Equal(JobStanding.Completed,
+                        Assert.Single(PersistedProgress(sibling, siblingFacts)).Standing);
+                    Assert.False(File.Exists(own), "the other execution's eligible frame still stands at " + own);
+                }
+                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            }));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     One worker over the real Record and one execution whose two completed jobs, from two
+        //◆               profiles, share their one eligible frame, with media through the same delivery control. The
+        //◆               pass that removes the frame, after the first job's verification was delivered, also admits
+        //◆               the other job's verification: that job still reads the pass's starting fold and takes the
+        //◆               freed attempt. Every later fold holds the frame's absence, yet that verification is
+        //◆               delivered on a later pass, the control ends holding nothing and the execution settles.
+        //◆   Excludes:   Native encoding and decoding and a real owner process: media and host readings are
+        //◆               controlled.
+        [Fact]
+        public void Recovery_CollectsTheOtherJobsHeldVerification_AfterTheirSharedInputIsRemovedOnThatSamePass()
+        {
+            new ReadSelectionRecordCourse("RecoverySharedInputLaterVerification").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                string shared = SharedByTwoProfiles(course, facts);
+                var delivery = new OneDelivery(course.RootPath);
+                IRecovery recovery = Spine(course, facts, delivery);
+                ReconcileAnswer retired = null;
+                try
+                {
+                    var answered = new List<string>();
+                    ReconcileStatus reached = ReconcileStatus.Pending;
+                    int removedOn = -1;
+                    for (int pass = 1; pass <= SharedPasses && reached != ReconcileStatus.Settled; pass++)
+                    {
+                        delivery.Pass = pass;
+                        reached = Turn(recovery, course, answered);
+                        if (removedOn < 0 && PersistedAbsences(course, facts).Length != 0) removedOn = pass;
+                    }
+                    Assert.True(removedOn > 0, "the shared frame was never removed: " + string.Join(" | ", answered));
+                    string remover = Assert.Single(PersistedAbsences(course, facts)).CompletedJobId;
+                    string other = Assert.Single(PersistedProgress(course, facts), row => row.JobId != remover).JobId;
+                    int verified = delivery.At("delivered", course.Binding, remover);
+                    Assert.True(verified > 0 && verified < removedOn, "job " + remover + " removed the shared frame on"
+                        + " pass " + removedOn + " with no verification of its own delivered before it: "
+                        + delivery.Seen());
+                    Assert.True(delivery.At("admitted", course.Binding, other) == removedOn, "job " + other + "'s"
+                        + " verification was not admitted on the pass that removed the frame: " + delivery.Seen());
+                    Assert.True(delivery.At("delivered", course.Binding, other) > removedOn, "job " + other + "'s"
+                        + " verification, admitted as the frame was removed, was never delivered: " + delivery.Seen());
+                    Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
+                        + SharedPasses + " passes: " + string.Join(" | ", answered));
+                    VerifiedBeforeRemoval(course, facts, delivery, shared);
+                }
+                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.Empty(recovery.ReadRetainedBindings());
+            });
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Write one execution's closed capture: two accepted windows, of two profiles, over the same
+        //◆               one eligible frame, so the window union keeps two jobs that share it. Answer that frame's
+        //◆               path.
+        private static string SharedByTwoProfiles(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
+        {
+            string input;
+            ImmutableArray<FrameReference> shared = ImmutableArray.Create(Eligible(course, out input));
+            WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L, shared),
+                new WindowFact(OverlappedId, null, TriggerClass.ExecutionTimeout,
+                    course.VideoObligation(TriggerClass.ExecutionTimeout), OtherProfileDigest, course.Observed(150L),
+                    course.Observed(500L), false, course.Observed(150L), shared, ImmutableArray<MissingExtent>.Empty,
+                    Cause));
+            return input;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Check one settled execution of two completed jobs sharing one frame: the frame removed once,
+        //◆               by the job whose verification was delivered first; each job's verification delivered exactly
+        //◆               once; and nothing kept by the delivery control.
+        private static void VerifiedBeforeRemoval(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
+            OneDelivery delivery, string shared)
+        {
+            InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+            Assert.Equal(HeldFrameId, absence.FrameId);
+            Assert.Equal(Disposition.Absent, absence.Absence);
+            Assert.False(File.Exists(shared), "the shared eligible frame still stands at " + shared);
+            Assert.True(string.Equals(delivery.FirstDelivered(course.Binding), absence.CompletedJobId,
+                StringComparison.Ordinal), "the shared frame was removed by job " + absence.CompletedJobId
+                    + ", not by the job whose verification was delivered first: " + delivery.Seen());
+            JobProgress[] completed = PersistedProgress(course, facts);
+            Assert.Equal(2, completed.Length);
+            foreach (JobProgress job in completed)
+            {
+                Assert.Equal(JobStanding.Completed, job.Standing);
+                Assert.True(delivery.Count("delivered", course.Binding, job.JobId) == 1, "job " + job.JobId
+                    + "'s verification was not delivered exactly once: " + delivery.Seen());
+            }
+            Assert.True(delivery.Kept == null, "the delivery control still keeps an answer: " + delivery.Seen());
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The encoder's admission and release of its one native delivery, for every execution of the
+        //◆               root. A verification asked while nothing is kept reads the bytes standing at its published
+        //◆               path, keeps that answer for its exact execution, job, attempt and path, and answers Pending
+        //◆               with a native tail. Only that exact request asked again collects it, as Verified. While an
+        //◆               answer is kept, every other verification and every encode is answered Busy. An encode asked
+        //◆               while nothing is kept writes the controlled bytes at once.
+        //◆   Excludes:   Native decoding and MP4 judgement, a delivery whose cut ends before it is collected, and the
+        //◆               encoder's attempt slot beyond the kept answer.
+        private sealed class OneDelivery : IVideoProcessing
+        {
+            private readonly string _root;
+            private readonly ControlledEncoder _encodes = new ControlledEncoder(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 });
+            private readonly List<Event> _events = new List<Event>();
+            private string _standing;
+            private ContentBinding _bytes;
+
+            internal OneDelivery(string root) { _root = root; }
+
+            internal int Pass { get; set; }
+            internal VideoVerificationRequest Kept { get; private set; }
+
+            public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+            {
+                if (Kept != null) return Occupied(request.Binding, request.Job);
+                return _encodes.ProcessVideo(request, cancellation);
+            }
+
+            public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+                CancellationToken cancellation)
+            {
+                if (Kept != null && !Exact(Kept, request)) return Occupied(request.Binding, request.Job);
+                if (Kept != null)
+                {
+                    Kept = null;
+                    _events.Add(new Event("delivered", request.Binding, request.Job, Pass));
+                    return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
+                        new VerifiedVideoCandidate(_standing, _bytes), VideoPendingReason.None, null, null);
+                }
+                _standing = Path.Combine(_root, request.Binding.ExecutionId.ToLowerInvariant(),
+                    request.OutputRelativePath.Replace('/', Path.DirectorySeparatorChar));
+                _bytes = ControlledEncoder.Binding(File.ReadAllBytes(_standing));
+                Kept = request;
+                _events.Add(new Event("admitted", request.Binding, request.Job, Pass));
+                return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.NativeTail,
+                    null, null);
+            }
+
+            //◆ Scope:        The case's own reading of what this control admitted, delivered and refused.
+            internal int Count(string what, ExecutionBinding binding, string jobId)
+            {
+                int found = 0;
+                foreach (Event seen in _events)
+                    if (seen.Is(what, binding, jobId)) found++;
+                return found;
+            }
+
+            internal int At(string what, ExecutionBinding binding, string jobId)
+            {
+                foreach (Event seen in _events)
+                    if (seen.Is(what, binding, jobId)) return seen.Pass;
+                return -1;
+            }
+
+            internal string FirstDelivered(ExecutionBinding binding)
+            {
+                foreach (Event seen in _events)
+                    if (seen.Is("delivered", binding, null)) return seen.Job;
+                return null;
+            }
+
+            internal string Seen()
+            {
+                var told = new List<string>();
+                foreach (Event seen in _events)
+                    told.Add(seen.What + " " + seen.Execution.Substring(0, 6) + "/" + seen.Job + "@" + seen.Pass);
+                return told.Count == 0 ? "nothing asked" : string.Join(", ", told);
+            }
+
+            private VideoProcessingAnswer Occupied(ExecutionBinding binding, VideoJob job)
+            {
+                _events.Add(new Event("busy", binding, job, Pass));
+                return new VideoProcessingAnswer(VideoProcessingStatus.Busy, null, VideoPendingReason.EncoderBusy,
+                    null, null);
+            }
+
+            private static bool Exact(VideoVerificationRequest kept, VideoVerificationRequest asked)
+            {
+                return asked != null && asked.Binding != null && asked.Job != null
+                    && string.Equals(kept.Binding.ExecutionId, asked.Binding.ExecutionId, StringComparison.Ordinal)
+                    && string.Equals(kept.Job.JobId, asked.Job.JobId, StringComparison.Ordinal)
+                    && string.Equals(kept.AttemptId, asked.AttemptId, StringComparison.Ordinal)
+                    && string.Equals(kept.OutputRelativePath, asked.OutputRelativePath, StringComparison.Ordinal);
+            }
+
+            private sealed class Event
+            {
+                internal Event(string what, ExecutionBinding binding, VideoJob job, int pass)
+                {
+                    What = what;
+                    Execution = binding.ExecutionId;
+                    Job = job == null ? null : job.JobId;
+                    Pass = pass;
+                }
+
+                internal string What { get; }
+                internal string Execution { get; }
+                internal string Job { get; }
+                internal int Pass { get; }
+
+                internal bool Is(string what, ExecutionBinding binding, string jobId)
+                {
+                    return string.Equals(What, what, StringComparison.Ordinal)
+                        && string.Equals(Execution, binding.ExecutionId, StringComparison.Ordinal)
+                        && (jobId == null || string.Equals(Job, jobId, StringComparison.Ordinal));
+                }
+            }
         }
     }
 }
