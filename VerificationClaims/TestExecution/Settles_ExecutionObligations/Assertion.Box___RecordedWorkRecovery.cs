@@ -352,9 +352,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Covers:     The media gate across courses: while the later page's close is unobserved, the target's
-        //◆               deferred encode is not asked; once that close is confirmed it is.
-        //◆   Excludes:   Native encoding and what the later page owes beyond its close.
+        //◆   Covers:     The media gate across courses: while the kicked target's close is unobserved, the later
+        //◆               page's deferred encode is not asked; once that close is confirmed it is.
+        //◆   Excludes:   Native encoding and what the target owes beyond its close.
         [Fact]
         public void Recovery_AsksNoMediaWhileAnEarlierCoursesCloseIsUnobserved_AndAsksItOnceThatCloseIsConfirmed()
         {
@@ -363,16 +363,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             bool retired = false;
             try
             {
-                replies.HoldClose(prepared.LaterPage);
-                for (int sweep = 0; sweep < 3; sweep++) Swept(prepared);
-                Assert.True(AskedOf(prepared.Media, prepared.Target).Count == 0, "the target's encoder was asked"
-                    + " while the later page's course was still held");
-                Assert.True(replies.WithheldCloses > 0, "the later page's close was never asked");
+                replies.HoldClose(prepared.Target);
+                for (int sweep = 0; sweep < 6; sweep++) Swept(prepared);
+                Assert.True(AskedOf(prepared.Media, prepared.LaterPage).Count == 0, "the later page's encoder was"
+                    + " asked while the target's course was still held");
+                Assert.True(replies.WithheldCloses > 0, "the target's close was never asked");
+                Assert.NotEmpty(JobsOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
 
                 replies.ReleaseClose();
-                for (int sweep = 0; sweep < 4 && AskedOf(prepared.Media, prepared.Target).Count == 0; sweep++)
+                for (int sweep = 0; sweep < 4 && AskedOf(prepared.Media, prepared.LaterPage).Count == 0; sweep++)
                     Swept(prepared);
-                Assert.NotEmpty(AskedOf(prepared.Media, prepared.Target));
+                Assert.NotEmpty(AskedOf(prepared.Media, prepared.LaterPage));
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
