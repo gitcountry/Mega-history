@@ -327,6 +327,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ProviderObservation observed = page.Observe(request.ReadSelection, request.AuthoredTarget, cut, operation.Token);
                 ClockReading reading = _observation.ReadClock();
                 ProviderOperationStatus status = observed == null ? ProviderOperationStatus.CompletionUnknown : observed.Status;
+                bool finished = status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed;
                 bool satisfied = false;
                 bool undecided = false;
                 bool countObserved = false;
@@ -356,7 +357,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && reading != null
                         && !cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp));
                     course.ProviderCode = observed.ProviderCode;
-                    course.Details = details;
+                    if (finished || !course.DetailsEstablished) course.Details = details;
+                    if (finished) course.DetailsEstablished = true;
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
                 //◆ Invariant:    A single settled negative needs a qualifying observation. An undecided pattern or
@@ -364,7 +366,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool settledNegative = request.SingleObservation && status == ProviderOperationStatus.Completed
                     && !satisfied && !undecided
                     && (!course.Counting || countObserved);
-                course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
+                course.Settled(finished, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 //◆ Invariant:    Conclusion uses the last attempt. An undecided pattern or absent count replaces any
                 //◆               earlier usable observation.
                 course.Undecided = undecided;
@@ -991,6 +993,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal SessionRef Session { get; set; }
             internal ImmutableArray<ProcessRef> Members { get; set; }
             internal ImmutableArray<CommandDetail> Details { get; set; }
+            internal bool DetailsEstablished { get; set; }
             internal void Settled(bool completed, bool succeeded, bool failed)
             {
                 CompletionObserved = completed;
