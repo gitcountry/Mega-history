@@ -138,14 +138,42 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
 
-            DispatchSummary summary = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
-                CancellationToken.None);
-            Assert.Equal(2, summary.Visited);
-            Assert.Equal(1, recovery.AskedFor("alpha"));
-            Assert.Equal(1, recovery.AskedFor("beta"));
-            Assert.Same(alphaHost, recovery.HostAskedFor("alpha"));
-            Assert.Same(betaHost, recovery.HostAskedFor("beta"));
+            try
+            {
+                DispatchSummary summary = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(2, summary.Visited);
+                Assert.Equal(1, recovery.AskedFor("alpha"));
+                Assert.Equal(1, recovery.AskedFor("beta"));
+                Assert.Same(alphaHost, recovery.HostAskedFor("alpha"));
+                Assert.Same(betaHost, recovery.HostAskedFor("beta"));
+            }
+            catch (Exception primary)
+            {
+                Exception unretired = RetiredAfterFailure(retirement);
+                if (unretired != null) throw new AggregateException(primary, unretired);
+                throw;
+            }
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Retire a failed case's dispatcher so its real Run exclusion does not outlive the case.
+        //◆               Return a failed or unsettled retirement for the caller to report beside its own failure.
+        private static Exception RetiredAfterFailure(IWorkDispatchRetirement retirement)
+        {
+            try
+            {
+                ReaderCloseStatus status = retirement.Retire(Cut(), CancellationToken.None).Status;
+                if (status == ReaderCloseStatus.Retired) return null;
+                return new InvalidOperationException("the failed case's dispatcher answered " + status
+                    + " to retirement, so its Run exclusion may still be held");
+            }
+            catch (Exception failure)
+            {
+                return failure;
+            }
         }
 
         //◆ Scope:
