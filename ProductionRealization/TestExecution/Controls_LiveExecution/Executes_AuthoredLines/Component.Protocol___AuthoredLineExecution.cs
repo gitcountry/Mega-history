@@ -364,14 +364,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private static ComparisonCell FirstObservedMismatch(CommandObservations observations)
         {
-            if (observations == null || observations.Details.IsDefault) return null;
-            foreach (CommandDetail detail in observations.Details)
+            if (observations == null || observations.Details.IsDefault || observations.Details.Length != 1) return null;
+            CommandDetail detail = observations.Details[0];
+            if (detail == null || detail.Cells.IsDefault) return null;
+            foreach (ComparisonCell cell in detail.Cells)
             {
-                if (detail == null || detail.Cells.IsDefault) continue;
-                foreach (ComparisonCell cell in detail.Cells)
-                    if (cell != null && cell.Observation == Disposition.Observed && !cell.Matched
-                        && cell.ProtectedExpected != null && cell.ProtectedObserved != null)
-                        return cell;
+                if (cell != null && cell.Observation == Disposition.Observed && !cell.Matched
+                    && cell.ProtectedExpected != null && cell.ProtectedObserved != null)
+                    return cell;
             }
             return null;
         }
