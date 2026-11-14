@@ -1,4 +1,4 @@
-//◆ Scope: Supplies this fixture package's own host image and optional per-test timing settings.
+//◆ Scope: Supplies this fixture package's own host image and optional per-test release timeout.
 using System;
 
 namespace Mega.Automation.RunnerIntegration
@@ -16,10 +16,10 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ BoundInference:
         //◆   From:       A true result.
-        //◆   Warrants:   Each present setting is a bounded duration. Absent overrides leave defaults in force.
+        //◆   Warrants:   A returned override is bounded. A missing file leaves the default in force.
         //◆ Duty:
         //◆   Actor:      Fixture entry.
         //◆   Do:         Read once before launch and refuse Begin on false.
-        bool TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout);
+        bool TryReadReleaseTimeout(out TimeSpan? releaseTimeout);
     }
 }

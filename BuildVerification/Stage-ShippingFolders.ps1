@@ -925,11 +925,10 @@ Line ""
 Line "The fixture reads no environment settings. It reads one optional file, ``<stage>.fixture.settings``, beside the evidence settings file. Edit it before the next test. The fixture reads it once at Begin, before launching the runtime."
 Line ""
 Line '    MEGA-FIXTURE-SETTINGS-V1'
-Line '    login-step-timeout-ms=30000'
 Line '    release-timeout-ms=60000'
 Line '    end'
 Line ""
-Line "This example gives each of the seven early company Login steps 30 seconds. The allowed range is 100 to 90000 milliseconds. The toolbar readiness wait keeps its 60 seconds and ordinary rows keep their authored or ambient timeout. Each key can appear once. Omit the Login key to use the ambient timeout. The release timeout bounds End and AwaitRelease together. It defaults to 60000 milliseconds and accepts 5000 to 600000 milliseconds. Use the default when comparing the Chrome shutdown fix. An unreadable or invalid file refuses Begin before launch."
+Line "The release timeout bounds End and AwaitRelease together. It defaults to 60000 milliseconds and accepts 5000 to 600000 milliseconds. Use the default when comparing Chrome shutdown. An unreadable or invalid file refuses Begin before launch."
 Line ""
 Line "Cross-side agreement (the two sides are deployed separately): the private host image is configured on neither side, so no value can name another stage's build, and the supported $wireBound-byte wire bound is published once by ``Connects_FitSharpToRuntime`` (``ChannelFraming.MaximumFrameBytes``) and taken from there by both entries, so the runner side and the host side can no longer be configured apart. The fixture starts the Entry image of the package staged beside its own, and Entry live and recovery run the Entry's own image in its own package; keep this stage's folders together and side by side, because that layout is what both sides name."
 Line ""
@@ -950,8 +949,8 @@ Line "## 8. Closure, and what staging does not show"
 Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
-Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements).")
-Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; ``FinalizationIdentity`` is refused visibly (UnsupportedFinalization); non-empty ``meaningFingerprint`` and similar fields are refused before launch."
+Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company login scenarios authored with Mega rows, Jenkins, five-runner isolation, REQ-046 measurements).")
+Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; non-empty ``meaningFingerprint`` and similar fields are refused before launch."
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
 [IO.File]::WriteAllText($transferPath, $transferText, (New-Object System.Text.UTF8Encoding($false)))
