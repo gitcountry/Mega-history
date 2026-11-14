@@ -170,6 +170,80 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 At(40), At(50), BrowserRefusal.None, null, null, 0);
         }
 
+        [Fact]
+        public void PresentAcknowledgedLine_PreviewsTheRecordedChildCountMismatch()
+        {
+            LineAnswer answer = RenderFailedRead(CommandIntent.VerifyProperty,
+                new BrowserReadSelection(BrowserReadKind.ChildElementCount, null, null, ImmutableArray<string>.Empty),
+                Compared(new ComparisonCell(0, "childElementCount", "3", Disposition.Observed, "0",
+                    "ordinal-equals", false)));
+
+            Assert.Equal(LineStatus.FailedContinue, answer.Status);
+            Assert.Equal("verification did not match: expected \"3\", observed \"0\"", answer.Message);
+        }
+
+        [Fact]
+        public void PresentAcknowledgedLine_PreviewsTheFirstMismatchedTableCell()
+        {
+            LineAnswer answer = RenderFailedRead(CommandIntent.VerifyCollection,
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "K", ImmutableArray.Create("Name", "Score")),
+                Compared(
+                    new ComparisonCell(0, "Name", "Ada", Disposition.Observed, "Ada", "ordinal-equals", true),
+                    new ComparisonCell(0, "Score", "3", Disposition.Observed, "0", "ordinal-equals", false)));
+
+            Assert.Equal("verification did not match: expected \"3\", observed \"0\"", answer.Message);
+        }
+
+        [Fact]
+        public void PresentAcknowledgedLine_OmitsTheUnsafeSideOfATextMismatch()
+        {
+            const string markup = "<strong>\"local text\"</strong>";
+            LineAnswer answer = RenderFailedRead(CommandIntent.VerifyProperty,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                Compared(new ComparisonCell(0, "text", markup, Disposition.Observed, "plain text",
+                    "ordinal-equals", false)));
+
+            Assert.Equal("verification did not match: expected (see recorded row), observed \"plain text\"", answer.Message);
+            Assert.DoesNotContain(markup, answer.Message);
+        }
+
+        [Fact]
+        public void PresentAcknowledgedLine_LeavesMultipleDetailGroupsForReview()
+        {
+            LineAnswer answer = RenderFailedRead(CommandIntent.VerifyProperty,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                new CommandDetail("network", null, "Completed", Disposition.Observed, At(50),
+                    ImmutableArray.Create(
+                        new ComparisonCell(0, "httpStatus", "200", Disposition.Observed, "404", "ordinal-equals", false))),
+                Compared(new ComparisonCell(0, "text", "ready", Disposition.Observed, "waiting", "ordinal-equals", false)));
+
+            Assert.Equal("verification failed; see the recorded row for details", answer.Message);
+        }
+
+        private static CommandDetail Compared(params ComparisonCell[] cells)
+        {
+            return new CommandDetail("read", null, "Completed", Disposition.Observed, At(50),
+                ImmutableArray.Create(cells));
+        }
+
+        private static LineAnswer RenderFailedRead(CommandIntent intent, BrowserReadSelection selection,
+            params CommandDetail[] details)
+        {
+            var meaning = new ProtectedCommandMeaning("1", 1, intent, intent.ToString(), "#target", "group", "S1",
+                "digest", WaitIntent.NotAWait, "page", ImmutableArray<string>.Empty, selection.RowKey,
+                TimeSpan.FromSeconds(10), "product-default", selection);
+            var admission = new CommandAdmission(new CommandReference(ExecutionId, "r-1", 1), meaning,
+                EffectiveClassification.ContinuationPermitted, At(40), 0);
+            var observations = new CommandObservations("read:observed", ImmutableArray.Create(details),
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotApplicable,
+                ImmutableArray<ResultPoll>.Empty, null, At(40), false, true, TimeSpan.Zero, At(50));
+            var fact = new CommandFact(admission, CommandStage.Completed, null,
+                new ObjectiveResult(ObjectiveResultKind.Failed, observations), UncertaintyKind.None,
+                observations, ContinuationKind.Continue, 1, 0);
+            return NewWorld().Subject.PresentAcknowledgedLine(
+                new CommandWriteAnswer(new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null), fact, null));
+        }
+
         private static EffectFacts ConcludedGetter(ObjectiveResultKind conclusion, Disposition observation,
             string observed, string column)
         {
