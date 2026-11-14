@@ -216,7 +216,6 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     MonotonicCut cut = PassedUntil(recovery, course, () => observed.VerifyCalls > 0,
                         () => new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20)));
-                    int encodes = observed.EncodeCalls;
                     Assert.NotNull(observed.Expected);
                     Assert.Equal(1, observed.VerifyCalls);
                     Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
@@ -226,7 +225,12 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.DoesNotContain(before.Rows, row => row.Artifact != null
                         || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
                     PassedUntil(recovery, course, () => Completed(ReadAcceptedEvidence(course, facts)), course.Cut);
-                    Assert.Equal(encodes, observed.EncodeCalls);
+                    //◆ BoundInference:
+                    //◆   From:       One Verified encode answer delivered through the seam across the whole case.
+                    //◆   Warrants:   Recovery completed one encode and reused it for the held and resumed verification.
+                    //◆   LeavesOpen: A native encode that ran without delivering Verified; the loaded and shipping
+                    //◆               witnesses keep native work.
+                    Assert.Equal(1, observed.VerifiedEncodes);
                     Assert.True(observed.VerifyCalls > 1, "the held verification was never asked again");
                     Assert.Equal(observed.First.AttemptId, observed.Resumed.AttemptId);
                     Assert.Equal(observed.First.Job.JobId, observed.Resumed.Job.JobId);

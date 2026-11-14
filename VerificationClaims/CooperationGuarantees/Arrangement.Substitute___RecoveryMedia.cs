@@ -19,8 +19,10 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Covers:     One competing publication and the first native verification's held file open.
-    //◆   Excludes:   Substituting an encode or verification answer, or observing an IMF reader at lapse.
+    //◆   Covers:     One competing publication, the first native verification's held file open, and a count of the
+    //◆               Verified encode answers delivered through this seam.
+    //◆   Excludes:   Substituting an encode or verification answer, observing an IMF reader at lapse, or observing a
+    //◆               native encode start: an encode whose Verified answer was never delivered is not counted.
     internal sealed class HoldsPublishedVerification : IVideoProcessing
     {
         private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(10);
@@ -32,7 +34,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal HoldsPublishedVerification(ReadSelectionRecordCourse course, IVideoProcessing real)
         { _course = course; _real = real; }
 
-        internal int EncodeCalls { get; private set; }
+        internal int VerifiedEncodes { get; private set; }
         internal int VerifyCalls { get; private set; }
         internal VideoVerificationRequest First { get; private set; }
         internal VideoVerificationRequest Resumed { get; private set; }
@@ -42,8 +44,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
-            EncodeCalls++;
             VideoProcessingAnswer answer = _real.ProcessVideo(request, cancellation);
+            if (answer.Status == VideoProcessingStatus.Verified) VerifiedEncodes++;
             if (Expected != null || answer.Status != VideoProcessingStatus.Verified) return answer;
             Expected = answer.VerifiedOutput.Content;
             _relativePath = "videos/" + Path.GetFileName(request.ScratchLocator);
