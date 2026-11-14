@@ -287,11 +287,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 //◆ BoundInference:
-                //◆   From:       Busy on the origin's own file after this exact pass.
-                //◆   Warrants:   An unestablished completeness assessment alone keeps this course. This
+                //◆   From:       WriterExcluded on the origin's own file after this exact pass.
+                //◆   Warrants:   An unestablished completeness assessment no longer keeps this course. This
                 //◆               pass folded its own ending, appended nothing and asked media for the
-                //◆               same retained tail as the releasing case, and still gave nothing back.
-                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
+                //◆               same retained tail, and gave the course back with its attempt kept.
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
 
                 Swept(prepared);
                 Assert.Equal(2, prepared.Media.Asked.Count);
@@ -304,6 +304,127 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
+            }
+            catch (Exception primary)
+            {
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Each media request of the real dispatcher's passes, probed from inside the media call by
+        //◆               the real deny-writer read of both executions' own files, and each job's verified
+        //◆               candidate published on a later pass without a second encode.
+        //◆   Excludes:   Native encoding and the later page's own progress beyond its probe.
+        [Fact]
+        public void Recovery_AsksMediaOnlyWhileItHoldsNoCourse_AndPublishesEachVerifiedCandidateWithoutASecondEncode()
+        {
+            TwoJobRoot prepared = Prepared();
+            bool retired = false;
+            try
+            {
+                var probed = new List<string>();
+                prepared.Media.Probe = () => probed.Add(
+                    Exclusion(prepared, prepared.Target, prepared.TargetRecord).Status + "/"
+                    + Exclusion(prepared, prepared.LaterPage, prepared.LaterRecord).Status);
+                for (int sweep = 0; sweep < 8 && CompletedOf(prepared) < 2; sweep++) Swept(prepared);
+
+                Assert.NotEmpty(probed);
+                foreach (string seen in probed)
+                    Assert.True(seen == "WriterExcluded/WriterExcluded", "a media call was made while a course"
+                        + " of this worker was held (target/later page): " + string.Join(", ", probed));
+                Assert.Equal(2, CompletedOf(prepared));
+                Assert.Equal(2, ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
+                List<string> asked = AskedOf(prepared.Media, prepared.Target);
+                Assert.Equal(2, asked.Count);
+                Assert.NotEqual(asked[0], asked[1]);
+
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+            }
+            catch (Exception primary)
+            {
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The media gate across courses: while the later page's close is unobserved, the target's
+        //◆               deferred encode is not asked; once that close is confirmed it is.
+        //◆   Excludes:   Native encoding and what the later page owes beyond its close.
+        [Fact]
+        public void Recovery_AsksNoMediaWhileAnEarlierCoursesCloseIsUnobserved_AndAsksItOnceThatCloseIsConfirmed()
+        {
+            RecordReplies replies = null;
+            TwoJobRoot prepared = Prepared(courses: real => replies = new RecordReplies(real));
+            bool retired = false;
+            try
+            {
+                replies.HoldClose(prepared.LaterPage);
+                for (int sweep = 0; sweep < 3; sweep++) Swept(prepared);
+                Assert.True(AskedOf(prepared.Media, prepared.Target).Count == 0, "the target's encoder was asked"
+                    + " while the later page's course was still held");
+                Assert.True(replies.WithheldCloses > 0, "the later page's close was never asked");
+
+                replies.ReleaseClose();
+                for (int sweep = 0; sweep < 4 && AskedOf(prepared.Media, prepared.Target).Count == 0; sweep++)
+                    Swept(prepared);
+                Assert.NotEmpty(AskedOf(prepared.Media, prepared.Target));
+
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
+            }
+            catch (Exception primary)
+            {
+                if (replies != null) replies.ReleaseClose();
+                throw Reported(prepared, retired, primary);
+            }
+            Discarded(prepared, retired);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A lost acknowledgement of the first artifact write, landed or not: the retained artifact
+        //◆               and completion are written again on a later pass, with no second encode and no
+        //◆               verification of the published output.
+        //◆   Excludes:   Native encoding and the later page's own progress.
+        [Fact]
+        public void Recovery_RetriesALostArtifactAcknowledgementThatDidNotLand_WithoutASecondEncode()
+        {
+            LostArtifactRetried(false);
+        }
+
+        [Fact]
+        public void Recovery_RetriesALostArtifactAcknowledgementThatLanded_WithoutASecondEncodeOrAVerification()
+        {
+            LostArtifactRetried(true);
+        }
+
+        private static void LostArtifactRetried(bool lands)
+        {
+            RecordReplies replies = null;
+            TwoJobRoot prepared = Prepared(courses: real => replies = new RecordReplies(real));
+            bool retired = false;
+            try
+            {
+                Swept(prepared);
+                replies.LoseNextArtifact(lands);
+                for (int sweep = 0; sweep < 8 && CompletedOf(prepared) < 2; sweep++) Swept(prepared);
+
+                Assert.Equal(1, replies.LostArtifacts);
+                List<string> asked = AskedOf(prepared.Media, prepared.Target);
+                Assert.True(asked.Count == 2 && asked[0] != asked[1], "each job must be encoded once: "
+                    + string.Join(", ", asked));
+                Assert.Equal(0, prepared.Media.Verifications);
+                Assert.Equal(2, CompletedOf(prepared));
+                Assert.Equal(2, ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
+
+                ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
+                retired = true;
+                Assert.Equal(ReconcileStatus.Settled, closed.Status);
             }
             catch (Exception primary)
             {
@@ -1592,12 +1713,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Because:    A real close and a real hold are then observed rather than counted.
         private static ReleaseRead Exclusion(TwoJobRoot prepared)
         {
-            SourceRead sources = prepared.TargetRecord.Read.ReadSources(prepared.Root, prepared.Target, Cut(),
-                CancellationToken.None);
+            return Exclusion(prepared, prepared.Target, prepared.TargetRecord);
+        }
+
+        private static ReleaseRead Exclusion(TwoJobRoot prepared, ExecutionBinding binding,
+            ExecutionFactsOffer record)
+        {
+            SourceRead sources = record.Read.ReadSources(prepared.Root, binding, Cut(), CancellationToken.None);
             Assert.True(sources.Status == RecordReadStatus.Read, "the record's source read answered "
                 + sources.Status);
-            return prepared.TargetRecord.Read.ReadReleasedHandoff(prepared.Target, sources.Commands, Cut(),
-                CancellationToken.None);
+            return record.Read.ReadReleasedHandoff(binding, sources.Commands, Cut(), CancellationToken.None);
+        }
+
+        private static List<string> AskedOf(EndsOneAttemptThenEncodes media, ExecutionBinding binding)
+        {
+            var asked = new List<string>();
+            for (int i = 0; i < media.Asked.Count; i++)
+                if (string.Equals(media.Asked[i].Binding.ExecutionId, binding.ExecutionId, StringComparison.Ordinal))
+                    asked.Add(media.Asked[i].Job.JobId);
+            return asked;
+        }
+
+        private static int CompletedOf(TwoJobRoot prepared)
+        {
+            int completed = 0;
+            foreach (JobProgress row in ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target))
+                if (row.Standing == JobStanding.Completed) completed++;
+            return completed;
         }
 
         //◆ Scope:
@@ -1845,6 +1987,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             internal int Verifications { get; private set; }
 
+            //◆ Scope:        Run by the case inside each media call, before that call answers.
+            internal Action Probe { get; set; }
+
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Match the ended script on both execution and job ID.
             //◇   Because:    Two executions with the same profile, clock domain and window identifiers can share a job
@@ -1865,6 +2010,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null,
                         VideoPendingReason.None, null, null);
                 this._asked.Add(request);
+                Probe?.Invoke();
                 if (string.Equals(request.Binding.ExecutionId, _endedExecution, StringComparison.Ordinal)
                     && string.Equals(request.Job.JobId, _ended, StringComparison.Ordinal))
                     return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, _reason, null, _scratch);
@@ -1882,6 +2028,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken cancellation)
             {
                 this.Verifications++;
+                Probe?.Invoke();
                 return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
                     VideoPendingReason.Unknown, null, null);
             }
@@ -1984,7 +2131,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Choice:     Let one case supply the completeness assessor and default the rest.
         //◇   Because:    Only the case that must reach the materialization gate needs an established
         //◇               assessment. Every other case here is a stronger control without one.
-        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null)
+        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null,
+            Func<IRecordCourseFactory, IRecordCourseFactory> courses = null)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -2006,7 +2154,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
                 var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null,
                     TimeProvider.System);
-                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
+                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options,
+                    courses == null ? facts.Courses : courses(facts.Courses),
                     facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
                     CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                     new UnstartedVideoRetirement(), new UnstartedQualification(),
