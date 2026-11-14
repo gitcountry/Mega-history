@@ -2766,8 +2766,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
             var qualifier = new ScriptedQualifier();
-            qualifier.ScriptResult(new QualificationResult(
-                (QualificationStatus)Enum.Parse(typeof(QualificationStatus), "Pending"), QualificationRefusal.None));
+            qualifier.ScriptResult(new QualificationResult(QualificationStatus.Pending, QualificationRefusal.None));
             Staging(read, Stills(Still("still-2", "frame-c"), Still("still-3", "frame-d")), "still-2");
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),

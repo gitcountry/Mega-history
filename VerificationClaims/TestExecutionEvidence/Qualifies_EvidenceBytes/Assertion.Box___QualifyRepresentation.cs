@@ -236,7 +236,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
 
         private static bool Pending(QualificationResult result)
         {
-            return string.Equals(result.Status.ToString(), "Pending", StringComparison.Ordinal);
+            return result.Status == QualificationStatus.Pending;
         }
 
         private static void AssertPending(QualificationResult result)
