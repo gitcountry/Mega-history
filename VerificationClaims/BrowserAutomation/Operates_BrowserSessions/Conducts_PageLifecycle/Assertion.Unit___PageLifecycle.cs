@@ -532,6 +532,96 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void PageLifecycle_FailsAtTheCutWithTheCellsAnEarlierPollCompleted_WhenTheLastPollExpiresWithoutDetails()
+        {
+            EffectFacts facts = CollectionAtTheCut(ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                "Approved"), Unfinished(ProviderOperationStatus.Expired));
+
+            FailedAtTheCut(facts, false);
+            ComparisonCell cell = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("Approved", cell.ProtectedObserved);
+            Assert.Equal("Rejected", cell.ProtectedExpected);
+            Assert.False(cell.Matched);
+        }
+
+        [Fact]
+        public void PageLifecycle_FailsAtTheCutWithTheCellsAnEarlierPollCompleted_WhenTheLastPollEndsUnknownWithoutDetails()
+        {
+            EffectFacts facts = CollectionAtTheCut(ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                "Approved"), Unfinished(ProviderOperationStatus.CompletionUnknown));
+
+            FailedAtTheCut(facts, false);
+            ComparisonCell cell = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("Approved", cell.ProtectedObserved);
+            Assert.Equal("Rejected", cell.ProtectedExpected);
+            Assert.False(cell.Matched);
+        }
+
+        [Fact]
+        public void PageLifecycle_FailsAtTheCutWithTheLaterCompletedPollsCells_WhenTwoCompletedPollsReadOtherValues()
+        {
+            EffectFacts facts = CollectionAtTheCut(ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                "Pending"), ScriptedPage.Observation(ProviderOperationStatus.Completed, "Approved"));
+
+            FailedAtTheCut(facts, true);
+            ComparisonCell cell = Assert.Single(Assert.Single(facts.Details).Cells);
+            Assert.Equal("Approved", cell.ProtectedObserved);
+            Assert.Equal("Rejected", cell.ProtectedExpected);
+            Assert.False(cell.Matched);
+        }
+
+        [Fact]
+        public void PageLifecycle_StillFailsAtTheCutWithoutTheUncertainPollsCells_WhenAnUnknownPollMatchedBeforeTheLastExpired()
+        {
+            EffectFacts facts = CollectionAtTheCut(ScriptedPage.Observation(
+                ProviderOperationStatus.CompletionUnknown, "Rejected"), Unfinished(ProviderOperationStatus.Expired));
+
+            FailedAtTheCut(facts, false);
+            Assert.False(facts.Polls[0].Satisfied);
+            Assert.Empty(facts.Details);
+        }
+
+        private EffectFacts CollectionAtTheCut(ProviderObservation first, ProviderObservation last)
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            TimeSpan interval = TimeSpan.FromMilliseconds(100);
+            TimeSpan bound = TimeSpan.FromSeconds(1);
+            page.OnObserve = call =>
+            {
+                if (call.Index == 1) return first;
+                world.Clock.Advance(bound);
+                return last;
+            };
+            var run = new Background<EffectFacts>(() => world.Pages.Perform(world.Read(session,
+                CommandIntent.VerifyCollection, "#pay", ImmutableArray.Create("Rejected"), interval, bound),
+                CancellationToken.None));
+            world.Clock.AwaitArmed(interval, 1);
+            world.Clock.Advance(interval);
+            EffectFacts facts = run.Result();
+            Assert.Equal(2, world.Log.Count("page1.Observe:TableRow"));
+            return facts;
+        }
+
+        private static ProviderObservation Unfinished(ProviderOperationStatus status)
+        {
+            return new ProviderObservation(status, ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
+        }
+
+        private static void FailedAtTheCut(EffectFacts facts, bool lastCompleted)
+        {
+            Assert.Equal(EffectStatus.Concluded, facts.Status);
+            Assert.Equal(ObjectiveResultKind.Failed, facts.Conclusion);
+            Assert.True(facts.BudgetExpired);
+            Assert.Equal(2, facts.Polls.Length);
+            Assert.False(facts.Polls[1].Satisfied);
+            Assert.Equal(lastCompleted, facts.CompletionObserved);
+        }
+
+        [Fact]
         public void PageLifecycle_ConcludesAStandaloneWaitExpired_WhenItsConditionNeverHolds()
         {
             var world = World();
