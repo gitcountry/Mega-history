@@ -9,8 +9,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     //◆   Covers:     Pinned Chrome and the cached SDK in one clean child Job. A page with Request and Response
     //◆               handlers fetches one loopback path a fixed number of times; its Request handler sees each fetch
     //◆               exactly once, its Response handler sees each answer, and the server's own log served each one.
-    //◆   Excludes:   What the subscription costs, measured once in run w6n-cost2 and not measured again. Mega's
-    //◆               provider.
+    //◆   Excludes:   What the subscription costs. Mega's provider.
     public sealed class PageRequestSubscriptionAssumptionTest
     {
         private readonly ITestOutputHelper _output;
