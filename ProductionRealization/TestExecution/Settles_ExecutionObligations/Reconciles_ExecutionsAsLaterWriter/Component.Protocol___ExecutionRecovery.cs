@@ -166,7 +166,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 //◇               not at process exit.
                 //◇   Because:    No competing pass can then take the course between close and custody clear,
                 //◇               and the gate witnessing the release needs that exclusion actually gone.
-                return Relinquished(request.Binding, control, answer, tenure, cut, cancellation);
+                answer = Relinquished(request.Binding, control, answer, tenure, cut, cancellation);
+                Submitted(request.Binding, tenure.Step, cancellation);
+                return answer;
             }
             finally
             {
@@ -780,10 +782,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 ReconcileAnswer unclosed = Closed(binding, control, work, folded,
                     folded.AcceptedTerminal.Basis, stamp, cut, cancellation);
                 if (unclosed != null) return unclosed;
-                bool handedOff;
-                ReconcileAnswer unhanded = Handed(binding, work, opened, folded, cut, cancellation, out handedOff);
+                ReconcileAnswer unhanded = Handed(binding, work, opened, folded, cut, cancellation);
                 if (unhanded != null) return unhanded;
-                tenure.EndingHandedOff = handedOff;
             }
             return Participants(binding, work, opened, sources, folded, stamp, out disclosed, out hostLoss, cut,
                 cancellation);
@@ -875,7 +875,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (closed.Status != FactWriteStatus.Committed && closed.Status != FactWriteStatus.Existing)
                 return Answer(ReportedWrite(closed.Status), true, "the record did not accept the recovered capture closure");
 
-            tenure.Arm = ReleasableArm.CapturedClosure;
             return Pending(ReconcilePending.JobsPending, "the recovered capture closed; jobs follow from its next read");
         }
 
@@ -1276,12 +1275,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
                 QualifiedArtifact heldArtifact;
                 JobProgress heldProgress;
-                if (_custody.TryReadPending(binding, job.JobId, out heldArtifact, out heldProgress)
-                    && heldProgress.Standing == JobStanding.Irrecoverable)
+                //◆ Invariant:    A retained terminal payload is written again before any media step for its job, so
+                //◆               a lost acknowledgement asks for no second encode and no verification.
+                if (_custody.TryReadPending(binding, job.JobId, out heldArtifact, out heldProgress))
                 {
-                    ReconcileAnswer rejected = SettleIrrecoverable(binding, control, work, heldProgress,
-                        cut, cancellation);
+                    ReconcileAnswer rejected = heldProgress.Standing == JobStanding.Irrecoverable
+                        ? SettleIrrecoverable(binding, control, work, heldProgress, cut, cancellation)
+                        : Append(work.RecordArtifact(heldArtifact, cut, cancellation),
+                                "this execution's retained artifact")
+                            ?? Append(work.RecordProgress(heldProgress, cut, cancellation),
+                                "this execution's retained job completion");
                     if (rejected != null) return rejected;
+                    _custody.ReleaseAttempt(binding, control, job.JobId);
                     grew = true;
                     continue;
                 }
@@ -1293,14 +1298,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (standing != null && standing.Output != null
                     && !string.IsNullOrEmpty(standing.Output.RelativePath)
                     && !string.IsNullOrEmpty(standing.AttemptId))
-                    stopped = Resumed(binding, control, work, activation, evidence, job, standing.Output,
+                    stopped = Resumed(binding, control, tenure, work, activation, evidence, job, standing.Output,
                         standing.AttemptId, standing.Worker, standing.Encoder, standing.Reason, stamp,
                         out appended, out arm, cut, cancellation);
                 else if (standing == null || (standing.Standing == JobStanding.Pending && standing.Output == null))
-                    stopped = Materialized(binding, control, work, activation, evidence, job, stamp,
+                    stopped = Materialized(binding, control, tenure, work, activation, evidence, job, stamp,
                         out appended, out arm, cut, cancellation);
                 else
-                    stopped = Encoded(binding, control, work, activation, evidence, job, stamp, out appended,
+                    stopped = Encoded(binding, control, tenure, work, activation, evidence, job, stamp, out appended,
                         out arm, cut, cancellation);
                 if (stopped != null) return stopped;
                 if (appended) grew = true;
@@ -1313,7 +1318,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             {
                 bool appended;
                 string arm;
-                ReconcileAnswer stopped = Qualified(binding, work, activation, evidence, evidence.Stills[i], stamp,
+                ReconcileAnswer stopped = Qualified(binding, control, tenure, work, activation, evidence, evidence.Stills[i], stamp,
                     out appended, out arm, cut, cancellation);
                 if (stopped != null) return stopped;
                 if (appended) grew = true;
@@ -1331,6 +1336,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆               withdraws it.
             //◆   LeavesOpen: Whether the accepted output still matches.
             string unreclaimed = null;
+            string unverified = null;
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Track accepted absences within this pass.
             //◇   Because:    The folded prefix cannot see appends made after the fold.
@@ -1349,9 +1355,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         ? ReconcileStatus.Expired : ReconcileStatus.Cancelled, true,
                         "this execution's inputs were not reclaimed: the cut ended first");
                 string disproved;
-                if (Disproved(binding, activation, evidence, job, completion, out disproved, cut, cancellation))
+                bool verifying;
+                if (Disproved(binding, control, tenure, activation, evidence, job, completion, out disproved,
+                        out verifying, cut, cancellation) || verifying)
                 {
                     if (owed == null) owed = disproved;
+                    if (verifying && unverified == null) unverified = disproved;
                     continue;
                 }
                 for (int w = 0; w < owned.Length; w++)
@@ -1420,17 +1429,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◇               exact publication can still converge.
             string materializing;
             if (sources.Finalized == null && Unfinished(binding, evidence, jobs, out materializing))
-            {
-                tenure.Arm = ReleasableArm.MaterializationPending;
                 return Pending(ReconcilePending.JobsPending,
                     materializing + (pending == null ? "" : "; " + pending));
-            }
             TerminalBasis basis = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
             if (basis == null)
                 return Blocked(ReconcilePending.FinalizationOwed,
                     Merged("no terminal stands for this execution yet, so there is no boundary to"
                         + " finalize on until an eligible cause is established", disclosed));
-            //◆ Invariant:    An owed input removal blocks finalization so a later pass can still record its absence.
+            //◆ Invariant:    An outstanding verification of a completed output, or an owed input removal, blocks
+            //◆               finalization so a later pass can still record its absence.
+            if (unverified != null)
+                return Pending(ReconcilePending.CleanupOwed, Merged(unverified, disclosed));
             if (unreclaimed != null)
                 return Blocked(ReconcilePending.CleanupOwed,
                     Merged("this execution's own completed input was not reclaimed, so its prefix is not"
@@ -1616,53 +1625,30 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇   Because:    An exact retry then answers Existing under that key, and claiming no prefix is
         //◇               what lets a restarted pass bind it on an already finalized record.
         private ReconcileAnswer Handed(ExecutionBinding binding, IRecordWork work, RecordOpenAnswer opened,
-            FoldedCommands folded, MonotonicCut cut, CancellationToken cancellation, out bool handedOff)
+            FoldedCommands folded, MonotonicCut cut, CancellationToken cancellation)
         {
-            handedOff = false;
-            if (folded.Handoff != null)
-            {
-                handedOff = HandedOff(opened, folded);
-                return null;
-            }
-            ReconcileAnswer refused = Append(work.BindRecoveredHandoff(new HandoffFact(
+            if (folded.Handoff != null) return null;
+            return Append(work.BindRecoveredHandoff(new HandoffFact(
                 Identity("handoff", binding), folded.AcceptedTerminal.Basis, ObservedEffect.Unknown,
                 TerminalDeliveryStanding.None, null, null, RecordFault.Unestablished, opened.Activation.Host,
                 folded.AcceptedTerminal.Observed), cut, cancellation),
                 "this execution's recovered handoff");
-            if (refused != null) return refused;
-            handedOff = true;
-            return null;
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Accept any durable handoff naming the full accepted terminal basis and the activation's
-        //◇               exact host, whether recovery or the live writer bound it.
-        //◇   Because:    A successor of the same runner can observe a pending course's release only between this
-        //◇               worker's passes (REQ-017). The price is one course reopen, a Commands rescan, on each later
-        //◇               qualifying pending pass.
-        private static bool HandedOff(RecordOpenAnswer opened, FoldedCommands folded)
-        {
-            HandoffFact handoff = folded.Handoff;
-            TerminalBasis accepted = folded.AcceptedTerminal != null ? folded.AcceptedTerminal.Basis : null;
-            return handoff.Terminal != null && accepted != null && handoff.Terminal.Kind == accepted.Kind
-                && string.Equals(handoff.Terminal.FactId, accepted.FactId, StringComparison.Ordinal)
-                && Named(handoff.Host) && Named(opened.Activation.Host)
-                && SameParticipant(handoff.Host, opened.Activation.Host);
-        }
-
-        //◆ Invariant:    Selected by the branch this pass actually took, never by the owed name those
-        //◆               branches share with arms that keep their course.
+        //◆ Invariant:    Give back every tenure whose custody is reproducible, on any answer, including a failed
+        //◆               open. A reopen re-acquires the Commands exclusion and folds afresh, and custody carries only
+        //◆               re-derivable keys, scratch and media answers that a later tenure applies after that fold.
+        //◆ Invariant:    A concluded pass never carries a media attempt to a replacement course; its attempt ends
+        //◆               with the observed close.
         private ReconcileAnswer Relinquished(ExecutionBinding binding, IRecordControl control,
             ReconcileAnswer answer, PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
-            bool concluded = tenure.Concluded && answer != null && answer.Status == ReconcileStatus.Settled;
-            if (!concluded && (!tenure.EndingHandedOff || tenure.Arm == ReleasableArm.None)) return answer;
-            if (!concluded && (answer == null || answer.Status != ReconcileStatus.Pending)) return answer;
+            if (answer == null) return answer;
+            bool concluded = tenure.Concluded && answer.Status == ReconcileStatus.Settled;
             bool closeOwed;
             bool attemptHeld;
-            if (!_custody.Reproducible(binding, control, out closeOwed, out attemptHeld)) return answer;
-            //◆ Invariant:    A concluded pass never carries a media attempt to a replacement course.
-            if (concluded && attemptHeld) return answer;
+            if (!_custody.Reproducible(binding, control, out closeOwed, out attemptHeld) || closeOwed) return answer;
+            attemptHeld &= !concluded;
             IRecordControl made = null;
             IRecordCommands madeCommands = null;
             IRecordCapture madeCapture;
@@ -1715,6 +1701,51 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new ReconcileAnswer(ReconcileStatus.Pending, ImmutableArray<ReconcilePending>.Empty, false,
                 "this execution's own relinquished course's close is now observed, and a new course is still"
                     + " due for whatever it still owes");
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Recovery, after this pass gave its course back.
+        //◆   Do:         Ask the one deferred media step only while no course of this worker may hold a Record
+        //◆               writer and its exact attempt still stands, and keep its answer on that attempt for a later
+        //◆               tenure. A step not asked stays owed by its attempt and the next pass defers it again.
+        private void Submitted(ExecutionBinding binding, MediaStep step, CancellationToken cancellation)
+        {
+            if (step == null || !_custody.MayAsk(binding, step.JobId, step.AttemptId)) return;
+            if (step.Qualify != null)
+                _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, null,
+                    _qualifier.QualifyRepresentation(step.Qualify, cancellation));
+            else
+                _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, step.Encode != null
+                    ? _video.ProcessVideo(step.Encode, cancellation)
+                    : _video.VerifyExisting(step.Verify, cancellation), null);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A null answer.
+        //◆   Warrants:   No answer is held yet for this exact attempt and path. The step is deferred and asked only
+        //◆               after this pass gives its course back.
+        //◆ Invariant:    An answer that settles nothing, anything but Irrecoverable or a Verified candidate with its
+        //◆               binding, is returned as held and the same step is deferred again.
+        private VideoProcessingAnswer Asked(ExecutionBinding binding, PassTenure tenure, string jobId,
+            string attemptId, string path, ProcessVideoRequest encode, VideoVerificationRequest verify)
+        {
+            VideoProcessingAnswer held;
+            _custody.TryReadAnswer(binding, jobId, attemptId, path, out held, out _);
+            if (held != null && (held.Status == VideoProcessingStatus.Irrecoverable
+                || (held.Status == VideoProcessingStatus.Verified && held.VerifiedOutput != null
+                    && held.VerifiedOutput.Content != null
+                    && !string.IsNullOrEmpty(held.VerifiedOutput.Content.Sha256))))
+                return held;
+            tenure.Defer(new MediaStep(jobId, attemptId, path, encode, verify, null));
+            return held;
+        }
+
+        private bool Holds(ExecutionBinding binding, IRecordControl control, string jobId, string attemptId)
+        {
+            string held;
+            return _custody.TryHoldAttempt(binding, control, jobId, attemptId, null)
+                && _custody.TryReadAttempt(binding, jobId, out held, out _, out _, out _)
+                && string.Equals(held, attemptId, StringComparison.Ordinal);
         }
 
         private static ReconcileAnswer Owing(string reason)
@@ -1927,7 +1958,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇               so a lost attempt is recoverable neither from the artifact nor from its published name, and
         //◇               no process may inherit a dead worker's key. The media surface uses the attempt for its own
         //◇               job exclusion and decode label, not to authenticate the file.
-        private ReconcileAnswer Materialized(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+        private ReconcileAnswer Materialized(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, ObservationTime stamp,
             out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1940,7 +1972,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return null;
             }
             if (stands == null)
-                return Encoded(binding, control, work, activation, evidence, job, stamp, out appended, out owed,
+                return Encoded(binding, control, tenure, work, activation, evidence, job, stamp, out appended, out owed,
                     cut, cancellation);
             //◆ Precondition: Name this successor's own attempt before verifying. An unestablished worker identity
             //◆               verifies nothing under an invented one and encodes nothing beside what stands.
@@ -1954,7 +1986,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Invariant:    A recovered terminal names the attempt that established completion and carries no
             //◆               worker or encoder identity, because the attempt that published these bytes recorded
             //◆               none and cannot be derived.
-            return Resumed(binding, control, work, activation, evidence, job, stands, attemptId, null, null,
+            return Resumed(binding, control, tenure, work, activation, evidence, job, stands, attemptId, null, null,
                 RecoveredCompletion, stamp, out appended, out owed, cut, cancellation);
         }
 
@@ -2015,7 +2047,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Precondition: The caller names the output that already stands and the attempt this pass verifies it
         //◆               under: an output-bearing progress row supplies both with its worker, encoder and reason;
         //◆               an artifact standing alone supplies the artifact, this successor's attempt and no identity.
-        private ReconcileAnswer Resumed(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+        private ReconcileAnswer Resumed(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, QualifiedArtifact output,
             string attemptId, ParticipantIdentity worker, ParticipantIdentity encoder, string reason,
             ObservationTime stamp, out bool appended, out string owed, MonotonicCut cut,
@@ -2027,12 +2060,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (before != CutEnd.None)
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's media was not resumed: the cut ended first");
-            VideoProcessingAnswer verified = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
-                WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
-                output.RelativePath, cut), cancellation);
+            //◆ Precondition: Own this job's one attempt slot under this exact attempt before asking about its output.
+            if (!Holds(binding, control, job.JobId, attemptId))
+            {
+                owed = "an earlier media attempt of this execution may still be acting, so this job's own"
+                    + " output was not verified beside it";
+                return null;
+            }
+            VideoProcessingAnswer verified = Asked(binding, tenure, job.JobId, attemptId, output.RelativePath,
+                null, new VideoVerificationRequest(binding, job, WindowsOf(evidence, job), Specification(activation),
+                    Capture(activation), attemptId, output.RelativePath, cut));
             if (verified == null)
             {
-                owed = "this execution's media surface gave no answer for an output that already stands";
+                owed = "this execution's output that already stands has no verification answer yet; it is asked"
+                    + " once this pass has given its course back";
                 return null;
             }
             if (verified.Status == VideoProcessingStatus.Irrecoverable)
@@ -2042,6 +2083,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     verified.IrrecoverableReason, output, stamp), cut, cancellation),
                     "this execution's irrecoverable job standing");
                 if (rejected != null) return rejected;
+                _custody.ReleaseAttempt(binding, control, job.JobId);
                 appended = true;
                 return null;
             }
@@ -2053,6 +2095,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (!SameBytes(verified.VerifiedOutput, output.Content))
             {
+                _custody.ReleaseAttempt(binding, control, job.JobId);
                 owed = "the bytes now at this execution's published output do not match the length and digest the"
                     + " accepted artifact standing for it names, so no completion is recorded, its inputs are"
                     + " retained, and that accepted artifact is not rebound to them";
@@ -2065,12 +2108,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             JobProgress completion;
             if (!_custody.TryReadPending(binding, job.JobId, out pending, out completion))
             {
-                if (!_custody.TryHoldAttempt(binding, control, job.JobId, attemptId, null))
-                {
-                    owed = "an earlier media attempt of this execution may still be acting, so this job's own"
-                        + " completion was not authored beside it";
-                    return null;
-                }
                 pending = output;
                 completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed,
                     worker, encoder, reason, output, stamp);
@@ -2098,7 +2135,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◇   Choice:     Disclose deferral without appending progress.
         //◇   Because:    Repeating a nonterminal observation could add a new payload-keyed row on every pass. The
         //◇               worker's identity is already durable before media work.
-        private ReconcileAnswer Encoded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+        private ReconcileAnswer Encoded(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, ObservationTime stamp,
             out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -2151,15 +2189,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
             if (publishedPath != null)
-                return VerifyPublished(binding, control, work, activation, evidence, job, attemptId, publishedPath,
+                return VerifyPublished(binding, control, tenure, work, activation, evidence, job, attemptId, publishedPath,
                     expectedContent, stamp, out appended, out owed, cut, cancellation);
-            VideoProcessingAnswer encoded = _video.ProcessVideo(new ProcessVideoRequest(binding, job,
-                WindowsOf(evidence, job), LossesOf(evidence), activation.Policy.Terms.Video,
-                activation.Policy.Terms.Capture,
-                activation.Policy.Terms.Admission, attemptId, scratch, cut), cancellation);
+            VideoProcessingAnswer encoded = Asked(binding, tenure, job.JobId, attemptId, null,
+                new ProcessVideoRequest(binding, job, WindowsOf(evidence, job), LossesOf(evidence),
+                    activation.Policy.Terms.Video, activation.Policy.Terms.Capture,
+                    activation.Policy.Terms.Admission, attemptId, scratch, cut), null);
             if (encoded == null)
             {
-                owed = "this execution's media surface gave no answer for the job it was asked to encode";
+                owed = "this execution's job has no encode answer yet; it is asked once this pass has given its"
+                    + " course back";
                 return null;
             }
             if (encoded.Status == VideoProcessingStatus.Irrecoverable)
@@ -2188,8 +2227,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 {
                     QualifiedArtifact authored;
                     JobProgress unacknowledged;
-                    if (!_custody.TryReadPending(binding, job.JobId, out authored, out unacknowledged))
-                        _custody.ReleaseAttempt(binding, control, job.JobId);
+                    if (!_custody.TryReadPending(binding, job.JobId, out authored, out unacknowledged)
+                        && _custody.ReleaseAttempt(binding, control, job.JobId))
+                        tenure.Withdraw(job.JobId);
                 }
                 owed = "this execution's job is not encoded yet: its media surface answered " + Named(encoded);
                 //◆ Invariant:    Record the first observed CPU hold at most once for this job. A known refusal
@@ -2220,7 +2260,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     + " publication must carry, so nothing was published or recorded for it";
                 return null;
             }
-            return Delivered(binding, control, work, activation, evidence, job, attemptId,
+            return Delivered(binding, control, tenure, work, activation, evidence, job, attemptId,
                 encoded.VerifiedOutput, stamp, out appended, out owed, cut, cancellation);
         }
 
@@ -2242,7 +2282,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               and only then its completion.
         //◆ Precondition: An already-present output must be independently verified for this exact job and attempt and
         //◆               equal the produced candidate's bytes before acceptance.
-        private ReconcileAnswer Delivered(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+        private ReconcileAnswer Delivered(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, string attemptId,
             VerifiedVideoCandidate candidate, ObservationTime stamp, out bool appended, out string owed,
             MonotonicCut cut, CancellationToken cancellation)
@@ -2275,7 +2316,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     owed = "this execution's media attempt is not held, so no verification was submitted";
                     return null;
                 }
-                return VerifyPublished(binding, control, work, activation, evidence, job, attemptId,
+                return VerifyPublished(binding, control, tenure, work, activation, evidence, job, attemptId,
                     published.RelativePath, candidate.Content, stamp, out appended, out owed, cut, cancellation);
             }
             if (published.Standing != OutputPublicationStanding.Published)
@@ -2299,21 +2340,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Actor:      Recovery.
         //◆   Do:         Resume the held verification before asking for another encode. Only matching length and
         //◆               digest authorize recording the published output.
-        private ReconcileAnswer VerifyPublished(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+        private ReconcileAnswer VerifyPublished(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, string attemptId, string relativePath,
             ContentBinding expectedContent, ObservationTime stamp, out bool appended, out string owed,
             MonotonicCut cut, CancellationToken cancellation)
         {
             appended = false;
             owed = null;
-            VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
-                WindowsOf(evidence, job), Specification(activation), Capture(activation), attemptId,
-                relativePath, cut), cancellation);
+            VideoProcessingAnswer standing = Asked(binding, tenure, job.JobId, attemptId, relativePath, null,
+                new VideoVerificationRequest(binding, job, WindowsOf(evidence, job), Specification(activation),
+                    Capture(activation), attemptId, relativePath, cut));
             if (standing == null || (standing.Status != VideoProcessingStatus.Verified
                     && standing.Status != VideoProcessingStatus.Irrecoverable))
             {
                 owed = standing == null
-                    ? "this execution's media surface gave no answer for its held published verification"
+                    ? "this execution's held published verification has no answer yet; it is asked once this pass"
+                        + " has given its course back"
                     : "this execution's published output is not verified yet: its media surface answered "
                         + Named(standing);
                 return null;
@@ -2381,7 +2424,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ Scope:
         //◆   Covers:     Still qualification through the received port.
         //◆   Excludes:   Process-shutdown retirement of the qualifier.
-        private ReconcileAnswer Qualified(ExecutionBinding binding, IRecordWork work,
+        private ReconcileAnswer Qualified(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work,
             ActivationSnapshot activation, FoldedEvidence evidence, StillFact still, ObservationTime stamp,
             out bool appended, out string owed, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -2415,12 +2459,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (before != CutEnd.None)
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's stills were not qualified: the cut ended first");
-            QualificationResult result = _qualifier.QualifyRepresentation(new QualificationRequest(
-                locator, still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
-                    frozen.FrameHeight), cut), cancellation);
+            //◆ Precondition: Own the course's one attempt slot under this still's artifact before qualifying it. A
+            //◆               settling answer frees the slot once read; any other is asked again.
+            if (!Holds(binding, control, artifactId, artifactId))
+            {
+                owed = "a media attempt of this execution is still held, so this retained still was not qualified"
+                    + " beside it";
+                return null;
+            }
+            QualificationResult result;
+            _custody.TryReadAnswer(binding, artifactId, artifactId, locator, out _, out result);
+            if (result != null && (result.Status == QualificationStatus.Qualified
+                || (result.Status == QualificationStatus.Refused && result.Refusal != QualificationRefusal.Changed)))
+                _custody.ReleaseAttempt(binding, control, artifactId);
+            else
+                tenure.Defer(new MediaStep(artifactId, artifactId, locator, null, null, new QualificationRequest(
+                    locator, still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
+                        frozen.FrameHeight), cut)));
             if (result == null)
             {
-                owed = "this execution's qualifier gave no answer for a retained still candidate";
+                owed = "this execution's retained still candidate has no qualification answer yet; it is asked once"
+                    + " this pass has given its course back";
                 return null;
             }
             if (result.Status == QualificationStatus.Qualified)
@@ -2526,21 +2585,35 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               published output.
         //◆   Warrants:   The accepted completion no longer authorizes removal. Absent, Pending, Busy, Unavailable and
         //◆               other unestablished answers leave that authority intact.
-        //◆ Invariant:    At most one verification per pass for a job with an eligible removal. The observation is not
-        //◆               cached across passes.
-        private bool Disproved(ExecutionBinding binding, ActivationSnapshot activation, FoldedEvidence evidence,
-            VideoJob job, JobProgress completion, out string refusal, MonotonicCut cut,
-            CancellationToken cancellation)
+        //◆ Invariant:    At most one verification per pass for a job with an eligible removal. Its answer rides on
+        //◆               the job's attempt slot until read once; a verification not yet answered, still acting or cut
+        //◆               short withholds that job's removal. A slot held by another attempt leaves it unverified.
+        private bool Disproved(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress completion,
+            out string refusal, out bool verifying, MonotonicCut cut, CancellationToken cancellation)
         {
             refusal = null;
+            verifying = false;
             if (completion.Output == null
                 || string.IsNullOrEmpty(completion.Output.RelativePath)
-                || string.IsNullOrEmpty(completion.AttemptId))
+                || string.IsNullOrEmpty(completion.AttemptId)
+                || !Holds(binding, control, job.JobId, completion.AttemptId))
                 return false;
-            VideoProcessingAnswer standing = _video.VerifyExisting(new VideoVerificationRequest(binding, job,
-                WindowsOf(evidence, job), Specification(activation), Capture(activation), completion.AttemptId,
-                completion.Output.RelativePath, cut), cancellation);
-            if (standing == null) return false;
+            VideoProcessingAnswer standing = Asked(binding, tenure, job.JobId, completion.AttemptId,
+                completion.Output.RelativePath, null, new VideoVerificationRequest(binding, job,
+                    WindowsOf(evidence, job), Specification(activation), Capture(activation), completion.AttemptId,
+                    completion.Output.RelativePath, cut));
+            verifying = standing == null || standing.Status == VideoProcessingStatus.Expired
+                || standing.Status == VideoProcessingStatus.Cancelled
+                || (standing.Status == VideoProcessingStatus.Pending && standing.Pending == VideoPendingReason.NativeTail);
+            if (verifying)
+            {
+                refusal = "the verification of this execution's own completed output is still outstanding, so the"
+                    + " inputs it was built from are not reclaimed against it yet";
+                return false;
+            }
+            tenure.Withdraw(job.JobId);
+            _custody.ReleaseAttempt(binding, control, job.JobId);
             if (standing.Status == VideoProcessingStatus.Irrecoverable)
             {
                 refusal = "this execution's own completed output is irrecoverable where it stands, so the raw"
@@ -3424,24 +3497,47 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        //◆ BoundInference:
-        //◆   From:       CapturedClosure or MaterializationPending.
-        //◆   Warrants:   This pass reached a lawful tenure boundary.
-        //◆   LeavesOpen: Any unresolved membership that a later pass could establish.
-        private enum ReleasableArm { None, CapturedClosure, MaterializationPending }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Carry one per-pass record in, started claiming nothing.
         //◇   Because:    Every early return of every arm is then covered by construction rather than by
-        //◇               threading four out facts through six methods.
+        //◇               threading out facts through six methods.
         private sealed class PassTenure
         {
             internal PassTenure(IRecordControl control) { Held = control; }
 
             internal IRecordControl Held { get; set; }
-            internal bool EndingHandedOff { get; set; }
-            internal ReleasableArm Arm { get; set; }
             internal bool Concluded { get; set; }
+            //◆ Invariant:    The first media step this pass deferred. The course's one attempt slot admits at most
+            //◆               one attempt, so a later deferral in the same pass can only repeat or follow it.
+            internal MediaStep Step { get; private set; }
+
+            internal void Defer(MediaStep step) { if (Step == null) Step = step; }
+
+            internal void Withdraw(string jobId)
+            {
+                if (Step != null && string.Equals(Step.JobId, jobId, StringComparison.Ordinal)) Step = null;
+            }
+        }
+
+        //◆ Scope:        One media request built inside the tenure and asked after it, for one attempt and path.
+        private sealed class MediaStep
+        {
+            internal MediaStep(string jobId, string attemptId, string path, ProcessVideoRequest encode,
+                VideoVerificationRequest verify, QualificationRequest qualify)
+            {
+                JobId = jobId;
+                AttemptId = attemptId;
+                Path = path;
+                Encode = encode;
+                Verify = verify;
+                Qualify = qualify;
+            }
+            internal string JobId { get; }
+            internal string AttemptId { get; }
+            internal string Path { get; }
+            internal ProcessVideoRequest Encode { get; }
+            internal VideoVerificationRequest Verify { get; }
+            internal QualificationRequest Qualify { get; }
         }
 
         //◆ Scope:

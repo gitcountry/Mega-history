@@ -7,6 +7,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
@@ -415,6 +417,74 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
+        //◆ Invariant:    A media step may be asked only while no course of this worker may hold a Record writer: none
+        //◆               has an accepted open or an owed close, and no other course has a pass in flight. The exact
+        //◆               attempt must still stand on this execution's entry to carry the answer.
+        internal bool MayAsk(ExecutionBinding binding, string jobId, string attemptId)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            bool standing = false;
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    Held course = _held[i];
+                    bool own = Same(course.Binding, binding);
+                    if (course.Opened != null || course.CloseOwed || (course.PassReserved && !own)) return false;
+                    standing |= own && course.Attempt != null && string.Equals(course.Attempt.JobId, jobId,
+                        StringComparison.Ordinal) && string.Equals(course.Attempt.AttemptId, attemptId,
+                        StringComparison.Ordinal);
+                }
+            }
+            return standing;
+        }
+
+        //◆ Invariant:    Keep the answer on the exact attempt it was asked for, replacing any earlier one. An attempt
+        //◆               released or replaced since the ask keeps nothing.
+        internal void KeepAnswer(ExecutionBinding binding, string jobId, string attemptId, string path,
+            VideoProcessingAnswer video, QualificationResult still)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if (!Same(_held[i].Binding, binding) || held == null
+                        || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
+                        || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)) continue;
+                    _held[i] = _held[i].Attempting(new MediaAttempt(held.JobId, held.AttemptId, held.Scratch,
+                        held.Artifact, held.Completion, held.PublishedPath, held.ExpectedContent, path, video, still));
+                    return;
+                }
+            }
+        }
+
+        //◆ Invariant:    Read without taking: the answer stays until replaced, cleared by a published verification,
+        //◆               or released with its attempt.
+        internal bool TryReadAnswer(ExecutionBinding binding, string jobId, string attemptId, string path,
+            out VideoProcessingAnswer video, out QualificationResult still)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            video = null;
+            still = null;
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if (!Same(_held[i].Binding, binding) || held == null
+                        || !string.Equals(held.JobId, jobId, StringComparison.Ordinal)
+                        || !string.Equals(held.AttemptId, attemptId, StringComparison.Ordinal)
+                        || !string.Equals(held.AnswerPath, path, StringComparison.Ordinal)) continue;
+                    video = held.Video;
+                    still = held.Still;
+                    return video != null || still != null;
+                }
+            }
+            return false;
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retain the exact unacknowledged artifact and terminal on the attempt.
         //◇   Because:    The record converges on identical payloads. Reauthoring their observation time under the same
@@ -566,10 +636,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Invariant:    An owed cursor refuses the close and changes nothing. Otherwise an observed both-closed answer
         //◆               is the only one that ends a tenure here. Any other changes nothing but the owed-close fact,
-        //◆               except that a concluded tenure holding no attempt has its binding marked with the frame sweep
-        //◆               owed before the close answer is known; an existing marker is kept. The entry is never swapped
-        //◆               to null, and a retained attempt is never lost. A marker answers nothing while its entry is
-        //◆               still held.
+        //◆               except that a concluded tenure has its binding marked with the frame sweep owed before the
+        //◆               close answer is known; an existing marker is kept. The entry is never swapped to null. A
+        //◆               retained attempt is lost only by a concluded tenure whose close is observed. A marker answers
+        //◆               nothing while its entry is still held.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
@@ -587,14 +657,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     Held course = _held[i];
                     if (!Same(course.Binding, binding) || !ReferenceEquals(course.Control, control)) continue;
                     if (course.Cursor != null || course.CommandCursor != null) return false;
-                    if (concluded && course.Attempt == null && ReleasedAt(binding) < 0)
+                    if (concluded && ReleasedAt(binding) < 0)
                         _released.Add(new Released(binding, course.Opened?.Activation?.Host));
                     if (observed == null || !observed.CommandsClosed || !observed.EvidenceClosed)
                     {
                         _held[i] = course.ClosingOwed(true);
                         return false;
                     }
-                    if (course.Attempt == null)
+                    if (course.Attempt == null || concluded)
                     {
                         _cleanupWithheld |= course.Withheld;
                         _held.RemoveAt(i);
@@ -731,7 +801,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
 
             internal MediaAttempt(string jobId, string attemptId, string scratch, QualifiedArtifact artifact,
-                JobProgress completion, string publishedPath = null, ContentBinding expectedContent = null)
+                JobProgress completion, string publishedPath = null, ContentBinding expectedContent = null,
+                string answerPath = null, VideoProcessingAnswer video = null, QualificationResult still = null)
             {
                 JobId = jobId;
                 AttemptId = attemptId;
@@ -740,6 +811,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 Completion = completion;
                 PublishedPath = publishedPath;
                 ExpectedContent = expectedContent;
+                AnswerPath = answerPath;
+                Video = video;
+                Still = still;
             }
             internal string JobId { get; }
             internal string AttemptId { get; }
@@ -748,6 +822,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal JobProgress Completion { get; }
             internal string PublishedPath { get; }
             internal ContentBinding ExpectedContent { get; }
+            //◆ Invariant:    The last media answer asked for this exact attempt after its course was given back,
+            //◆               with the output path it was asked about, null for an encode.
+            internal string AnswerPath { get; }
+            internal VideoProcessingAnswer Video { get; }
+            internal QualificationResult Still { get; }
         }
 
         private sealed class Released
