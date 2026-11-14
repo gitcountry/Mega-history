@@ -2091,7 +2091,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇   Because:    The ending needs the durable terminal and the durable activation. Neither exists here, so
         //◇               no ending may be authored.
         [Fact]
-        public void ReconcileExecution_AuthorsNoEndingAndKeepsItsTenure_WhenNoTerminalStandsForThisExecution()
+        public void ReconcileExecution_AuthorsNoEndingAndGivesItsTenureBack_WhenNoTerminalStandsForThisExecution()
         {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
