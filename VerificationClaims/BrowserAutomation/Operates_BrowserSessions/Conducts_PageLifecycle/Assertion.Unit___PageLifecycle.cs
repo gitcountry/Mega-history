@@ -570,6 +570,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(cell.Matched);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Let the earlier matching observation end with unknown completion.
+        //◇   Because:    A completed matching read ends the line at once, so only an uncertain one can precede a
+        //◇               later poll. It neither satisfies the line nor leaves its cells on it.
         [Fact]
         public void PageLifecycle_StillFailsAtTheCutWithoutTheUncertainPollsCells_WhenAnUnknownPollMatchedBeforeTheLastExpired()
         {
@@ -581,6 +585,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Empty(facts.Details);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Advance the clock to the cut inside the second read.
+        //◇   Because:    That read is then the last poll before expiry, whatever it answers.
         private EffectFacts CollectionAtTheCut(ProviderObservation first, ProviderObservation last)
         {
             var world = World();

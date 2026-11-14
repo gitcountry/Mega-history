@@ -357,6 +357,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && reading != null
                         && !cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp, reading.Timestamp));
                     course.ProviderCode = observed.ProviderCode;
+                    //◆ Invariant:    A finished poll's details replace earlier ones. An unfinished poll's details
+                    //◆               stand only while none has finished, so a later expired or unknown poll keeps
+                    //◆               the cells an earlier one established.
                     if (finished || !course.DetailsEstablished) course.Details = details;
                     if (finished) course.DetailsEstablished = true;
                     course.Collect(observed.Diagnostics, observed.Collection);
@@ -368,7 +371,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     && (!course.Counting || countObserved);
                 course.Settled(finished, satisfied, status == ProviderOperationStatus.Failed || settledNegative);
                 //◆ Invariant:    Conclusion uses the last attempt. An undecided pattern or absent count replaces any
-                //◆               earlier usable observation.
+                //◆               earlier usable observation; the details stay those of the last finished poll.
                 course.Undecided = undecided;
                 course.CountObserved = countObserved;
                 bool lost = status == ProviderOperationStatus.ConnectionLost || status == ProviderOperationStatus.PageClosed;
