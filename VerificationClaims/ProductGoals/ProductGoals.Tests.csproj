@@ -44,6 +44,7 @@
     <ProjectReference Include="..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
     <ProjectReference Include="..\TestFacilities\Controls_TestConsoles\Controls_TestConsoles.Tests.csproj" />
     <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <ProjectReference Include="..\TestFacilities\Serves_LoopbackHttp\Serves_LoopbackHttp.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

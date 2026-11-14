@@ -2155,8 +2155,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private enum Ended { Completed, Expired, Cancelled }
 
-        //◆ Scope:        Hold one session’s SDK context and page. Its callbacks record diagnostics and closure, or hand
-        //◆               frames to ingress. They do not call the Protocol.
+        //◆ Scope:        Hold one session’s SDK context and page. Its callbacks record diagnostics, request-window
+        //◆               facts and closure, or hand frames to ingress. They do not call the Protocol.
         //◆ Invariant:    An unsettled provider call retains its task. Execute and Observe wait under their own cut,
         //◆               dispatch nothing while it acts and recheck admission afterward. Close ends the context without
         //◆               waiting for that task. Operation token registration ends at call return.
@@ -2182,6 +2182,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _operationEverAttached;
             private readonly SessionRef _diagnosticSession;
             private readonly BrowserDiagnosticWindow _diagnosticWindow;
+            private readonly RequestObservationWindow _requestWindow;
+            private bool _watching;
+            private long _watchOrdinal;
+            private string _watchMethod;
+            private string _watchOrigin;
+            private string _watchPath;
+            private MonotonicCut _watchCut;
+            private TimeSpan _watchClose;
+            private IRequest _watchedRequest;
+            private long _watchedTicket;
             private long _windowOrdinal;
             private long _responseOrdinal;
             private string _association;
@@ -2222,6 +2232,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _page = page;
                 _diagnosticSession = session;
                 _diagnosticWindow = new BrowserDiagnosticWindow();
+                _requestWindow = new RequestObservationWindow();
+                page.Request += OnRequest;
                 page.Response += OnResponse;
                 page.Console += OnConsole;
                 page.PageError += OnPageError;
@@ -2241,8 +2253,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
+            public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null)
             {
+                if (watch != null && intent != CommandIntent.ActivateTarget)
+                    return Outcome(ProviderOperationStatus.Failed, false, "watch:unsupported");
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Outcome(lost, false, "lost-before-call");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
@@ -2271,6 +2285,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (stillHeld != ProviderOperationStatus.Completed) return Outcome(stillHeld, false, "lost-after-resolve");
                         timeout = _owner.Milliseconds(cut);
                         if (intent == CommandIntent.ReplaceText) return Replaced(authoredTarget, value, cut, cancellation);
+                        if (watch != null) return Watched(authoredTarget, watch, timeout, cut, cancellation);
                         if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => Target(authoredTarget).ClickAsync(new LocatorClickOptions { Timeout = timeout }));
                         else if (intent == CommandIntent.EnterText) call = _owner.Run(() => Target(authoredTarget).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
                         else call = _owner.Run(() => Target(authoredTarget).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
@@ -2281,6 +2296,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
                         call = _owner.Run(() => _page.SetViewportSizeAsync(width, height));
                         break;
+                    case CommandIntent.CheckHttpStatus:
+                        return Checked(authoredTarget, timeout, cut, cancellation);
                     default:
                         return Outcome(ProviderOperationStatus.Failed, false, "unsupported:" + intent.ToString());
                 }
@@ -2294,6 +2311,244 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return Outcome(ProviderOperationStatus.Completed, true, "completed");
                 }
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
+            }
+
+            //◆ Duty:
+            //◆   Actor:      Provider
+            //◆   Do:         Join the rooted path to the page's current http or https origin and fail before any
+            //◆               request unless the joined address keeps that origin. Wait under the original cut for a
+            //◆               fresh driver request context. If it arrives in time, read the cut and withdrawal again
+            //◆               and, only while they still admit it, send one GET with no redirect or retry from this
+            //◆               calling path, then dispose the context, unread answer included, inside the owned call. A
+            //◆               context that arrives after the caller stopped waiting is only disposed, by owned late
+            //◆               work that never sends. Only a completed call gives a status.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     A fresh request context from the driver for each check, never the browser context's own.
+            //◇   Because:    The browser context's request context shares the page's cookie jar both ways. A fresh one
+            //◇               has its own empty store, which the check discards with it.
+            private ProviderOperationOutcome Checked(string path, int timeout, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                string origin;
+                string pagePath;
+                string joinedOrigin;
+                string joinedPath;
+                if (!Address(_page.Url, out origin, out pagePath)
+                    || !Address(origin + path, out joinedOrigin, out joinedPath)
+                    || !string.Equals(joinedOrigin, origin, StringComparison.Ordinal))
+                    return Outcome(ProviderOperationStatus.Failed, false, "check:origin");
+                IPlaywright driver;
+                lock (_owner._gate) driver = _owner._driver;
+                if (driver == null) return Outcome(ProviderOperationStatus.Failed, false, "check:no-driver");
+                string address = origin + path;
+                Task<IAPIRequestContext> acquiring = _owner.Run(() => driver.APIRequest.NewContextAsync(
+                    new APIRequestNewContextOptions { Timeout = timeout }));
+                Ended ended = _owner.Await(acquiring, cut, cancellation);
+                if (ended != Ended.Completed)
+                {
+                    Task discarded = _owner.Run(() => Discard(acquiring));
+                    ReadFault(discarded);
+                    Unsettled(discarded);
+                    return Outcome(ended == Ended.Expired ? ProviderOperationStatus.Expired
+                        : ProviderOperationStatus.CompletionUnknown, false, "check:" + ended.ToString());
+                }
+                if (acquiring.Status != TaskStatus.RanToCompletion)
+                    return Outcome(Classify(acquiring.Exception, cut), false, "check:" + Describe(acquiring.Exception));
+                Task<int> call = _owner.Run(() => Fetch(acquiring.Result, address, cut, cancellation));
+                ReadFault(call);
+                ended = _owner.Await(call, cut, cancellation);
+                if (ended != Ended.Completed) Unsettled(call);
+                if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, "check:Expired");
+                if (ended == Ended.Cancelled)
+                    return Outcome(ProviderOperationStatus.CompletionUnknown, false, "check:Cancelled");
+                if (call.Status != TaskStatus.RanToCompletion)
+                    return Outcome(Classify(call.Exception, cut), false, "check:" + Describe(call.Exception));
+                return Outcome(ProviderOperationStatus.Completed, true, "completed",
+                    checkedStatus: new HttpStatusCheckFacts(origin, call.Result));
+            }
+
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Pinned Playwright SDK
+            //◇   Fact:       A context from IPlaywright.APIRequest has its own cookie storage. MaxRedirects 0 follows
+            //◇               no redirect and MaxRetries 0 retries nothing. A status other than 2xx does not throw
+            //◇               while FailOnStatusCode is false.
+            //◆ Invariant:    Run invokes this on the calling path, which reaches GetAsync before the first await, so
+            //◆               the caller is the GET's only issuer and issues it before it can answer. It issues it
+            //◆               only while the original cut and withdrawal still admit it, with the remaining time as
+            //◆               its timeout; a refused send ends the call cancelled. The context is disposed on every
+            //◆               exit.
+            private async Task<int> Fetch(IAPIRequestContext isolated, string address, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                try
+                {
+                    if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                        throw new OperationCanceledException("the check was no longer admitted with its context");
+                    IAPIResponse answer = await isolated.GetAsync(address, new APIRequestContextOptions
+                    {
+                        MaxRedirects = 0, MaxRetries = 0, Timeout = _owner.Milliseconds(cut),
+                        FailOnStatusCode = false
+                    }).ConfigureAwait(false);
+                    return answer.Status;
+                }
+                finally
+                {
+                    await isolated.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+
+            //◆ Invariant:    A request context that arrives after the caller stopped waiting is disposed and never
+            //◆               used.
+            private static async Task Discard(Task<IAPIRequestContext> acquiring)
+            {
+                IAPIRequestContext late = await acquiring.ConfigureAwait(false);
+                await late.DisposeAsync().ConfigureAwait(false);
+            }
+
+            //◆ Duty:
+            //◆   Actor:      Provider
+            //◆   Do:         Open this page's request window after resolution and readmission, immediately before the
+            //◆               one click. After a completed click, pause to the close point on the original cut and seal
+            //◆               it closed, unless withdrawal or loss came first. Every other exit seals it unclosed.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Open a local window under the page's always-on Request subscription.
+            //◇   Because:    Subscribing here would send a fire-and-forget subscription the driver applies on its own
+            //◇               schedule; the resolution round trip already separates earlier request events.
+            private ProviderOperationOutcome Watched(string authoredTarget, ProviderRequestWatch watch, int timeout,
+                MonotonicCut cut, CancellationToken cancellation)
+            {
+                string origin;
+                string path;
+                if (!Address(watch.Origin + watch.Path, out origin, out path) || string.IsNullOrEmpty(watch.Method))
+                    return Outcome(ProviderOperationStatus.Failed, false, "watch:invalid");
+                Arm(watch, origin, path, cut);
+                RequestObservationFacts facts = null;
+                try
+                {
+                    Task call = _owner.Run(() => Target(authoredTarget).ClickAsync(
+                        new LocatorClickOptions { Timeout = timeout }));
+                    Ended ended = _owner.Await(call, cut, cancellation);
+                    if (ended != Ended.Completed) Unsettled(call);
+                    if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, "call:Expired");
+                    if (ended == Ended.Cancelled)
+                        return Outcome(ProviderOperationStatus.CompletionUnknown, false, "call:Cancelled");
+                    if (call.Status != TaskStatus.RanToCompletion)
+                        return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
+                    while (!cancellation.IsCancellationRequested)
+                    {
+                        TimeSpan left = watch.CloseAfter - _owner._time.GetElapsedTime(cut.EntryTimestamp);
+                        if (left <= TimeSpan.Zero) break;
+                        _owner.Pause(left, cut, cancellation);
+                    }
+                    bool closed = !cancellation.IsCancellationRequested
+                        && _owner._time.GetElapsedTime(cut.EntryTimestamp) >= watch.CloseAfter
+                        && Lost() == ProviderOperationStatus.Completed;
+                    facts = Disarm(closed);
+                    return Outcome(ProviderOperationStatus.Completed, true, "completed", facts);
+                }
+                finally
+                {
+                    if (facts == null) Disarm(false);
+                }
+            }
+
+            private void Arm(ProviderRequestWatch watch, string origin, string path, MonotonicCut cut)
+            {
+                lock (_owner._gate)
+                {
+                    _requestWindow.Open();
+                    _watchOrdinal++;
+                    _watchMethod = watch.Method;
+                    _watchOrigin = origin;
+                    _watchPath = path;
+                    _watchCut = cut;
+                    _watchClose = watch.CloseAfter;
+                    _watchedRequest = null;
+                    _watchedTicket = 0;
+                    _watching = true;
+                }
+            }
+
+            private RequestObservationFacts Disarm(bool closed)
+            {
+                lock (_owner._gate)
+                {
+                    _watching = false;
+                    _watchedRequest = null;
+                    _watchedTicket = 0;
+                    return _requestWindow.Seal(closed);
+                }
+            }
+
+            //◆ Precondition: The caller holds the owner gate with a window open.
+            private bool PastClose()
+            {
+                return _owner._time.GetElapsedTime(_watchCut.EntryTimestamp) >= _watchClose;
+            }
+
+            //◆ Invariant:    The declared and the observed address pass the same parse: an absolute http or https URI
+            //◆               gives its scheme, host and port, and its escaped path without query or fragment.
+            private static bool Address(string url, out string origin, out string path)
+            {
+                origin = null;
+                path = null;
+                Uri address;
+                if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out address)) return false;
+                if (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps) return false;
+                origin = address.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+                path = address.AbsolutePath;
+                return true;
+            }
+
+            private static bool Matches(IRequest request, string method, string origin, string path)
+            {
+                if (request == null || !string.Equals(request.Method, method, StringComparison.Ordinal)) return false;
+                string seenOrigin;
+                string seenPath;
+                return Address(request.Url, out seenOrigin, out seenPath)
+                    && string.Equals(seenOrigin, origin, StringComparison.Ordinal)
+                    && string.Equals(seenPath, path, StringComparison.Ordinal);
+            }
+
+            //◆ Invariant:    Subscribed once with the page. With no open window it returns at once, before callback
+            //◆               accounting. While one is open, a request event received before the close point is offered
+            //◆               to it. One whose method or address cannot be read counts as a match that can never be
+            //◆               answered, so it can only leave the window unknown.
+            private void OnRequest(object sender, IRequest args)
+            {
+                string method;
+                string origin;
+                string path;
+                long window;
+                lock (_owner._gate)
+                {
+                    if (!_watching || !_diagnosticsAttached || !_owner.EnterEvidenceCallback()) return;
+                    method = _watchMethod;
+                    origin = _watchOrigin;
+                    path = _watchPath;
+                    window = _watchOrdinal;
+                }
+                try
+                {
+                    bool readable = true;
+                    bool matches;
+                    try { matches = Matches(args, method, origin, path); }
+                    catch (Exception) { matches = true; readable = false; }
+                    lock (_owner._gate)
+                    {
+                        if (!_watching || window != _watchOrdinal || PastClose()) return;
+                        long ticket = _requestWindow.AdmitRequest(matches);
+                        if (ticket != 0 && readable)
+                        {
+                            _watchedRequest = args;
+                            _watchedTicket = ticket;
+                        }
+                    }
+                }
+                finally
+                {
+                    _owner.ExitCallback();
+                }
             }
 
             //◆ Duty:
@@ -3139,8 +3394,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Invariant:    A response callback crossing a snapshot belongs to the next HTTP window; the prior window
-            //◆               discloses it. The SDK provides no request identity, so retain explicit null requestId
-            //◆               without inventing a correlation key.
+            //◆               discloses it. The SDK exposes no stable request id, so the diagnostic entry keeps an
+            //◆               explicit null requestId. An open request window takes a status only from the response
+            //◆               whose Request is its first match's own request object, never by URL.
             private void OnResponse(object sender, IResponse args)
             {
                 lock (_owner._gate) { if (!_diagnosticsAttached || !_owner.EnterEvidenceCallback()) return; _httpCallbacks++; }
@@ -3162,6 +3418,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ObservationTime observed = HttpTime();
                     lock (_owner._gate)
                     {
+                        if (_watching && request != null && ReferenceEquals(request, _watchedRequest) && !PastClose())
+                            _requestWindow.AdmitResponse(_watchedTicket, status);
                         if (_responseOrdinal == long.MaxValue) _identityExact = false;
                         else _responseOrdinal++;
                         string message = http && status >= 500 && status <= 599 && _identityExact
@@ -3431,10 +3689,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return admitted == Ended.Expired ? ProviderOperationStatus.Expired : ProviderOperationStatus.CompletionUnknown;
             }
 
-            private ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered, string code)
+            private ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered, string code,
+                RequestObservationFacts requests = null, HttpStatusCheckFacts checkedStatus = null)
             {
                 DiagnosticsCollection collection;
-                return new ProviderOperationOutcome(status, delivered, code, TakeEntries(out collection), collection);
+                return new ProviderOperationOutcome(status, delivered, code, TakeEntries(out collection), collection,
+                    requests, checkedStatus);
             }
 
             private ProviderObservation Observation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, string code = null)

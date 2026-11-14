@@ -220,6 +220,43 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return WaitForSingleObject(pin, DriverExitWaitMilliseconds) == 0;
         }
 
+        //◆ Duty:
+        //◆   Actor:      Arrangement
+        //◆   Do:         Suspend, or resume, every thread of the registered driver through a temporary exact handle
+        //◆               whose birth is revalidated first. The driver then answers no SDK call until it is resumed.
+        //◆ Scope:
+        //◆   Covers:     A held SDK call, as a stimulus. A case resumes what it suspends.
+        //◆   Excludes:   The Chrome tree, which the Job holds and this leaves running.
+        internal bool SuspendDriver() { return SwitchDriver(true); }
+
+        internal bool ResumeDriver() { return SwitchDriver(false); }
+
+        private bool SwitchDriver(bool suspend)
+        {
+            int pid;
+            DateTimeOffset registered;
+            lock (_gate)
+            {
+                if (_driverPin == IntPtr.Zero || _driver == null) throw new InvalidOperationException("no driver pin is held");
+                pid = _driver.Pid;
+                registered = _driver.StartTime;
+            }
+            IntPtr switchable = OpenProcess(ProcessSuspendResume | QueryLimitedInformation, false, pid);
+            if (switchable == IntPtr.Zero) return false;
+            try
+            {
+                long creation, exit, kernel, user;
+                if (!GetProcessTimes(switchable, out creation, out exit, out kernel, out user)) return false;
+                var observed = new DateTimeOffset(DateTime.FromFileTimeUtc(creation), TimeSpan.Zero);
+                if (observed.UtcTicks != registered.UtcTicks) return false;
+                return (suspend ? NtSuspendProcess(switchable) : NtResumeProcess(switchable)) == 0;
+            }
+            finally
+            {
+                CloseHandle(switchable);
+            }
+        }
+
         internal int ActiveProcesses()
         {
             lock (_gate)
@@ -391,6 +428,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const int Synchronize = 0x00100000;
         private const int QueryLimitedInformation = 0x1000;
         private const int ProcessTerminate = 0x0001;
+        private const int ProcessSuspendResume = 0x0800;
         //◇ CiteReliedOnFact:
         //◇   Source:     Windows FILETIME
         //◇   Fact:       Birth before 1601-01-01 UTC is not a valid expected creation time.
@@ -422,5 +460,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [DllImport("kernel32.dll")] private static extern int GetCurrentProcessId();
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
+        //◇ CiteReliedOnFact:
+        //◇   Source:     ntdll process control
+        //◇   Fact:       NtSuspendProcess and NtResumeProcess suspend and resume every thread of the process behind a
+        //◇               handle holding PROCESS_SUSPEND_RESUME, and return zero on success.
+        [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+        [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
     }
 }

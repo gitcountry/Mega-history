@@ -89,6 +89,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ Invariant:    A supplied pattern vector has one entry per expected value and at least one true. Keep an
             //◆               invalid vector in frozen meaning for recording and refuse it before browser work.
             if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
+            //◆ Invariant:    A declared request rides only an activation and closes strictly inside the frozen
+            //◆               budget, with nonempty method and origin, a rooted path and a status from 100 to 599. A
+            //◆               refused declaration on an activation stays in frozen meaning for recording; the line
+            //◆               owner refuses one on any other intent before replay and admission.
+            if (line.ExpectedRequest != null && !Declarable(line.Intent, line.ExpectedRequest, effectiveTimeout))
+                refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -109,9 +115,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 SingleObservation(line.Intent, currentPoint, line.SingleObservationRequested),
                 line.Match,
                 line.Negated,
-                line.ExpectedPatternFlags);
+                line.ExpectedPatternFlags,
+                line.ExpectedRequest);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
+        }
+
+        private static bool Declarable(CommandIntent intent, ExpectedRequest declared, TimeSpan budget)
+        {
+            return intent == CommandIntent.ActivateTarget
+                && !string.IsNullOrEmpty(declared.Method) && !string.IsNullOrEmpty(declared.Origin)
+                && !string.IsNullOrEmpty(declared.Path) && declared.Path[0] == '/'
+                && declared.Status >= 100 && declared.Status <= 599
+                && declared.CloseAfter > TimeSpan.Zero && declared.CloseAfter < budget;
+        }
+
+        //◆ Invariant:    Every declared field distinguishes requests; a declaration differs from its absence.
+        private static bool SameDeclaration(ExpectedRequest accepted, ExpectedRequest proposed)
+        {
+            if (accepted == null || proposed == null) return accepted == null && proposed == null;
+            return accepted.Method == proposed.Method && accepted.Origin == proposed.Origin
+                && accepted.Path == proposed.Path && accepted.Status == proposed.Status
+                && accepted.CloseAfter == proposed.CloseAfter;
         }
 
         internal static bool SameRequest(ProtectedCommandMeaning accepted, ProtectedCommandMeaning proposed)
@@ -136,7 +161,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 //◆ Invariant:    Pattern interpretation belongs to frozen meaning and distinguishes requests whose
                 //◆               consumed text digest is equal.
                 && SameFlags(accepted.ExpectedPatternFlags, proposed.ExpectedPatternFlags)
-                && SameSelection(accepted.ReadSelection, proposed.ReadSelection);
+                && SameSelection(accepted.ReadSelection, proposed.ReadSelection)
+                && SameDeclaration(accepted.ExpectedRequest, proposed.ExpectedRequest);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -150,7 +176,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    REQ-020 classification uses each operation's safe default. REQ-023 distinguishes neutral
         //◆               standalone waits from verification-only soft failure. Pure-read failure uses the existing
-        //◆               continuation allowance.
+        //◆               continuation allowance, and so does a status check, which changes no page state.
         private static EffectiveClassification Classify(CommandIntent intent, WaitIntent wait)
         {
             if (intent == CommandIntent.WaitCondition)
@@ -158,7 +184,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ? EffectiveClassification.Neutral
                     : EffectiveClassification.ContinuationPermitted;
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
-                || intent == CommandIntent.ObserveValue)
+                || intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckHttpStatus)
                 return EffectiveClassification.ContinuationPermitted;
             //◆ Invariant:    Field replacement remains a Blocking state change.
             return EffectiveClassification.Blocking;

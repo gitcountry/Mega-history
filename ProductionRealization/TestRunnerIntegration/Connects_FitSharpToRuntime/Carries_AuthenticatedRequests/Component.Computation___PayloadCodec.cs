@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.ReplaceText);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.CheckHttpStatus);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -121,6 +121,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteEnum(s, w, (int)line.Match, (int)MatchRule.EqualsAsciiIgnoreCase);
                         WriteFlag(s, w, line.Negated);
                         WritePatternFlags(s, w, line.ExpectedValues, line.ExpectedPatternFlags);
+                        WriteDeclaredRequest(s, w, line.Intent, line.ExpectedRequest);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -145,7 +146,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.ReplaceText);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.CheckHttpStatus);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());
@@ -160,7 +161,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         bool singleObservationRequested = ReadFlag(r);
                         var match = (MatchRule)ReadEnum(r, (int)MatchRule.EqualsAsciiIgnoreCase);
                         bool negated = ReadFlag(r);
-                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested, match, negated, ReadPatternFlags(r, expected));
+                        ImmutableArray<bool> patternFlags = ReadPatternFlags(r, expected);
+                        ExpectedRequest declared = ReadDeclaredRequest(s, r, intent);
+                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested, match, negated, patternFlags, declared);
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);
@@ -574,6 +577,35 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             bool[] flags = new bool[count];
             for (int at = 0; at < count; at++) flags[at] = ReadFlag(r);
             return ImmutableArray.Create(flags);
+        }
+
+        //◆ Invariant:    Only an activation writes the declared-request presence flag, then, when present, method,
+        //◆               origin, path, status and close ticks. A declaration on any other intent is unencodable.
+        private void WriteDeclaredRequest(MemoryStream s, BinaryWriter w, CommandIntent intent, ExpectedRequest value)
+        {
+            if (intent != CommandIntent.ActivateTarget)
+            {
+                if (value != null) throw new ArgumentException("expected request");
+                return;
+            }
+            WriteFlag(s, w, value != null);
+            if (value == null) return;
+            WriteText(s, w, value.Method);
+            WriteText(s, w, value.Origin);
+            WriteText(s, w, value.Path);
+            WriteInt(s, w, value.Status);
+            WriteLong(s, w, value.CloseAfter.Ticks);
+        }
+
+        //◆ Invariant:    Read the presence flag only after an activation. Field validity stays with the rules owner.
+        private static ExpectedRequest ReadDeclaredRequest(MemoryStream s, BinaryReader r, CommandIntent intent)
+        {
+            if (intent != CommandIntent.ActivateTarget || !ReadFlag(r)) return null;
+            string method = ReadText(s, r);
+            string origin = ReadText(s, r);
+            string path = ReadText(s, r);
+            int status = r.ReadInt32();
+            return new ExpectedRequest(method, origin, path, status, new TimeSpan(r.ReadInt64()));
         }
 
         private void WriteInt(MemoryStream s, BinaryWriter w, int value)

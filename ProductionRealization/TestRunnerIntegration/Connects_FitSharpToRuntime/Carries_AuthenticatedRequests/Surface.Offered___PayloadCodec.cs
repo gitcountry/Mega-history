@@ -16,8 +16,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               OperationTimeout?(TimeSpan), Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields,
     //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a table
     //◆               row] KeyElement, [Kind is a text probe] ProbeValue, ProbeText), SingleObservationRequested, Match,
-    //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count)). Intent
-    //◆               reaches ReplaceText without adding another field.
+    //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count), [Intent is
+    //◆               ActivateTarget] ExpectedRequest?(Method, Origin, Path, Status, CloseAfter)). Intent reaches
+    //◆               CheckHttpStatus without adding another field.
     //◆               3 End: Binding?(Binding), SupportedCompletionFailed.
     //◆               4 AwaitRelease: Binding?(Binding), TerminalIdentity.
     //◆               129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.

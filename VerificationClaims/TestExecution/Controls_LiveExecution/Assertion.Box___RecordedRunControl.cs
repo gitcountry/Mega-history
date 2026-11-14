@@ -137,6 +137,84 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
 
         //◆ BoundInference:
+        //◆   From:       Typed lines that declare a browser request on an intent other than ActivateTarget, run
+        //◆               through the live box against the real Record: one under a fresh request id, one reusing the
+        //◆               id of an established session line.
+        //◆   Warrants:   Each is refused before replay and admission: no command fact, session or effect work, and the
+        //◆               reused id does not return its earlier answer. The valid lines around them still run and the
+        //◆               valid id still answers its exact retry.
+        [Fact]
+        public void Execute_RefusesARequestDeclarationOnAnotherIntent_BeforeReplayOrAdmission()
+        {
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("declared-elsewhere", "invocation-1"), world =>
+            {
+                RunActivationAnswer activated = world.RunControl.Activate(
+                    world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
+                    world.ScriptStop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                var declared = new ExpectedRequest("POST", "https://example.test", "/api/save", 201,
+                    System.TimeSpan.FromSeconds(2));
+
+                LineAnswer fresh = world.RunControl.Execute(world.ExecuteLine("req-typed",
+                    Declaring(world.Line("line-1", "LoginButton"), declared)), CancellationToken.None);
+                Assert.Equal(LineStatus.Refused, fresh.Status);
+                Assert.Equal(0, FactsOf(world.ReadCommandFacts(), "req-typed"));
+                Assert.Equal(0, world.Sessions.MutatingCalls);
+                Assert.Equal(0, world.Effects.PerformCalls);
+
+                AuthoredLine establish = world.EstablishSessionLine("line-0", "https://example.test/login");
+                LineAnswer established = world.RunControl.Execute(world.ExecuteLine("req-establish", establish),
+                    CancellationToken.None);
+                Assert.Equal(LineStatus.Passed, established.Status);
+                Assert.Equal(1, world.Sessions.EstablishDispatchCount);
+                int establishFacts = FactsOf(world.ReadCommandFacts(), "req-establish");
+                Assert.True(establishFacts > 0, "the established session line left no command fact");
+
+                LineAnswer reused = world.RunControl.Execute(world.ExecuteLine("req-establish",
+                    Declaring(establish, declared)), CancellationToken.None);
+                Assert.Equal(LineStatus.Refused, reused.Status);
+                Assert.Equal(establishFacts, FactsOf(world.ReadCommandFacts(), "req-establish"));
+                Assert.Equal(1, world.Sessions.EstablishDispatchCount);
+
+                LineAnswer retried = world.RunControl.Execute(world.ExecuteLine("req-establish", establish),
+                    CancellationToken.None);
+                Assert.Equal(LineStatus.Passed, retried.Status);
+                Assert.Equal(1, world.Sessions.EstablishDispatchCount);
+                Assert.Equal(establishFacts, FactsOf(world.ReadCommandFacts(), "req-establish"));
+
+                //◆ BoundInference:
+                //◆   From:       The box's effect substitute, which answers every dispatched action with a lost
+                //◆               reply.
+                //◆   Warrants:   A valid activation after the refusals is admitted, dispatched once and answered
+                //◆               from that reply, not refused. Passed progress is the session line and its retry.
+                LineAnswer next = world.RunControl.Execute(world.ExecuteLine("req-1",
+                    world.Line("line-1", "LoginButton")), CancellationToken.None);
+                Assert.Equal(LineStatus.Unestablished, next.Status);
+                Assert.Equal(1, world.Effects.PerformCalls);
+                Assert.Equal(1, world.Effects.DispatchCount);
+                Assert.True(FactsOf(world.ReadCommandFacts(), "req-1") > 0, "the next line was never admitted");
+            });
+        }
+
+        private static int FactsOf(ImmutableArray<RecordedCommand> facts, string requestId)
+        {
+            int found = 0;
+            foreach (RecordedCommand each in facts)
+                if (each.Command != null && each.Command.Admission != null
+                    && each.Command.Admission.Reference.AdmissionId == requestId)
+                    found++;
+            return found;
+        }
+
+        private static AuthoredLine Declaring(AuthoredLine line, ExpectedRequest declared)
+        {
+            return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,
+                line.OperationTimeout, line.Target, line.ProtectedValue, line.ExpectedValues, line.Group, line.Page,
+                line.OriginalFields, line.CollectionRowKey, line.ReadSelection, line.SingleObservationRequested,
+                line.Match, line.Negated, line.ExpectedPatternFlags, declared);
+        }
+
+        //◆ BoundInference:
         //◆   From:       Typed read and retry after a withheld durable acknowledgement.
         //◆   Warrants:   The original cause and terminal survive a later retry without another physical append.
         [Fact]
