@@ -1955,8 +1955,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Jump the clock at the n-th timer armed inside the contents-size helper and read
         //◇               the window's outer size from the page.
-        //◇   Because:    The jump lapses the cut while that call is in flight; the outer size shows
-        //◇               whether the browser received the contents size.
+        //◇   Because:    The jump lapses the cut while that call is in flight. The driver's own resize leaves the
+        //◇               window exactly 800 by 500; only a received contents size adds the window furniture.
         private void ContentsSizeCourse(int timer, string code, bool applied)
         {
             using (var launcher = new JobLaunchedChrome())
@@ -1968,7 +1968,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
                     FiveMarkerPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
                 string before = Outer(page, clock, outer => true);
-                int insetWidth = int.Parse(before.Split('x')[0], CultureInfo.InvariantCulture) - 800;
                 int seen = 0;
                 bool jumped = false;
                 Action hook = null;
@@ -1990,10 +1989,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Expired, change.Status);
                 Assert.Equal(code, change.ProviderCode);
                 Thread.Sleep(1000);
-                string widened = (800 + insetWidth).ToString(CultureInfo.InvariantCulture) + "x";
-                Func<string, bool> settled = outer => applied
-                    ? outer.StartsWith(widened, StringComparison.Ordinal) && outer != widened + "500"
-                    : outer == "800x500";
+                Func<string, bool> settled = outer =>
+                {
+                    if (!applied) return outer == "800x500";
+                    string[] size = outer.Split('x');
+                    int width = int.Parse(size[0], CultureInfo.InvariantCulture);
+                    int height = int.Parse(size[1], CultureInfo.InvariantCulture);
+                    return width > 800 && height > 500 && height < 700;
+                };
                 string after = Outer(page, clock, settled);
                 _output.WriteLine("outer before " + before + ", after the lapsed change " + after);
                 Assert.True(settled(after), "the window's outer size after the lapsed change is " + after);
