@@ -681,6 +681,32 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ BoundInference:
+        //◆   From:       One status check and its twin that differs only in its expected status.
+        //◆   Warrants:   Preparation lets a failed check continue, keeps the ambient budget, digests the expected
+        //◆               status and refuses a request declaration on the check.
+        [Fact]
+        public void Prepare_ClassifiesTheStatusCheckAsContinuable_AndDigestsItsExpectedStatus()
+        {
+            CommandPreparation ok = AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("200")), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: true);
+            Assert.Equal(RefusalExplanation.None, ok.Refusal);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, ok.Classification);
+            Assert.Equal(TimeSpan.FromSeconds(10), ok.Meaning.EffectiveTimeout);
+            Assert.Equal("src", ok.Meaning.TimeoutSource);
+            Assert.False(ok.Meaning.SingleObservation);
+            Assert.Equal("s", ok.Meaning.SessionId);
+            CommandPreparation other = AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("404")), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: true);
+            Assert.NotEqual(ok.Meaning.ProtectedInputDigest, other.Meaning.ProtectedInputDigest);
+            Assert.False(AuthoredCommandRules.SameRequest(ok.Meaning, other.Meaning));
+            Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("200"), expectedRequest: Declared()), "s",
+                TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
+        }
+
+        //◆ BoundInference:
         //◆   From:       Property-verification twins that vary one input or ambient point.
         //◆   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the
         //◆               explicit request or the ambient point may select a single observation.

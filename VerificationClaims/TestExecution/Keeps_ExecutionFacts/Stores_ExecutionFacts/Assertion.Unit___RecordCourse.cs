@@ -4059,6 +4059,34 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Record the status check and a replacement with otherwise identical meaning, and read each
+        //◇               at V8 and V7.
+        //◇   Because:    The check's intent code is the first above V7's bound, so only V8 may read it, while its
+        //◇               bytes otherwise equal the replacement's.
+        [Fact]
+        public void CheckHttpStatus_RoundTripsAtV8_AndV7RefusesItsIntentCode()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-status-check"))
+            {
+                ImmutableArray<byte> checkedStatus = Built(arrangement.CheckingAdmission("adm-check", 1L,
+                    "/api/health"));
+                RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(checkedStatus, 1L, RecordFormat.V8);
+                Assert.True(decoded.Valid);
+                ProtectedCommandMeaning meaning = decoded.Fact.Command.Admission.Meaning;
+                Assert.Equal(CommandIntent.CheckHttpStatus, meaning.Intent);
+                Assert.Equal("/api/health", meaning.OriginalTarget);
+                Assert.Null(meaning.ExpectedRequest);
+                Assert.Equal(EffectiveClassification.ContinuationPermitted,
+                    decoded.Fact.Command.Admission.Classification);
+                Assert.False(RecordFactPayloads.DecodeCommand(checkedStatus, 1L, RecordFormat.V7).Valid);
+                ImmutableArray<byte> replacing = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health",
+                    CommandIntent.ReplaceText));
+                Assert.Equal(replacing.Length, checkedStatus.Length);
+                Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L, RecordFormat.V7).Valid);
+            }
+        }
+
         private static ImmutableArray<byte> Built(CommandAdmission admission)
         {
             var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,

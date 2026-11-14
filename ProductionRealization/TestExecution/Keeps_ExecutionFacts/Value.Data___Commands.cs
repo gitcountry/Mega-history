@@ -25,7 +25,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             //◆   Warrants:   Focus, select all, delete and type the new contents as one bounded course of real key
             //◆               events.
             //◆               It is neither value assignment nor EnterText's caret insertion.
-            ReplaceText }
+            ReplaceText,
+            //◆ BoundInference:
+            //◆   From:       CheckHttpStatus.
+            //◆   Warrants:   One read-only GET of one rooted path on the page's own origin, sent once with no
+            //◆               redirect, retry, cookie, added header or body, and its answer's status alone.
+            //◆               It reads no response body, header or field, and observes nothing the page itself sent.
+            CheckHttpStatus }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 

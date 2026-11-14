@@ -238,20 +238,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
 
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Compare ReplaceText and the typing intent with otherwise identical input.
-            //◇   Because:    The admitted replacing intent changes only its code and length remains equal. The first
-            //◇               code above the bound is refused in both directions.
+            //◇   Choice:     Compare ReplaceText, the status check and the typing intent with otherwise identical
+            //◇               input.
+            //◇   Because:    Each admitted intent changes only its code and length remains equal. The status check's
+            //◇               code is the replacing code plus one, and the first code above it is refused in both
+            //◇               directions.
             var replacing = new AuthoredLine("a", 7, "c", CommandIntent.ReplaceText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             var typing = new AuthoredLine("a", 7, "c", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var checking = new AuthoredLine("a", 7, "c", CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             ImmutableArray<byte> replaced = Codec.EncodeExecute(new ExecuteRequest(null, "id", replacing));
             ImmutableArray<byte> typed = Codec.EncodeExecute(new ExecuteRequest(null, "id", typing));
+            ImmutableArray<byte> checkedStatus = Codec.EncodeExecute(new ExecuteRequest(null, "id", checking));
             Assert.False(replaced.IsDefault);
+            Assert.False(checkedStatus.IsDefault);
             Assert.Equal(typed.Length, replaced.Length);
+            Assert.Equal(typed.Length, checkedStatus.Length);
             Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(replaced, "id").Line.Intent);
             Assert.Equal(CommandIntent.EnterText, Codec.DecodeExecute(typed, "id").Line.Intent);
-            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)15, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            Assert.Equal(CommandIntent.CheckHttpStatus, Codec.DecodeExecute(checkedStatus, "id").Line.Intent);
+            Assert.Equal(CommandIntent.CheckHttpStatus, Codec.DecodeExecute(Changed(replaced.ToArray(),
+                PayloadVectors.ExecuteIntentOffset, 15), "id").Line.Intent);
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)16, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
-            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 15),
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 16),
                 "id"));
         }
 

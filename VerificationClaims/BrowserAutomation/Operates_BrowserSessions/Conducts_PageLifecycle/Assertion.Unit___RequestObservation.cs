@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -216,36 +215,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             + "</head><body><div id=\"status\">ready</div>";
         private const string Tail = "</body></html>";
 
-        //◆ Invariant:    Keep the case's own failure if cleanup also fails. The page retires before the server stops.
         private static void WithLoopback(Action<LoopbackHttpServer> script, string path,
             Action<LoopbackHttpServer, LoopbackProviderPage> body)
         {
-            Exception failure = null;
-            LoopbackHttpServer server = null;
-            LoopbackProviderPage page = null;
-            try
-            {
-                server = new LoopbackHttpServer();
-                script(server);
-                page = new LoopbackProviderPage(server.Origin + path);
-                body(server, page);
-            }
-            catch (Exception primary) { failure = primary; }
-            finally
-            {
-                if (page != null)
-                    try { page.Dispose(); }
-                    catch (Exception cleanup) { failure = Joined(failure, cleanup); }
-                if (server != null)
-                    try { server.Dispose(); }
-                    catch (Exception cleanup) { failure = Joined(failure, cleanup); }
-            }
-            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
-        }
-
-        private static Exception Joined(Exception first, Exception next)
-        {
-            return first == null ? next : new AggregateException("the case and its cleanup failed", first, next);
+            LoopbackProviderPage.Serve(script, server => server.Origin + path, body);
         }
 
         private static LoopbackHttpAnswer Html(string body)
@@ -286,20 +259,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static int Logged(LoopbackHttpServer server, string method, string path)
         {
             return server.Requests().Count(r => r.Method == method && r.Path == path);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Wait for one method and path, never for a request count.
-        //◇   Because:    Chrome also asks the origin for its icon, at a time the page does not decide.
-        private static bool AwaitLogged(LoopbackHttpServer server, string method, string path)
-        {
-            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            while (Logged(server, method, path) == 0)
-            {
-                if (DateTime.UtcNow >= deadline) return false;
-                Thread.Sleep(20);
-            }
-            return true;
         }
 
         //◇ JustifyNonobviousChoice:
@@ -348,7 +307,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     TimeSpan.FromMilliseconds(1500)));
             }, "/page", (server, page) =>
             {
-                if (!AwaitLogged(server, "POST", "/api/save"))
+                if (!LoopbackProviderPage.AwaitLogged(server, "POST", "/api/save"))
                     throw new InvalidOperationException("the page's own request never reached the server");
                 Assert.Equal("ready", Status(page));
                 RequestObservationFacts facts = Clicked(page, "#noop", Watch(server, 3000));
@@ -470,7 +429,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     var watcher = new Thread(() =>
                     {
-                        if (AwaitLogged(server, "GET", "/api/ping")) withdrawal.Cancel();
+                        if (LoopbackProviderPage.AwaitLogged(server, "GET", "/api/ping")) withdrawal.Cancel();
                     }) { IsBackground = true };
                     watcher.Start();
                     MonotonicCut cut = LoopbackProviderPage.Cut(Budget);

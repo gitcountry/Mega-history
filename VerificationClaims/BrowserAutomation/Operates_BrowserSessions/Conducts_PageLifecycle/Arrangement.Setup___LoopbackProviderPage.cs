@@ -2,12 +2,15 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
@@ -15,10 +18,56 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆ Scope:
     //◆   Covers:     A fresh provider, Job and profile per page, navigated once to the given loopback address.
     //◆               Disposal re-asks retirement until the provider joins, then retires the Job, waits for its members
-    //◆               and removes the owned profiles.
+    //◆               and removes the owned profiles. Serve runs one case against one scripted loopback server.
     //◆   Excludes:   Assertions. Unmet setup or cleanup throws InvalidOperationException.
     internal sealed class LoopbackProviderPage : IDisposable
     {
+        //◆ Invariant:    Keep the case's own failure if cleanup also fails. The page retires before the server stops.
+        internal static void Serve(Action<LoopbackHttpServer> script, Func<LoopbackHttpServer, string> address,
+            Action<LoopbackHttpServer, LoopbackProviderPage> body)
+        {
+            Exception failure = null;
+            LoopbackHttpServer server = null;
+            LoopbackProviderPage page = null;
+            try
+            {
+                server = new LoopbackHttpServer();
+                script(server);
+                page = new LoopbackProviderPage(address(server));
+                body(server, page);
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                if (page != null)
+                    try { page.Dispose(); }
+                    catch (Exception cleanup) { failure = Joined(failure, cleanup); }
+                if (server != null)
+                    try { server.Dispose(); }
+                    catch (Exception cleanup) { failure = Joined(failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        private static Exception Joined(Exception first, Exception next)
+        {
+            return first == null ? next : new AggregateException("the case and its cleanup failed", first, next);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Wait for one method and path, never for a request count.
+        //◇   Because:    Chrome also asks the origin for its icon, at a time the page does not decide.
+        internal static bool AwaitLogged(LoopbackHttpServer server, string method, string path)
+        {
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (!server.Requests().Any(r => r.Method == method && r.Path == path))
+            {
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
         private static readonly TimeSpan PassBudget = TimeSpan.FromSeconds(5);
         private const int RetirePasses = 20;
