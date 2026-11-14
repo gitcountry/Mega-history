@@ -15,6 +15,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆   From:       Qualified.
         //◆   Warrants:   The exact bytes read matched the producer length and SHA-256 and met the admitted layout.
         //◆ BoundInference:
+        //◆   From:       Pending.
+        //◆   Warrants:   The decode of these exact bytes was submitted or still acts; no standing is established yet.
+        //◆               The caller asks again with the same candidate and bounds to collect its answer.
+        //◆   LeavesOpen: Whether those bytes qualify.
+        //◆ BoundInference:
         //◆   From:       Unavailable with Changed.
         //◆   Warrants:   A writer or exclusive opener prevented a stable read, or the read disagreed with the length at
         //◆               open through short or excess bytes. Retry remains possible.

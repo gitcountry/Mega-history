@@ -2981,6 +2981,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (status == QualificationStatus.Unavailable) return "Unavailable";
             if (status == QualificationStatus.Expired) return "Expired";
             if (status == QualificationStatus.Cancelled) return "Cancelled";
+            if (status == QualificationStatus.Pending) return "Pending";
             return "Refused";
         }
 

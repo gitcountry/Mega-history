@@ -42,7 +42,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public MonotonicCut Cut { get; }
     }
 
-    public enum QualificationStatus { Qualified, Refused, Unavailable, Expired, Cancelled }
+    public enum QualificationStatus { Qualified, Refused, Unavailable, Expired, Cancelled, Pending }
     public enum QualificationRefusal { None, BindingMismatch, OverBound, Malformed, Truncated, UnsupportedLayout, Changed }
 
     public sealed class QualificationResult
