@@ -1,4 +1,4 @@
 Withheld from the public mirror: every version of this file held company-specific test-fixture names.
 Path: ProductionRealization/TestRunnerIntegration/Connects_FitSharpToRuntime/Serves_FitSharpFixture/Component.Computation___FitSharpVocabulary.cs
-Original blob: c26103850e3c58f66d267f8600ce0bf8e02c9c80 (26407 bytes)
+Original blob: bb339e9d6f27569f97876da209fc82182bfb3dee (26809 bytes)
 The unedited version is in the private full-history bundle.

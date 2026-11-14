@@ -927,6 +927,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
                 Emit("]");
             }
+            //◆ Invariant:    Render a declared request only when the row states one: method, origin, path, expected
+            //◆               status and close ticks. Like the pattern vector, its absence is not a retained null.
+            ExpectedRequest declared = value.ExpectedRequest;
+            if (declared != null)
+            {
+                Emit(",\"expectedRequest\":{\"method\":"); JStr(declared.Method);
+                Emit(",\"origin\":"); JStr(declared.Origin);
+                Emit(",\"path\":"); JStr(declared.Path);
+                Emit(",\"status\":"); JI32(declared.Status);
+                Emit(",\"closeAfterTicks\":"); JI64(declared.CloseAfter.Ticks);
+                Emit("}");
+            }
             Emit("}");
         }
         private void JCommandAdmission(CommandAdmission value)

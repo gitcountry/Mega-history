@@ -585,7 +585,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    Read-only work asks for no issuance and retains its real read and poll observations. State
         //◆               changes supply one attempt, with dispatch allowed only on FreshIssued. Carry the frozen
-        //◆               comparison and polarity, and omit polling for a single observation.
+        //◆               comparison, polarity and declared request, and omit polling for a single observation.
         private LineWork Performed(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
             ObservedSession current, MonotonicCut lineCut, ClockReading arrival, ProtectedCommandMeaning meaning,
             CancellationToken cancellation)
@@ -600,7 +600,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
                 lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
-                meaning.ExpectedPatternFlags), cancellation);
+                meaning.ExpectedPatternFlags, meaning.ExpectedRequest), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,

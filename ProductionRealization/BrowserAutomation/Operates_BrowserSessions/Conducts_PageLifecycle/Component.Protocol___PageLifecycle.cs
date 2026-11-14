@@ -278,7 +278,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut = request.Cut;
             var actual = new OperationBinding(binding, request.Intent, request.Session.SessionId, request.AuthoredTarget, ValueDigest.Of(Values(request)));
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
-            ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut, operation.Token);
+            ExpectedRequest declared = request.ExpectedRequest;
+            ProviderRequestWatch watch = declared == null ? null
+                : new ProviderRequestWatch(declared.Method, declared.Origin, declared.Path, declared.CloseAfter);
+            ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut,
+                operation.Token, watch);
             if (outcome != null)
             {
                 course.ProviderCode = outcome.ProviderCode;
@@ -286,7 +290,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 course.Collect(outcome.Diagnostics, outcome.Collection);
             }
             Settle(course, request.Session, outcome);
+            if (watch != null && course.FinalSucceeded) Judge(course, declared, outcome.Requests);
             return ConcludedEffect(course, cut, cancellation);
+        }
+
+        //◆ Invariant:    Only a completed action's own sealed window decides, and it records one status detail. One
+        //◆               answered match with the declared status keeps success. A different status or no match fails.
+        //◆               Several matches, no answer by the close point or a window that never closed are
+        //◆               Unobservable.
+        private static void Judge(Course course, ExpectedRequest declared, RequestObservationFacts facts)
+        {
+            RequestObservationVerdict verdict = RequestEvidence.Verdict(declared, facts);
+            course.Details = ImmutableArray.Create(RequestEvidence.Observed(declared, facts, verdict));
+            if (verdict == RequestObservationVerdict.StatusDiffers || verdict == RequestObservationVerdict.NotObserved)
+                course.Settled(true, false, true);
+            else if (verdict != RequestObservationVerdict.Observed) course.RequestUnobservable = true;
         }
         private EffectFacts Observe(PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
         {
@@ -510,7 +528,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
-            if (course.Counting && course.FinalFailed && !course.CountObserved)
+            if (course.Counting && course.FinalFailed && !course.CountObserved || course.RequestUnobservable)
                 return Effect(course, EffectStatus.Concluded, closing.Observed,
                     ObjectiveResultKind.Unobservable, budgetExpired: end == CutEnd.Expired);
             //◆ Invariant:    At expiry, an undecided pattern or unusable last count remains unestablished. Expiry
@@ -624,6 +642,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
+            if (request.ExpectedRequest != null && !Declarable(request)) return false;
             //◆ Invariant:    An undeclared rule is refused on every intent, even if a typed request bypassed vocabulary
             //◆               and wire validation.
             if (!ObservedComparison.Declared(request.Match)) return false;
@@ -660,6 +679,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             if (!readOnly || request.Attempt != null) return false;
             return request.SingleObservation ? request.PollInterval == TimeSpan.Zero : request.PollInterval > TimeSpan.Zero;
+        }
+
+        //◆ Invariant:    A declared request rides only an activation, even if a typed request bypassed the rules, and
+        //◆               closes strictly inside the original cut, with nonempty method and origin, a rooted path and a
+        //◆               status from 100 to 599.
+        private static bool Declarable(PerformRequest request)
+        {
+            ExpectedRequest declared = request.ExpectedRequest;
+            return request.Intent == CommandIntent.ActivateTarget
+                && !string.IsNullOrEmpty(declared.Method) && !string.IsNullOrEmpty(declared.Origin)
+                && !string.IsNullOrEmpty(declared.Path) && declared.Path[0] == '/'
+                && declared.Status >= 100 && declared.Status <= 599
+                && declared.CloseAfter > TimeSpan.Zero && declared.CloseAfter < request.Cut.Bound;
         }
 
         private static bool ValidRead(PerformRequest request)
@@ -922,6 +954,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool Undecided { get; set; }
             internal bool Counting { get; }
             internal bool CountObserved { get; set; }
+            internal bool RequestUnobservable { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }
