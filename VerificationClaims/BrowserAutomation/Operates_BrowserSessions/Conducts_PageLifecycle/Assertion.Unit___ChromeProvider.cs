@@ -523,6 +523,57 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spend the cut on the substitute clock inside the second operation's await, and let the
+        //◇               page's own getter hold its main thread just after that operation answers.
+        //◇   Because:    Await reports the completed second operation before it reads the clock, so only admission
+        //◇               keeps a third from being submitted. A third submitted anyway would wait on the held page, and
+        //◇               the next call would answer previous-call-acting rather than its own unresolved target.
+        [Fact]
+        public void ChromeProvider_SubmitsNoThirdKeyedOperation_WhenTheCutLapsedWhileTheSecondWasAwaited()
+        {
+            const string html = "<table id=t><tr><th id=keyHeader>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<script>let held = false;"
+                + " const own = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get;"
+                + " Object.defineProperty(document.getElementById('keyHeader'), 'textContent', { get() {"
+                + " if (!held) { held = true; setTimeout(() => { const end = Date.now() + 4000;"
+                + " while (Date.now() < end) {} }, 0); }"
+                + " return own.call(this); } });</script>";
+            var selection = new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null, ImmutableArray.Create("Result"),
+                keyElement: "text=\"Ada\"");
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, "data:text/html;charset=utf-8," + Uri.EscapeDataString(html), null, clock.Cut(Budget), CancellationToken.None).Status);
+                int timers = 0;
+                bool jumped = false;
+                clock.AtNextTimer(() =>
+                {
+                    timers++;
+                    clock.AtNextTimer(() =>
+                    {
+                        timers++;
+                        jumped = true;
+                        clock.Jump(TimeSpan.FromHours(1));
+                    });
+                });
+                ProviderObservation lapsed = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                Assert.True(jumped, "the clock jumped at none of the " + timers + " timers armed inside the read");
+                Assert.Equal(ProviderOperationStatus.Expired, lapsed.Status);
+                Assert.Empty(lapsed.Details);
+                ProviderOperationOutcome next = page.Execute(CommandIntent.ActivateTarget, "#nothing", null, clock.Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                Assert.Equal("target-unresolved", next.ProviderCode);
+                Assert.Equal(ProviderOperationStatus.Expired, next.Status);
+                Assert.False(next.DeliveryObserved);
+                ProviderObservation after = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                Assert.Equal("Held", Actual(after));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
+            }
+        }
+
         private const string ControlFault = "control fault no caller reads";
 
         [MethodImpl(MethodImplOptions.NoInlining)]
