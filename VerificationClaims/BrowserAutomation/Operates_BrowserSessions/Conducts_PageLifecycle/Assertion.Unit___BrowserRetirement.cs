@@ -469,7 +469,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var world = World();
             world.Established();
             int caller = Thread.CurrentThread.ManagedThreadId;
-            world.Processes.RetireResult = AcceptedStop(world);
+            CallerStopsFirst(world, caller);
 
             BrowserRetireAnswer first = world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None);
 
@@ -561,7 +561,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var world = World();
             world.Established();
             int caller = Thread.CurrentThread.ManagedThreadId;
-            world.Processes.RetireResult = AcceptedStop(world);
+            CallerStopsFirst(world, caller);
             Assert.True(world.Pages.RetireBrowser(Ending(world, PageLifecycleWorld.Budget), CancellationToken.None).ReleaseEligible);
             int flagged = Flagged(world);
             var provider = new Hold();
@@ -609,6 +609,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var chrome = new ProcessRef(4100, new DateTimeOffset(2026, 10, 28, 0, 0, 0, TimeSpan.Zero), world.Scope);
             return new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(chrome), true);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the activity's owned-process request until the ending caller has made its own, and
+        //◇               answer both with an accepted stop.
+        //◇   Because:    Request starts the activity before the caller enters Await. A pass that latched first
+        //◇               would let Await skip the caller's own join and stop by design, so the caller's stop these
+        //◇               cases count would be missing for a reason the case did not arrange.
+        private static void CallerStopsFirst(PageLifecycleWorld world, int caller)
+        {
+            RetireOwnedResult accepted = AcceptedStop(world);
+            var asked = new ManualResetEventSlim(false);
+            world.Processes.OnRetire = (request, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId == caller) asked.Set();
+                else if (!asked.IsSet && !asked.Wait(ArmedTimerClock.Watchdog))
+                    throw new TimeoutException("the ending caller never made its own owned-process request");
+                return accepted;
+            };
         }
 
         private static RetireBrowserRequest Ending(PageLifecycleWorld world, TimeSpan bound)
