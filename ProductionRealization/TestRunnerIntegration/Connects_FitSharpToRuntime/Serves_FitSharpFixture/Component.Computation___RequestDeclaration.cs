@@ -13,7 +13,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               control character, and a canonical status from 100 to 599.
     internal static class RequestDeclaration
     {
-        private const string Marker = "expectRequest/v1";
+        private const string Marker = "expectRequest";
         private const int Cells = 7;
         private const int CheckCells = 3;
         private const string Http = "http://";
