@@ -421,9 +421,10 @@ namespace Mega.Tests.ProductGoals
         //◆               finalization after release.
         //◆   Excludes:   The durable input-absence row count. Public rows project VideoInput from window facts.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use FileShare.Read for the held input.
-        //◇   Because:    It denies deletion but admits the encoder's read. An encode failure would leave this setup
-        //◇               unproved.
+        //◇   Choice:     Share the held input for read and write, never delete.
+        //◇   Because:    It denies deletion but admits the encoder's read and the capture's own write of that frame,
+        //◇               which may still be open when the frame first appears. An encode failure would leave this
+        //◇               setup unproved.
         [Fact]
         public void AcceptedVideosFinalization_StaysOwedWhileItsOwnPromisedInputCannotBeDeleted_ThenOneNamedRecoverySettlesItUnchanged()
         {
