@@ -1901,39 +1901,56 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             WholeViewportCourse(true);
         }
 
+        //◆ Invariant:    Retain the original assertion if owned cleanup also fails.
         private void WholeViewportCourse(bool changeFirst)
         {
+            Exception failure = null;
             using (var launcher = new JobLaunchedChrome())
             {
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                if (changeFirst) Assert.Equal(ProviderOperationStatus.Completed, page.Execute(
-                    CommandIntent.ConfigureViewport, null, "800x500", Cut(Budget), CancellationToken.None).Status);
-                int height = changeFirst ? 500 : 600;
-                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget),
-                    CancellationToken.None).Status);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    FiveMarkerPage(), null, Cut(Budget), CancellationToken.None).Status);
-                Painted(page, ingress, "white");
-                FrameEvent[] opening = Painted(page, ingress, "cyan");
-                FrameEvent repaint = opening.Last();
-                FrameEvent changed = null;
-                if (!changeFirst)
+                try
                 {
-                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ConfigureViewport,
-                        null, "800x500", Cut(Budget), CancellationToken.None).Status);
-                    changed = Painted(page, ingress, "magenta").Last();
+                    WholeViewport(provider, launcher, ingress, changeFirst);
                 }
-                AssertWholeView(FirstPageFrame(page, opening), "W", 800, height, "first page frame, 800x"
-                    + height.ToString(CultureInfo.InvariantCulture) + ", paint white");
-                AssertWholeView(ReadMarkers(page, repaint), "C", 800, height, "last frame after the repaint, 800x"
-                    + height.ToString(CultureInfo.InvariantCulture) + ", paint cyan");
-                if (changed != null) AssertWholeView(ReadMarkers(page, changed), "M", 800, 500,
-                    "last frame after the change to 800x500, paint magenta");
-                RetiredWithAccountedCleanup(provider, launcher);
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { RetiredWithAccountedCleanup(provider, launcher); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("cast view assertion and retirement failed", failure, cleanup); }
+                }
             }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        private void WholeViewport(ChromeProvider provider, JobLaunchedChrome launcher, RecordingIngress ingress,
+            bool changeFirst)
+        {
+            IProviderPage page = Opened(provider, launcher);
+            if (changeFirst) Assert.Equal(ProviderOperationStatus.Completed, page.Execute(
+                CommandIntent.ConfigureViewport, null, "800x500", Cut(Budget), CancellationToken.None).Status);
+            int height = changeFirst ? 500 : 600;
+            Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget),
+                CancellationToken.None).Status);
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                FiveMarkerPage(), null, Cut(Budget), CancellationToken.None).Status);
+            Painted(page, ingress, "white");
+            FrameEvent[] opening = Painted(page, ingress, "cyan");
+            FrameEvent repaint = opening.Last();
+            FrameEvent changed = null;
+            if (!changeFirst)
+            {
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ConfigureViewport,
+                    null, "800x500", Cut(Budget), CancellationToken.None).Status);
+                changed = Painted(page, ingress, "magenta").Last();
+            }
+            AssertWholeView(FirstPageFrame(page, opening), "W", 800, height, "first page frame, 800x"
+                + height.ToString(CultureInfo.InvariantCulture) + ", paint white");
+            AssertWholeView(ReadMarkers(page, repaint), "C", 800, height, "last frame after the repaint, 800x"
+                + height.ToString(CultureInfo.InvariantCulture) + ", paint cyan");
+            if (changed != null) AssertWholeView(ReadMarkers(page, changed), "M", 800, 500,
+                "last frame after the change to 800x500, paint magenta");
         }
 
         //◆ Scope:
@@ -1949,9 +1966,33 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆   Covers:     A contents-size answer that arrives only after the viewport change's cut lapsed
         //◆               does not make the change report success, although the browser applied it.
         [Fact]
-        public void ChromeProvider_ReportsNoViewportChange_WhenTheContentsSizeAnswerEndsAfterItsCutLapsed()
+        public void ChromeProvider_DoesNotReportTheViewportChangeCompleted_WhenTheContentsSizeAnswerEndsAfterItsCutLapsed()
         {
             ContentsSizeCourse(3, "contents-size:Expired", true);
+        }
+
+        //◆ Invariant:    Retain the original assertion if owned cleanup also fails.
+        private void ContentsSizeCourse(int timer, string code, bool applied)
+        {
+            Exception failure = null;
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    new RecordingIngress(), clock);
+                try
+                {
+                    ContentsSize(provider, launcher, clock, timer, code, applied);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    clock.AtNextTimer(null);
+                    try { RetiredWithAccountedCleanup(provider, launcher, clock); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("contents-size assertion and retirement failed", failure, cleanup); }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         //◇ JustifyNonobviousChoice:
@@ -1959,51 +2000,45 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇               the window's outer size from the page.
         //◇   Because:    The jump lapses the cut while that call is in flight. The driver's own resize leaves the
         //◇               window exactly 800 by 500; only a received contents size adds the window furniture.
-        private void ContentsSizeCourse(int timer, string code, bool applied)
+        private void ContentsSize(ChromeProvider provider, JobLaunchedChrome launcher, HookedSystemClock clock,
+            int timer, string code, bool applied)
         {
-            using (var launcher = new JobLaunchedChrome())
+            IProviderPage page = Opened(provider, launcher);
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                FiveMarkerPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+            string before = Outer(page, clock, outer => true);
+            int seen = 0;
+            bool jumped = false;
+            Action hook = null;
+            hook = () =>
             {
-                var clock = new HookedSystemClock();
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
-                    new RecordingIngress(), clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    FiveMarkerPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
-                string before = Outer(page, clock, outer => true);
-                int seen = 0;
-                bool jumped = false;
-                Action hook = null;
-                hook = () =>
+                if (Environment.StackTrace.Contains("FitContents") && ++seen == timer)
                 {
-                    if (Environment.StackTrace.Contains("FitContents") && ++seen == timer)
-                    {
-                        jumped = true;
-                        clock.Jump(TimeSpan.FromHours(1));
-                    }
-                    else clock.AtNextTimer(hook);
-                };
-                clock.AtNextTimer(hook);
-                ProviderOperationOutcome change = page.Execute(CommandIntent.ConfigureViewport, null, "800x500",
-                    clock.Cut(Budget), CancellationToken.None);
-                clock.AtNextTimer(null);
-                Assert.True(jumped, "the hook never reached contents-size timer " + timer.ToString(
-                    CultureInfo.InvariantCulture) + "; it saw " + seen.ToString(CultureInfo.InvariantCulture));
-                Assert.Equal(ProviderOperationStatus.Expired, change.Status);
-                Assert.Equal(code, change.ProviderCode);
-                Thread.Sleep(1000);
-                Func<string, bool> settled = outer =>
-                {
-                    if (!applied) return outer == "800x500";
-                    string[] size = outer.Split('x');
-                    int width = int.Parse(size[0], CultureInfo.InvariantCulture);
-                    int height = int.Parse(size[1], CultureInfo.InvariantCulture);
-                    return width > 800 && height > 500 && height < 700;
-                };
-                string after = Outer(page, clock, settled);
-                _output.WriteLine("outer before " + before + ", after the lapsed change " + after);
-                Assert.True(settled(after), "the window's outer size after the lapsed change is " + after);
-                RetiredWithAccountedCleanup(provider, launcher, clock);
-            }
+                    jumped = true;
+                    clock.Jump(TimeSpan.FromHours(1));
+                }
+                else clock.AtNextTimer(hook);
+            };
+            clock.AtNextTimer(hook);
+            ProviderOperationOutcome change = page.Execute(CommandIntent.ConfigureViewport, null, "800x500",
+                clock.Cut(Budget), CancellationToken.None);
+            clock.AtNextTimer(null);
+            Assert.True(jumped, "the hook never reached contents-size timer " + timer.ToString(
+                CultureInfo.InvariantCulture) + "; it saw " + seen.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(ProviderOperationStatus.Expired, change.Status);
+            Assert.Equal(code, change.ProviderCode);
+            Thread.Sleep(1000);
+            Func<string, bool> settled = outer =>
+            {
+                if (!applied) return outer == "800x500";
+                string[] size = outer.Split('x');
+                int width = int.Parse(size[0], CultureInfo.InvariantCulture);
+                int height = int.Parse(size[1], CultureInfo.InvariantCulture);
+                return width > 800 && height > 500 && height < 700;
+            };
+            string after = Outer(page, clock, settled);
+            _output.WriteLine("outer before " + before + ", after the lapsed change " + after);
+            Assert.True(settled(after), "the window's outer size after the lapsed change is " + after);
         }
 
         private static string Outer(IProviderPage page, HookedSystemClock clock, Func<string, bool> settled)
@@ -2119,7 +2154,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Invariant:    Boxes are red, green, blue and yellow as left, top, right, bottom; an absent
-        //◆               colour has right -1. The centroid is in tenths of a pixel.
+        //◆               colour has right -1. The centroid is in pixels.
         private sealed class MarkedView
         {
             internal MarkedView(string text, int[] read, string background)
