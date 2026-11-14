@@ -174,8 +174,8 @@ namespace Mega.Tests.ProductGoals
             string[][] answered = SlimTableCarriage.Rows(run.Answers[1]);
             Assert.NotNull(answered);
             Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[1][0]));
-            Assert.StartsWith("FailedContinue: verification did not match: expected \""
-                + prefix + new string('x', 80 - prefix.Length) + "…\", observed \"Hello Mega\";",
+            Assert.Equal("FailedContinue: verification did not match: expected \""
+                + prefix + new string('x', 80 - prefix.Length) + "…\", observed \"Hello Mega\"",
                 Message(answered[2][0]));
             Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[3][0]));
             Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[4][0]));
