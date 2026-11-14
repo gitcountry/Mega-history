@@ -84,22 +84,28 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Dispose explicitly inside a using statement and assert what that Dispose did.
+        //◇   Because:    The using statement releases the server when an assertion ends the case first; after the
+        //◇               explicit Dispose, the second one returns at once.
         [Fact]
         public void LoopbackHttpServer_Dispose_EndsAHeldDelayAndClosesItsConnection_ThenRefusesConnections()
         {
-            var server = new LoopbackHttpServer();
-            int port = server.Port;
-            server.Answer("/held", new LoopbackHttpAnswer(200, "never", delay: TimeSpan.FromMinutes(5)));
-            Task<string> held = Task.Run(() => Exchange(port, "GET /held HTTP/1.1\r\nHost: x\r\n\r\n"));
-            Assert.True(server.AwaitRequests(1, Watchdog), "the held request was never logged");
-            var elapsed = Stopwatch.StartNew();
+            using (var server = new LoopbackHttpServer())
+            {
+                int port = server.Port;
+                server.Answer("/held", new LoopbackHttpAnswer(200, "never", delay: TimeSpan.FromMinutes(5)));
+                Task<string> held = Task.Run(() => Exchange(port, "GET /held HTTP/1.1\r\nHost: x\r\n\r\n"));
+                Assert.True(server.AwaitRequests(1, Watchdog), "the held request was never logged");
+                var elapsed = Stopwatch.StartNew();
 
-            server.Dispose();
+                server.Dispose();
 
-            Assert.True(elapsed.Elapsed < Watchdog, "Dispose waited out the held delay: " + elapsed.Elapsed);
-            Assert.True(held.Wait(Watchdog), "the held connection stayed open after Dispose");
-            Assert.Equal("", held.Result);
-            Assert.Throws<SocketException>(() => new TcpClient("127.0.0.1", port).Close());
+                Assert.True(elapsed.Elapsed < Watchdog, "Dispose waited out the held delay: " + elapsed.Elapsed);
+                Assert.True(held.Wait(Watchdog), "the held connection stayed open after Dispose");
+                Assert.Equal("", held.Result);
+                Assert.Throws<SocketException>(() => new TcpClient("127.0.0.1", port).Close());
+            }
         }
 
         private static string Exchange(int port, string request)
