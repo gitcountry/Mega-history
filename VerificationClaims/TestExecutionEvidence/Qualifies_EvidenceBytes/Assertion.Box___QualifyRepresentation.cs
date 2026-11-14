@@ -142,35 +142,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         }
 
         //◆ BoundInference:
-        //◆   From:       The first ask over a real JPEG, on a cut still unspent after it answered.
-        //◆   Warrants:   The ask submitted the decode and answered Pending: nothing expired.
-        [Fact]
-        public void QualifyRepresentation_AnswersPending_WhenItsFirstAskSubmitsTheDecodeOnAnUnspentCut()
-        {
-            using (var root = new OwnedEvidenceRoot())
-            {
-                byte[] jpeg = JpegSamples.Jpeg(64, 40);
-                string file = root.Write("first.jpg", jpeg);
-                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
-                try
-                {
-                    MonotonicCut cut = Cut(TimeProvider.System);
-                    QualificationResult first = box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, cut), CancellationToken.None);
-                    Assert.False(cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)), "the case's own cut ended");
-                    AssertPending(first);
-                }
-                finally
-                {
-                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
-                }
-            }
-        }
-
-        //◆ BoundInference:
-        //◆   From:       A first ask that answered Pending, the same candidate and bounds asked again until an ask
-        //◆               answered otherwise, then one more ask.
-        //◆   Warrants:   The collecting ask answered Qualified, which an ask that submits a decode never does, so it
-        //◆               collected the first ask's decode. The ask after it submitted anew and answered Pending.
+        //◆   From:       A first ask over a real JPEG on a cut still unspent after it answered, the same candidate and
+        //◆               bounds asked again until an ask answered otherwise, then one more ask.
+        //◆   Warrants:   The first ask submitted the decode and answered Pending: nothing expired. The collecting ask
+        //◆               answered Qualified, which an ask that submits a decode never does, so it collected the first
+        //◆               ask's decode. The ask after it submitted anew and answered Pending.
         [Fact]
         public void QualifyRepresentation_CollectsTheSubmittedDecode_OnALaterAskWithTheSameCandidate()
         {
@@ -181,7 +157,10 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                 EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
                 try
                 {
-                    AssertPending(box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None));
+                    MonotonicCut cut = Cut(TimeProvider.System);
+                    QualificationResult first = box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, cut), CancellationToken.None);
+                    Assert.False(cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)), "the case's own cut ended");
+                    AssertPending(first);
                     AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, Asked(() => box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None)));
                     AssertPending(box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None));
                 }
