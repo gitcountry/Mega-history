@@ -1,5 +1,6 @@
 //◆ Scope: Checks public qualification and retirement with real candidate files and the platform decoder.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -194,6 +195,60 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                     Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
                 }
             }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Two real JPEGs of different bytes asked in turn, as two courses of one worker ask: one ask
+        //◆               each per turn with a fresh unspent cut, a gap longer than either decode after every ask, and a
+        //◆               candidate asked no more once it answered other than Pending or Unavailable.
+        //◆   Warrants:   Each candidate's decode is collected by a later ask of its own bytes, so neither caller's ask
+        //◆               loses the other's finished decode and both qualify within the case's turns.
+        //◆   LeavesOpen: How long a real worker's passes take between two asks of one course.
+        [Fact]
+        public void QualifyRepresentation_QualifiesBothCandidates_WhenTwoCallersAskInTurn()
+        {
+            using (var root = new OwnedEvidenceRoot())
+            {
+                byte[] first = JpegSamples.Jpeg(64, 40);
+                byte[] second = JpegSamples.Jpeg(8, 8);
+                string firstFile = root.Write("first.jpg", first);
+                string secondFile = root.Write("second.jpg", second);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                try
+                {
+                    QualificationResult one = null;
+                    QualificationResult other = null;
+                    var answers = new List<string>();
+                    for (int turn = 0; turn < Turns && (Unsettled(one) || Unsettled(other)); turn++)
+                    {
+                        if (Unsettled(one)) one = Turn(box, firstFile, first, answers);
+                        if (Unsettled(other)) other = Turn(box, secondFile, second, answers);
+                    }
+                    Assert.True(one != null && one.Status == QualificationStatus.Qualified && other != null
+                        && other.Status == QualificationStatus.Qualified, "the asks answered " + string.Join(" ", answers));
+                }
+                finally
+                {
+                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                }
+            }
+        }
+
+        private const int Turns = 6;
+        private static readonly TimeSpan TurnGap = TimeSpan.FromMilliseconds(250);
+
+        private static QualificationResult Turn(EvidenceBytesOffer box, string file, byte[] jpeg, List<string> answers)
+        {
+            QualificationResult result = box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None);
+            answers.Add(Path.GetFileNameWithoutExtension(file) + ":" + (result == null ? "null" : result.Status.ToString()));
+            Thread.Sleep(TurnGap);
+            return result;
+        }
+
+        private static bool Unsettled(QualificationResult result)
+        {
+            return result == null || Pending(result)
+                || (result.Status == QualificationStatus.Unavailable && result.Refusal == QualificationRefusal.None);
         }
 
         //◆ Duty:
