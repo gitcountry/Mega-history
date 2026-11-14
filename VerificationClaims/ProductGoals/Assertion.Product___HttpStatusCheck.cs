@@ -61,8 +61,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
                 Assert.Equal(10, run.Answers.Length);
                 Assert.Equal(PassedRow, run.Answers[2]);
-                Assert.StartsWith("FailedContinue: ", Thrown(run.Answers[3]));
-                for (int at = 4; at <= 7; at++) Assert.Equal(PassedRow, run.Answers[at]);
+                Assert.Equal(PassedRow, run.Answers[3]);
+                Assert.StartsWith("FailedContinue: ", Thrown(run.Answers[4]));
+                for (int at = 5; at <= 7; at++) Assert.Equal(PassedRow, run.Answers[at]);
                 Assert.Equal("Released: Failed", run.Answers[8]);
                 Assert.Equal(Void, run.Answers[9]);
                 Assert.Equal("0", run.RunnerExit);

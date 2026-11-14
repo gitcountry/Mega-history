@@ -204,7 +204,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆               logged GET with no Cookie header, and the check's Set-Cookie never reaches the browser's next
     //◆               request. A held answer expires at the operation budget after one request. A 302 to a second
     //◆               loopback origin is answered as 302 and that origin's log stays empty. A path of two leading
-    //◆               slashes stays on the page's origin. A page with no http origin is refused before any request.
+    //◆               slashes stays on the page's origin. A path that would move the request to another origin, and a
+    //◆               page with no http origin, are each refused before any request.
     //◆   Excludes:   Result kinds and the recorded detail, owned by HttpStatusCheckLifecycleTest.
     [Collection(RealChromeProviderCases.Name)]
     public sealed class HttpStatusCheckProviderTest
@@ -327,6 +328,34 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     Assert.Equal(404, Answered(page, path, server).Status);
                     Assert.Equal("GET", Only(server, path).Method);
+                    Assert.Empty(elsewhere.Requests());
+                });
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hand the provider, past the lifecycle's shape check, a path that starts with user-info
+        //◇               naming a second loopback server.
+        //◇   Because:    Joined after the page's origin it would send the GET to that server; only the provider's own
+        //◇               origin check stops it, so both servers' logs stay without the path.
+        [Fact]
+        public void Provider_RefusesAPathThatWouldMoveTheRequestToAnotherOrigin_BeforeAnyRequest()
+        {
+            using (var elsewhere = new LoopbackHttpServer())
+            {
+                string path = "@127.0.0.1:" + elsewhere.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + "/x";
+                LoopbackProviderPage.Serve(server =>
+                {
+                    server.Answer("/page", new LoopbackHttpAnswer(200, "<p>moved</p>", "text/html; charset=utf-8"));
+                }, server => server.Origin + "/page", (server, page) =>
+                {
+                    ProviderOperationOutcome outcome = Checked(page, path, Budget);
+                    Assert.Equal(ProviderOperationStatus.Failed, outcome.Status);
+                    Assert.False(outcome.DeliveryObserved);
+                    Assert.Null(outcome.Checked);
+                    Assert.Equal("check:origin", outcome.ProviderCode);
+                    Assert.Empty(server.Requests().Where(r => r.Path == "/x"));
                     Assert.Empty(elsewhere.Requests());
                 });
             }
