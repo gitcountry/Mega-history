@@ -182,8 +182,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(1, world.Sessions.EstablishDispatchCount);
                 Assert.Equal(establishFacts, FactsOf(world.ReadCommandFacts(), "req-establish"));
 
-                world.RunControl.Execute(world.ExecuteLine("req-1", world.Line("line-1", "LoginButton")),
-                    CancellationToken.None);
+                //◆ BoundInference:
+                //◆   From:       The box's effect substitute, which answers every dispatched action with a lost
+                //◆               reply.
+                //◆   Warrants:   A valid activation after the refusals is admitted, dispatched once and answered
+                //◆               from that reply, not refused. Passed progress is the session line and its retry.
+                LineAnswer next = world.RunControl.Execute(world.ExecuteLine("req-1",
+                    world.Line("line-1", "LoginButton")), CancellationToken.None);
+                Assert.Equal(LineStatus.Unestablished, next.Status);
                 Assert.Equal(1, world.Effects.PerformCalls);
                 Assert.Equal(1, world.Effects.DispatchCount);
                 Assert.True(FactsOf(world.ReadCommandFacts(), "req-1") > 0, "the next line was never admitted");
