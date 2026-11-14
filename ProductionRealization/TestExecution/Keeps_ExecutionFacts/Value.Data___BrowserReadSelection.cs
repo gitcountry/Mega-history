@@ -18,7 +18,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   Warrants:   Return true when the one target matches :disabled. Otherwise the nearest aria-disabled stated as
     //◆               true or false, ASCII case ignored, on the target or an ancestor through shadow hosts decides, and
     //◆               none reads false.
-    //◆               It states nothing about visibility.
+    //◆               It applies no role check, so it is not Playwright's disabled state: an element that cannot be
+    //◆               disabled still reads true when its nearest stated aria-disabled is true. It states nothing about
+    //◆               visibility.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
