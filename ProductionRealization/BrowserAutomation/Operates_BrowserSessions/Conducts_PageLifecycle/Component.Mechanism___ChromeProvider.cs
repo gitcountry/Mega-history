@@ -2535,7 +2535,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Ended ended = _owner.Await(read, cut, cancellation);
                 //◆ Invariant:    Only a completed keyed evaluation over one held table that answered neither
                 //◆               snapshot-unstable nor query-unreadable, the keyed script's only unknown answers,
-                //◆               takes the third operation. It is awaited, left unsettled on a lapse and classified
+                //◆               takes the third operation. It is admitted under the original cut and token first, and
+                //◆               a refusal answers that status. It is awaited, left unsettled on a lapse and classified
                 //◆               as the read is; the handles are released after it.
                 Task<bool> same = null;
                 JsonElement given;
@@ -2544,6 +2545,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     && given.ValueKind == JsonValueKind.String && given.GetString() != "snapshot-unstable"
                     && given.GetString() != "query-unreadable")
                 {
+                    ProviderOperationStatus readmitted = Admitted(cut, cancellation);
+                    if (readmitted == ProviderOperationStatus.Completed) readmitted = Lost();
+                    if (readmitted != ProviderOperationStatus.Completed)
+                    {
+                        Release(found, read);
+                        return Observation(readmitted, ImmutableArray<CommandDetail>.Empty);
+                    }
                     same = _owner.Run(() => Target(authoredTarget).EvaluateAllAsync<bool>(
                         "(matches, held) => matches.length === 1 && matches[0] === held", found.Result[0]));
                     ended = _owner.Await(same, cut, cancellation);
