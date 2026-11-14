@@ -19,7 +19,7 @@ namespace Mega.Automation.RunnerIntegration
     //◆   Actor:      Fixture entry.
     //◆   Do:         Forward CancellationToken.None. Report member refusals with their visible cause. DoTable reports
     //◆               typed row results and throws a whole-table structural refusal before dispatch.
-    public sealed partial class Mega : IDisposable
+    public sealed class Mega : IDisposable
     {
         //◆ Scope:
         //◆   Covers:     The deployed host image as the subject of a startup refusal.
@@ -39,7 +39,6 @@ namespace Mega.Automation.RunnerIntegration
         internal const int ProfileRowBudgetMs = 120000;
         internal const int ProfileRetireBudgetMs = 60000;
         private const string EndpointPrefix = "Mega.Fixture.";
-        private const string UnsupportedFinalization = "FinalizationIdentity is not supported by this fixture; finalization runs separately from release.";
         private const string BeginName = "BeginExecution";
         private const string BeginWithDurationName = "BeginExecutionWithDuration";
         private const string EndName = "EndExecution";
@@ -213,15 +212,6 @@ namespace Mega.Automation.RunnerIntegration
             return text;
         }
 
-        //◆ Scope:
-        //◆   Covers:     Refusing the legacy FinalizationIdentity member with UnsupportedFinalization.
-        //◆   Excludes:   Observing or claiming a finalization or substituting another identity. Finalization stays off
-        //◆               the release path (REQ-017). Calls to this member remain an uncommissioned compatibility gap.
-        public string FinalizationIdentity()
-        {
-            throw new ArgumentException(UnsupportedFinalization);
-        }
-
         //◆ BoundInference:
         //◆   From:       The typed packed-row answer.
         //◆   Warrants:   Passed and Neutral return its message. Other answers throw its message. The execution owns the
@@ -243,7 +233,7 @@ namespace Mega.Automation.RunnerIntegration
             return answer.Message;
         }
 
-        private void ThrowIfEntryStopped(string sourceRow = null)
+        private void ThrowIfEntryStopped(string sourceRow)
         {
             string stopped = Execution.EntryRowStopMessage;
             if (stopped != null)
@@ -271,8 +261,7 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Do:         Retire once and append any Owed as an extra failing row. Leave a released gate unchanged.
         //◆ Scope:
         //◆   Covers:     One development table authoring route through the existing fixture lifecycle.
-        //◆   Excludes:   A commissioned company PFBN table syntax. Keep the packed row route until real script
-        //◆               inventory establishes compatibility.
+        //◆   Excludes:   Page-specific UI workflows and packed-row parsing.
         public string[][] DoTable(string[][] rows)
         {
             string stopped = Execution.EntryRowStopMessage;
@@ -408,7 +397,7 @@ namespace Mega.Automation.RunnerIntegration
         {
             if (_started) return AlreadyStarted;
             if (terms.Refusal != null) return "Mega begin refused: " + terms.Refusal;
-            if (!_deployment.TryReadTiming(out TimeSpan? loginStepTimeout, out TimeSpan? releaseTimeout))
+            if (!_deployment.TryReadReleaseTimeout(out TimeSpan? releaseTimeout))
                 return "Mega begin refused: the deployed .fixture.settings is unreadable or malformed.";
             _releaseTimeout = releaseTimeout;
             string credential = _randomness.DrawLaunchSecret();
@@ -417,7 +406,7 @@ namespace Mega.Automation.RunnerIntegration
             StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
             ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId,
-                terms.References, durationOverride, null, _budgets.Activate, ReleaseBudget, loginStepTimeout),
+                terms.References, durationOverride, null, _budgets.Activate, ReleaseBudget),
                 CancellationToken.None);
             if (activation.Status != ScriptActivateStatus.Activated) return "Mega activation " + activation.Status + (string.IsNullOrEmpty(activation.Message) ? "" : ": " + activation.Message);
             _executionId = activation.ExecutionId;

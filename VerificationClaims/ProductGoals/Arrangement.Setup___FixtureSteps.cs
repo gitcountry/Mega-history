@@ -49,7 +49,6 @@ namespace Mega.Tests.ProductGoals
                 case "acknowledged": return fixture.Acknowledged ? "true" : "false";
                 case "text": return fixture.ToString();
                 case "execution": return fixture.ExecutionIdentity();
-                case "finalization": return fixture.FinalizationIdentity();
                 case "set-env": Environment.SetEnvironmentVariable(a[0], a[1]); return null;
                 default: throw new InvalidOperationException("unknown step " + action);
             }

@@ -1,4 +1,4 @@
-//◆ Scope: Shared row-shape and line-construction primitives both fixture vocabularies genuinely need.
+//◆ Scope: Shared row-shape and line-construction primitives the fixture vocabulary needs.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;
