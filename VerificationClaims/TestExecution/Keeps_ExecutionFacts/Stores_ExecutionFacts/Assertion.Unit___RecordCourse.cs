@@ -1,4 +1,4 @@
-//◆ Scope: Check the Record course over real sources and controlled file-port failures.
+//◆ Scope: Checks Record course ownership, fact reads and writes, handoff, recovery and staged copies.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
