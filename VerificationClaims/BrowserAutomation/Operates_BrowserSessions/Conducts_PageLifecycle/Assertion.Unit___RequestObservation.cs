@@ -202,10 +202,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆   Covers:     Pinned real Chrome against the loopback server: the declared POST answered with the expected
     //◆               status passes only after the close point, beside another method and another path. A slow request
     //◆               sent before the window opened and answered inside it does not count. A popup page's request
-    //◆               does not count. Two matching requests, and a 200 ms poll of the declared path, settle unknown. A
-    //◆               different status fails. An answer held past the close point settles unknown. Withdrawal before
-    //◆               the close point never closes the window. The next unwatched row has no window, and a new window
-    //◆               counts only its own request and pairs only its own response.
+    //◆               does not count. The click's request beside one same-path request from a page timer settles
+    //◆               unknown. A different status fails. An answer held past the close point settles unknown.
+    //◆               Withdrawal before the close point never closes the window. The next unwatched row has no window,
+    //◆               and a new window counts only its own request and pairs only its own response.
     //◆   Excludes:   Verdict wording and result kinds, owned by RequestObservationLifecycleTest.
     [Collection(RealChromeProviderCases.Name)]
     public sealed class RequestObservationProviderTest
@@ -337,38 +337,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     The click sends the declared request once and starts one 300 ms page timer that sends the
+        //◇               same method and path once more, inside the window.
+        //◇   Because:    Method, origin and path cannot tell the action's request from the timer's, so it never passes;
+        //◇               one timer, not a poll, keeps the count exact.
         [Fact]
-        public void Provider_SettlesUnknown_WhenTheClickSendsTheDeclaredRequestTwice()
+        public void Provider_SettlesUnknown_WhenTheClicksRequestHasOneIndependentSamePathRequestBesideIt()
         {
             WithLoopback(server =>
             {
                 server.Answer("/page", Html("<button id=\"save\" onclick=\"fetch('/api/save',{method:'POST'});"
-                    + "fetch('/api/save',{method:'POST'})\">Save</button>"));
+                    + "setTimeout(()=>fetch('/api/save',{method:'POST'}),300)\">Save</button>"));
                 server.Answer("/api/save", new LoopbackHttpAnswer(201, "{}", "application/json"));
             }, "/page", (server, page) =>
             {
                 RequestObservationFacts facts = Clicked(page, "#save", Watch(server, 1500));
                 Assert.Equal(2, Logged(server, "POST", "/api/save"));
                 Assert.Equal(2, facts.Matches);
-                Assert.Equal(RequestObservationVerdict.NotAttributable, facts.Verdict(201));
-            });
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     The click itself sends the declared request once; the page polls the same path every 200 ms.
-        //◇   Because:    Method, origin and path cannot tell the action's request from the poll's, so it never passes.
-        [Fact]
-        public void Provider_SettlesUnknown_WhenThePagePollsTheDeclaredPath()
-        {
-            WithLoopback(server =>
-            {
-                server.Answer("/page", Html("<button id=\"save\" onclick=\"fetch('/api/save',{method:'POST'})\">"
-                    + "Save</button><script>setInterval(()=>fetch('/api/save',{method:'POST'}),200)</script>"));
-                server.Answer("/api/save", new LoopbackHttpAnswer(201, "{}", "application/json"));
-            }, "/page", (server, page) =>
-            {
-                RequestObservationFacts facts = Clicked(page, "#save", Watch(server, 1500));
-                Assert.True(facts.Matches >= 2, "matches " + facts.Matches);
                 Assert.Equal(RequestObservationVerdict.NotAttributable, facts.Verdict(201));
             });
         }
