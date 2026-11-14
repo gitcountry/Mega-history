@@ -48,7 +48,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unavailable, 960, 600, "jpeg"), request, AdmittedFraming()));
             AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Busy, 960, 600, "jpeg"), request, AdmittedFraming()));
             AssertAnswer(QualificationStatus.Expired, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Expired, 960, 600, "jpeg"), request, AdmittedFraming()));
-            AssertAnswer(QualificationStatus.Expired, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 960, 600, "jpeg"), request, AdmittedFraming()));
+            QualificationResult unfinished = JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 960, 600, "jpeg"), request, AdmittedFraming());
+            Assert.Equal("Pending", unfinished.Status.ToString());
+            Assert.Equal(QualificationRefusal.None, unfinished.Refusal);
         }
 
         [Fact]

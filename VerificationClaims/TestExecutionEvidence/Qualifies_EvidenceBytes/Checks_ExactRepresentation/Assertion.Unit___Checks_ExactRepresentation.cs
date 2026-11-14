@@ -405,7 +405,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
             QualificationResult result = qualification.QualifyRepresentation(request, CancellationToken.None);
-            while (result != null && result.Status == QualificationStatus.Expired
+            while (result != null && string.Equals(result.Status.ToString(), "Pending", StringComparison.Ordinal)
                 && watch.Elapsed < TimeSpan.FromSeconds(30))
             {
                 Thread.Sleep(1);

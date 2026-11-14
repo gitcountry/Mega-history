@@ -1,5 +1,6 @@
 //◆ Scope: Checks public qualification and retirement with real candidate files and the platform decoder.
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -14,6 +15,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
     {
         private static readonly RepresentationBounds Bounds = new RepresentationBounds(1 << 20, 960, 600);
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan AskCeiling = TimeSpan.FromMinutes(1);
 
         [Fact]
         public void QualifyRepresentation_AnswersUnavailable_WhenCandidateReadUnavailable()
@@ -137,6 +139,111 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
                 AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TimedJpegRequest(second, other, Cut(TimeProvider.System)), CancellationToken.None));
                 Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
             }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       The first ask over a real JPEG, on a cut still unspent after it answered.
+        //◆   Warrants:   The ask submitted the decode and answered Pending: nothing expired.
+        [Fact]
+        public void QualifyRepresentation_AnswersPending_WhenItsFirstAskSubmitsTheDecodeOnAnUnspentCut()
+        {
+            using (var root = new OwnedEvidenceRoot())
+            {
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                string file = root.Write("first.jpg", jpeg);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                try
+                {
+                    MonotonicCut cut = Cut(TimeProvider.System);
+                    QualificationResult first = box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, cut), CancellationToken.None);
+                    Assert.False(cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)), "the case's own cut ended");
+                    AssertPending(first);
+                }
+                finally
+                {
+                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                }
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A first ask that answered Pending, the same candidate and bounds asked again until an ask
+        //◆               answered otherwise, then one more ask.
+        //◆   Warrants:   The collecting ask answered Qualified, which an ask that submits a decode never does, so it
+        //◆               collected the first ask's decode. The ask after it submitted anew and answered Pending.
+        [Fact]
+        public void QualifyRepresentation_CollectsTheSubmittedDecode_OnALaterAskWithTheSameCandidate()
+        {
+            using (var root = new OwnedEvidenceRoot())
+            {
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                string file = root.Write("collected.jpg", jpeg);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                try
+                {
+                    AssertPending(box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, Asked(() => box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None)));
+                    AssertPending(box.Qualification.QualifyRepresentation(JpegRequest(file, jpeg, Bounds), CancellationToken.None));
+                }
+                finally
+                {
+                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                }
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       An ask whose own cut ended before it was asked, after an unspent ask of the same candidate
+        //◆               submitted its decode.
+        //◆   Warrants:   The ended cut answers Expired, not the Pending of a decode still to collect.
+        [Fact]
+        public void QualifyRepresentation_AnswersExpired_WhenTheAsksOwnCutHasEnded()
+        {
+            using (var root = new OwnedEvidenceRoot())
+            {
+                byte[] jpeg = JpegSamples.Jpeg(64, 40);
+                string file = root.Write("expired.jpg", jpeg);
+                EvidenceBytesOffer box = QualifiesEvidenceBytesSetup.Compose(root.Path, TimeProvider.System);
+                try
+                {
+                    Assert.NotNull(box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, Cut(TimeProvider.System)), CancellationToken.None));
+                    MonotonicCut ended = new MonotonicCut(TimeProvider.System.GetTimestamp() - 2 * TimeProvider.System.TimestampFrequency, TimeSpan.FromSeconds(1));
+                    AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, box.Qualification.QualifyRepresentation(TimedJpegRequest(file, jpeg, ended), CancellationToken.None));
+                }
+                finally
+                {
+                    Assert.Equal(QualificationRetirement.Retired, box.Retirement.Retire(Cut(TimeProvider.System), CancellationToken.None));
+                }
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case, as the caller the offer answers at once.
+        //◆   Do:         Ask again with the same candidate and bounds while the answer is Pending, and return the first
+        //◆               other answer. A real-time ceiling turns a decode that never answers into a failed case rather
+        //◆               than a hung run.
+        private static QualificationResult Asked(Func<QualificationResult> ask)
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            while (true)
+            {
+                QualificationResult result = ask();
+                if (result == null || !Pending(result)) return result;
+                if (watch.Elapsed > AskCeiling) throw new TimeoutException("the offer answered Pending for longer than the case's ceiling");
+                Thread.Sleep(2);
+            }
+        }
+
+        private static bool Pending(QualificationResult result)
+        {
+            return string.Equals(result.Status.ToString(), "Pending", StringComparison.Ordinal);
+        }
+
+        private static void AssertPending(QualificationResult result)
+        {
+            Assert.NotNull(result);
+            Assert.True(Pending(result), "the ask answered " + result.Status + "/" + result.Refusal);
+            Assert.Equal(QualificationRefusal.None, result.Refusal);
         }
 
         private static QualificationRequest TimedJpegRequest(string locator, byte[] bound, MonotonicCut cut)
