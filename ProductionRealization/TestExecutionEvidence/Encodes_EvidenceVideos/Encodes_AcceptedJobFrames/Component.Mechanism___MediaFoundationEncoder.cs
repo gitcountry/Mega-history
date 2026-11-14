@@ -26,12 +26,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆               owner thread.
     //◆ Invariant:    A body other than retirement lowers the process to Below-Normal only from a class read as exactly
     //◆               Normal, and only after the thread that submitted it, never a pool thread, read Normal and was
-    //◆               raised to Highest. The owner restores the class to Normal and then returns that thread to Normal
-    //◆               before publishing the body's answer. PriorityBracket decides each step and keeps a failed one
-    //◆               owed, asked again before the next body and at retirement: a failed lowering undoes the raise at
-    //◆               once, and a failed restore keeps the thread raised and can leave the process lowered while idle.
-    //◆               Retirement answers Failed while either stays owed. No media answer changes. One encoder per
-    //◆               process is assumed.
+    //◆               raised to Highest. The owner asks the class's restore to Normal and then that thread's return to
+    //◆               Normal before publishing the body's answer. PriorityBracket decides each step. A failed raise
+    //◆               changes nothing, and a failed lowering asks the thread's return at once; a failed restore or
+    //◆               return stays owed, asked again before the next body and at retirement, and a failed restore keeps
+    //◆               the thread raised and can leave the process lowered while idle. Retirement answers Failed while
+    //◆               either stays owed. No media answer changes. One encoder per process is assumed.
     //◆ Duty:
     //◆   Actor:      The native owner.
     //◆   Do:         Check the original cut and token before each new submission, including native preparation and

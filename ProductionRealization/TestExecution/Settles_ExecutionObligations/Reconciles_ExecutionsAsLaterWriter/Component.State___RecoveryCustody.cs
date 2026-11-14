@@ -602,8 +602,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Invariant:    Read the still artifact or gap this still's own attempt authored and the record has not yet
-        //◆               accepted; a video job's attempt answers nothing here.
+        //◆ Invariant:    Read the still artifact or gap this still's own attempt authored and whose write the record
+        //◆               has not settled; a video job's attempt answers nothing here.
         internal bool TryReadStill(ExecutionBinding binding, string artifactId, out QualifiedArtifact artifact,
             out GapFact gap)
         {
@@ -930,8 +930,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Invariant:    The completed output path whose deferred verification this attempt carries; null for
             //◆               every other attempt.
             internal string Verifying { get; }
-            //◆ Invariant:    The still gap this attempt authored and the record has not yet accepted; null for every
-            //◆               other attempt.
+            //◆ Invariant:    The still gap this attempt authored and whose write the record has not settled; null for
+            //◆               every other attempt.
             internal GapFact Gap { get; }
         }
 

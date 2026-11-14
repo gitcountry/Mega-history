@@ -40,7 +40,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         //◆ BoundInference:
         //◆   From:       A failed lowering.
-        //◆   Warrants:   The body runs at the class it found and the raise is undone at once.
+        //◆   Warrants:   The body runs at the class it found, and the thread's return is asked at once; a failed return
+        //◆               stays owed and is asked again.
         internal PriorityStep Lowered(bool worked)
         {
             if (!worked) return Settle();

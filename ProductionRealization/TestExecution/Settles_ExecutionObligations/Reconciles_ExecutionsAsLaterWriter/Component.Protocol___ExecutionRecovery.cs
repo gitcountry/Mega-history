@@ -818,7 +818,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ReconcileAnswer unended = Ended(binding, control, work, opened, sources, folded, stamp, tenure,
                 out disclosed, out hostLoss, cut, cancellation);
             if (unended != null) return unended;
-            //◆ Invariant:    An unnamed activation host leaves the course retained, since no marker could name it.
+            //◆ Invariant:    An unnamed activation host leaves the pass unconcluded, since no released marker could
+            //◆               name it; a give-back of its course then adds no marker.
             tenure.Concluded = Named(opened.Activation.Host);
             //◆ Invariant:    Participant notes change only the reason. Alive or unreadable participants do not reopen
             //◆               finalized or published work.
@@ -1356,8 +1357,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 JobProgress completion = ProgressOf(evidence, job.JobId);
                 if (completion == null || completion.Standing != JobStanding.Completed) continue;
                 ImmutableArray<WindowFact> owned = WindowsOf(evidence, job);
-                //◆ Invariant:    A verification this job's attempt carries is collected even once no input is left to
-                //◆               reclaim, so the answer the encoder keeps for it is never left uncollected.
+                //◆ Invariant:    A job whose attempt carries a verification is visited even once no input is left to
+                //◆               reclaim, so that verification is not dropped with the skip. Whether it is then
+                //◆               collected is Disproved's to decide.
                 if (!AnyReclaimable(evidence, jobs, owned) && (completion.Output == null
                     || !_custody.CarriesVerification(binding, job.JobId, completion.AttemptId,
                         completion.Output.RelativePath))) continue;
@@ -1730,20 +1732,21 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               is blocked, which lets the worker retire and a later worker take it.
         //◆ BoundInference:
         //◆   From:       A pending pass of a course whose attempt keeps a Refused answer to its marked verification.
-        //◆   Warrants:   No ordinary pass collects it: the encoder refused that exact request and may keep it, and
-        //◆               only retirement ends that custody. The work is blocked and the step is not asked again.
+        //◆   Warrants:   No ordinary pass collects it: the encoder refused that exact request and may still keep it,
+        //◆               and only retirement ends custody it kept. The work is blocked and the step is not asked again.
         //◆ BoundInference:
         //◆   From:       A pending pass whose step was not asked, or was asked and answered Busy, while another
         //◆               course keeps such a refused verification.
-        //◆   Warrants:   The work waits on custody only retirement ends, so it is blocked. Any other answer keeps
-        //◆               the pass pending.
+        //◆   Warrants:   The work may wait on custody only retirement ends, so it is classed blocked. That Busy is not
+        //◆               shown to come from the refused verification; the worker leaves only when a whole census finds
+        //◆               nothing pending. Any other answer keeps the pass pending.
         private ReconcileAnswer Submitted(ExecutionBinding binding, MediaStep step, ReconcileAnswer answer,
             CancellationToken cancellation)
         {
             if (answer == null) return answer;
             if (answer.Status == ReconcileStatus.Pending && _custody.VerificationOwed(binding))
                 return Parked(answer, true, "; its completed output's verification was refused, and only"
-                    + " retirement ends the encoder's custody of it");
+                    + " retirement ends any custody the encoder keeps of it");
             if (step == null) return answer;
             if (!_custody.MayAsk(binding, step.JobId, step.AttemptId))
                 return answer.Status != ReconcileStatus.Pending ? answer : _custody.CursorOwed()
@@ -2487,9 +2490,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
-            //◆ Invariant:    A still artifact or gap authored and not yet accepted is written again exactly, before any
-            //◆               shortcut or new ask; only the record's acceptance or definitive rejection releases its
-            //◆               attempt.
+            //◆ Invariant:    When a pass reaches this still, an artifact or gap it authored whose write the record has
+            //◆               not settled is written again exactly, before any shortcut or new ask. Only the record's
+            //◆               acceptance or definitive rejection releases its attempt to an ordinary pass.
             QualifiedArtifact heldArtifact;
             GapFact heldGap;
             if (_custody.TryReadStill(binding, artifactId, out heldArtifact, out heldGap))
@@ -2520,8 +2523,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's stills were not qualified: the cut ended first");
             //◆ Precondition: Own the course's one attempt slot under this still's artifact before qualifying it. A
-            //◆               settling answer keeps the slot until the artifact or gap it authors is accepted; any
-            //◆               other is asked again with the receipt it carried.
+            //◆               settling answer keeps the slot until the artifact or gap it authors is accepted or
+            //◆               definitively rejected; any other is asked again with the receipt it carried.
             if (!Holds(binding, control, artifactId, artifactId))
             {
                 owed = "a media attempt of this execution is still held, so this retained still was not qualified"
@@ -2576,10 +2579,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Recorded(binding, control, work, artifactId, null, gap, out appended, cut, cancellation);
         }
 
-        //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write. The
-        //◆               record's acceptance, Committed or Existing, releases that attempt, and so does its definitive
+        //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write. The record's
+        //◆               acceptance, Committed or Existing, releases that attempt, and so does its definitive
         //◆               rejection, which is answered as it came; any other answer keeps it, so the course is not given
-        //◆               back and the same payload is written again.
+        //◆               back, and a later pass that reaches this still writes the same payload again.
         //◆ BoundInference:
         //◆   From:       Conflict, or Refused for any fault but Busy, from the record for this exact payload.
         //◆   Warrants:   The record rejected that payload, so the attempt to write it ends and its course may be
@@ -2665,10 +2668,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               Unavailable and other unestablished answers leave that authority intact; an outstanding or
         //◆               Refused one only withholds the permission to remove now.
         //◆ Invariant:    At most one verification per pass for a job with an eligible removal or a verification its
-        //◆               attempt carries. Its answer rides on the job's attempt slot until read once; a verification
-        //◆               not yet answered, still acting, Busy, Refused, Uncertain or cut short withholds that job's
-        //◆               removal and keeps the slot, since the encoder may still keep it. A slot held by another
-        //◆               attempt withholds the removal too, which is not a verification that failed to disprove.
+        //◆               attempt carries. Its answer rides on the job's attempt slot, and reading does not take it; a
+        //◆               verification not yet answered, still acting, Busy, Refused, Uncertain or cut short withholds
+        //◆               that job's removal and keeps the slot, since the encoder may still keep it. A slot held by
+        //◆               another attempt withholds the removal too, which is not a verification that failed to
+        //◆               disprove.
         private bool Disproved(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress completion,
             out string refusal, out bool verifying, MonotonicCut cut, CancellationToken cancellation)
