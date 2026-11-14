@@ -146,14 +146,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Return the same live session on an exact retry without submitting a new opening.
                     //◇   Because:    A second writer could truncate the file the original session owns.
-                    if (_live != null)
+                    SinkWriterSession live = _live;
+                    if (live != null)
                     {
-                        if (_live.Key != key)
+                        if (live.Key != key)
                             return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
                         if (!Admitted(cut, cancellation))
                             return new EncodeOutcome(EncodeStatus.Expired, full, null, null, null);
-                        session = _live;
-                        return new EncodeOutcome(EncodeStatus.Started, _live.Path, null, null, null);
+                        session = live;
+                        return new EncodeOutcome(EncodeStatus.Started, live.Path, null, null, null);
                     }
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Reserve an undelivered answer even against a new Begin for the same key.
@@ -161,13 +162,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     //◇               Another opening could truncate those bytes before delivery.
                     if (_late != null || DecodeResourcesOwned)
                         return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
-                    Work held = _acting != null ? _acting : _queued;
-                    if (held != null)
-                    {
-                        if (held.Key != key || !WaitTurn(cut, cancellation))
-                            return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
-                        continue;
-                    }
+                    if (_acting != null || _queued != null)
+                        return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
                     if (!Admitted(cut, cancellation))
                         return new EncodeOutcome(EncodeStatus.Expired, full, null, null, null);
                     var owner = new SinkWriterSession(this, job, key, timeline);
@@ -192,14 +188,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             session = null;
             lock (_gate)
             {
-                if (!ReferenceEquals(_opening, work) || work.Key != key || _tornDown || (_retiring && !(work.Failure != null && _openingOwner.HasResources)))
+                if (!ReferenceEquals(_opening, work) || work.Key != key)
                     return OpeningAnswer(Before(cut, cancellation, EncodeStatus.Busy), work.Path, null);
-                while (!work.Done)
-                {
-                    bool waiting = WaitTurn(cut, cancellation);
-                    if (!ReferenceEquals(_opening, work)) return OpeningAnswer(Before(cut, cancellation, EncodeStatus.Busy), work.Path, null);
-                    if (!waiting && !work.Done) return OpeningAnswer(EncodeStatus.Unfinished, work.Path, null);
-                }
+                if (!work.Done) return OpeningAnswer(EncodeStatus.Unfinished, work.Path, null);
                 if (!ReferenceEquals(_opening, work) || _tornDown || (_retiring && !(work.Failure != null && _openingOwner.HasResources)))
                     return OpeningAnswer(Before(cut, cancellation, EncodeStatus.Busy), work.Path, null);
                 EncodeOutcome result = work.Result as EncodeOutcome;
@@ -211,7 +202,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 if (result.Status == EncodeStatus.Started)
                 {
-                    session = _live != null && _live.Key == key ? _live : null;
+                    SinkWriterSession live = _live;
+                    session = live != null && live.Key == key ? live : null;
                     if (session == null) result = OpeningAnswer(EncodeStatus.StartupFailed, work.Path, null);
                 }
                 _opening = null; _openingOwner = null; work.Result = null;
@@ -294,7 +286,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             string full = Path.GetFullPath(scratchLocator);
             lock (_gate)
             {
-                if (_live != null && string.Equals(_live.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
+                SinkWriterSession live = _live;
+                if (live != null && string.Equals(live.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
                 if (_acting != null && string.Equals(_acting.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
                 if (_queued != null && string.Equals(_queued.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
                 if (_openingOwner != null && string.Equals(_openingOwner.Path, full, StringComparison.OrdinalIgnoreCase) && _openingOwner.HasResources) return CleanupOutcome.Remaining;
@@ -421,8 +414,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_tornDown) return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
                 if (_teardown != null && _teardown.Done && _teardown.Failure != null)
                     return new EncoderRetirement(EncoderRetirementStatus.Failed, null);
-                if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (_live == null ? null : _live.Job));
-                if (_live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _live.Job);
+                SinkWriterSession live = _live;
+                if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (live == null ? null : live.Job));
+                if (live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, live.Job);
                 if (_opening != null && (!_opening.Done || _openingOwner.HasResources)) return new EncoderRetirement(EncoderRetirementStatus.Owed, _opening.Job);
                 if (_teardown != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, null);
             }
@@ -462,58 +456,39 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return EncodeStatus.Abandoned;
         }
 
-        //◆ Scope:        Submit one native body to the owner and wait on the caller's own cut.
+        //◆ Scope:        Submit one native body to the owner, or collect its retained answer, and return at once.
         //◆ BoundInference:
-        //◆   From:       The caller's wait lapses after submission.
-        //◆   Warrants:   Unfinished while its exact operation may still act or retain delivery.
+        //◆   From:       Unfinished while a body submitted for the same key has not delivered.
+        //◆   Warrants:   That operation may still act or retain delivery for its exact call asked again.
         private object Run(string key, EncodeJob job, string path, MonotonicCut cut, CancellationToken cancellation,
             Func<object> body, NativeStep step, int argument, SinkWriterSession sourceSession, out EncodeStatus refused)
         {
             refused = EncodeStatus.Started;
-            Work work = null;
             lock (_gate)
             {
-                while (true)
-                {
-                    if (Retained(key, step, argument, sourceSession))
-                        return Deliver(_late, sourceSession, cut, cancellation, out refused);
-                    if (work != null) break;
-                    if (_late != null)
-                    { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
-                    if (_tornDown || _retiring || (_opening != null && _opening.Key != key))
-                    { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
-                    //◆ Invariant:    A live session bars decode of the file it writes. A paused verification's held
-                    //◆               file, digest and counted samples exclude every other decode tuple.
-                    bool occupied = step == NativeStep.Decode
-                        ? (_live != null && string.Equals(_live.Path, path, StringComparison.OrdinalIgnoreCase))
-                            || (DecodeResourcesOwned && _decodeKey != key)
-                        : _live != null && _live.Key != key;
-                    if (occupied) { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
-                    Work held = _acting != null ? _acting : _queued;
-                    if (held != null)
-                    {
-                        if (held.Key != key || !WaitTurn(cut, cancellation))
-                        { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
-                        continue;
-                    }
-                    if (!Admitted(cut, cancellation)) { refused = EncodeStatus.Expired; return null; }
-                    work = new Work(key, job, path, body, step, argument, sourceSession);
-                    try { EnsureThread(); }
-                    catch (Exception) { refused = EncodeStatus.StartupFailed; return null; }
-                    _queued = work;
-                    Monitor.PulseAll(_gate);
-                    break;
-                }
-                while (!work.Done)
-                {
-                    bool waiting = WaitTurn(cut, cancellation);
-                    if (!waiting && !work.Done)
-                    {
-                        refused = EncodeStatus.Unfinished;
-                        return null;
-                    }
-                }
-                return Deliver(work, sourceSession, cut, cancellation, out refused);
+                if (Retained(key, step, argument, sourceSession))
+                    return Deliver(_late, sourceSession, cut, cancellation, out refused);
+                Work held = _acting != null ? _acting : _queued;
+                if (held != null && held.Key == key) { refused = EncodeStatus.Unfinished; return null; }
+                if (_late != null || held != null)
+                { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
+                if (_tornDown || _retiring || (_opening != null && _opening.Key != key))
+                { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
+                //◆ Invariant:    A live session bars decode of the file it writes. A paused verification's held
+                //◆               file, digest and counted samples exclude every other decode tuple.
+                SinkWriterSession live = _live;
+                bool occupied = step == NativeStep.Decode
+                    ? (live != null && string.Equals(live.Path, path, StringComparison.OrdinalIgnoreCase))
+                        || (DecodeResourcesOwned && _decodeKey != key)
+                    : live != null && live.Key != key;
+                if (occupied) { refused = Before(cut, cancellation, EncodeStatus.Busy); return null; }
+                if (!Admitted(cut, cancellation)) { refused = EncodeStatus.Expired; return null; }
+                try { EnsureThread(); }
+                catch (Exception) { refused = EncodeStatus.StartupFailed; return null; }
+                _queued = new Work(key, job, path, body, step, argument, sourceSession);
+                Monitor.PulseAll(_gate);
+                refused = EncodeStatus.Unfinished;
+                return null;
             }
         }
 
@@ -813,7 +788,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (DecodeResourcesOwned && _decodeKey != key) return DecodeObservation(DecodeBackStatus.Busy, null);
             if (!DecodeResourcesOwned)
             {
-                lock (_gate) { _decodePath = full; }
+                Volatile.Write(ref _decodePath, full);
                 _decodeKey = key;
                 _decodeLength = -1;
                 _decodeBinding = null;
@@ -1164,10 +1139,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆               the session live.
             internal object Open(MonotonicCut cut, CancellationToken cancellation)
             {
-                lock (_owner._gate)
-                {
-                    if (_owner._live != null) return new EncodeOutcome(_owner._live.Key == Key ? EncodeStatus.Started : EncodeStatus.Busy, _owner._live.Path, null, null, null);
-                }
+                SinkWriterSession live = _owner._live;
+                if (live != null)
+                    return new EncodeOutcome(live.Key == Key ? EncodeStatus.Started : EncodeStatus.Busy, live.Path, null, null, null);
                 Exception primary = null;
                 bool initialInputRejected = false;
                 try
@@ -1248,10 +1222,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (_primaryOpening == null) throw primary;
                     return _primaryOpening;
                 }
-                lock (_owner._gate)
-                {
-                    _owner._live = this;
-                }
+                Volatile.Write(ref _owner._live, this);
                 return new EncodeOutcome(EncodeStatus.Started, Path, null, null, null);
             }
 
@@ -1397,10 +1368,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 ReleaseOpeningTypes();
                 ReleasePersistent();
                 ThrowCleanup(_operationPrimary, true);
-                lock (_owner._gate)
-                {
-                    if (_owner._live == this) _owner._live = null;
-                }
+                if (_owner._live == this) Volatile.Write(ref _owner._live, null);
             }
 
             private void ThrowCleanup(Exception primary, bool independentAttempted = false)

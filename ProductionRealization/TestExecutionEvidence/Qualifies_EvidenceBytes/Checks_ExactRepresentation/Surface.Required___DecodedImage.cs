@@ -8,11 +8,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     {
         //◆ Invariant:    At most one outstanding decode per instance on its own native thread.
         //◆ BoundInference:
-        //◆   From:       Unfinished after the cut lapses or the caller withdraws while a decode acts.
-        //◆   Warrants:   That decode still owns the slot. Its late result is discarded and cannot answer a later call.
+        //◆   From:       Unfinished, returned at once after submission and while the held decode of equal bytes acts.
+        //◆   Warrants:   That decode still owns the slot. A later admitted call with equal bytes collects its result.
         //◆ BoundInference:
         //◆   From:       Busy.
-        //◆   Warrants:   An earlier decode is still pending or acting. This call starts no decode.
+        //◆   Warrants:   An earlier decode of other bytes is still pending or acting. This call starts no decode.
         ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation);
         //◆ Duty:
         //◆   When:       When asked to retire.

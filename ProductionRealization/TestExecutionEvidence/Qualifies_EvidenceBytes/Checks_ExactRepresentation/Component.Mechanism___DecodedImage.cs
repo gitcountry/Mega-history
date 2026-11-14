@@ -36,18 +36,25 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             _time = time;
         }
 
+        //◆ Invariant:    The held work keeps its own copy of the bytes it decodes. Only a call with equal
+        //◆               bytes collects its answer. Only an admitted call frees a finished slot.
         public ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
         {
-            Work work;
             lock (_gate)
             {
                 if (_retiring || _strandedToken != IntPtr.Zero) return Facts(ImageDecodeStatus.Unavailable);
+                CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (_held != null)
                 {
-                    if (!_held.Done) return Facts(ImageDecodeStatus.Busy);
-                    _held = null;
+                    bool same = Same(_held.Bytes, bytes);
+                    if (!_held.Done) return Facts(same ? ImageDecodeStatus.Unfinished : ImageDecodeStatus.Busy);
+                    if (admitted == CutEnd.None)
+                    {
+                        Work done = _held;
+                        _held = null;
+                        if (same) return done.Result;
+                    }
                 }
-                CutEnd admitted = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (admitted == CutEnd.Expired) return Facts(ImageDecodeStatus.Expired);
                 if (admitted == CutEnd.Withdrawn || bytes == null) return Facts(ImageDecodeStatus.Unavailable);
                 if (_owner == null)
@@ -55,30 +62,20 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
                     _owner = new Thread(Own) { IsBackground = true, Name = "Mega decoded image owner" };
                     _owner.Start();
                 }
-                work = new Work(bytes, cut, cancellation);
+                var work = new Work((byte[])bytes.Clone(), cut, cancellation);
                 _held = work;
                 _pending = work;
                 Monitor.PulseAll(_gate);
+                return Facts(ImageDecodeStatus.Unfinished);
             }
-            using (cancellation.Register(Wake))
-            {
-                lock (_gate)
-                {
-                    while (!work.Done)
-                    {
-                        TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                        if (remaining <= TimeSpan.Zero || cancellation.IsCancellationRequested) return Facts(ImageDecodeStatus.Unfinished);
-                        Monitor.Wait(_gate, Bounded(remaining));
-                    }
-                    //◆ Duty:
-                    //◆   Actor:      A decode caller leaving with its own facts.
-                    //◆   Do:         Release the slot only while it still holds this call's work. A newer admitted
-                    //◆               decode owns it by then, and clearing that would let a third caller past the
-                    //◆               one-outstanding-decode gate on Surface.Required___DecodedImage.
-                    if (ReferenceEquals(_held, work)) _held = null;
-                    return work.Result;
-                }
-            }
+        }
+
+        private static bool Same(byte[] held, byte[] asked)
+        {
+            if (asked == null || held.Length != asked.Length) return false;
+            for (int at = 0; at < held.Length; at++)
+                if (held[at] != asked[at]) return false;
+            return true;
         }
 
         //◆ Duty:
@@ -134,11 +131,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             TimeSpan interval = MonotonicCut.ArmInterval(remaining);
             TimeSpan longest = TimeSpan.FromMilliseconds(int.MaxValue);
             return interval > longest ? longest : interval;
-        }
-
-        private void Wake()
-        {
-            lock (_gate) Monitor.PulseAll(_gate);
         }
 
         private void Own()
