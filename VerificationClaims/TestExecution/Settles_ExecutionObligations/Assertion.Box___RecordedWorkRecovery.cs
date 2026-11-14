@@ -32,13 +32,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               settlement and discharge of a record finalized before its first publication row, including
     //◆               one whose retained video is published without a re-encode. The torn Evidence case checks
     //◆               repair against the exact accepted prefix and later release. The cut-back case checks the
-    //◆               finalized Record's refusal of a recovered capture closure its visible Evidence lost.
+    //◆               finalized Record's refusal of a recovered capture closure its visible Evidence lost. The
+    //◆               concluded case checks a course given back while its worker lives and swept at retirement.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
         private const long MaximumRowBytes = 256 * 1024;
         private const string WindowId = "window-held-course";
         private const string Cause = "deadline-held-course";
+        private const string EndCause = "normal-end-concluded";
         private const string ClockDomain = "box-clock-1";
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use two nonoverlapping accepted windows for the sibling scenario.
@@ -1109,6 +1111,75 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
+        //◆   Covers:     A Succeeded execution whose closed capture promised no frame, with no video owed and one
+        //◆               frame file it never accepted. The pass that seals its record keeps the course, so the
+        //◆               release observer reads its writer busy. The next pass concludes it and gives the course back
+        //◆               while this worker's recovery is still alive and unretired: the observer, asked for the exact
+        //◆               activation host and accepted terminal, answers Discharged, and no frame has been removed.
+        //◆               Retirement then leaves the frames folder with no frame, since none was promised.
+        //◆   Excludes:   Promised stills and windows, a real encode, a killed owner and the worker process's own exit.
+        [Fact]
+        public void Recovery_GivesAConcludedCourseBackWhileItsWorkerLives_AndRetirementLeavesOnlyPromisedFrames()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "concluded-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-concluded-" + Token());
+            string frames = Path.Combine(rootPath, binding.ExecutionId.ToLowerInvariant(), "frames");
+            var producers = new List<IRecordControl>();
+            var media = new EndsOneAttemptThenEncodes();
+            IRecovery recovery = null;
+            bool retired = false;
+            try
+            {
+                string unpromised = Path.Combine(frames, "frame-unpromised-concluded.jpg");
+                ExecutionFactsOffer record = SucceededLeavingAFrame(root, binding, producers, unpromised);
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media);
+                ILiveHandoff observer = Observer(record, binding);
+                ReconcileAnswer sealing = null;
+                for (int at = 0; at < 8 && (sealing == null || sealing.Status == ReconcileStatus.Pending); at++)
+                    sealing = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
+                        CancellationToken.None);
+                Assert.True(sealing.Status == ReconcileStatus.Settled && sealing.NativeCustodyOwed,
+                    "the sealing pass answered " + sealing.Status + ", NativeCustodyOwed="
+                        + sealing.NativeCustodyOwed + ": " + sealing.Reason);
+                Assert.Empty(media.Asked);
+                string terminal = TerminalOf(record, root, binding).Identity;
+                //◆ BoundInference:
+                //◆   From:       OriginWriterBusy after the pass that sealed the record.
+                //◆   Warrants:   That pass kept its course: the hold a settled pass kept before a concluded one gave
+                //◆               its course back.
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+
+                ReconcileAnswer concluded = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
+                    CancellationToken.None);
+                Assert.True(concluded.Status == ReconcileStatus.Settled,
+                    "the concluding pass answered " + concluded.Status + ": " + concluded.Reason);
+                Assert.False(concluded.NativeCustodyOwed);
+                Assert.Empty(recovery.ReadRetainedBindings());
+                //◆ BoundInference:
+                //◆   From:       Discharged while this worker's recovery is alive and not retired.
+                //◆   Warrants:   The concluding pass closed the course at its boundary, and the frame sweep it
+                //◆               still owes does not keep the writer.
+                Discharged(observer, Settlement(binding, terminal));
+                Assert.True(File.Exists(unpromised), "a frame was removed before this worker retired");
+
+                Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Cut(), CancellationToken.None).Status);
+                retired = true;
+                Assert.Empty(Directory.GetFiles(frames, "frame-*.jpg"));
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], retired ? null : recovery, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ Scope:
         //◆   Covers:     Recovery closes the capture its lost owner left open, then finalizes and publishes the
         //◆               record. After the origin Evidence is cut back to the row boundary before that closure, a
         //◆               fresh pass folds the shorter visible prefix, asks the real finalized Record for the
@@ -1598,6 +1669,37 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     basis, ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, captured, null,
                     RecordFault.None, Activation(binding).Host, Observed(70000000L)), Cut(), CancellationToken.None));
             }
+            RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                "the producer did not release both streams: " + closed.Fault);
+            return producer;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Build, through the public Record offers alone, an owner whose run ended Succeeded and
+        //◆               whose capture closed over no window or still, so it promised no frame and owes no video,
+        //◆               and which left one frame file it never accepted.
+        //◆   Excludes:   Windows, stills, jobs, a recording closure, a handoff and recovery rows.
+        private static ExecutionFactsOffer SucceededLeavingAFrame(StorageRoot root, ExecutionBinding binding,
+            List<IRecordControl> producers, string frame)
+        {
+            ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            producers.Add(producer.Control);
+            RecordOpenAnswer opened = producer.Control.Open(binding, RecordOpenPurpose.Live, Cut(),
+                CancellationToken.None);
+            Assert.True(opened.Status == RecordOpenStatus.Opened, "the producer's open answered " + opened.Status);
+            Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
+            Committed("lifecycle", producer.Commands.RecordLifecycle(new LifecycleFact(EndCause,
+                LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
+                TerminalDeliveryStanding.None, null, null, null, Observed(70000000L), null, null,
+                OwnClosureScope.None, null, null, 1L), new TerminalProposal(TerminalOutcome.Succeeded, 1L,
+                Observed(70000000L), new TerminalBasis(BasisKind.Lifecycle, EndCause)), Cut(),
+                CancellationToken.None));
+            Directory.CreateDirectory(Path.GetDirectoryName(frame));
+            File.WriteAllBytes(frame, KnownBytes);
+            Committed("close capture", producer.Capture.CloseCapture(new CaptureClosure("cc-concluded", 1L,
+                Observed(700L), CaptureClosureReason.Ended, ImmutableArray<string>.Empty,
+                ImmutableArray<string>.Empty, ImmutableArray<string>.Empty), Cut(), CancellationToken.None));
             RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
             Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
                 "the producer did not release both streams: " + closed.Fault);
