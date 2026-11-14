@@ -24,11 +24,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Invariant:    One dedicated MTA thread owns this instance's Media Foundation calls. MFStartup precedes the first
     //◆               native object, including for a verification-only owner. Retirement shuts down the context on its
     //◆               owner thread.
-    //◆ Invariant:    Each body except retirement asks for the process at Below-Normal when it was Normal or higher. The
-    //◆               owner asks for the class it read again before publishing the body's answer and never sets a class
-    //◆               above the one it read. A lowering that fails leaves the body at the current class. A restore that
-    //◆               fails keeps that class to ask for again before the next body and at retirement, and can leave the
-    //◆               process lowered while idle. Neither failure changes a media or retirement answer. One encoder per
+    //◆ Invariant:    A body other than retirement lowers the process to Below-Normal only from a class read as exactly
+    //◆               Normal, and only after the thread that submitted it, never a pool thread, read Normal and was
+    //◆               raised to Highest. The owner restores the class to Normal and then returns that thread to Normal
+    //◆               before publishing the body's answer. PriorityBracket decides each step and keeps a failed one
+    //◆               owed, asked again before the next body and at retirement: a failed lowering undoes the raise at
+    //◆               once, and a failed restore keeps the thread raised and can leave the process lowered while idle.
+    //◆               Retirement answers Failed while either stays owed. No media answer changes. One encoder per
     //◆               process is assumed.
     //◆ Duty:
     //◆   Actor:      The native owner.
@@ -67,9 +69,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private bool _retiring;
         private bool _tornDown;
         private bool _started;
-        //◆ Invariant:    Only the owner thread reads or writes it. Nonzero is the class read before a lowering whose
-        //◆               restore has not yet succeeded.
-        private uint _restoreClass;
+        //◆ Invariant:    Only the owner thread uses them. The handle names the raised submitting thread until its
+        //◆               return succeeds.
+        private readonly PriorityBracket _bracket = new PriorityBracket();
+        private IntPtr _raisedThread;
         private string _decodePath = null;
         private FileStream _decodeFile;
         private SHA256Managed _decodeHash;
@@ -175,6 +178,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     }
                     _opening = work;
                     _openingOwner = owner;
+                    work.Submitter = Submitter();
                     _queued = work;
                     Monitor.PulseAll(_gate);
                 }
@@ -443,6 +447,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 int shutdown = Native.MFShutdown();
                 if (shutdown != 0) throw new COMException("MFShutdown did not establish platform teardown", shutdown);
             }
+            if (_bracket.Owed)
+                throw new InvalidOperationException("the encoder's process class or submitting thread is not put back");
             lock (_gate)
             {
                 _live = null;
@@ -485,6 +491,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 try { EnsureThread(); }
                 catch (Exception) { refused = EncodeStatus.StartupFailed; return null; }
                 _queued = new Work(key, job, path, body, step, argument, sourceSession);
+                _queued.Submitter = Submitter();
                 Monitor.PulseAll(_gate);
                 refused = EncodeStatus.Unfinished;
                 return null;
@@ -580,10 +587,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 //◇   Choice:     Lower the process class, not the owner thread's priority.
                 //◇   Because:    Media Foundation encodes on its own threads inside the body window, where a thread
                 //◇               priority would not reach them.
-                if (work.Step != NativeStep.Retire) Lower();
+                Bracket(_bracket.Settle());
+                if (work.Step != NativeStep.Retire) Enter(work);
                 try { result = work.Body(); }
                 catch (Exception thrown) { failure = thrown; }
-                finally { Restore(); }
+                finally { Bracket(_bracket.Settle()); }
                 lock (_gate)
                 {
                     work.Body = null;
@@ -603,19 +611,48 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
             }
         }
-        private void Lower()
+        //◆ Precondition: The owner thread, before a body other than retirement. The handle is closed here unless it
+        //◆               names the thread this call raised.
+        private void Enter(Work work)
         {
-            Restore();
-            if (_restoreClass != 0) return;
-            IntPtr self = Native.GetCurrentProcess();
-            uint read = Native.GetPriorityClass(self);
-            if (read == 0 || read == Native.IdlePriorityClass || read == Native.BelowNormalPriorityClass) return;
-            if (Native.SetPriorityClass(self, Native.BelowNormalPriorityClass)) _restoreClass = read;
+            IntPtr thread = work.Submitter;
+            work.Submitter = IntPtr.Zero;
+            bool normal = thread != IntPtr.Zero && Native.GetThreadPriority(thread) == Native.ThreadNormal;
+            if (_bracket.Enter(Native.GetPriorityClass(Native.GetCurrentProcess()) == Native.NormalPriorityClass,
+                normal) == PriorityStep.RaiseThread)
+            {
+                bool raised = Native.SetThreadPriority(thread, Native.ThreadHighest);
+                if (raised) { _raisedThread = thread; thread = IntPtr.Zero; }
+                Bracket(_bracket.Raised(raised));
+            }
+            if (thread != IntPtr.Zero) Native.CloseHandle(thread);
         }
 
-        private void Restore()
+        private void Bracket(PriorityStep step)
         {
-            if (_restoreClass != 0 && Native.SetPriorityClass(Native.GetCurrentProcess(), _restoreClass)) _restoreClass = 0;
+            IntPtr self = Native.GetCurrentProcess();
+            while (step == PriorityStep.LowerClass || step == PriorityStep.RestoreClass
+                || step == PriorityStep.ReturnThread)
+            {
+                if (step == PriorityStep.LowerClass)
+                    step = _bracket.Lowered(Native.SetPriorityClass(self, Native.BelowNormalPriorityClass));
+                else if (step == PriorityStep.RestoreClass)
+                    step = _bracket.Restored(Native.SetPriorityClass(self, Native.NormalPriorityClass));
+                else
+                {
+                    bool returned = Native.SetThreadPriority(_raisedThread, Native.ThreadNormal);
+                    if (returned) { Native.CloseHandle(_raisedThread); _raisedThread = IntPtr.Zero; }
+                    step = _bracket.Returned(returned);
+                }
+            }
+        }
+
+        //◆ Invariant:    Only the submitting thread opens this handle, on itself, so it names that exact thread. A
+        //◆               pool thread is never named, and a failed open names none.
+        private static IntPtr Submitter()
+        {
+            if (Thread.CurrentThread.IsThreadPoolThread) return IntPtr.Zero;
+            return Native.OpenThread(Native.ThreadQuerySetLimited, false, Native.GetCurrentThreadId());
         }
 
         private void StartContext()
@@ -1025,6 +1062,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal object Result;
             internal Exception Failure;
             internal bool Done;
+            internal IntPtr Submitter;
         }
 
         private sealed class SinkWriterSession : IEncodeSession
@@ -2137,8 +2175,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal const uint AllStreams = 0xFFFFFFFE;
             internal const uint StreamError = 0x1;
             internal const uint EndOfStream = 0x2;
-            internal const uint IdlePriorityClass = 0x0040;
+            internal const uint NormalPriorityClass = 0x0020;
             internal const uint BelowNormalPriorityClass = 0x4000;
+            internal const uint ThreadQuerySetLimited = 0x0C00;
+            internal const int ThreadNormal = 0;
+            internal const int ThreadHighest = 2;
             internal static readonly Guid MtMajorType = new Guid("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
             internal static readonly Guid MtSubtype = new Guid("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
             internal static readonly Guid MtAvgBitrate = new Guid("20332624-fb0d-4d9e-bd0d-cbf6786c102e");
@@ -2175,6 +2216,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             internal static extern bool SetPriorityClass(IntPtr process, uint priorityClass);
+
+            [DllImport("kernel32.dll", ExactSpelling = true)]
+            internal static extern uint GetCurrentThreadId();
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            internal static extern IntPtr OpenThread(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint id);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            internal static extern int GetThreadPriority(IntPtr thread);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool SetThreadPriority(IntPtr thread, int priority);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool CloseHandle(IntPtr handle);
 
             [DllImport("mfplat.dll", ExactSpelling = true)]
             internal static extern int MFStartup(int version, int flags);
