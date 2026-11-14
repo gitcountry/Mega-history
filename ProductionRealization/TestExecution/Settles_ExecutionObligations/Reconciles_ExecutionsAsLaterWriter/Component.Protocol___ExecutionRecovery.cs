@@ -94,7 +94,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Scope:
-        //◆   Covers:     Take and open this execution's canonical record course as later writer.
+        //◆   Covers:     Take and open this execution's canonical record course as later writer, or answer a released
+        //◆               execution from its marker without opening it.
         //◆   Excludes:   Inferring process death from a recovery request.
         //◆ Invariant:
         //◆   Holds:      Only the course's Commands exclusion establishes that no live owner still writes.
@@ -790,9 +791,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         //◆ Duty:
         //◆   Actor:      Recovery.
-        //◆   Do:         Complete the ending of an execution whose configured publication already stands, then
-        //◆               answer Settled. With that ending complete the pass is concluded, and its course is released
-        //◆               at the pass boundary with the frame sweep owed.
+        //◆   Do:         Complete the ending of an execution whose configured publication already stands, then answer
+        //◆               Settled. With that ending complete and a named activation host the pass is concluded. Its
+        //◆               course is then released at the pass boundary with the frame sweep owed, unless an owed
+        //◆               cursor, a remembered closure or a held attempt keeps it.
         //◆ Scope:
         //◆   Covers:     The ending and participant disclosure that a finalized record owes until a pass concludes it.
         //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and

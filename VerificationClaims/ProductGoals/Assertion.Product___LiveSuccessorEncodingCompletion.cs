@@ -906,8 +906,9 @@ namespace Mega.Tests.ProductGoals
                 //◆ BoundInference:
                 //◆   From:       The course's own members, read right after the successor's first row answered,
                 //◆               including the shared worker launched for the starter under this data root.
-                //◆   Warrants:   The worker holding this root's Run exclusion, which only its retirement closes and
-                //◆               so the one that took the predecessor's course, was alive at that row.
+                //◆   Warrants:   That named worker was alive at that row. That it holds this root's Run exclusion and
+                //◆               is the one that took the predecessor's course is inferred from the launch order, not
+                //◆               observed here.
                 Assert.True(Assert.Single(run.Observations).Members.Exists(member =>
                         StarterWorker(member, runnerCase.DataRoot, run.Answers[2])),
                     "no shared worker launched for the starter was alive at the successor's first row: "
