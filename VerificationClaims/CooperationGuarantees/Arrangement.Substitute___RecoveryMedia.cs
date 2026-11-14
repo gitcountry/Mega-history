@@ -251,6 +251,33 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
+    //◆ Scope:
+    //◆   Covers:     The real qualifier, asked again with recovery's own request while it answers Unavailable
+    //◆               without a refusal, so an ask returns only once no other candidate's decode still acts.
+    //◆   Excludes:   Every other answer, which reaches recovery unchanged.
+    internal sealed class AsksAgainWhileBusy : IRepresentationQualification
+    {
+        private static readonly TimeSpan Ceiling = TimeSpan.FromMinutes(1);
+        private readonly IRepresentationQualification _real;
+
+        internal AsksAgainWhileBusy(IRepresentationQualification real) { _real = real; }
+
+        public QualificationResult QualifyRepresentation(QualificationRequest request,
+            CancellationToken cancellation)
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                QualificationResult answer = _real.QualifyRepresentation(request, cancellation);
+                if (answer == null || answer.Status != QualificationStatus.Unavailable
+                    || answer.Refusal != QualificationRefusal.None) return answer;
+                if (waited.Elapsed > Ceiling)
+                    throw new TimeoutException("the real qualifier answered Unavailable for longer than " + Ceiling);
+                Thread.Sleep(2);
+            }
+        }
+    }
+
     //◇ CiteReliedOnFact:
     //◇   Source:     Fixture declaration.
     //◇   Fact:       One fixed worker identity. No host identity was measured.

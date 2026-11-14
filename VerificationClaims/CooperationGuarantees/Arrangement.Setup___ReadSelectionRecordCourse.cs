@@ -30,6 +30,7 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly string published;
         private bool retainOwnedInputs;
         private bool cleaned;
+        private readonly bool ownsRoot = true;
 
         internal ReadSelectionRecordCourse(string caseName, TimeProvider clock = null)
         {
@@ -42,6 +43,24 @@ namespace Mega.Tests.CooperationGuarantees
             //◇   Choice:     Use a short separate temporary publication root.
             //◇   Because:    Keeps real Windows publication paths within the path bound.
             this.published = Path.Combine(Path.GetTempPath(), "p" + Token().Substring(0, 7));
+            Binding = ExecutionIdentity.BindInvocation(Root, "invocation-" + Token());
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A second execution bound under this course's storage and publication roots, as one later
+        //◆               worker meets two executions of one root. Its cleanup closes its own Record courses and
+        //◆               Review retirements.
+        //◆   Excludes:   Removing either root, which only the course that created them does, after this one.
+        internal ReadSelectionRecordCourse Sibling() { return new ReadSelectionRecordCourse(this); }
+
+        private ReadSelectionRecordCourse(ReadSelectionRecordCourse owner)
+        {
+            this.clock = owner.clock;
+            this.owned = owner.owned;
+            this.published = owner.published;
+            this.ownsRoot = false;
+            RootPath = owner.RootPath;
+            Root = owner.Root;
             Binding = ExecutionIdentity.BindInvocation(Root, "invocation-" + Token());
         }
 
@@ -437,7 +456,7 @@ namespace Mega.Tests.CooperationGuarantees
             this.retirements.AddRange(owedRetirements);
             this.courses.Clear();
             this.courses.AddRange(owedCourses);
-            if (failures.Count == 0 && !this.retainOwnedInputs)
+            if (failures.Count == 0 && !this.retainOwnedInputs && this.ownsRoot)
             {
                 try { Directory.Delete(this.owned, true); }
                 catch (IOException failure)
