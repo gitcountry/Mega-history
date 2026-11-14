@@ -238,20 +238,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(CommandIntent.SetVerificationPoint, Codec.DecodeExecute(carried, "id").Line.Intent);
 
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Compare ReplaceText and the typing intent with otherwise identical input.
-            //◇   Because:    The admitted replacing intent changes only its code and length remains equal. The first
-            //◇               code above the bound is refused in both directions.
+            //◇   Choice:     Compare ReplaceText, the status check and the typing intent with otherwise identical
+            //◇               input.
+            //◇   Because:    Each admitted intent changes only its code and length remains equal. The status check's
+            //◇               code is the replacing code plus one, and the first code above it is refused in both
+            //◇               directions.
             var replacing = new AuthoredLine("a", 7, "c", CommandIntent.ReplaceText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             var typing = new AuthoredLine("a", 7, "c", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var checking = new AuthoredLine("a", 7, "c", CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             ImmutableArray<byte> replaced = Codec.EncodeExecute(new ExecuteRequest(null, "id", replacing));
             ImmutableArray<byte> typed = Codec.EncodeExecute(new ExecuteRequest(null, "id", typing));
+            ImmutableArray<byte> checkedStatus = Codec.EncodeExecute(new ExecuteRequest(null, "id", checking));
             Assert.False(replaced.IsDefault);
+            Assert.False(checkedStatus.IsDefault);
             Assert.Equal(typed.Length, replaced.Length);
+            Assert.Equal(typed.Length, checkedStatus.Length);
             Assert.Equal(CommandIntent.ReplaceText, Codec.DecodeExecute(replaced, "id").Line.Intent);
             Assert.Equal(CommandIntent.EnterText, Codec.DecodeExecute(typed, "id").Line.Intent);
-            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)15, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            ExecuteRequest checkDecoded = Codec.DecodeExecute(checkedStatus, "id");
+            Assert.NotNull(checkDecoded);
+            Assert.Equal(CommandIntent.CheckHttpStatus, checkDecoded.Line.Intent);
+            ExecuteRequest codeDecoded = Codec.DecodeExecute(Changed(replaced.ToArray(),
+                PayloadVectors.ExecuteIntentOffset, 15), "id");
+            Assert.NotNull(codeDecoded);
+            Assert.Equal(CommandIntent.CheckHttpStatus, codeDecoded.Line.Intent);
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)16, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
-            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 15),
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 16),
                 "id"));
         }
 
@@ -313,6 +326,53 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(new[] { "^a$", "b" }, decoded.ExpectedValues);
             Assert.False(decoded.ExpectedPatternFlags.IsDefault);
             Assert.Equal(new[] { true, false }, decoded.ExpectedPatternFlags);
+        }
+
+        private static AuthoredLine Activation(ExpectedRequest declared, CommandIntent intent = CommandIntent.ActivateTarget)
+        {
+            return new AuthoredLine("a", 7, "c", intent, WaitIntent.NotAWait, null, "#save", "",
+                ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null,
+                BrowserReadSelection.None, expectedRequest: declared);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare a declared activation with the same line undeclared by an independently counted
+        //◇               length, then corrupt and cut the tail.
+        //◇   Because:    Only an activation carries the presence byte, so every other line and every existing vector
+        //◇               keeps its bytes. Presence 1, three texts of 4, 21 and 9 code units, status 4 and ticks 8 give
+        //◇               92 bytes over the undeclared line's own presence byte.
+        [Fact]
+        public void Execute_CarriesADeclaredRequestOnlyBehindAnActivationsPresenceByte_AndRefusesItElsewhere()
+        {
+            var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                TimeSpan.FromMilliseconds(1500));
+            ImmutableArray<byte> plain = Codec.EncodeExecute(new ExecuteRequest(null, "id", Activation(null)));
+            ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", Activation(declared)));
+            Assert.False(plain.IsDefault);
+            Assert.False(carried.IsDefault);
+            Assert.Equal(0x00, plain[plain.Length - 1]);
+            Assert.Equal(plain.Length + 92, carried.Length);
+            Assert.Equal(0x01, carried[plain.Length - 1]);
+            Assert.Null(Codec.DecodeExecute(plain, "id").Line.ExpectedRequest);
+            ExpectedRequest back = Codec.DecodeExecute(carried, "id").Line.ExpectedRequest;
+            Assert.NotNull(back);
+            Assert.Equal("POST", back.Method);
+            Assert.Equal("http://127.0.0.1:4100", back.Origin);
+            Assert.Equal("/api/save", back.Path);
+            Assert.Equal(201, back.Status);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), back.CloseAfter);
+
+            byte[] bytes = carried.ToArray();
+            Assert.Null(Codec.DecodeExecute(Changed(bytes, plain.Length - 1, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(plain.ToArray(), plain.Length - 1, 1), "id"));
+            for (int length = plain.Length - 1; length < bytes.Length; length++)
+                Assert.Null(Codec.DecodeExecute(Cut(bytes, length), "id"));
+            Assert.Null(Codec.DecodeExecute(Extended(bytes), "id"));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                Activation(declared, CommandIntent.EnterText))).IsDefault);
+            ImmutableArray<byte> typing = Codec.EncodeExecute(new ExecuteRequest(null, "id",
+                Activation(null, CommandIntent.EnterText)));
+            Assert.Equal(plain.Length - 1, typing.Length);
         }
 
         //◇ JustifyNonobviousChoice:

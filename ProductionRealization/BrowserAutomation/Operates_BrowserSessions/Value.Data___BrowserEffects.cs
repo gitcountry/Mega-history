@@ -23,8 +23,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals, bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>), ExpectedRequest expectedRequest = null)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; ExpectedRequest = expectedRequest; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
@@ -42,6 +42,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ Invariant:    Default pattern flags are all literal. Otherwise flags align with the expected values whose
         //◆               text supplies the pattern. The provider receives no expected value.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
+        //◆ Invariant:    A declared request rides only an ActivateTarget. Browser keeps its expected status; the
+        //◆               provider receives only method, origin, path and close point.
+        public ExpectedRequest ExpectedRequest { get; }
         public TimeSpan PollInterval { get; }
         //◆ Invariant:    Keep the one cut stamped at line arrival unchanged.
         public MonotonicCut Cut { get; }

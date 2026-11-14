@@ -122,7 +122,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             bool singleObservationRequested = false,
             MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false,
-            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
+            ExpectedRequest expectedRequest = null)
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -141,6 +142,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             Match = match;
             Negated = negated;
             ExpectedPatternFlags = expectedPatternFlags;
+            ExpectedRequest = expectedRequest;
             }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -168,6 +170,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆               values are literal. A supplied vector must align exactly and contain at least one true, or it
         //◆               refuses.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
+        //◆ Invariant:    Null unless the row declares one browser request. Only an ActivateTarget line may carry one;
+        //◆               any other line that does refuses before dispatch.
+        public ExpectedRequest ExpectedRequest { get; }
     }
 
     public sealed class ExecuteRequest

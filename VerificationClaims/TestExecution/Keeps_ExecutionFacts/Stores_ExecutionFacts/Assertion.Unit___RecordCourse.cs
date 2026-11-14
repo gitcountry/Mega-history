@@ -4014,6 +4014,79 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Round-trip a declared and an undeclared activation through the current builder and V8
+        //◇               decoder, then cut the declared tail and write a declaration on another intent.
+        //◇   Because:    Only an activation carries the declaration's presence byte, so every other recorded meaning
+        //◇               keeps its V8 bytes, and a declaration can never ride a line that cannot honor it.
+        [Fact]
+        public void ExpectedRequest_RoundTripsOnAnActivationAtV8_AndTheWriterRefusesItOnAnyOtherIntent()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-expected-request"))
+            {
+                var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                    TimeSpan.FromMilliseconds(1500));
+                ImmutableArray<byte> carried = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", declared));
+                RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(carried, 1L, RecordFormat.V8);
+                Assert.True(decoded.Valid);
+                ExpectedRequest back = decoded.Fact.Command.Admission.Meaning.ExpectedRequest;
+                Assert.NotNull(back);
+                Assert.Equal("POST", back.Method);
+                Assert.Equal("http://127.0.0.1:4100", back.Origin);
+                Assert.Equal("/api/save", back.Path);
+                Assert.Equal(201, back.Status);
+                Assert.Equal(TimeSpan.FromMilliseconds(1500), back.CloseAfter);
+                Assert.Equal(CommandIntent.ActivateTarget, decoded.Fact.Command.Admission.Meaning.Intent);
+
+                ImmutableArray<byte> plain = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", null));
+                RecordedCommandDecode undeclared = RecordFactPayloads.DecodeCommand(plain, 1L, RecordFormat.V8);
+                Assert.True(undeclared.Valid);
+                Assert.Null(undeclared.Fact.Command.Admission.Meaning.ExpectedRequest);
+                Assert.True(carried.Length > plain.Length);
+                Assert.False(RecordFactPayloads.DecodeCommand(carried, 1L, RecordFormat.V7).Valid);
+                for (int cut = carried.Length - 1; cut > carried.Length - 30; cut--)
+                {
+                    byte[] shorter = new byte[cut];
+                    for (int at = 0; at < cut; at++) shorter[at] = carried[at];
+                    Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(shorter), 1L,
+                        RecordFormat.V8).Valid);
+                }
+                Assert.Throws<InvalidDataException>(() => Built(arrangement.DeclaringAdmission("adm-bad", 1L, "#name",
+                    declared, CommandIntent.EnterText)));
+                ImmutableArray<byte> typing = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", null,
+                    CommandIntent.EnterText));
+                Assert.Equal(plain.Length - 1, typing.Length);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Record the status check and a replacement with otherwise identical meaning, and read each
+        //◇               at V8 and V7.
+        //◇   Because:    The check's intent code is the first above V7's bound, so only V8 may read it, while its
+        //◇               bytes otherwise equal the replacement's.
+        [Fact]
+        public void CheckHttpStatus_RoundTripsAtV8_AndV7RefusesItsIntentCode()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-status-check"))
+            {
+                ImmutableArray<byte> checkedStatus = Built(arrangement.CheckingAdmission("adm-check", 1L,
+                    "/api/health"));
+                RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(checkedStatus, 1L, RecordFormat.V8);
+                Assert.True(decoded.Valid);
+                ProtectedCommandMeaning meaning = decoded.Fact.Command.Admission.Meaning;
+                Assert.Equal(CommandIntent.CheckHttpStatus, meaning.Intent);
+                Assert.Equal("/api/health", meaning.OriginalTarget);
+                Assert.Null(meaning.ExpectedRequest);
+                Assert.Equal(EffectiveClassification.ContinuationPermitted,
+                    decoded.Fact.Command.Admission.Classification);
+                Assert.False(RecordFactPayloads.DecodeCommand(checkedStatus, 1L, RecordFormat.V7).Valid);
+                ImmutableArray<byte> replacing = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health",
+                    CommandIntent.ReplaceText));
+                Assert.Equal(replacing.Length, checkedStatus.Length);
+                Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L, RecordFormat.V7).Valid);
+            }
+        }
+
         private static ImmutableArray<byte> Built(CommandAdmission admission)
         {
             var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,

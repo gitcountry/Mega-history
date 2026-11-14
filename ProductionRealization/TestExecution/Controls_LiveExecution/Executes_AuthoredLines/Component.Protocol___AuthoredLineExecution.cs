@@ -108,6 +108,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (binding == null || string.IsNullOrEmpty(requestId) || line == null || arrival == null
                 || facts == null)
                 return Answer(LineStatus.Refused, "the line request is not complete");
+            //◆ Invariant:    A request declaration rides only an activation. Refuse one on any other intent with the
+            //◆               input shape, before replay and admission, so it can neither return a remembered answer,
+            //◆               re-drive a pending admission nor reach the record.
+            if (line.ExpectedRequest != null && line.Intent != CommandIntent.ActivateTarget)
+                return Answer(LineStatus.Refused, "a request declaration rides only a target activation");
 
             LineAnswer remembered;
             LineReplayStanding standing = _state.ReadLastAnswer(binding, requestId, line, out remembered);
@@ -587,7 +592,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    Read-only work asks for no issuance and retains its real read and poll observations. State
         //◆               changes supply one attempt, with dispatch allowed only on FreshIssued. Carry the frozen
-        //◆               comparison and polarity, and omit polling for a single observation.
+        //◆               comparison, polarity and declared request, and omit polling for a single observation.
         private LineWork Performed(ExecutionBinding binding, AuthoredLine line, CommandReference reference,
             ObservedSession current, MonotonicCut lineCut, ClockReading arrival, ProtectedCommandMeaning meaning,
             CancellationToken cancellation)
@@ -602,7 +607,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
                 lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
-                meaning.ExpectedPatternFlags), cancellation);
+                meaning.ExpectedPatternFlags, meaning.ExpectedRequest), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,

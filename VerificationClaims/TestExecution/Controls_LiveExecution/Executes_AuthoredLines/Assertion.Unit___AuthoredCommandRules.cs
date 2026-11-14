@@ -29,13 +29,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             bool singleObservationRequested = false,
             MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false,
-            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>))
+            ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
+            ExpectedRequest expectedRequest = null)
         {
             return new AuthoredLine(authoredId, row, command, intent, wait, operationTimeout, target,
                 protectedValue, expectedValues ?? ImmutableArray<string>.Empty, group, page,
                 originalFields ?? ImmutableArray<string>.Empty, collectionRowKey,
                 readSelection ?? BrowserReadSelection.None, singleObservationRequested, match, negated,
-                expectedPatternFlags);
+                expectedPatternFlags, expectedRequest);
         }
 
         //◆ BoundInference:
@@ -83,14 +84,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             ImmutableArray<string>? originalFields = null, string collectionRowKey = "Row1",
             TimeSpan? effectiveTimeout = null, string timeoutSource = "Src1",
             BrowserReadSelection readSelection = null, bool singleObservation = false,
-            MatchRule match = MatchRule.OrdinalEquals, bool negated = false)
+            MatchRule match = MatchRule.OrdinalEquals, bool negated = false, ExpectedRequest expectedRequest = null)
         {
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page,
                 originalFields ?? ImmutableArray.Create("F1", "F2"), collectionRowKey,
                 effectiveTimeout ?? TimeSpan.FromSeconds(10), timeoutSource,
                 readSelection ?? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
-                    ImmutableArray.Create("C1", "C2")), singleObservation, match, negated);
+                    ImmutableArray.Create("C1", "C2")), singleObservation, match, negated,
+                expectedRequest: expectedRequest);
         }
 
         //◆ BoundInference:
@@ -610,6 +612,98 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Meaning(match: MatchRule.Contains, negated: true)));
             Assert.True(AuthoredCommandRules.SameRequest(Meaning(match: MatchRule.Contains, negated: true),
                 Meaning(match: MatchRule.Contains, negated: true)));
+        }
+
+        private static ExpectedRequest Declared(string method = "POST", string origin = "http://127.0.0.1:4100",
+            string path = "/api/save", int status = 201, int closeMilliseconds = 1500)
+        {
+            return new ExpectedRequest(method, origin, path, status, TimeSpan.FromMilliseconds(closeMilliseconds));
+        }
+
+        //◆ BoundInference:
+        //◆   From:       One request declaration varied in its intent, close point and fields.
+        //◆   Warrants:   Preparation freezes it outside the input digest, refuses it on any other intent, at or
+        //◆               beyond the line's frozen budget, or malformed, and an equal request compares every field.
+        //◆   LeavesOpen: Browser and provider handling. Their own cases cover them.
+        [Fact]
+        public void Prepare_FreezesADeclaredRequestOnlyOnAnActivationInsideItsBudget_AndSameRequestComparesEveryField()
+        {
+            ExpectedRequest declared = Declared();
+            CommandPreparation admitted = AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ActivateTarget, expectedRequest: declared), "s", TimeSpan.FromSeconds(10), "src",
+                currentPoint: false);
+            Assert.Equal(RefusalExplanation.None, admitted.Refusal);
+            Assert.Same(declared, admitted.Meaning.ExpectedRequest);
+            Assert.Equal(EffectiveClassification.Blocking, admitted.Classification);
+            CommandPreparation plain = AuthoredCommandRules.Prepare(Line(CommandIntent.ActivateTarget), "s",
+                TimeSpan.FromSeconds(10), "src", currentPoint: false);
+            Assert.Null(plain.Meaning.ExpectedRequest);
+            Assert.Equal(plain.Meaning.ProtectedInputDigest, admitted.Meaning.ProtectedInputDigest);
+            Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ActivateTarget, operationTimeout: TimeSpan.FromSeconds(20),
+                    expectedRequest: Declared(closeMilliseconds: 15000)),
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
+            Assert.Equal(RefusalExplanation.None, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.ActivateTarget, expectedRequest: Declared(closeMilliseconds: 1)), "s",
+                TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
+
+            foreach (ExpectedRequest outside in new[] { Declared(closeMilliseconds: 0), Declared(closeMilliseconds: -1),
+                Declared(closeMilliseconds: 10000), Declared(closeMilliseconds: 10001), Declared(method: ""),
+                Declared(method: null), Declared(origin: ""), Declared(path: null), Declared(status: 99),
+                Declared(status: 600) })
+            {
+                CommandPreparation refused = AuthoredCommandRules.Prepare(
+                    Line(CommandIntent.ActivateTarget, expectedRequest: outside), "s", TimeSpan.FromSeconds(10), "src",
+                    currentPoint: false);
+                Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                Assert.Same(outside, refused.Meaning.ExpectedRequest);
+            }
+            foreach (CommandIntent intent in new[] { CommandIntent.EnterText, CommandIntent.SelectOption,
+                CommandIntent.ReplaceText, CommandIntent.Navigate, CommandIntent.EstablishSession,
+                CommandIntent.WaitCondition, CommandIntent.ConfigureViewport })
+                Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(
+                    Line(intent, wait: intent == CommandIntent.WaitCondition ? WaitIntent.Neutral : WaitIntent.NotAWait,
+                        readSelection: intent == CommandIntent.WaitCondition
+                            ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null,
+                                ImmutableArray<string>.Empty) : null,
+                        expectedRequest: declared),
+                    "s", TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
+
+            ProtectedCommandMeaning accepted = Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: declared);
+            Assert.True(AuthoredCommandRules.SameRequest(accepted,
+                Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: Declared())));
+            Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(intent: CommandIntent.ActivateTarget)));
+            Assert.False(AuthoredCommandRules.SameRequest(Meaning(intent: CommandIntent.ActivateTarget), accepted));
+            foreach (ExpectedRequest other in new[] { Declared(method: "PUT"), Declared(origin: "http://127.0.0.1:4101"),
+                Declared(path: "/api/save/"), Declared(status: 200), Declared(closeMilliseconds: 1501) })
+                Assert.False(AuthoredCommandRules.SameRequest(accepted,
+                    Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: other)));
+        }
+
+        //◆ BoundInference:
+        //◆   From:       One status check and its twin that differs only in its expected status.
+        //◆   Warrants:   Preparation lets a failed check continue, keeps the ambient budget, digests the expected
+        //◆               status and refuses a request declaration on the check.
+        [Fact]
+        public void Prepare_ClassifiesTheStatusCheckAsContinuable_AndDigestsItsExpectedStatus()
+        {
+            CommandPreparation ok = AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("200")), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: true);
+            Assert.Equal(RefusalExplanation.None, ok.Refusal);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, ok.Classification);
+            Assert.Equal(TimeSpan.FromSeconds(10), ok.Meaning.EffectiveTimeout);
+            Assert.Equal("src", ok.Meaning.TimeoutSource);
+            Assert.False(ok.Meaning.SingleObservation);
+            Assert.Equal("s", ok.Meaning.SessionId);
+            CommandPreparation other = AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("404")), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: true);
+            Assert.NotEqual(ok.Meaning.ProtectedInputDigest, other.Meaning.ProtectedInputDigest);
+            Assert.False(AuthoredCommandRules.SameRequest(ok.Meaning, other.Meaning));
+            Assert.Equal(RefusalExplanation.Invalid, AuthoredCommandRules.Prepare(Line(CommandIntent.CheckHttpStatus,
+                target: "/api/health", expectedValues: ImmutableArray.Create("200"), expectedRequest: Declared()), "s",
+                TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
         }
 
         //◆ BoundInference:

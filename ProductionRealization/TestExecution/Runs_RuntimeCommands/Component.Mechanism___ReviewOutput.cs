@@ -916,7 +916,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"match\":"); JStr(value.Match.ToString());
             Emit(",\"negated\":"); JBool(value.Negated);
             //◆ Invariant:    Render an expected-pattern vector only when the row states one. Keep its positional
-            //◆               alignment even when no cell was observed. Its absence is the exception to retained nulls.
+            //◆               alignment even when no cell was observed. Its absence is one of the two exceptions to
+            //◆               retained nulls.
             if (!value.ExpectedPatternFlags.IsDefault)
             {
                 Emit(",\"expectedPatternFlags\":[");
@@ -926,6 +927,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     JBool(value.ExpectedPatternFlags[i]);
                 }
                 Emit("]");
+            }
+            //◆ Invariant:    Render a declared request only when the row states one: method, origin, path, expected
+            //◆               status and close ticks. Like the pattern vector, its absence is not a retained null.
+            ExpectedRequest declared = value.ExpectedRequest;
+            if (declared != null)
+            {
+                Emit(",\"expectedRequest\":{\"method\":"); JStr(declared.Method);
+                Emit(",\"origin\":"); JStr(declared.Origin);
+                Emit(",\"path\":"); JStr(declared.Path);
+                Emit(",\"status\":"); JI32(declared.Status);
+                Emit(",\"closeAfterTicks\":"); JI64(declared.CloseAfter.Ticks);
+                Emit("}");
             }
             Emit("}");
         }
