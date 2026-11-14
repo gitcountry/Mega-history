@@ -293,7 +293,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 19, intent, "ActivateTarget",
                 target, "group-A", "session-1", "input-digest-9", WaitIntent.NotAWait, "LoginPage",
-                ImmutableArray.Create("ActivateTarget", target, "expectRequest/v1", "POST",
+                ImmutableArray.Create("ActivateTarget", target, "expectRequest", "POST",
                     "http://127.0.0.1:4100/api/save", "201", "1500"),
                 null, TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None,
                 expectedRequest: declared);
