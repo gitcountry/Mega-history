@@ -32,7 +32,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               unknown, never a pass or a failure.
         internal RequestObservationVerdict Verdict(int expectedStatus)
         {
-            throw new System.NotImplementedException();
+            if (!ReachedClose) return RequestObservationVerdict.NotClosed;
+            if (Matches == 0) return RequestObservationVerdict.NotObserved;
+            if (Matches > 1) return RequestObservationVerdict.NotAttributable;
+            if (!Responded) return RequestObservationVerdict.NoResponse;
+            return Status == expectedStatus ? RequestObservationVerdict.Observed : RequestObservationVerdict.StatusDiffers;
         }
     }
 }
