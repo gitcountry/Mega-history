@@ -3,6 +3,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
 
@@ -103,7 +104,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         {
             var decoder = new DecodedImage(TimeProvider.System);
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
-            Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+            Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
@@ -134,7 +135,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             {
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
                 Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
-                Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
             }
             finally
             {
@@ -159,7 +160,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     withdrawn.Cancel();
                     Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
                 }
-                Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
 
                 Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
 
@@ -180,11 +181,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Decode_SubmitsNothing_WhenTheCutLapsedOrTheCallerWithdrew()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            Assert.Equal(ImageDecodeStatus.Expired, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(TimeSpan.Zero), CancellationToken.None).Status);
+            Assert.Equal(ImageDecodeStatus.Expired, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(TimeSpan.Zero), CancellationToken.None).Status);
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
-                Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), withdrawn.Token).Status);
+                Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), withdrawn.Token).Status);
             }
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
         }
@@ -197,11 +198,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
             var watch = Stopwatch.StartNew();
-            ImageDecodeFacts first = decoder.Decode(stall, Cut(quarter), CancellationToken.None);
+            ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
             TimeSpan answered = watch.Elapsed;
             Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
             Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
-            Assert.Equal(ImageDecodeStatus.Busy, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+            Assert.Equal(ImageDecodeStatus.Busy, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
 
             //◆ BoundInference:
             //◆   From:       A retirement request with a cancelled token.
@@ -213,7 +214,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
             }
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+            Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
         [Fact]
@@ -226,13 +227,13 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             var decoder = new DecodedImage(TimeProvider.System);
             try
             {
-                Assert.Equal(ImageDecodeStatus.Unfinished, decoder.Decode(stall, Cut(quarter), CancellationToken.None).Status);
-                ImageDecodeFacts next = decoder.Decode(small, Cut(Ample), CancellationToken.None);
+                Assert.Equal(ImageDecodeStatus.Unfinished, Ask(decoder, stall, Cut(quarter), CancellationToken.None).Status);
+                ImageDecodeFacts next = Ask(decoder, small, Cut(Ample), CancellationToken.None);
                 var watch = Stopwatch.StartNew();
                 while ((next.Status == ImageDecodeStatus.Busy || next.Status == ImageDecodeStatus.Unfinished) && watch.Elapsed < Ample)
                 {
                     Thread.Sleep(20);
-                    next = decoder.Decode(small, Cut(Ample), CancellationToken.None);
+                    next = Ask(decoder, small, Cut(Ample), CancellationToken.None);
                 }
                 Assert.Equal(ImageDecodeStatus.Decoded, next.Status);
                 Assert.Equal(64, next.Width);
@@ -258,7 +259,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 {
                     var watch = Stopwatch.StartNew();
                     withdraw.CancelAfter(quarter);
-                    Assert.Equal(ImageDecodeStatus.Unfinished, decoder.Decode(stall, Cut(Ample), withdraw.Token).Status);
+                    Assert.Equal(ImageDecodeStatus.Unfinished, Ask(decoder, stall, Cut(Ample), withdraw.Token).Status);
                     Assert.True(watch.Elapsed < measured, "Unfinished came after " + watch.Elapsed.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
                 }
             }
@@ -323,7 +324,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             try
             {
                 var watch = Stopwatch.StartNew();
-                ImageDecodeFacts first = decoder.Decode(stall, Cut(Ample), CancellationToken.None);
+                ImageDecodeFacts first = Ask(decoder, stall, Cut(Ample), CancellationToken.None);
                 TimeSpan answered = watch.Elapsed;
                 Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
                 Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds
@@ -334,7 +335,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal("jpeg", collected.Format);
                 Assert.True(collected.Width > 0 && collected.Height > 0);
                 Assert.Equal(ImageDecodeStatus.Unfinished,
-                    decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                    Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
             }
             finally
             {
@@ -344,20 +345,30 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         //◆ Scope:
         //◆   Covers:     The waiting caller these cases were written against: the same bytes are asked again under the
-        //◆               same cut while the decoder answers Unfinished.
+        //◆               same cut, presenting each answer's receipt, while the decoder answers Unfinished.
         //◆   Excludes:   Any wait inside the decoder, which answers each call at once.
         private static ImageDecodeFacts Collected(DecodedImage decoder, byte[] bytes, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, QualificationReceipt receipt = null)
         {
-            ImageDecodeFacts facts = decoder.Decode(bytes, cut, cancellation);
+            ImageDecodeFacts facts = Ask(decoder, bytes, cut, cancellation, receipt);
             while (facts.Status == ImageDecodeStatus.Unfinished
                 && cut.End(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp),
                     cancellation.IsCancellationRequested) == CutEnd.None)
             {
                 Thread.Sleep(1);
-                facts = decoder.Decode(bytes, cut, cancellation);
+                facts = Ask(decoder, bytes, cut, cancellation, facts.Receipt);
             }
             return facts;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The qualification Protocol's side of the port: these exact bytes with their own verified
+        //◆               length and SHA-256.
+        private static ImageDecodeFacts Ask(DecodedImage decoder, byte[] bytes, MonotonicCut cut,
+            CancellationToken cancellation, QualificationReceipt receipt = null)
+        {
+            return decoder.Decode(bytes, bytes == null ? null : QualificationSpecimen.BindingOf(bytes), receipt, cut,
+                cancellation);
         }
 
         private static int LastMarker(byte[] bytes, int marker)

@@ -2,6 +2,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
@@ -38,7 +39,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 
         //◆ Invariant:    The held work keeps its own copy of the bytes it decodes. Only a call with equal
         //◆               bytes collects its answer. Only an admitted call frees a finished slot.
-        public ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
+        public ImageDecodeFacts Decode(byte[] bytes, ContentBinding verified, QualificationReceipt presented,
+            MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
             {

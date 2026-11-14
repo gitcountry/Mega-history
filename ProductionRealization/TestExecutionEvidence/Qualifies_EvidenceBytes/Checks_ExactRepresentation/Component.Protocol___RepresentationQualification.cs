@@ -62,7 +62,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (before != null) return before;
             if (Ended(request.Cut, cancellation) != CutEnd.None)
                 return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
-            ImageDecodeFacts decoded = _images.Decode(read.Bytes, request.Cut, cancellation);
+            ImageDecodeFacts decoded = _images.Decode(read.Bytes, request.Binding, request.Receipt, request.Cut,
+                cancellation);
             return JpegFacts.Decide(read, decoded, request, framing);
         }
 
