@@ -1,5 +1,4 @@
-//◆ Scope: Draws fresh invocation labels and launch secrets from platform randomness.
-using System;
+//◆ Scope: Draws fresh launch secrets from platform randomness.
 using System.Security.Cryptography;
 
 namespace Mega.Automation.RunnerIntegration
@@ -8,11 +7,6 @@ namespace Mega.Automation.RunnerIntegration
     {
         private const int SecretBytes = 32;
         private const string Digits = "0123456789abcdef";
-
-        public string NewInvocationId()
-        {
-            return Guid.NewGuid().ToString();
-        }
 
         public string DrawLaunchSecret()
         {
