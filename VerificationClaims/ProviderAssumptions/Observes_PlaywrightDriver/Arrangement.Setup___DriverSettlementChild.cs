@@ -1,4 +1,4 @@
-//◆ Scope: Run one provider-settlement arm in a child with pinned Chrome and SDK driver.
+//◆ Scope: Run one provider-settlement or request-cost arm in a child with pinned Chrome and SDK driver.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -153,6 +153,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal const string RootLossArm = "settlement-root-loss";
         internal const string DriverLossArm = "settlement-driver-loss";
         internal const string HealthyArm = "settlement-healthy";
+        internal const string RequestCostArm = "request-subscription-cost";
 
         private const string Marker = "mega-settlement-admitted";
         private const string DriverBundleRelative = @".playwright\package\cli.js";
@@ -176,7 +177,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         {
             if (args.Length != 2) return UsageExit;
             string arm = args[0];
-            if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm) return UsageExit;
+            if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm
+                && arm != RequestCostArm) return UsageExit;
             var record = new StringBuilder();
             int code = FaultExit;
             try
@@ -230,6 +232,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 IBrowser browser = owned.Instance.Chromium.ConnectOverCDPAsync(endpoint).GetAwaiter().GetResult();
                 IBrowserContext context = browser.NewContextAsync().GetAwaiter().GetResult();
                 IPage page = context.NewPageAsync().GetAwaiter().GetResult();
+                if (arm == RequestCostArm) return RequestCost(record, context, page, owned, chrome, driver);
                 page.SetContentAsync("<html><body><p id='mega'>settlement</p></body></html>").GetAwaiter().GetResult();
 
                 //◇ JustifyNonobviousChoice:
@@ -312,6 +315,17 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Settled(record, request);
             if (request.Status == TaskStatus.RanToCompletion) record.Append("value=").Append(request.Result ?? "null").Append('\n');
             record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
+            owned.Dispose(record);
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
+            Kill(chrome, record, "chrome");
+            return 0;
+        }
+
+        private static int RequestCost(StringBuilder record, IBrowserContext context, IPage page, OwnedDriver owned,
+            Process chrome, Process driver)
+        {
+            int code = RequestSubscriptionCost.Observe(record, context, page, driver);
+            if (code != 0) return code;
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Kill(chrome, record, "chrome");
