@@ -2316,11 +2316,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Duty:
             //◆   Actor:      Provider
             //◆   Do:         Join the rooted path to the page's current http or https origin and fail before any
-            //◆               request unless the joined address keeps that origin. Send one GET from a fresh driver
-            //◆               request context with no redirect or retry, and dispose that context, unread answer
-            //◆               included, inside the owned call. Only a completed call gives a status. Once the
-            //◆               context exists, read the original cut and withdrawal again immediately before the GET;
-            //◆               a context acquired after either is disposed with nothing sent.
+            //◆               request unless the joined address keeps that origin. Wait under the original cut for a
+            //◆               fresh driver request context. If it arrives in time, read the cut and withdrawal again
+            //◆               and, only while they still admit it, send one GET with no redirect or retry from this
+            //◆               calling path, then dispose the context, unread answer included, inside the owned call. A
+            //◆               context that arrives after the caller stopped waiting is only disposed, by owned late
+            //◆               work that never sends. Only a completed call gives a status.
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     A fresh request context from the driver for each check, never the browser context's own.
             //◇   Because:    The browser context's request context shares the page's cookie jar both ways. A fresh one
@@ -2340,9 +2341,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) driver = _owner._driver;
                 if (driver == null) return Outcome(ProviderOperationStatus.Failed, false, "check:no-driver");
                 string address = origin + path;
-                Task<int> call = _owner.Run(() => Status(driver, address, timeout, cut, cancellation));
+                Task<IAPIRequestContext> acquiring = _owner.Run(() => driver.APIRequest.NewContextAsync(
+                    new APIRequestNewContextOptions { Timeout = timeout }));
+                Ended ended = _owner.Await(acquiring, cut, cancellation);
+                if (ended != Ended.Completed)
+                {
+                    Task discarded = _owner.Run(() => Discard(acquiring));
+                    ReadFault(discarded);
+                    Unsettled(discarded);
+                    return Outcome(ended == Ended.Expired ? ProviderOperationStatus.Expired
+                        : ProviderOperationStatus.CompletionUnknown, false, "check:" + ended.ToString());
+                }
+                if (acquiring.Status != TaskStatus.RanToCompletion)
+                    return Outcome(Classify(acquiring.Exception, cut), false, "check:" + Describe(acquiring.Exception));
+                Task<int> call = _owner.Run(() => Fetch(acquiring.Result, address, cut, cancellation));
                 ReadFault(call);
-                Ended ended = _owner.Await(call, cut, cancellation);
+                ended = _owner.Await(call, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(call);
                 if (ended == Ended.Expired) return Outcome(ProviderOperationStatus.Expired, false, "check:Expired");
                 if (ended == Ended.Cancelled)
@@ -2358,17 +2372,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇   Fact:       A context from IPlaywright.APIRequest has its own cookie storage. MaxRedirects 0 follows
             //◇               no redirect and MaxRetries 0 retries nothing. A status other than 2xx does not throw
             //◇               while FailOnStatusCode is false.
-            //◆ Invariant:    The GET is sent only while the original cut and withdrawal still admit it, with the
-            //◆               remaining time as its timeout; a refused send ends the call cancelled.
-            private async Task<int> Status(IPlaywright driver, string address, int timeout, MonotonicCut cut,
+            //◆ Invariant:    Run invokes this on the calling path, which reaches GetAsync before the first await, so
+            //◆               the caller is the GET's only issuer and issues it before it can answer. It issues it
+            //◆               only while the original cut and withdrawal still admit it, with the remaining time as
+            //◆               its timeout; a refused send ends the call cancelled. The context is disposed on every
+            //◆               exit.
+            private async Task<int> Fetch(IAPIRequestContext isolated, string address, MonotonicCut cut,
                 CancellationToken cancellation)
             {
-                IAPIRequestContext isolated = await driver.APIRequest.NewContextAsync(
-                    new APIRequestNewContextOptions { Timeout = timeout }).ConfigureAwait(false);
                 try
                 {
                     if (_owner.Admitted(cut, cancellation) != Ended.Completed)
-                        throw new OperationCanceledException("the check's request context arrived too late to send");
+                        throw new OperationCanceledException("the check was no longer admitted with its context");
                     IAPIResponse answer = await isolated.GetAsync(address, new APIRequestContextOptions
                     {
                         MaxRedirects = 0, MaxRetries = 0, Timeout = _owner.Milliseconds(cut),
@@ -2380,6 +2395,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     await isolated.DisposeAsync().ConfigureAwait(false);
                 }
+            }
+
+            //◆ Invariant:    A request context that arrives after the caller stopped waiting is disposed and never
+            //◆               used.
+            private static async Task Discard(Task<IAPIRequestContext> acquiring)
+            {
+                IAPIRequestContext late = await acquiring.ConfigureAwait(false);
+                await late.DisposeAsync().ConfigureAwait(false);
             }
 
             //◆ Duty:
