@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -409,6 +410,44 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             { throw new InvalidOperationException("the video box observes no process"); }
             public ClockReading ReadClock()
             { throw new InvalidOperationException("the video box reads no clock through this port"); }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The operating-system scheduling level of one thread, read through a handle that thread
+        //◆               opened on itself, so the read names that exact thread for as long as the handle is held.
+        //◆   Excludes:   The process class, and any thread that did not open its own handle.
+        internal sealed class ThreadLevel : IDisposable
+        {
+            internal const int Normal = 0;
+            internal const int Highest = 2;
+            private const uint QueryLimitedInformation = 0x0800;
+            private IntPtr _handle;
+
+            internal static ThreadLevel OfCurrentThread()
+            {
+                return new ThreadLevel { _handle = OpenThread(QueryLimitedInformation, false, GetCurrentThreadId()) };
+            }
+
+            internal int Read() { return GetThreadPriority(_handle); }
+
+            public void Dispose()
+            {
+                if (_handle != IntPtr.Zero) CloseHandle(_handle);
+                _handle = IntPtr.Zero;
+            }
+
+            [DllImport("kernel32.dll", ExactSpelling = true)]
+            private static extern uint GetCurrentThreadId();
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            private static extern IntPtr OpenThread(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint id);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            private static extern int GetThreadPriority(IntPtr thread);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool CloseHandle(IntPtr handle);
         }
     }
 }
