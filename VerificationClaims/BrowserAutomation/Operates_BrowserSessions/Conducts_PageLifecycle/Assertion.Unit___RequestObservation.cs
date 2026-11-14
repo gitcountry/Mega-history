@@ -202,10 +202,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆   Covers:     Pinned real Chrome against the loopback server: the declared POST answered with the expected
     //◆               status passes only after the close point, beside another method and another path. A request
     //◆               whose event was admitted before the window opened, with only its response inside the window,
-    //◆               is not counted. A popup page's request does not count. Two same-path requests from the click and a later one from a page timer settle
-    //◆               unknown. A different status fails. An answer held past the close point settles unknown.
-    //◆               Withdrawal before the close point never closes the window. The next unwatched row has no window,
-    //◆               and a new window counts only its own request and pairs only its own response.
+    //◆               is not counted. A popup page's request does not count. Two same-path requests from the click
+    //◆               and a later one from a page timer settle unknown. A different status fails. An answer held
+    //◆               past the close point settles unknown. Withdrawal before the close point never closes the
+    //◆               window. The next unwatched row has no window, and a new window counts only its own request
+    //◆               and pairs only its own response.
     //◆   Excludes:   Verdict wording and result kinds, owned by RequestObservationLifecycleTest.
     [Collection(RealChromeProviderCases.Name)]
     public sealed class RequestObservationProviderTest
