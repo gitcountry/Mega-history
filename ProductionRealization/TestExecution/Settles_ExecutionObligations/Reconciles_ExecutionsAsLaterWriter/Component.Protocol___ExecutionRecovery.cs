@@ -153,10 +153,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                         "no usable record course was constructed for this execution");
             //◆ Invariant:    Reserve the pass before native submission. A competing pass is refused; closed admission
             //◆               prevents new pass opens and cursors.
-            if (!_custody.TryReservePass(request.Binding, control))
-                return Answer(ReconcileStatus.Busy, true,
-                    "a recovery pass of this execution's own course is already in flight, or retirement closed"
-                        + " admission");
+            //◆ BoundInference:
+            //◆   From:       Unavailable naming owed native custody, from a course still holding a read cursor.
+            //◆   Warrants:   That cursor's close is owed and only retirement asks it again, so no pass of this
+            //◆               worker takes the course. The work is blocked, which lets the worker retire.
+            bool cursorOwed;
+            if (!_custody.TryReservePass(request.Binding, control, out cursorOwed))
+                return cursorOwed
+                    ? new ReconcileAnswer(ReconcileStatus.Unavailable,
+                        ImmutableArray.Create(ReconcilePending.NativeCustodyOwed), true,
+                        "this execution's course still holds a read cursor whose close only retirement observes")
+                    : Answer(ReconcileStatus.Busy, true,
+                        "a recovery pass of this execution's own course is already in flight, or retirement closed"
+                            + " admission");
             var tenure = new PassTenure(control);
             try
             {
@@ -167,8 +176,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 //◇   Because:    No competing pass can then take the course between close and custody clear,
                 //◇               and the gate witnessing the release needs that exclusion actually gone.
                 answer = Relinquished(request.Binding, control, answer, tenure, cut, cancellation);
-                Submitted(request.Binding, tenure.Step, cancellation);
-                return answer;
+                return Submitted(request.Binding, tenure.Step, answer, cancellation);
             }
             finally
             {
@@ -1708,9 +1716,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Do:         Ask the one deferred media step only while no course of this worker may hold a Record
         //◆               writer and its exact attempt still stands, and keep its answer on that attempt for a later
         //◆               tenure. A step not asked stays owed by its attempt and the next pass defers it again.
-        private void Submitted(ExecutionBinding binding, MediaStep step, CancellationToken cancellation)
+        //◆ BoundInference:
+        //◆   From:       A pending pass whose step was not asked while another course's read cursor close is owed.
+        //◆   Warrants:   No pass of this worker can ask it, since only retirement asks that close again. The work
+        //◆               is blocked, which lets the worker retire and a later worker take it.
+        private ReconcileAnswer Submitted(ExecutionBinding binding, MediaStep step, ReconcileAnswer answer,
+            CancellationToken cancellation)
         {
-            if (step == null || !_custody.MayAsk(binding, step.JobId, step.AttemptId)) return;
+            if (step == null || answer == null) return answer;
+            if (!_custody.MayAsk(binding, step.JobId, step.AttemptId))
+                return answer.Status != ReconcileStatus.Pending || !_custody.CursorOwed() ? answer
+                    : new ReconcileAnswer(ReconcileStatus.Unavailable, answer.Pending.IsDefaultOrEmpty
+                        ? ImmutableArray.Create(ReconcilePending.JobsPending) : answer.Pending,
+                        answer.NativeCustodyOwed, answer.Reason + "; its media step waits on a read cursor whose"
+                            + " close only retirement observes");
             if (step.Qualify != null)
                 _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, null,
                     _qualifier.QualifyRepresentation(step.Qualify, cancellation));
@@ -1718,6 +1737,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, step.Encode != null
                     ? _video.ProcessVideo(step.Encode, cancellation)
                     : _video.VerifyExisting(step.Verify, cancellation), null);
+            return answer;
         }
 
         //◆ BoundInference:

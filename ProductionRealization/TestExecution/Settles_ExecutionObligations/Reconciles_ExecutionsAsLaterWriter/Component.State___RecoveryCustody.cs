@@ -98,22 +98,37 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◆ Precondition: Claim the exact held course before opening native work. An in-flight pass or an owed cursor
-        //◆               precludes another pass.
-        internal bool TryReservePass(ExecutionBinding binding, IRecordControl control)
+        //◆               precludes another pass, and the caller learns when an owed cursor refused it.
+        internal bool TryReservePass(ExecutionBinding binding, IRecordControl control, out bool cursorOwed)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
             if (control == null) throw new ArgumentNullException(nameof(control));
+            cursorOwed = false;
             lock (_gate)
             {
                 if (_admissionClosed) return false;
                 for (int i = 0; i < _held.Count; i++)
                 {
                     if (!Same(_held[i].Binding, binding) || !ReferenceEquals(_held[i].Control, control)) continue;
-                    if (_held[i].PassReserved || _held[i].Cursor != null
-                        || _held[i].CommandCursor != null) return false;
+                    if (_held[i].PassReserved) return false;
+                    cursorOwed = _held[i].Cursor != null || _held[i].CommandCursor != null;
+                    if (cursorOwed) return false;
                     _held[i] = _held[i].Reserving(true);
                     return true;
                 }
+            }
+            return false;
+        }
+
+        //◆ Invariant:    A cursor still on a course no pass is acting on is one whose close was not observed. Only
+        //◆               retirement asks that close again.
+        internal bool CursorOwed()
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                    if (!_held[i].PassReserved && (_held[i].Cursor != null || _held[i].CommandCursor != null))
+                        return true;
             }
             return false;
         }
