@@ -2621,7 +2621,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (keyIndex < 0) return answer('key-column-missing');
                         const indices = columns.map(column => headers.indexOf(column));
                         if (indices.some(index => index < 0)) return answer('column-missing');
-                        const holders = keyed ? targets.filter(shown).map(key => key.closest(cellSelector)) : [];
+                        const holders = keyed ? targets.filter(key => key.closest(tableSelector) === element && shown(key))
+                            .map(key => key.closest(cellSelector)) : [];
                         let matched = null, ordinal = -1, at = 0;
                         for (const row of rows) {
                             if (row === headerRow) continue;
@@ -2639,14 +2640,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                //◆ Invariant:    A row keyed by element takes two page calls. The first resolves the authored table
-                //◆               matches as handles; the second evaluates the key elements found under the authored
-                //◆               target against those handles. A detached table or a key the table does not contain
-                //◆               answers snapshot-unstable, and so does a key in a shadow tree under the table. A
-                //◆               second table match that appears between the calls and holds no key is not seen.
-                //◆               Every exit releases the handles.
-                //◆ Invariant:    Only a visible key whose closest cell is a data row's key-column cell keys that
-                //◆               row. Two such keys in one cell refuse, as do two keyed rows.
+                //◆ Invariant:    A row keyed by element takes three SDK operations. The first resolves the authored
+                //◆               table matches as handles. The second queries the key elements under the authored
+                //◆               target and evaluates them against those handles: a detached table, a key the table
+                //◆               does not contain or a key in a shadow tree under it answers snapshot-unstable. The
+                //◆               third asks whether the held table is still the one authored target; any other answer
+                //◆               is snapshot-unstable. A query and its evaluation are separate page steps, so a key
+                //◆               that appears or stops matching in between is not seen, and neither is a target that
+                //◆               changes and returns between the first and third operations. Every exit releases the
+                //◆               handles.
+                //◆ Invariant:    Only a visible key whose closest table is the held table and whose closest cell is a
+                //◆               data row's key-column cell keys that row. Two such keys in one cell refuse, as do two
+                //◆               keyed rows.
                 bool keyed = selection.Kind == BrowserReadKind.TableRow && selection.KeyElement != null;
                 Task<IReadOnlyList<IElementHandle>> found = null;
                 if (keyed)
@@ -2689,13 +2694,37 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Task<JsonElement> read = _owner.Run(() => (keyed ? Target(authoredTarget).Locator(selection.KeyElement, null)
                     : Target(authoredTarget)).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
-                if (keyed) Release(found, read);
-                if (ended != Ended.Completed) Unsettled(read);
+                //◆ Invariant:    Only a completed keyed evaluation over one held table that answered neither
+                //◆               snapshot-unstable nor query-unreadable, the keyed script's only unknown answers,
+                //◆               takes the third operation. It is admitted under the original cut and token first, and
+                //◆               a refusal answers that status. It is awaited, left unsettled on a lapse and classified
+                //◆               as the read is; the handles are released after it.
+                Task<bool> same = null;
+                JsonElement given;
+                if (keyed && ended == Ended.Completed && read.Status == TaskStatus.RanToCompletion && found.Result.Count == 1
+                    && read.Result.ValueKind == JsonValueKind.Object && read.Result.TryGetProperty("Code", out given)
+                    && given.ValueKind == JsonValueKind.String && given.GetString() != "snapshot-unstable"
+                    && given.GetString() != "query-unreadable")
+                {
+                    ProviderOperationStatus readmitted = Admitted(cut, cancellation);
+                    if (readmitted == ProviderOperationStatus.Completed) readmitted = Lost();
+                    if (readmitted != ProviderOperationStatus.Completed)
+                    {
+                        Release(found, read);
+                        return Observation(readmitted, ImmutableArray<CommandDetail>.Empty);
+                    }
+                    same = _owner.Run(() => Target(authoredTarget).EvaluateAllAsync<bool>(
+                        "(matches, held) => matches.length === 1 && matches[0] === held", found.Result[0]));
+                    ended = _owner.Await(same, cut, cancellation);
+                }
+                Task last = same ?? (Task)read;
+                if (keyed) Release(found, last);
+                if (ended != Ended.Completed) Unsettled(last);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
                 if (ended == Ended.Cancelled) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty);
-                if (read.Status != TaskStatus.RanToCompletion)
+                if (last.Status != TaskStatus.RanToCompletion)
                 {
-                    ProviderOperationStatus status = Classify(read.Exception, cut);
+                    ProviderOperationStatus status = Classify(last.Exception, cut);
                     return Observation(status == ProviderOperationStatus.Failed ? ProviderOperationStatus.CompletionUnknown : status, ImmutableArray<CommandDetail>.Empty, "read:query-unreadable");
                 }
                 JsonElement result = read.Result;
@@ -2703,7 +2732,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 JsonElement rowValue;
                 JsonElement values;
                 if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("Code", out codeValue) || codeValue.ValueKind != JsonValueKind.String || !result.TryGetProperty("Row", out rowValue) || rowValue.ValueKind != JsonValueKind.Number || !result.TryGetProperty("Values", out values) || values.ValueKind != JsonValueKind.Array || !rowValue.TryGetInt32(out int row)) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                string code = codeValue.GetString();
+                string code = same != null && !same.Result ? "snapshot-unstable" : codeValue.GetString();
                 bool observed = code == "observed";
                 bool attributeAbsent = code == "attribute-absent";
                 bool missing = code == "target-missing" || code == "header-missing" || code == "key-column-missing" || code == "column-missing" || code == "row-missing";
@@ -3068,14 +3097,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Duty:
             //◆   Actor:      Provider
             //◆   Do:         Once the handle call and any later read have ended, release every handle it returned
-            //◆               through owned SDK calls, including a first answer that arrives late.
+            //◆               through owned SDK calls, including a first answer that arrives late. Read the fault of
+            //◆               the joined calls and of each release, so no fault is left unobserved.
             private void Release(Task<IReadOnlyList<IElementHandle>> found, Task read)
             {
                 _owner.Own(Task.WhenAll(found, read ?? found).ContinueWith(ended =>
                 {
+                    ReadFault(ended);
                     if (found.Status != TaskStatus.RanToCompletion) return;
-                    foreach (IElementHandle handle in found.Result) _owner.Run(() => handle.DisposeAsync().AsTask());
+                    foreach (IElementHandle handle in found.Result) ReadFault(_owner.Run(() => handle.DisposeAsync().AsTask()));
                 }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default));
+            }
+
+            private static void ReadFault(Task task)
+            {
+                task.ContinueWith(ended => ended.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
 
             //◆ Invariant:    Every count, act and read uses the SDK locator over unchanged authored text.

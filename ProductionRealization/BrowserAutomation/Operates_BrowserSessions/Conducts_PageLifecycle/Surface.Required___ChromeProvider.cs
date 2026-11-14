@@ -173,7 +173,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   From:       Table row keyed by element
         //◆   Warrants:   The requested cells of the one data row of the one target table whose key-column cell holds
         //◆               exactly one visible key element. Two such keys in that cell or two such rows refuse; a
-        //◆               detached table or a key outside it is unknown.
+        //◆               detached table, a key outside it or a table that is no longer the one authored target is
+        //◆               unknown.
         //◆ BoundInference:
         //◆   From:       Text probe
         //◆   Warrants:   One boolean cell for descendant-or-self normalized value or text, with full equality or
