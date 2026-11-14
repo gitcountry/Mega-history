@@ -1728,24 +1728,48 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   From:       A pending pass whose step was not asked while another course's read cursor close is owed.
         //◆   Warrants:   No pass of this worker can ask it, since only retirement asks that close again. The work
         //◆               is blocked, which lets the worker retire and a later worker take it.
+        //◆ BoundInference:
+        //◆   From:       A pending pass of a course whose attempt keeps a Refused answer to its marked verification.
+        //◆   Warrants:   No ordinary pass collects it: the encoder refused that exact request and may keep it, and
+        //◆               only retirement ends that custody. The work is blocked and the step is not asked again.
+        //◆ BoundInference:
+        //◆   From:       A pending pass whose step was not asked, or was asked and answered Busy, while another
+        //◆               course keeps such a refused verification.
+        //◆   Warrants:   The work waits on custody only retirement ends, so it is blocked. Any other answer keeps
+        //◆               the pass pending.
         private ReconcileAnswer Submitted(ExecutionBinding binding, MediaStep step, ReconcileAnswer answer,
             CancellationToken cancellation)
         {
-            if (step == null || answer == null) return answer;
+            if (answer == null) return answer;
+            if (answer.Status == ReconcileStatus.Pending && _custody.VerificationOwed(binding))
+                return Parked(answer, true, "; its completed output's verification was refused, and only"
+                    + " retirement ends the encoder's custody of it");
+            if (step == null) return answer;
             if (!_custody.MayAsk(binding, step.JobId, step.AttemptId))
-                return answer.Status != ReconcileStatus.Pending || !_custody.CursorOwed() ? answer
-                    : new ReconcileAnswer(ReconcileStatus.Unavailable, answer.Pending.IsDefaultOrEmpty
-                        ? ImmutableArray.Create(ReconcilePending.JobsPending) : answer.Pending,
-                        answer.NativeCustodyOwed, answer.Reason + "; its media step waits on a read cursor whose"
-                            + " close only retirement observes");
+                return answer.Status != ReconcileStatus.Pending ? answer : _custody.CursorOwed()
+                    ? Parked(answer, answer.NativeCustodyOwed, "; its media step waits on a read cursor whose"
+                        + " close only retirement observes")
+                    : _custody.VerificationOwed() ? Parked(answer, answer.NativeCustodyOwed, Behind) : answer;
+            VideoProcessingAnswer video = null;
             if (step.Qualify != null)
                 _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, null,
                     _qualifier.QualifyRepresentation(step.Qualify, cancellation));
             else
-                _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, step.Encode != null
+                _custody.KeepAnswer(binding, step.JobId, step.AttemptId, step.Path, video = step.Encode != null
                     ? _video.ProcessVideo(step.Encode, cancellation)
                     : _video.VerifyExisting(step.Verify, cancellation), null);
-            return answer;
+            return answer.Status == ReconcileStatus.Pending && video != null
+                && video.Status == VideoProcessingStatus.Busy && _custody.VerificationOwed()
+                ? Parked(answer, answer.NativeCustodyOwed, Behind) : answer;
+        }
+
+        private const string Behind = "; its media step waits on an encoder that may keep another execution's"
+            + " refused verification, which only retirement ends";
+
+        private static ReconcileAnswer Parked(ReconcileAnswer answer, bool custody, string why)
+        {
+            return new ReconcileAnswer(ReconcileStatus.Unavailable, answer.Pending.IsDefaultOrEmpty
+                ? ImmutableArray.Create(ReconcilePending.JobsPending) : answer.Pending, custody, answer.Reason + why);
         }
 
         //◆ BoundInference:
@@ -2637,13 +2661,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆ BoundInference:
         //◆   From:       Verified output with a mismatched binding, or an Irrecoverable verification of the exact
         //◆               published output.
-        //◆   Warrants:   The accepted completion no longer authorizes removal. Absent, Pending, Busy, Unavailable and
-        //◆               other unestablished answers leave that authority intact.
+        //◆   Warrants:   The accepted completion no longer authorizes removal. Absent, Pending, Busy, Refused,
+        //◆               Unavailable and other unestablished answers leave that authority intact; an outstanding or
+        //◆               Refused one only withholds the permission to remove now.
         //◆ Invariant:    At most one verification per pass for a job with an eligible removal or a verification its
         //◆               attempt carries. Its answer rides on the job's attempt slot until read once; a verification
-        //◆               not yet answered, still acting, Busy, Uncertain or cut short withholds that job's removal and
-        //◆               keeps the slot, since the encoder may still keep it. A slot held by another attempt withholds
-        //◆               the removal too, which is not a verification that failed to disprove.
+        //◆               not yet answered, still acting, Busy, Refused, Uncertain or cut short withholds that job's
+        //◆               removal and keeps the slot, since the encoder may still keep it. A slot held by another
+        //◆               attempt withholds the removal too, which is not a verification that failed to disprove.
         private bool Disproved(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
             ActivationSnapshot activation, FoldedEvidence evidence, VideoJob job, JobProgress completion,
             out string refusal, out bool verifying, MonotonicCut cut, CancellationToken cancellation)
@@ -2668,6 +2693,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             verifying = standing == null || standing.Status == VideoProcessingStatus.Expired
                 || standing.Status == VideoProcessingStatus.Cancelled || standing.Status == VideoProcessingStatus.Busy
                 || standing.Status == VideoProcessingStatus.Uncertain
+                || standing.Status == VideoProcessingStatus.Refused
                 || (standing.Status == VideoProcessingStatus.Pending && standing.Pending == VideoPendingReason.NativeTail);
             if (verifying)
             {

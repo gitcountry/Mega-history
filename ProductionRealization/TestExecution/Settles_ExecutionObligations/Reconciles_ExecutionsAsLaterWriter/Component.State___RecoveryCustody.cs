@@ -133,6 +133,25 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
+        //◆ Invariant:    A verification is owed to retirement alone when its attempt carries the mark and keeps a
+        //◆               Refused answer for that exact path. Judge the named execution's course, or without one, every
+        //◆               course no pass is acting on.
+        internal bool VerificationOwed(ExecutionBinding binding = null)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if ((binding == null ? !_held[i].PassReserved : Same(_held[i].Binding, binding)) && held != null
+                        && held.Verifying != null && held.Video != null
+                        && held.Video.Status == VideoProcessingStatus.Refused
+                        && string.Equals(held.AnswerPath, held.Verifying, StringComparison.Ordinal)) return true;
+                }
+            }
+            return false;
+        }
+
         //◆ Precondition: Before reserving retirement cleanup, observe both media owners retired. Require neither
         //◆               another pass nor an owed cursor.
         //◆ Invariant:    Closed admission does not prevent reserving cleanup of an existing course.
