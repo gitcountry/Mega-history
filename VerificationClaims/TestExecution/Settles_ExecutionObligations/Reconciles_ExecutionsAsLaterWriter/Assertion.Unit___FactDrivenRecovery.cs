@@ -408,12 +408,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A concluding pass whose course still holds a media attempt keeps that course: it asks no
-        //◆               close and leaves no release.
+        //◆   Covers:     A concluding pass whose course still holds a media attempt gives that course back: it asks
+        //◆               one close and ends the attempt with that observed close.
         //◆   Excludes:   A real route to that state. A published record owes no job, so no pass of it holds an
         //◆               attempt; the attempt is placed in custody directly, and the case guards that gate alone.
         [Fact]
-        public void ReconcileExecution_KeepsAConcludedCourse_WhileItsCustodyHoldsAMediaAttempt()
+        public void ReconcileExecution_GivesAConcludedCourseBack_AndEndsTheMediaAttemptItsCustodyHeld()
         {
             var read = new ScriptedRecordRead();
             var custody = new RecoveryCustody();
@@ -435,12 +435,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     A pass that finalizes and publishes the record keeps its course, as before. The next pass
-        //◆               over the now published record concludes it and gives the course back.
+        //◆   Covers:     A pass that finalizes and publishes the record gives its course back. The next pass over
+        //◆               the now published record concludes it and gives that course back too.
         //◆   Excludes:   The real rows between the two passes. The second read is rescripted to the published
         //◆               record the first pass leaves.
         [Fact]
-        public void ReconcileExecution_KeepsTheSealingPassCourse_AndReleasesItOnTheNextConcludingPass()
+        public void ReconcileExecution_GivesTheSealingPassCourseBack_AndConcludesOnTheNextPass()
         {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
@@ -1126,7 +1126,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         [Fact]
-        public void ReconcileExecution_ReportsTheCoursesOwnOpenStanding_AndKeepsTheRetainedCustody()
+        public void ReconcileExecution_ReportsTheCoursesOwnOpenStanding_AndGivesTheUnopenedCourseBack()
         {
             var refusals = new[]
             {
@@ -1463,7 +1463,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ Scope:        Check each pass opens its own course once and gives it back, with a fresh source pair on each
         //◆               pass.
         [Fact]
-        public void ReconcileExecution_OpensItsCourseOnce_AndResumesThatAcceptedOpenOnEveryLaterPass()
+        public void ReconcileExecution_OpensItsCourseOnEachPass_AndFoldsAfreshAfterEachGiveBack()
         {
             var offers = new RecordCourseOffers();
             var custody = new RecoveryCustody();
@@ -2142,7 +2142,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆               of another birth, or no established host still gives the course back at the pass boundary.
         //◆   Excludes:   Any media claim. No self identity is established, so no attempt is named.
         [Fact]
-        public void ReconcileExecution_KeepsItsTenure_WhenTheLiveHandoffNamesAnotherTerminalOrHost()
+        public void ReconcileExecution_GivesItsTenureBack_WhenTheLiveHandoffNamesAnotherTerminalOrHost()
         {
             var host = new ParticipantIdentity(777, HostBirth, "runtime-host");
             var recycled = new ParticipantIdentity(777, FreshBirth, "runtime-host");
@@ -2188,7 +2188,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇   Choice:     Script a union that establishes no membership.
         //◇   Because:    The boundary follows reproducible custody, not the arm this pass took.
         [Fact]
-        public void ReconcileExecution_KeepsItsTenure_WhenItsOwnClosedJobMembershipIsNotEstablished()
+        public void ReconcileExecution_GivesItsTenureBack_WhenItsOwnClosedJobMembershipIsNotEstablished()
         {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();

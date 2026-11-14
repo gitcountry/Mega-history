@@ -44,8 +44,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             EncodeCalls++;
             VideoProcessingAnswer answer = _real.ProcessVideo(request, cancellation);
-            if (EncodeCalls != 1) return answer;
-            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
+            if (Expected != null || answer.Status != VideoProcessingStatus.Verified) return answer;
             Expected = answer.VerifiedOutput.Content;
             _relativePath = "videos/" + Path.GetFileName(request.ScratchLocator);
             _published = Path.Combine(_course.RootPath, request.Binding.ExecutionId.ToLowerInvariant(),
@@ -82,6 +81,11 @@ namespace Mega.Tests.CooperationGuarantees
                     HeldAnswer = verifying.GetAwaiter().GetResult();
                     Assert.Equal(VideoProcessingStatus.Pending, HeldAnswer.Status);
                     Assert.Equal(VideoPendingReason.NativeTail, HeldAnswer.Pending);
+                    //◆ Precondition: Keep the native open held until the request's cut has ended, as it was while
+                    //◆               the verifier waited out that cut.
+                    while ((left = request.Cut.Remaining(_course.Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
+                        > TimeSpan.Zero)
+                        Thread.Sleep(left);
                 }
                 finally
                 {

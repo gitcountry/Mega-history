@@ -35,6 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
         private const string HeldFramePath = "frames/held-recovered-1.jpg";
         private const int HeldPasses = 4;
         private const int ReleasedPasses = 3;
+        private static readonly TimeSpan PassCeiling = TimeSpan.FromMinutes(2);
 
         //◆ Invariant:    A retry of the rebuild must converge on one persisted Job per derived job, with no duplicate
         //◆               append.
@@ -47,12 +48,12 @@ namespace Mega.Tests.CooperationGuarantees
                 WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L));
 
                 IRecovery recovery = Worker(course, facts);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
                 VideoJob[] persisted = PersistedJobs(course, facts);
                 Assert.Single(persisted);
                 Assert.Equal(new[] { WindowId }, Names(persisted[0].WindowIds));
 
-                Owed(recovery, course);
+                OwedWithMedia(recovery, course, facts);
                 Assert.Equal(JobIds(persisted), JobIds(PersistedJobs(course, facts)));
 
                 Assert.Equal(ReconcileStatus.Settled,
@@ -72,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Overlapping(course, OverlappedId, 250L, 500L));
 
                 IRecovery recovery = Worker(course, facts);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
 
                 VideoJob[] persisted = PersistedJobs(course, facts);
                 Assert.Single(persisted);
@@ -96,7 +97,7 @@ namespace Mega.Tests.CooperationGuarantees
                 WriteWindowWithoutClosing(course, facts, Overlapping(course, WindowId, 100L, 600L));
 
                 IRecovery recovery = Worker(course, facts);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
 
                 Assert.Empty(PersistedJobs(course, facts));
                 Assert.Equal(ReconcileStatus.Settled,
@@ -126,14 +127,14 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Empty(PersistedJobs(course, facts));
 
                 IRecovery recovery = Worker(course, facts);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
                 //◆ BoundInference:
                 //◆   From:       The pass that closes this lost capture.
                 //◆   Warrants:   It reached a releasable branch over its own durable ending, so it returns
                 //◆               the record course on that pass and the following passes reacquire it.
                 Relinquished(recovery, course, facts);
-                Owed(recovery, course);
-                Owed(recovery, course);
+                OwedWithMedia(recovery, course, facts);
+                OwedWithMedia(recovery, course, facts);
                 RecordedEvidence closed = Assert.Single(PersistedRows(course, facts)
                     .FindAll(row => row.CaptureClosed != null));
                 Assert.Equal(CaptureClosureReason.LostOwner, closed.CaptureClosed.Reason);
@@ -173,7 +174,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(BoundaryObservationKind.ProcessNotPresent, loss.Observation);
                 Assert.Equal(course.Activation().Host.Pid, loss.Participant.Pid);
                 Assert.Equal(course.Activation().Host.StartTime, loss.Participant.StartTime);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
                 RecordedCommand terminal = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
                     row => row.Terminal != null));
                 Assert.Equal(TerminalOutcome.Interrupted, terminal.Terminal.Outcome);
@@ -213,10 +214,10 @@ namespace Mega.Tests.CooperationGuarantees
                 ReconcileAnswer retired = null;
                 try
                 {
-                    var cut = new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20));
-                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, null, cut),
-                        CancellationToken.None);
-                    Assert.Equal(1, observed.EncodeCalls);
+                    MonotonicCut cut = PassedUntil(recovery, course, () => observed.VerifyCalls > 0,
+                        () => new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20)));
+                    int encodes = observed.EncodeCalls;
+                    Assert.NotNull(observed.Expected);
                     Assert.Equal(1, observed.VerifyCalls);
                     Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
                     Assert.Equal(cut, observed.First.Cut);
@@ -224,10 +225,9 @@ namespace Mega.Tests.CooperationGuarantees
                     RecordedEvidenceRead before = ReadAcceptedEvidence(course, facts);
                     Assert.DoesNotContain(before.Rows, row => row.Artifact != null
                         || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
-                    recovery.ReconcileExecution(new ReconcileRequest(course.Binding, null, course.Cut()),
-                        CancellationToken.None);
-                    Assert.Equal(1, observed.EncodeCalls);
-                    Assert.Equal(2, observed.VerifyCalls);
+                    PassedUntil(recovery, course, () => Completed(ReadAcceptedEvidence(course, facts)), course.Cut);
+                    Assert.Equal(encodes, observed.EncodeCalls);
+                    Assert.True(observed.VerifyCalls > 1, "the held verification was never asked again");
                     Assert.Equal(observed.First.AttemptId, observed.Resumed.AttemptId);
                     Assert.Equal(observed.First.Job.JobId, observed.Resumed.Job.JobId);
                     Assert.Equal(observed.First.OutputRelativePath, observed.Resumed.OutputRelativePath);
@@ -259,6 +259,34 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(RecordReadStatus.End, read.EndStatus);
             Assert.Equal(ReaderCloseStatus.Retired, read.CloseStatus);
             return read;
+        }
+
+        private static bool Completed(RecordedEvidenceRead read)
+        {
+            foreach (RecordedEvidence row in read.Rows)
+                if (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed) return true;
+            return false;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case, as the caller that recovery answers one pass at a time.
+        //◆   Do:         Run passes, each on its own fresh cut, until the case's condition holds, and return the last
+        //◆               pass's cut. A real-time ceiling turns a course that never gets there into a failed case rather
+        //◆               than a hung run.
+        private static MonotonicCut PassedUntil(IRecovery recovery, ReadSelectionRecordCourse course,
+            Func<bool> reached, Func<MonotonicCut> cutOf)
+        {
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                MonotonicCut cut = cutOf();
+                ReconcileAnswer answer = recovery.ReconcileExecution(new ReconcileRequest(course.Binding, null, cut),
+                    CancellationToken.None);
+                if (reached()) return cut;
+                Assert.True(watch.Elapsed < PassCeiling, "the condition did not hold within the case's ceiling; the"
+                    + " last pass answered " + answer.Status + "/" + Pending(answer) + ": " + answer.Reason);
+                Thread.Sleep(10);
+            }
         }
 
 
@@ -333,7 +361,7 @@ namespace Mega.Tests.CooperationGuarantees
                 ExecutionFactsOffer facts = course.Records();
                 WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L));
                 IRecovery recovery = Worker(course, facts);
-                Owed(recovery, course);
+                Owed(recovery, course, facts);
 
                 RecordedCommand[] rows = PersistedCommands(course, facts);
                 RecordedCommand original = null;
@@ -358,7 +386,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                 //◆ Invariant:    The accepted terminal fences the outcome, so the next pass appends no new
                 //◆               ownership-end row.
-                Owed(recovery, course);
+                OwedWithMedia(recovery, course, facts);
                 RecordedCommand[] retried = PersistedCommands(course, facts);
                 RecordedCommand latched = Assert.Single(Array.FindAll(retried, row => row.Terminal != null));
                 Assert.Equal(ended.Lifecycle.Identity, latched.Lifecycle.Identity);
@@ -395,7 +423,7 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 Assert.Equal(1, closures);
                 Assert.Equal(1, handoffs);
-                Owed(recovery, course);
+                OwedWithMedia(recovery, course, facts);
                 Assert.Equal(retried.Length, PersistedCommands(course, facts).Length);
 
                 Assert.Equal(ReconcileStatus.Settled,
@@ -424,6 +452,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Reconciled(recovery, course, ReconcileStatus.Pending);
                 string scratch = Assert.Single(encoder.Wrote);
                 Assert.StartsWith(course.OwnedRoot, scratch, StringComparison.OrdinalIgnoreCase);
+                //◆ Precondition: Apply the encode answer on the pass after the one that asked for it once it had
+                //◆               given its course back.
+                Reconciled(recovery, course, ReconcileStatus.Pending);
+                Assert.Single(encoder.Wrote);
                 Assert.False(File.Exists(scratch), "the no-replace publication must have moved the scratch");
 
                 ContentBinding produced = ControlledEncoder.Binding(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 });
@@ -713,6 +745,9 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Empty(PersistedAbsences(course, facts));
 
                     clock.Arm(input);
+                    //◆ Precondition: Apply the output verification's answer on the pass after the one that asked for
+                    //◆               it once it had given its course back.
+                    Reconciled(first, course, ReconcileStatus.Pending);
                     Reconciled(first, course, ReconcileStatus.Expired);
                     Assert.True(clock.Lapsed);
                     Assert.False(File.Exists(input));
@@ -803,6 +838,9 @@ namespace Mega.Tests.CooperationGuarantees
                 RecordedCommand accepted = Assert.Single(Array.FindAll(PersistedCommands(course, facts),
                     row => row.Terminal != null));
                 Assert.Equal(Cause, accepted.Terminal.Basis.FactId);
+                Reconciled(original, course, ReconcileStatus.Pending);
+                //◆ Precondition: Apply the encode answer on the pass after the one that asked for it once it had
+                //◆               given its course back.
                 Reconciled(original, course, ReconcileStatus.Pending);
                 QualifiedArtifact durable = Assert.Single(PersistedArtifacts(course, facts));
                 JobProgress standing = Assert.Single(PersistedProgress(course, facts));
@@ -900,7 +938,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Overlapping(course, WindowId, 100L, 600L, ImmutableArray.Create(frame)));
 
             IRecovery rebuild = Worker(course, facts);
-            Owed(rebuild, course);
+            Owed(rebuild, course, facts);
             job = Assert.Single(PersistedJobs(course, facts));
             Assert.Equal(ReconcileStatus.Settled, rebuild.Retire(course.Cut(), CancellationToken.None).Status);
             Assert.Empty(rebuild.ReadRetainedBindings());
@@ -1158,7 +1196,7 @@ namespace Mega.Tests.CooperationGuarantees
                 WriteClosedCapture(course, facts, Overlapping(course, WindowId, 100L, 600L));
 
                 IRecovery rebuild = Worker(course, facts);
-                Owed(rebuild, course);
+                Owed(rebuild, course, facts);
                 VideoJob job = Assert.Single(PersistedJobs(course, facts));
                 Assert.Equal(ReconcileStatus.Settled,
                     rebuild.Retire(course.Cut(), CancellationToken.None).Status);
@@ -1238,6 +1276,9 @@ namespace Mega.Tests.CooperationGuarantees
                     Reconciled(recovery, course, ReconcileStatus.Pending);
                     JobProgress[] beforeVideo = PersistedProgress(course, facts);
                     Assert.Empty(beforeVideo);
+                    //◆ Precondition: Apply the encode answer on the pass after the one that asked for it once it had
+                    //◆               given its course back.
+                    Reconciled(recovery, course, ReconcileStatus.Pending);
                     ReconcileAnswer result = Reconciled(recovery, course, ReconcileStatus.Pending);
                     JobProgress[] rows = PersistedProgress(course, facts);
                     Assert.True(rows.Length == 1, "expected durable job progress: " + result.Reason + ", " + Pending(result));
@@ -1310,20 +1351,41 @@ namespace Mega.Tests.CooperationGuarantees
             return worker.Recovery;
         }
 
-        private static void Owed(IRecovery recovery, ReadSelectionRecordCourse course)
+        private static void Owed(IRecovery recovery, ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
         {
             ReconcileAnswer owed = Reconciled(recovery, course, ReconcileStatus.Pending);
-            Assert.True(owed.NativeCustodyOwed, "the real record course this pass opened must stay disclosed");
+            Assert.False(owed.NativeCustodyOwed,
+                "this pass gave its record course back, so it must disclose no remaining native custody");
+            GivenBack(course, facts);
         }
 
-        //◆ Precondition: Requires this record's own origin exclusion query, which establishes actual live
-        //◆               release and never infers it from readable files at a copied root.
+        //◆ BoundInference:
+        //◆   From:       Pending with NativeCustodyOwed from a pass that asked its job's media step after giving its
+        //◆               course back, then the origin's own deny-writer read acquiring.
+        //◆   Warrants:   The disclosed custody is that media attempt's, carried on an unopened course, not the record
+        //◆               writer's.
+        private static void OwedWithMedia(IRecovery recovery, ReadSelectionRecordCourse course,
+            ExecutionFactsOffer facts)
+        {
+            ReconcileAnswer owed = Reconciled(recovery, course, ReconcileStatus.Pending);
+            Assert.True(owed.NativeCustodyOwed,
+                "this pass holds the media attempt it asked after giving its course back, so it must disclose it");
+            GivenBack(course, facts);
+        }
+
         private static void Relinquished(IRecovery recovery, ReadSelectionRecordCourse course,
             ExecutionFactsOffer facts)
         {
             ReconcileAnswer given = Reconciled(recovery, course, ReconcileStatus.Pending);
             Assert.False(given.NativeCustodyOwed,
                 "this pass reached its releasable branch, so it must disclose no remaining native custody");
+            Assert.NotNull(GivenBack(course, facts).Handoff);
+        }
+
+        //◆ Precondition: Requires this record's own origin exclusion query, which establishes actual live
+        //◆               release and never infers it from readable files at a copied root.
+        private static ReleaseRead GivenBack(ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
+        {
             SourceRead sources = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
                 CancellationToken.None);
             Assert.True(sources.Status == RecordReadStatus.Read,
@@ -1331,7 +1393,7 @@ namespace Mega.Tests.CooperationGuarantees
             ReleaseRead exclusion = facts.Read.ReadReleasedHandoff(course.Binding, sources.Commands,
                 course.Cut(), CancellationToken.None);
             Assert.Equal(ReleaseReadStatus.WriterExcluded, exclusion.Status);
-            Assert.NotNull(exclusion.Handoff);
+            return exclusion;
         }
 
         private static ReconcileAnswer Reconciled(IRecovery recovery, ReadSelectionRecordCourse course,

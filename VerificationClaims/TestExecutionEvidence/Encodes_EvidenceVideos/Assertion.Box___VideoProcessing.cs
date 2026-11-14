@@ -51,7 +51,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             VideoRetirementStatus retirement;
             try
             {
-                answer = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                answer = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 ReadProduced(answer, out producedLength, out producedDigest);
                 framesRemain = File.Exists(job.FirstFramePath) && File.Exists(job.SecondFramePath);
             }
@@ -94,7 +95,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             {
                 deferred = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
                 deferredLeftNoScratch = !File.Exists(job.Request.ScratchLocator);
-                progressed = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                progressed = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 ReadProduced(progressed, out producedLength, out producedDigest);
             }
             finally
@@ -135,7 +137,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             bool secondFrameRemains = false;
             try
             {
-                answer = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                answer = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 scratchAbsent = !File.Exists(job.Request.ScratchLocator);
                 firstFrameRemains = File.Exists(job.FirstFramePath);
                 secondFrameRemains = File.Exists(job.SecondFramePath);
@@ -169,21 +172,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         [Fact]
         public void ProcessVideo_PendingNativeAttemptDoesNotBecomeAnotherExecutionsWork()
         {
+            var pause = new EncodesEvidenceVideosSetup.SlicePause();
             EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
-                TimeProvider.System,
-                EncodesEvidenceVideosSetup.Sequenced(EncodesEvidenceVideosSetup.ReadingAt(7.0),
-                    EncodesEvidenceVideosSetup.ReadingAt(96.0)),
-                TimeSpan.FromTicks(1));
+                TimeProvider.System, pause, TimeSpan.FromTicks(1));
             VideoProcessingAnswer paused = null;
             VideoProcessingAnswer foreignAnswer = null;
             VideoRetirementStatus retirement;
             bool ownScratchHeld = false;
             try
             {
-                paused = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                paused = EncodesEvidenceVideosSetup.Asked(() =>
+                {
+                    pause.Calling();
+                    return job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                });
                 ownScratchHeld = File.Exists(job.Request.ScratchLocator);
                 ProcessVideoRequest foreign = EncodesEvidenceVideosSetup.ForeignRequest(job, TimeProvider.System,
                     "exec-foreign-pending", "job-foreign-pending", "attempt-foreign");
+                pause.Calling();
                 foreignAnswer = job.Offer.Processing.ProcessVideo(foreign, CancellationToken.None);
             }
             finally
@@ -222,7 +228,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             VideoRetirementStatus retirement;
             try
             {
-                encoded = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                encoded = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 Assert.Equal(VideoProcessingStatus.Verified, encoded.Status);
                 string published = EncodesEvidenceVideosSetup.PublishCopy(job, relative,
                     encoded.VerifiedOutput.Locator);
@@ -234,7 +241,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
                 VideoVerificationRequest request = EncodesEvidenceVideosSetup.Verification(job, TimeProvider.System,
                     relative);
-                verified = job.Offer.Processing.VerifyExisting(request, CancellationToken.None);
+                verified = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.VerifyExisting(request, CancellationToken.None));
             }
             finally
             {
@@ -270,7 +278,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             VideoRetirementStatus retirement;
             try
             {
-                VideoProcessingAnswer encoded = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                VideoProcessingAnswer encoded = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 Assert.Equal(VideoProcessingStatus.Verified, encoded.Status);
                 string published = EncodesEvidenceVideosSetup.PublishCopy(job, relative,
                     encoded.VerifiedOutput.Locator);
@@ -289,12 +298,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
                 VideoVerificationRequest firstRequest = EncodesEvidenceVideosSetup.Verification(job,
                     TimeProvider.System, relative);
-                corrupted = job.Offer.Processing.VerifyExisting(firstRequest, CancellationToken.None);
+                corrupted = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.VerifyExisting(firstRequest, CancellationToken.None));
 
                 File.WriteAllBytes(published, original);
                 VideoVerificationRequest secondRequest = EncodesEvidenceVideosSetup.Verification(job,
                     TimeProvider.System, relative);
-                healthy = job.Offer.Processing.VerifyExisting(secondRequest, CancellationToken.None);
+                healthy = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.VerifyExisting(secondRequest, CancellationToken.None));
             }
             finally
             {
@@ -330,9 +341,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◇   Because:    The notification witnesses the actual native frame open while the call is held.
         //◆ BoundInference:
         //◆   From:       Retirement while the file open is held, followed by release and another retirement.
-        //◆   Warrants:   The first call reports Expired with the exact attempt still owed and the file present.
-        //◆               Releasing the hold lets the pending call return without certifying output. A later actual join
-        //◆               establishes retirement and allows cleanup.
+        //◆   Warrants:   The first call reports Expired with the exact attempt still owed and the file present. The
+        //◆               caller's ask after retirement began is refused, or answered busy where retirement met it
+        //◆               inside the attempt, without certifying output. A later actual join establishes retirement
+        //◆               and allows cleanup.
         //◇ CiteReliedOnFact:
         //◇   Source:     The real OS hold and this case's 2 s retirement cut.
         //◇   Fact:       The held native open stays blocked until the test closes the oplock. The elapsed cut explains
@@ -352,7 +364,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             bool framesKept = false;
             var worker = new Thread(() =>
             {
-                try { heldAnswer = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None); }
+                try
+                {
+                    heldAnswer = EncodesEvidenceVideosSetup.Asked(
+                        () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
+                }
                 catch (Exception failure) { heldFailure = failure; }
             });
             worker.IsBackground = true;
@@ -400,8 +416,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             Assert.NotNull(heldAnswer);
             Assert.NotEqual(VideoProcessingStatus.Verified, heldAnswer.Status);
-            Assert.Equal(VideoProcessingStatus.Busy, heldAnswer.Status);
-            Assert.Equal(VideoPendingReason.EncoderBusy, heldAnswer.Pending);
+            Assert.True((heldAnswer.Status == VideoProcessingStatus.Refused
+                    && heldAnswer.Pending == VideoPendingReason.None)
+                || (heldAnswer.Status == VideoProcessingStatus.Busy
+                    && heldAnswer.Pending == VideoPendingReason.EncoderBusy),
+                "the ask after retirement began answered " + heldAnswer.Status + "/" + heldAnswer.Pending);
             Assert.Null(heldAnswer.VerifiedOutput);
 
             Assert.Equal(VideoRetirementStatus.Retired, finalRetirement);
@@ -436,13 +455,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             string producedDigest = null;
             try
             {
-                ended = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                ended = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
                 scratchAbsent = !File.Exists(job.Request.ScratchLocator);
                 firstFrameRemains = File.Exists(job.FirstFramePath);
                 secondFrameRemains = File.Exists(job.SecondFramePath);
                 ProcessVideoRequest sibling = EncodesEvidenceVideosSetup.NeighbourRequest(job,
                     TimeProvider.System, "job-neighbour-nativebox06", "attempt-neighbour");
-                neighbour = job.Offer.Processing.ProcessVideo(sibling, CancellationToken.None);
+                neighbour = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(sibling, CancellationToken.None));
                 ReadProduced(neighbour, out producedLength, out producedDigest);
             }
             finally
@@ -522,10 +543,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
     public sealed class VideoProcessingPriorityBoxTest
     {
         //◆ BoundInference:
-        //◆   From:       An Above-Normal test host, a paused call that keeps its session, then a call that verifies on
-        //◆               it.
-        //◆   Warrants:   Native work ran with the host at Below-Normal during each call, and each call returned it to
-        //◆               its captured class, Above-Normal, not to Normal, including between the two calls on the kept
+        //◆   From:       An Above-Normal test host, a paused course that keeps its session, then a course that verifies
+        //◆               on it, each asked again while its native step still acts.
+        //◆   Warrants:   Native work ran with the host at Below-Normal during each ask, and each ask returned it to its
+        //◆               captured class, Above-Normal, not to Normal, including between the two courses on the kept
         //◆               session.
         //◆   LeavesOpen: The class inside a real worker process under load.
         //◇ JustifyNonobviousChoice:
@@ -535,11 +556,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         public void ProcessVideo_LowersAnAboveNormalHostDuringNativeWork_AndReturnsItToAboveNormalAroundAKeptSession()
         {
             ProcessPriorityClass original = CurrentClass();
+            var pause = new EncodesEvidenceVideosSetup.SlicePause();
             EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
-                TimeProvider.System,
-                EncodesEvidenceVideosSetup.Sequenced(EncodesEvidenceVideosSetup.ReadingAt(7.0),
-                    EncodesEvidenceVideosSetup.ReadingAt(96.0), EncodesEvidenceVideosSetup.ReadingAt(7.0)),
-                TimeSpan.FromTicks(1));
+                TimeProvider.System, pause, TimeSpan.FromTicks(1));
             VideoProcessingAnswer paused = null;
             VideoProcessingAnswer finished = null;
             Samples first = null;
@@ -551,11 +570,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             try
             {
                 SetClass(ProcessPriorityClass.AboveNormal);
-                first = Sampled(() => paused = job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
+                first = Sampled(() => paused = EncodesEvidenceVideosSetup.Asked(() =>
+                {
+                    pause.Calling();
+                    return job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None);
+                }));
                 between = CurrentClass();
                 sessionKept = File.Exists(job.Request.ScratchLocator);
-                second = Sampled(() => finished = job.Offer.Processing.ProcessVideo(job.Request,
-                    CancellationToken.None));
+                pause.Resume();
+                second = Sampled(() => finished = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None)));
                 after = CurrentClass();
             }
             finally
@@ -580,12 +604,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         }
 
         //◆ BoundInference:
-        //◆   From:       The case sets its own host to Below-Normal before one verifying call.
-        //◆   Warrants:   The host stayed at its captured class: no sample during or after the call saw any class but
+        //◆   From:       The case sets its own host to Below-Normal before asking one verifying course to its end.
+        //◆   Warrants:   The host stayed at its captured class: no sample during or after the asks saw any class but
         //◆               Below-Normal.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the host's class through the managed process object and put it back in a finally.
-        //◇   Because:    The class the call starts from is the condition under test, and no launcher option sets it.
+        //◇   Because:    The class the asks start from is the condition under test, and no launcher option sets it.
         [Fact]
         public void ProcessVideo_KeepsABelowNormalHostAtItsCapturedClass()
         {
@@ -599,8 +623,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             try
             {
                 SetClass(ProcessPriorityClass.BelowNormal);
-                samples = Sampled(() => answer = job.Offer.Processing.ProcessVideo(job.Request,
-                    CancellationToken.None));
+                samples = Sampled(() => answer = EncodesEvidenceVideosSetup.Asked(
+                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None)));
                 after = CurrentClass();
             }
             finally
