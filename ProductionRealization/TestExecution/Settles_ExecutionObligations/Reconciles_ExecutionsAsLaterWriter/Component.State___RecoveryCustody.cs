@@ -564,10 +564,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Invariant:    An observed both-closed answer is the only one that ends a tenure here. Any other
-        //◆               changes nothing but the owed-close fact, the entry is never swapped to null, and a
-        //◆               retained attempt is never lost. A concluded tenure that ends with no attempt leaves its
-        //◆               binding marked with the frame sweep owed.
+        //◆ Invariant:    An owed cursor refuses the close and changes nothing. Otherwise an observed both-closed answer
+        //◆               is the only one that ends a tenure here. Any other changes nothing but the owed-close fact,
+        //◆               except that a concluded tenure holding no attempt has its binding marked with the frame sweep
+        //◆               owed before the close answer is known; an existing marker is kept. The entry is never swapped
+        //◆               to null, and a retained attempt is never lost. A marker answers nothing while its entry is
+        //◆               still held.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own

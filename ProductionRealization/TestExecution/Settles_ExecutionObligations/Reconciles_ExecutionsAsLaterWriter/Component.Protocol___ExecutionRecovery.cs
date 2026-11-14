@@ -793,8 +793,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Actor:      Recovery.
         //◆   Do:         Complete the ending of an execution whose configured publication already stands, then answer
         //◆               Settled. With that ending complete and a named activation host the pass is concluded. Its
-        //◆               course is then released at the pass boundary with the frame sweep owed, unless an owed
-        //◆               cursor, a remembered closure or a held attempt keeps it.
+        //◆               course is then released at the pass boundary with the frame sweep owed, unless an owed cursor,
+        //◆               a remembered closure or a held attempt keeps it. A close that is not yet observed keeps it
+        //◆               held until a later pass confirms it.
         //◆ Scope:
         //◆   Covers:     The ending and participant disclosure that a finalized record owes until a pass concludes it.
         //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and
