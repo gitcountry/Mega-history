@@ -1748,6 +1748,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Make the page window's contents size the viewport: look up the window, then set its contents
         //◆               size, each owned, confirmed under the original cut and admitted again before the next
         //◆               submission. Code is null only when the size is set; nothing restores an earlier size.
+        //◆               The temporary session is detached only after its last submitted call settles, also when
+        //◆               that call or the session itself arrives after the helper returned.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     A contents size that cannot be confirmed fails the open or the viewport change.
         //◇   Because:    Evidence that silently lacks part of the page is worse than a session that says why it
@@ -1766,14 +1768,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (ended != Ended.Completed) return ended;
             Task<ICDPSession> session = Run(() => context.NewCDPSessionAsync(page));
             pending = session;
-            ended = Confirmed(session, cut, cancellation);
-            if (session.Status != TaskStatus.RanToCompletion || session.Result == null)
-            {
-                if (ended == Ended.Completed) code += ":" + Describe(session.Exception);
-                return ended;
-            }
             try
             {
+                ended = Confirmed(session, cut, cancellation);
+                if (session.Status != TaskStatus.RanToCompletion || session.Result == null)
+                {
+                    if (ended == Ended.Completed) code += ":" + Describe(session.Exception);
+                    return ended;
+                }
                 if (ended != Ended.Completed) return ended;
                 code = "contents-window";
                 Task<JsonElement?> window = Run(() => session.Result.SendAsync("Browser.getWindowForTarget"));
@@ -1782,30 +1784,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended != Ended.Completed) return ended;
                 JsonElement id;
                 int windowId;
-                if (window.Status != TaskStatus.RanToCompletion || !window.Result.HasValue
-                    || window.Result.Value.ValueKind != JsonValueKind.Object
-                    || !window.Result.Value.TryGetProperty("windowId", out id)
-                    || id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out windowId))
+                if (window.Status != TaskStatus.RanToCompletion || !window.Result.HasValue || window.Result.Value.ValueKind != JsonValueKind.Object
+                    || !window.Result.Value.TryGetProperty("windowId", out id) || id.ValueKind != JsonValueKind.Number || !id.TryGetInt32(out windowId))
                 {
-                    code += ":" + (window.Status == TaskStatus.RanToCompletion ? "no-window-id"
-                        : Describe(window.Exception));
+                    code += ":" + (window.Status == TaskStatus.RanToCompletion ? "no-window-id" : Describe(window.Exception));
                     return ended;
                 }
                 code = "contents-size";
-                var size = new Dictionary<string, object>
-                    { { "windowId", windowId }, { "width", width }, { "height", height } };
+                var size = new Dictionary<string, object> { { "windowId", windowId }, { "width", width }, { "height", height } };
                 Task<JsonElement?> sized = Run(() => session.Result.SendAsync("Browser.setContentsSize", size));
                 pending = sized;
                 ended = Confirmed(sized, cut, cancellation);
-                if (ended == Ended.Completed)
-                    code = sized.Status == TaskStatus.RanToCompletion ? null : code + ":" + Describe(sized.Exception);
+                if (ended == Ended.Completed) code = sized.Status == TaskStatus.RanToCompletion ? null : code + ":" + Describe(sized.Exception);
                 return ended;
             }
             finally
             {
-                bool retired;
-                lock (_gate) retired = _retired;
-                if (!retired) Run(() => session.Result.DetachAsync());
+                Own(pending.ContinueWith(last =>
+                {
+                    lock (_gate) if (_retired) return;
+                    if (session.Status == TaskStatus.RanToCompletion && session.Result != null) Run(() => session.Result.DetachAsync());
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
             }
         }
 
