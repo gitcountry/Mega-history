@@ -916,7 +916,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"match\":"); JStr(value.Match.ToString());
             Emit(",\"negated\":"); JBool(value.Negated);
             //◆ Invariant:    Render an expected-pattern vector only when the row states one. Keep its positional
-            //◆               alignment even when no cell was observed. Its absence is the exception to retained nulls.
+            //◆               alignment even when no cell was observed. Its absence is one of the two exceptions to
+            //◆               retained nulls.
             if (!value.ExpectedPatternFlags.IsDefault)
             {
                 Emit(",\"expectedPatternFlags\":[");
