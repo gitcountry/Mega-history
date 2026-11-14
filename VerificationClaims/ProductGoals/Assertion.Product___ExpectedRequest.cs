@@ -133,7 +133,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(PassedRow, run.Answers[2]);
                 Assert.StartsWith("__EXCEPTION__:", run.Answers[3]);
                 string firstLine = run.Answers[3].Split('\n')[0];
-                Assert.Contains("FailedStop: Expected HTTP status 201, observed 500.", firstLine);
+                Assert.Contains("FailedStop: expected HTTP status 201, observed 500", firstLine);
                 Assert.DoesNotContain(server.Origin, firstLine);
                 Assert.Equal("Released: Failed", run.Answers[5]);
                 Assert.True(run.Drained, run.Describe());
@@ -142,6 +142,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.DoesNotContain(requests, r => r.Path == "/after");
             }
         }
+
         //◇ CiteReliedOnFact:
         //◇   Source:     The served form page.
         //◇   Fact:       One click sends GET /api/save, POST /api/other and POST /api/save with a query and a body,

@@ -401,18 +401,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (detail.Stage == "status-differs" && result == ObjectiveResultKind.Failed
                 && cell.Observation == Disposition.Observed && HttpStatusNumber(cell.ProtectedObserved) != 0
                 && cell.ProtectedObserved != cell.ProtectedExpected)
-                return "Expected HTTP status " + cell.ProtectedExpected + ", observed " + cell.ProtectedObserved + ".";
+                return "expected HTTP status " + cell.ProtectedExpected + ", observed " + cell.ProtectedObserved;
             if (cell.ProtectedObserved != null) return null;
             if (request != null && detail.Stage == "not-observed" && result == ObjectiveResultKind.Failed
                 && cell.Observation == Disposition.Absent)
-                return "No matching request was observed before the window closed.";
+                return "no matching request was observed before the window closed";
             if (result != ObjectiveResultKind.Unobservable || cell.Observation != Disposition.Unavailable) return null;
-            if (check) return detail.Stage == "no-status" ? "The GET did not establish an HTTP status." : null;
+            if (check) return detail.Stage == "no-status" ? "the GET did not establish an HTTP status" : null;
             switch (detail.Stage)
             {
-                case "not-attributable": return "More than one request matched before the window closed.";
-                case "no-response": return "The matching request had no response before the window closed.";
-                case "not-closed": return "The request observation window was not confirmed closed.";
+                case "not-attributable": return "more than one request matched before the window closed";
+                case "no-response": return "the matching request had no response before the window closed";
+                case "not-closed": return "the request observation window was not confirmed closed";
                 default: return null;
             }
         }

@@ -227,17 +227,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             (bool Watching, string Stage, Disposition Disposition, string Observed, bool SameOperation, string Message)[] cases =
             {
                 (true, "status-differs", Disposition.Observed, "500", true,
-                    "Expected HTTP status 201, observed 500."),
+                    "expected HTTP status 201, observed 500"),
                 (true, "not-observed", Disposition.Absent, null, true,
-                    "No matching request was observed before the window closed."),
+                    "no matching request was observed before the window closed"),
                 (true, "not-attributable", Disposition.Unavailable, null, true,
-                    "More than one request matched before the window closed."),
+                    "more than one request matched before the window closed"),
                 (true, "no-response", Disposition.Unavailable, null, true,
-                    "The matching request had no response before the window closed."),
+                    "the matching request had no response before the window closed"),
                 (true, "not-closed", Disposition.Unavailable, null, true,
-                    "The request observation window was not confirmed closed."),
+                    "the request observation window was not confirmed closed"),
                 (false, "no-status", Disposition.Unavailable, null, true,
-                    "The GET did not establish an HTTP status."),
+                    "the GET did not establish an HTTP status"),
                 (true, "status-differs", Disposition.Observed, "private-header=500", true, fallback),
                 (true, "status-differs", Disposition.Observed, "500", false, fallback)
             };
