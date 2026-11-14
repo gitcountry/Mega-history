@@ -1,4 +1,4 @@
-//◆ Scope: Open one pinned real Chrome provider page on a loopback address and retire it with its owned Job.
+//◆ Scope: Open a pinned real Chrome provider page on loopback, retire it with its Job; keep such cases sequential.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,6 +8,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
@@ -83,7 +84,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             if (retired == null || retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
                 failures.Add("provider retirement answered " + (retired == null ? "nothing" : retired.Status + " with "
-                    + retired.CallbacksStillRunning + " callbacks"));
+                    + retired.CallbacksStillRunning + " callbacks") + " (" + Diagnosis() + ")");
             RetireOwnedStatus job = _launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None)
                 .Status;
             if (job != RetireOwnedStatus.Retired) failures.Add("Job retirement answered " + job);
@@ -104,5 +105,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             _launcher.Dispose();
             if (failures.Count != 0) throw new InvalidOperationException(string.Join("; ", failures));
         }
+
+        private string Diagnosis()
+        {
+            try { return Provider.ReadRetirementDiagnosis(); }
+            catch (Exception unread) { return "diagnosis unread: " + unread.Message; }
+        }
+    }
+
+    //◆ Precondition: Keep real Chrome provider startup sequential within one testhost because its SDK mutates
+    //◆               process-global environment.
+    [CollectionDefinition(Name)]
+    public sealed class RealChromeProviderCases
+    {
+        internal const string Name = "page-lifecycle real Chrome provider";
     }
 }

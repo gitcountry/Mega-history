@@ -208,6 +208,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆               the close point never closes the window. The next unwatched row has no window, and a new window
     //◆               counts only its own request and pairs only its own response.
     //◆   Excludes:   Verdict wording and result kinds, owned by RequestObservationLifecycleTest.
+    [Collection(RealChromeProviderCases.Name)]
     public sealed class RequestObservationProviderTest
     {
         private static readonly TimeSpan Budget = LoopbackProviderPage.Budget;

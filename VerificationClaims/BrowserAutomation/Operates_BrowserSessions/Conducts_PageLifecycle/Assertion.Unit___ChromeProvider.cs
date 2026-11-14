@@ -24,6 +24,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆   Covers:     Fresh pinned real Chrome and the arrangement’s own Job and profiles per case. Verify image hash;
     //◆               require provider and Job retirement and zero active members.
     //◆   Excludes:   Shipping B1 implementation proof.
+    [Collection(RealChromeProviderCases.Name)]
     public sealed class ChromeProviderUnitTest
     {
         private readonly ITestOutputHelper _output;
