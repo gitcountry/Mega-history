@@ -1,4 +1,4 @@
-//◆ Scope: Check ChromeProvider with pinned Chrome149 under an owned native test Job.
+//◆ Scope: Checks pinned Chrome startup, page actions and reads, diagnostics and provider retirement.
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;

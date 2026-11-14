@@ -1,4 +1,4 @@
-//◆ Scope: Adapt owned Chrome pages to Playwright CDP operations over the SDK connection.
+//◆ Scope: Owns browser launch, the shared SDK connection, page opening, session diagnostics and shutdown.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
