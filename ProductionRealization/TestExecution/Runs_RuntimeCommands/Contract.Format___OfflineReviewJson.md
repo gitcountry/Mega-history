@@ -163,14 +163,19 @@ other member, not suppressed by comparing the two prefixes. Only the stable
 `commands`/`evidence` pair binds a returned row, a continuation or a source check;
 `operationalCommands` binds none of them and never widens row pagination.
 
-A command admission's `meaning` ends `{...,readSelection,singleObservation,match,
-negated}`, and `readSelection` is `{kind,keyColumn,rowKey,columns,attributeName,
-probeValue,probeText}`. These name the query the row actually asked and the
-comparison its verdict was reached under, so a reviewed failure is attributable to
-a predicate rather than to a kind alone. Each is written always, null included, by
-the retained-null rule above: null is that row's own absence of the field, and a
-field a row's kind does not carry is null rather than suppressed. They are additive
-passive members and state no new schema version.
+A command admission's `meaning` continues
+`{...,readSelection,singleObservation,match,negated}` and then carries
+`expectedPatternFlags` only when the row states a pattern vector, and
+`readSelection` is
+`{kind,keyColumn,rowKey,keyElement,columns,attributeName,probeValue,probeText}`.
+`keyElement` is the selector text of a table row keyed by element and null for
+every other selection. These name the query the row actually asked and the
+comparison its verdict was reached under, so a reviewed failure is attributable
+to a predicate rather than to a kind alone. Each is written always, null included,
+by the retained-null rule above: null is that row's own absence of the field, and
+a field a row's kind does not carry is null rather than suppressed.
+`expectedPatternFlags` is the one exception: a row without a pattern vector omits
+it. They are additive passive members and state no new schema version.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.

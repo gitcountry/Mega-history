@@ -5,7 +5,7 @@ using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    A payload starts with version byte 6 and one tag byte, then exactly the fields listed here for
+    //◆ Invariant:    A payload starts with version byte 7 and one tag byte, then exactly the fields listed here for
     //◆               that tag. A changed wire format needs a new version. Value constructor order has no effect. A
     //◆               question mark denotes a presence byte (0 absent, 1 present). A bracketed condition states when a
     //◆               field is carried.
@@ -14,10 +14,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               Execution?(Binding), ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
     //◆               2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent,
     //◆               OperationTimeout?(TimeSpan), Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields,
-    //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a text
-    //◆               probe] ProbeValue, ProbeText), SingleObservationRequested, Match, Negated,
-    //◆               ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count)). Intent reaches
-    //◆               ReplaceText without adding another field.
+    //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a table
+    //◆               row] KeyElement, [Kind is a text probe] ProbeValue, ProbeText), SingleObservationRequested, Match,
+    //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count)). Intent
+    //◆               reaches ReplaceText without adding another field.
     //◆               3 End: Binding?(Binding), SupportedCompletionFailed.
     //◆               4 AwaitRelease: Binding?(Binding), TerminalIdentity.
     //◆               129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.
@@ -64,7 +64,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
         //◆ BoundInference:
-        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 6.
+        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 7.
         //◆   Warrants:   The header carries that reply kind. Other versions or tags return null.
         //◆   LeavesOpen: Whether the body is valid and matches the outstanding request.
         //◆ Duty:
