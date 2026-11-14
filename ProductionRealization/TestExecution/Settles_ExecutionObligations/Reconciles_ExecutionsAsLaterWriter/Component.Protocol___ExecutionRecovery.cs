@@ -2464,7 +2464,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
             //◆ Invariant:    A still artifact or gap authored and not yet accepted is written again exactly, before any
-            //◆               shortcut or new ask; only the record's acceptance releases its attempt.
+            //◆               shortcut or new ask; only the record's acceptance or definitive rejection releases its
+            //◆               attempt.
             QualifiedArtifact heldArtifact;
             GapFact heldGap;
             if (_custody.TryReadStill(binding, artifactId, out heldArtifact, out heldGap))
@@ -2551,22 +2552,30 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Recorded(binding, control, work, artifactId, null, gap, out appended, cut, cancellation);
         }
 
-        //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write, and only
-        //◆               the record's acceptance, Committed or Existing, releases that attempt; any other answer keeps
-        //◆               it, so the course is not given back and the same payload is written again.
+        //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write. The
+        //◆               record's acceptance, Committed or Existing, releases that attempt, and so does its definitive
+        //◆               rejection, which is answered as it came; any other answer keeps it, so the course is not given
+        //◆               back and the same payload is written again.
+        //◆ BoundInference:
+        //◆   From:       Conflict, or Refused for any fault but Busy, from the record for this exact payload.
+        //◆   Warrants:   The record rejected that payload, so the attempt to write it ends and its course may be
+        //◆               given back. Nothing is accepted in its place.
         private ReconcileAnswer Recorded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
             string artifactId, QualifiedArtifact artifact, GapFact gap, out bool appended, MonotonicCut cut,
             CancellationToken cancellation)
         {
             appended = false;
             _custody.RememberPending(binding, control, artifactId, artifact, null, gap);
-            ReconcileAnswer refused = artifact != null
-                ? Append(work.RecordArtifact(artifact, cut, cancellation), "this execution's qualified still artifact")
-                : Append(work.RecordGap(gap, cut, cancellation), "this execution's unqualifiable still gap");
-            if (refused != null) return refused;
+            FactWriteAnswer written = artifact != null ? work.RecordArtifact(artifact, cut, cancellation)
+                : work.RecordGap(gap, cut, cancellation);
+            ReconcileAnswer refused = Append(written, artifact != null ? "this execution's qualified still artifact"
+                : "this execution's unqualifiable still gap");
+            if (refused != null && (written == null || (written.Status != FactWriteStatus.Conflict
+                && (written.Status != FactWriteStatus.Refused || written.Fault == RecordFault.Busy))))
+                return refused;
             _custody.ReleaseAttempt(binding, control, artifactId);
-            appended = true;
-            return null;
+            appended = refused == null;
+            return refused;
         }
 
         //◆ Invariant:    Accepted media is terminal only at Completed or Irrecoverable for a job, or at a qualified
