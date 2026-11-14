@@ -552,8 +552,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               RuntimeCommandEntry own. A real stalled read: the cursor's close is held by the substitute.
         //◇ CiteReliedOnFact:
         //◇   Source:     WorkerCourse.Drain, ProcessExit.AwaitRetirement and RuntimeCommandEntry.RunWorker.
-        //◇   Fact:       A whole trustworthy census with blocked work and none pending ends the sweeps Unavailable.
-        //◇               Recovery retirement Settled without native custody then lets the worker exit with code 1.
+        //◇   Fact:       The case proves the writer was held, is excluded after retirement, the exact video and
+        //◇               frames stay owed, and a later composed worker finishes both courses. The worker's exit code 1
+        //◇               is traced from the source (WorkerCourse returns Unavailable for a complete trustworthy
+        //◇               blocked census with nothing pending; RunWorker waits for ProcessExit in its finally and
+        //◇               returns 1 when the drain was Unavailable and every owner's retirement completed without a
+        //◇               confirmed retirement failure, which includes owners beyond the two exercised here). It is
+        //◇               not a measured process exit.
         [Fact]
         public void Recovery_LeavesAnOwedReadCursorToRetirement_ThenALaterWorkerFinishesBothCourses()
         {
