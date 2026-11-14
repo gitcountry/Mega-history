@@ -41,6 +41,7 @@ namespace Mega.Tests.CooperationGuarantees
         private const long WindowFromTick = 0L;
         private const long SecondFrameTick = 1250000L;
         private const long WindowToTick = 2500000L;
+        private static readonly TimeSpan AskCeiling = TimeSpan.FromMinutes(1);
 
         private readonly string _scratchRoot;
         private readonly long _maxVideoBytes;
@@ -181,6 +182,26 @@ namespace Mega.Tests.CooperationGuarantees
             //◆   Warrants:   The authored course has established no observed source loss.
             return new ProcessVideoRequest(binding, job, windows, ImmutableArray<MissingExtent>.Empty,
                 Specification, Capture, Admission, attemptId, ScratchLocator(attemptId), cut);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case, as the caller the offer answers at once.
+        //◆   Do:         Ask the same encode again while it answers that its native step still acts, and return the
+        //◆               first other answer. A real-time ceiling turns a step that never answers into a failed case
+        //◆               rather than a hung run.
+        internal VideoProcessingAnswer Encoded(ProcessVideoRequest request)
+        {
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                VideoProcessingAnswer answer = Processing.ProcessVideo(request, CancellationToken.None);
+                if (answer == null || answer.Status != VideoProcessingStatus.Pending
+                    || answer.Pending != VideoPendingReason.NativeTail)
+                    return answer;
+                if (watch.Elapsed > AskCeiling)
+                    throw new TimeoutException("the offer answered NativeTail for longer than the case's ceiling");
+                Thread.Sleep(2);
+            }
         }
 
         internal string ScratchLocator(string attemptId)

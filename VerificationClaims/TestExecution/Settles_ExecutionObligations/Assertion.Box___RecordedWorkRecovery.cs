@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               finalized Record's refusal of a recovered capture closure its visible Evidence lost. The
     //◆               concluded case checks a course given back while its worker lives and swept at retirement.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
-    public sealed class RecordedWorkRecoveryTest
+    public sealed partial class RecordedWorkRecoveryTest
     {
         private const long MaximumRowBytes = 256 * 1024;
         private const string WindowId = "window-held-course";
@@ -118,19 +118,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     TaskCreationOptions.LongRunning);
                 Assert.True(healthyPass.Wait(ProgressBound),
                     "B's recovery did not return within " + ProgressBound + " while A's open was held");
-                PendingWithCustody("B", healthyAnswer);
+                PendingGivenBack("B", healthyAnswer);
                 Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(healthyRecord, root, healthy)).WindowIds));
 
                 Assert.False(heldPass.Wait(Quiet), "A's held recovery pass returned before its hold was released");
-                string[] retained = Executions(recovery.ReadRetainedBindings());
-                Assert.Equal(2, retained.Length);
-                Assert.Contains(held.ExecutionId, retained);
-                Assert.Contains(healthy.ExecutionId, retained);
+                Assert.Equal(new[] { held.ExecutionId }, Executions(recovery.ReadRetainedBindings()));
 
                 hold.Close();
                 hold = null;
                 Assert.True(heldPass.Wait(JoinBound), "A's recovery pass did not return after its hold was released");
-                PendingWithCustody("A", heldAnswer);
+                PendingGivenBack("A", heldAnswer);
                 Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(heldRecord, root, held)).WindowIds));
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
                 retired = true;
@@ -165,7 +162,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Scope:
         //◆   Covers:     Exercise the real dispatcher, recovery, custody, Record, and no-replace publication with
         //◆               scripted media. The ended answer frees only this course's reservation. Its same-execution
-        //◆               sibling completes in the same pass, while an independent execution progresses on a later page.
+        //◆               sibling is asked on the pass that applies that answer and completes on the next, while an
+        //◆               independent execution progresses on a later page.
         //◆   Excludes:   A real encode, observed host stamps and a joined Fact spanning real GDI+ refusal and
         //◆               dispatcher release.
         //◆ BoundInference:
@@ -189,7 +187,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 //◇   Because:    The script is pinned to accepted identities rather than media request order.
                 DispatchSummary first = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, first.Standing);
-                Assert.True(first.NativeCustodyOwed);
+                Assert.False(first.NativeCustodyOwed);
                 Assert.Empty(prepared.Media.Asked);
                 VideoJob[] jobs = JobsOf(prepared.TargetRecord, prepared.Root, prepared.Target);
                 Assert.Equal(2, jobs.Length);
@@ -199,19 +197,30 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 prepared.Media.Ends(prepared.Target, ended, VideoPendingReason.AttemptEnded,
                     CleanupOutcome.Removed);
 
+                DispatchSummary asking = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, asking.Standing);
+                Assert.True(asking.NativeCustodyOwed, "the asking sweep disclosed no custody over "
+                    + asking.Visited + " execution(s), complete=" + asking.TraversalComplete);
+                Assert.Equal(new[] { ended }, AskedOf(prepared.Media, prepared.Target).ToArray());
+                Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+
                 DispatchSummary second = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, second.Standing);
-                Assert.True(second.NativeCustodyOwed);
-                Assert.True(prepared.Media.Asked.Count == 2, "the sibling job of this same execution was not"
-                    + " asked on the pass that ended the first attempt: " + prepared.Media.Asked.Count
+                Assert.True(second.NativeCustodyOwed, "the sibling-asking sweep disclosed no custody over "
+                    + second.Visited + " execution(s), complete=" + second.TraversalComplete);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Count only this execution's own requests, by execution identity and JobId.
+                //◇   Because:    The later-page execution's first job shares the ended job's ID.
+                List<ProcessVideoRequest> own = RequestsOf(prepared.Media, prepared.Target);
+                Assert.True(own.Count == 2, "the sibling job of this same execution was not"
+                    + " asked on the pass that applied the ended attempt: " + own.Count
                     + " media request(s), the pass answered " + second.Standing + " over " + second.Visited
                     + " execution(s)");
-                Assert.Equal(new[] { ended, sibling }, AskedJobs(prepared.Media));
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Assert execution identity alongside both JobIds.
-                //◇   Because:    The later-page execution's first job shares the ended job's ID.
-                Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[0].Binding.ExecutionId);
-                Assert.Equal(prepared.Target.ExecutionId, prepared.Media.Asked[1].Binding.ExecutionId);
+                Assert.Equal(new[] { ended, sibling }, AskedOf(prepared.Media, prepared.Target).ToArray());
+                Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+
+                DispatchSummary completing = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, completing.Standing);
                 JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
                     prepared.Target));
                 Assert.Equal(sibling, completed.JobId);
@@ -227,16 +236,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
                 Assert.Single(JobsOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
-                Assert.True(second.TraversalComplete);
+                Assert.True(asking.TraversalComplete, "the second sweep did not complete its traversal");
 
                 Swept(prepared);
-                Assert.Equal(3, prepared.Media.Asked.Count);
-                Assert.Equal(ended, prepared.Media.Asked[2].Job.JobId);
-                Assert.Equal(prepared.Media.Asked[0].AttemptId, prepared.Media.Asked[2].AttemptId);
-                Assert.Equal(prepared.Media.Asked[0].ScratchLocator, prepared.Media.Asked[2].ScratchLocator);
+                own = RequestsOf(prepared.Media, prepared.Target);
+                Assert.True(own.Count == 3, "this execution's own media requests: "
+                    + string.Join(", ", AskedOf(prepared.Media, prepared.Target)));
+                Assert.Equal(ended, own[2].Job.JobId);
+                Assert.Equal(own[0].AttemptId, own[2].AttemptId);
+                Assert.Equal(own[0].ScratchLocator, own[2].ScratchLocator);
                 Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
-                Swept(prepared);
+                for (int sweep = 0; sweep < 4
+                    && ProgressOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage).Length == 0; sweep++)
+                    Swept(prepared);
                 JobProgress later = Assert.Single(ProgressOf(prepared.LaterRecord, prepared.Root,
                     prepared.LaterPage));
                 Assert.Equal(JobStanding.Completed, later.Standing);
@@ -287,11 +300,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
                 //◆ BoundInference:
-                //◆   From:       Busy on the origin's own file after this exact pass.
-                //◆   Warrants:   An unestablished completeness assessment alone keeps this course. This
+                //◆   From:       WriterExcluded on the origin's own file after this exact pass.
+                //◆   Warrants:   An unestablished completeness assessment no longer keeps this course. This
                 //◆               pass folded its own ending, appended nothing and asked media for the
-                //◆               same retained tail as the releasing case, and still gave nothing back.
-                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
+                //◆               same retained tail, and gave the course back with its attempt kept.
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
 
                 Swept(prepared);
                 Assert.Equal(2, prepared.Media.Asked.Count);
@@ -338,7 +351,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer record = Departed(root, binding, producers, out _);
-                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                RecordReplies replies = null;
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"),
+                    real => replies = new RecordReplies(real));
                 ILiveHandoff observer = Observer(record, binding);
 
                 //◆ BoundInference:
@@ -350,18 +365,30 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(SettlementStatus.Owed, unbound.Status);
                 Assert.Equal(SettlementBlocker.HandoffNotBound, Assert.Single(unbound.Blockers));
 
+                SettlementAnswer held = null;
+                replies.Closing = () =>
+                {
+                    replies.Closing = null;
+                    held = observer.ReadSettlement(Settlement(binding, null), CancellationToken.None);
+                };
                 ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
-                PendingWithCustody("the stranded execution", first);
+                PendingGivenBack("the stranded execution", first);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
                 Assert.Empty(HandoffsOf(record, root, binding));
-                Assert.Single(recovery.ReadRetainedBindings());
+                Assert.Empty(recovery.ReadRetainedBindings());
                 //◆ BoundInference:
-                //◆   From:       OriginWriterBusy while this worker's own pass holds that exact file.
+                //◆   From:       OriginWriterBusy while this worker's own pass holds that exact file, read
+                //◆               just before that pass closes it.
                 //◆   Warrants:   The gate names the present holder rather than a host that may still write.
-                SettlementAnswer held = observer.ReadSettlement(Settlement(binding, null), CancellationToken.None);
+                Assert.NotNull(held);
                 Assert.Equal(SettlementStatus.Owed, held.Status);
                 Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(held.Blockers));
+                //◆ BoundInference:
+                //◆   From:       HandoffNotBound after that pass gave the course back.
+                //◆   Warrants:   The first boundary alone does not free the runner; the handoff still has to bind.
+                Assert.Equal(SettlementBlocker.HandoffNotBound,
+                    Unsettled(observer, Settlement(binding, null)));
 
                 ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
@@ -462,16 +489,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, true);
-                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                RecordReplies replies = null;
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"),
+                    real => replies = new RecordReplies(real));
                 ILiveHandoff observer = Observer(record, binding);
                 string terminal = TerminalOf(record, root, binding).Identity;
                 Discharged(observer, Settlement(binding, terminal));
 
+                SettlementAnswer inside = null;
+                replies.Closing = () =>
+                {
+                    replies.Closing = null;
+                    inside = observer.ReadSettlement(Settlement(binding, terminal), CancellationToken.None);
+                };
                 ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
-                PendingWithCustody("the live-ended execution", first);
+                PendingGivenBack("the live-ended execution", first);
                 Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
-                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, BusyBlocker(inside));
+                Discharged(observer, Settlement(binding, terminal));
 
                 ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
@@ -495,10 +531,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Covers:     While a pass is inside its synchronous media call the live-handed-off course stays really
-        //◆               busy. When that call answers a native tail the pass still gives the course back at its
-        //◆               boundary: the binding stays retained, its custody is disclosed, and the next encode names
-        //◆               the same attempt and scratch locator on the reopened course.
+        //◆   Covers:     A pass keeps the live-handed-off course really busy until its boundary and gives it back
+        //◆               before its synchronous media call, so that call runs with the course discharged. When it
+        //◆               answers a native tail the binding stays retained, its custody is disclosed, and the next
+        //◆               encode names the same attempt and scratch locator on the reopened course.
         //◆   Excludes:   A real encode. Only the media answers and the call's duration are scripted.
         [Fact]
         public void Recovery_GivesTheLiveHandedOffCourseBackAndKeepsItsRetainedAttempt_WhileThatAttemptsNativeTailIsPending()
@@ -515,12 +551,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, true);
-                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media);
+                RecordReplies replies = null;
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media,
+                    real => replies = new RecordReplies(real));
                 ILiveHandoff observer = Observer(record, binding);
                 string terminal = TerminalOf(record, root, binding).Identity;
+                SettlementAnswer inside = null;
+                replies.Closing = () =>
+                {
+                    replies.Closing = null;
+                    inside = observer.ReadSettlement(Settlement(binding, terminal), CancellationToken.None);
+                };
                 PendingWithCustody("the live-ended execution", recovery.ReconcileExecution(
                     new ReconcileRequest(binding, null, Cut()), CancellationToken.None));
-                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, BusyBlocker(inside));
+                Discharged(observer, Settlement(binding, terminal));
 
                 media.HoldNext();
                 IRecovery subject = recovery;
@@ -528,9 +573,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     CancellationToken.None));
                 Assert.True(media.AwaitEntered(JoinBound), "the second pass never entered its media call");
                 //◆ BoundInference:
-                //◆   From:       OriginWriterBusy while the pass is inside its media call.
-                //◆   Warrants:   No boundary, and so no release, is reached while a media call owns the pass.
-                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+                //◆   From:       Discharged while the pass is inside its media call.
+                //◆   Warrants:   The pass reached its boundary and gave the course back before it asked media.
+                Discharged(observer, Settlement(binding, terminal));
                 media.Release();
                 Assert.True(pass.Wait(JoinBound), "the second pass did not return after its media call ended");
                 ReconcileAnswer second = pass.Result;
@@ -599,12 +644,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Null(torn.Evidence);
                 Assert.Equal(accepted.Commands.ChainDigest, torn.Commands.ChainDigest);
 
-                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                RecordReplies replies = null;
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"),
+                    real => replies = new RecordReplies(real));
+                ReleaseRead inside = null;
+                replies.Closing = () =>
+                {
+                    replies.Closing = null;
+                    inside = record.Read.ReadReleasedHandoff(binding, accepted.Commands, Cut(),
+                        CancellationToken.None);
+                };
                 ReconcileAnswer repaired = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(repaired.Status == ReconcileStatus.Pending,
                     "the torn-tail pass answered " + repaired.Status + ": " + repaired.Reason);
-                Assert.True(repaired.NativeCustodyOwed);
+                Assert.False(repaired.NativeCustodyOwed);
+                Assert.True(inside != null && inside.Status == ReleaseReadStatus.Busy, "inside the repair pass the"
+                    + " origin's exclusion read answered " + (inside == null ? "nothing" : inside.Status.ToString()));
                 SourceRead readback = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, readback.Status);
                 Assert.Equal(accepted.Commands.End, readback.Commands.End);
@@ -617,8 +673,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     Assert.Equal(acceptedBytes.LongLength, stream.Length);
                     Assert.Equal<byte>(acceptedBytes, reader.ReadBytes(acceptedBytes.Length));
                 }
-                Assert.Equal(ReleaseReadStatus.Busy, record.Read.ReadReleasedHandoff(binding,
-                    readback.Commands, Cut(), CancellationToken.None).Status);
+                ReleaseRead givenBack = record.Read.ReadReleasedHandoff(binding, readback.Commands, Cut(),
+                    CancellationToken.None);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, givenBack.Status);
+                Assert.Null(givenBack.Handoff);
                 Assert.Empty(HandoffsOf(record, root, binding));
 
                 ReconcileAnswer continued = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
@@ -777,6 +835,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return answer.Blockers[0];
         }
 
+        //◆ Invariant:    Reads the one blocker of an answer a case took inside a pass, where no assertion may throw.
+        private static SettlementBlocker BusyBlocker(SettlementAnswer answer)
+        {
+            Assert.True(answer != null, "no settlement was read inside the pass");
+            Assert.True(answer.Status == SettlementStatus.Owed && !answer.Blockers.IsDefault
+                && answer.Blockers.Length == 1, "inside the pass the release observer answered " + answer.Status
+                    + " with " + (answer.Blockers.IsDefault ? 0 : answer.Blockers.Length) + " blockers");
+            return answer.Blockers[0];
+        }
+
         private static void Discharged(ILiveHandoff observer, SettlementRequest request)
         {
             SettlementAnswer answer = observer.ReadSettlement(request, CancellationToken.None);
@@ -788,8 +856,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Scope:
         //◆   Covers:     A retained attempt crosses this course's own tenure boundary: the next encode carries
         //◆               the same attempt id and scratch locator, and on that reopened course the ended
-        //◆               session frees the slot so the sibling publishes its own bytes and reaches Completed
-        //◆               on that same pass, with nothing terminal recorded for the retained job.
+        //◆               session frees the slot so the sibling is asked on that same pass, then publishes its
+        //◆               own bytes and reaches Completed on the next, with nothing terminal recorded for the
+        //◆               retained job.
         //◆   Excludes:   A real encode. Only the media answers are scripted.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the close and the reopen on the origin's own file, and key the media port on
@@ -803,17 +872,27 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             //◆ Precondition: This case alone needs an established completeness assessment, because the
             //◆               releasable materialization arm stands behind that gate. Its coverage is still
             //◆               Owed, so this arrangement claims no finished materialization and no seal.
-            TwoJobRoot prepared = Prepared(new AssessedCompleteness());
+            RecordReplies replies = null;
+            TwoJobRoot prepared = Prepared(new AssessedCompleteness(), real => replies = new RecordReplies(real));
             bool retired = false;
             try
             {
+                ReleaseRead inside = null;
+                replies.Closing = () =>
+                {
+                    replies.Closing = null;
+                    inside = Exclusion(prepared);
+                };
                 Swept(prepared);
                 VideoJob[] jobs = JobsOf(prepared.TargetRecord, prepared.Root, prepared.Target);
                 Assert.Equal(2, jobs.Length);
                 string retainedJob = JobNaming(jobs, FirstWindowId);
                 string sibling = JobNaming(jobs, SecondWindowId);
-                //◆ Invariant:    A writer holds the origin's own Commands file while a pass owns the course.
-                Assert.Equal(ReleaseReadStatus.Busy, Exclusion(prepared).Status);
+                //◆ Invariant:    A writer holds the origin's own Commands file while a pass owns the course, up to
+                //◆               its boundary close.
+                Assert.True(inside != null && inside.Status == ReleaseReadStatus.Busy, "inside the first pass the"
+                    + " origin's exclusion read answered " + (inside == null ? "nothing" : inside.Status.ToString()));
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
 
                 prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.NativeTail,
                     CleanupOutcome.Remaining);
@@ -832,16 +911,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
                 prepared.Media.Ends(prepared.Target, retainedJob, VideoPendingReason.AttemptEnded,
                     CleanupOutcome.Removed);
+                DispatchSummary reasked = Swept(prepared);
+                Assert.Equal(DispatchStanding.Pending, reasked.Standing);
+                List<ProcessVideoRequest> own = RequestsOf(prepared.Media, prepared.Target);
+                Assert.True(own.Count == 2, "this execution's own media requests: "
+                    + string.Join(", ", AskedOf(prepared.Media, prepared.Target)));
+                Assert.Equal(retainedJob, own[1].Job.JobId);
+                Assert.Equal(own[0].AttemptId, own[1].AttemptId);
+                Assert.Equal(own[0].ScratchLocator, own[1].ScratchLocator);
+
                 DispatchSummary third = Swept(prepared);
                 Assert.Equal(DispatchStanding.Pending, third.Standing);
-                Assert.True(prepared.Media.Asked.Count == 3, "the sibling job of this same execution was not"
-                    + " asked on the reopened course's pass that ended the retained attempt: "
-                    + prepared.Media.Asked.Count + " media request(s), the pass answered " + third.Standing);
-                Assert.Equal(retainedJob, prepared.Media.Asked[1].Job.JobId);
-                Assert.Equal(sibling, prepared.Media.Asked[2].Job.JobId);
-                Assert.Equal(prepared.Media.Asked[0].AttemptId, prepared.Media.Asked[1].AttemptId);
-                Assert.Equal(prepared.Media.Asked[0].ScratchLocator, prepared.Media.Asked[1].ScratchLocator);
+                own = RequestsOf(prepared.Media, prepared.Target);
+                Assert.True(own.Count == 3, "the sibling job of this same execution was not"
+                    + " asked on the reopened course's pass that applied the ended retained attempt: "
+                    + own.Count + " media request(s), the pass answered " + third.Standing);
+                Assert.Equal(sibling, own[2].Job.JobId);
+                Assert.Empty(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
+                Swept(prepared);
                 JobProgress completed = Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root,
                     prepared.Target));
                 Assert.Equal(sibling, completed.JobId);
@@ -1033,6 +1121,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(encoded.Status == ReconcileStatus.Pending,
                     "the encoding pass answered " + encoded.Status + ": " + encoded.Reason);
                 Assert.Single(encoding.Asked);
+                ReconcileAnswer applied = finalizing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
+                    CancellationToken.None);
+                Assert.True(applied.Status == ReconcileStatus.Pending,
+                    "the pass applying the encode answered " + applied.Status + ": " + applied.Reason);
+                Assert.Single(encoding.Asked);
                 ReconcileAnswer sealedOnly = finalizing.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(sealedOnly.Status == ReconcileStatus.Pending
@@ -1112,10 +1205,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         //◆ Scope:
         //◆   Covers:     A Succeeded execution whose closed capture promised no frame, with no video owed and one
-        //◆               frame file it never accepted. The pass that seals its record keeps the course, so the
-        //◆               release observer reads its writer busy. The next pass concludes it and gives the course back
-        //◆               while this worker's recovery is still alive and unretired: the observer, asked for the exact
-        //◆               activation host and accepted terminal, answers Discharged, and no frame has been removed.
+        //◆               frame file it never accepted. The pass that seals its record holds the course up to its
+        //◆               boundary, where the release observer reads its writer busy, and gives it back there. The next
+        //◆               pass concludes it and gives its course back while this worker's recovery is still alive and
+        //◆               unretired: the observer, asked for the exact activation host and accepted terminal, answers
+        //◆               Discharged, and no frame has been removed.
         //◆               Retirement then leaves the frames folder with no frame, since none was promised.
         //◆   Excludes:   Promised stills and windows, a real encode, a killed owner and the worker process's own exit.
         [Fact]
@@ -1135,22 +1229,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 string unpromised = Path.Combine(frames, "frame-unpromised-concluded.jpg");
                 ExecutionFactsOffer record = SucceededLeavingAFrame(root, binding, producers, unpromised);
-                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media);
+                RecordReplies replies = null;
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media,
+                    real => replies = new RecordReplies(real));
                 ILiveHandoff observer = Observer(record, binding);
+                string terminal = TerminalOf(record, root, binding).Identity;
+                SettlementAnswer inside = null;
+                replies.Closing = () => inside = observer.ReadSettlement(Settlement(binding, terminal),
+                    CancellationToken.None);
                 ReconcileAnswer sealing = null;
                 for (int at = 0; at < 8 && (sealing == null || sealing.Status == ReconcileStatus.Pending); at++)
                     sealing = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                         CancellationToken.None);
-                Assert.True(sealing.Status == ReconcileStatus.Settled && sealing.NativeCustodyOwed,
+                replies.Closing = null;
+                Assert.True(sealing.Status == ReconcileStatus.Settled && !sealing.NativeCustodyOwed,
                     "the sealing pass answered " + sealing.Status + ", NativeCustodyOwed="
                         + sealing.NativeCustodyOwed + ": " + sealing.Reason);
                 Assert.Empty(media.Asked);
-                string terminal = TerminalOf(record, root, binding).Identity;
                 //◆ BoundInference:
-                //◆   From:       OriginWriterBusy after the pass that sealed the record.
-                //◆   Warrants:   That pass kept its course: the hold a settled pass kept before a concluded one gave
-                //◆               its course back.
-                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+                //◆   From:       OriginWriterBusy inside the pass that sealed the record, just before its boundary
+                //◆               close.
+                //◆   Warrants:   That pass held its course until its boundary, and gave it back there.
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, BusyBlocker(inside));
+                Assert.Empty(recovery.ReadRetainedBindings());
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, record.Read.ReadReleasedHandoff(binding,
+                    record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Commands, Cut(),
+                    CancellationToken.None).Status);
 
                 ReconcileAnswer concluded = recovery.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
@@ -1230,7 +1334,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, null, Cut()),
                     CancellationToken.None);
                 Assert.True(refused.Status == ReconcileStatus.Refused, refused.Status + ": " + refused.Reason);
-                Assert.True(refused.NativeCustodyOwed);
+                Assert.False(refused.NativeCustodyOwed);
+                Assert.Empty(fresh.ReadRetainedBindings());
+                //◆ BoundInference:
+                //◆   From:       WriterExcluded on the origin's own file right after the refused pass.
+                //◆   Warrants:   The pass gave its course back at its own boundary.
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, record.Read.ReadReleasedHandoff(binding,
+                    published.Commands, Cut(), CancellationToken.None).Status);
                 Assert.Contains("did not accept the recovered capture closure", refused.Reason);
                 Assert.Equal(windowEnd, new FileInfo(evidencePath).Length);
                 Assert.Equal(published.Commands.End,
@@ -1315,11 +1425,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               publication destination, which a pass needs to reach its materialization and
         //◆               publication arms at all.
         //◆   Excludes:   Everything the plain overload already excludes.
-        private static IRecovery Worker(StorageRoot root, string rootPath, string destination)
+        private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
+            Func<IRecordCourseFactory, IRecordCourseFactory> courses = null)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             var options = new WorkerOptions(root, rootPath, 16, destination, TimeProvider.System);
-            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, facts.Read,
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options,
+                courses == null ? facts.Courses : courses(facts.Courses), facts.Read,
                 facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), new UnstartedEncoder(),
                 new UnstartedVideoRetirement(), new UnstartedQualification(),
@@ -1336,11 +1448,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆   Excludes:   Real encoding beyond what the supplied media port answers, qualification, native video and
         //◆               qualification retirement, and host readings, which stay unstarted or unestablished.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
-            IVideoProcessing media)
+            IVideoProcessing media, Func<IRecordCourseFactory, IRecordCourseFactory> courses = null)
         {
             CountedEvidenceOpens read;
             return Worker(root, rootPath, destination, media, new AssessedCompleteness(), new NoHostReading(),
-                out read);
+                out read, courses);
         }
 
         //◆ Scope:
@@ -1352,12 +1464,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆               only the process state it was given. No production hook is added.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
             IVideoProcessing media, AssessedCompleteness assessor, IHostObservation host,
-            out CountedEvidenceOpens read)
+            out CountedEvidenceOpens read, Func<IRecordCourseFactory, IRecordCourseFactory> courses = null)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             read = new CountedEvidenceOpens(facts.Read);
             var options = new WorkerOptions(root, rootPath, 16, destination, TimeProvider.System);
-            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, read,
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options,
+                courses == null ? facts.Courses : courses(facts.Courses), read,
                 facts.Outcome, CaptureBox.CreateWindowUnion(),
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                 new UnstartedVideoRetirement(), new UnstartedQualification(),
@@ -1592,12 +1705,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Because:    A real close and a real hold are then observed rather than counted.
         private static ReleaseRead Exclusion(TwoJobRoot prepared)
         {
-            SourceRead sources = prepared.TargetRecord.Read.ReadSources(prepared.Root, prepared.Target, Cut(),
-                CancellationToken.None);
+            return Exclusion(prepared, prepared.Target, prepared.TargetRecord);
+        }
+
+        private static ReleaseRead Exclusion(TwoJobRoot prepared, ExecutionBinding binding,
+            ExecutionFactsOffer record)
+        {
+            SourceRead sources = record.Read.ReadSources(prepared.Root, binding, Cut(), CancellationToken.None);
             Assert.True(sources.Status == RecordReadStatus.Read, "the record's source read answered "
                 + sources.Status);
-            return prepared.TargetRecord.Read.ReadReleasedHandoff(prepared.Target, sources.Commands, Cut(),
-                CancellationToken.None);
+            return record.Read.ReadReleasedHandoff(binding, sources.Commands, Cut(), CancellationToken.None);
+        }
+
+        private static List<string> AskedOf(EndsOneAttemptThenEncodes media, ExecutionBinding binding)
+        {
+            var asked = new List<string>();
+            for (int i = 0; i < media.Asked.Count; i++)
+                if (string.Equals(media.Asked[i].Binding.ExecutionId, binding.ExecutionId, StringComparison.Ordinal))
+                    asked.Add(media.Asked[i].Job.JobId);
+            return asked;
+        }
+
+        private static int CompletedOf(TwoJobRoot prepared)
+        {
+            int completed = 0;
+            foreach (JobProgress row in ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target))
+                if (row.Standing == JobStanding.Completed) completed++;
+            return completed;
         }
 
         //◆ Scope:
@@ -1845,6 +1979,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             internal int Verifications { get; private set; }
 
+            //◆ Scope:        Run by the case inside each media call, before that call answers.
+            internal Action Probe { get; set; }
+
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Match the ended script on both execution and job ID.
             //◇   Because:    Two executions with the same profile, clock domain and window identifiers can share a job
@@ -1865,6 +2002,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     return new VideoProcessingAnswer(VideoProcessingStatus.Refused, null,
                         VideoPendingReason.None, null, null);
                 this._asked.Add(request);
+                Probe?.Invoke();
                 if (string.Equals(request.Binding.ExecutionId, _endedExecution, StringComparison.Ordinal)
                     && string.Equals(request.Job.JobId, _ended, StringComparison.Ordinal))
                     return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, _reason, null, _scratch);
@@ -1882,6 +2020,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken cancellation)
             {
                 this.Verifications++;
+                Probe?.Invoke();
                 return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
                     VideoPendingReason.Unknown, null, null);
             }
@@ -1984,7 +2123,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇   Choice:     Let one case supply the completeness assessor and default the rest.
         //◇   Because:    Only the case that must reach the materialization gate needs an established
         //◇               assessment. Every other case here is a stronger control without one.
-        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null)
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give each window one frame file of known bytes only where a case asks for framed windows.
+        //◇   Because:    Only a case that checks frames kept or reclaimed needs real promised inputs.
+        private static TwoJobRoot Prepared(IEvidenceCompleteness assessed = null,
+            Func<IRecordCourseFactory, IRecordCourseFactory> courses = null,
+            Func<IRecordRead, IRecordRead> reads = null, bool framed = false, IVideoProcessing video = null,
+            IVideoRetirement videoRetirement = null)
         {
             string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "sibling-" + Token());
             string rootPath = Path.Combine(owned, "origin");
@@ -1999,19 +2144,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             try
             {
                 ExecutionFactsOffer targetRecord = DepartedWithWindows(root, target, producers,
-                    Window(FirstWindowId, 100L, 600L), Window(SecondWindowId, 900L, 1400L));
+                    framed ? Framed(rootPath, target, FirstWindowId, 100L, 600L, 1L)
+                        : Window(FirstWindowId, 100L, 600L),
+                    framed ? Framed(rootPath, target, SecondWindowId, 900L, 1400L, 2L)
+                        : Window(SecondWindowId, 900L, 1400L));
                 ExecutionFactsOffer laterRecord = DepartedWithWindows(root, laterPage, producers,
-                    Window(FirstWindowId, 100L, 600L));
+                    framed ? Framed(rootPath, laterPage, FirstWindowId, 100L, 600L, 1L)
+                        : Window(FirstWindowId, 100L, 600L));
                 var media = new EndsOneAttemptThenEncodes();
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
-                var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null,
-                    TimeProvider.System);
-                WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses,
-                    facts.Read, facts.Outcome, CaptureBox.CreateWindowUnion(),
-                    CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
-                    new UnstartedVideoRetirement(), new UnstartedQualification(),
-                    new UnstartedQualificationRetirement(), assessed ?? new UnassessedCompleteness(),
-                    new OwnedSelf(), new NoHostReading());
+                WorkerObligationsOffer worker = Composed(root, owned, facts,
+                    courses == null ? facts.Courses : courses(facts.Courses),
+                    reads == null ? facts.Read : reads(facts.Read), video ?? media,
+                    assessed ?? new UnassessedCompleteness(), videoRetirement);
                 Assert.NotNull(worker.Recovery);
                 Assert.NotNull(worker.Dispatch);
                 return new TwoJobRoot(owned, rootPath, root, target, laterPage, targetRecord, laterRecord,
@@ -2035,6 +2180,64 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 new RunDispatchRequest(prepared.Target, Cut()), CancellationToken.None);
             Assert.NotNull(summary);
             return summary;
+        }
+
+        //◆ Scope:        Compose one worker through the public worker factory over the shared root, with the
+        //◆               exclusion directory beside it.
+        private static WorkerObligationsOffer Composed(StorageRoot root, string owned, ExecutionFactsOffer facts,
+            IRecordCourseFactory courses, IRecordRead read, IVideoProcessing media,
+            IEvidenceCompleteness assessed, IVideoRetirement retirement = null)
+        {
+            var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 1, null, TimeProvider.System);
+            return ExecutionObligationsBox.CreateWorker(options, courses, read, facts.Outcome,
+                CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)),
+                media, retirement ?? new UnstartedVideoRetirement(), new UnstartedQualification(),
+                new UnstartedQualificationRetirement(), assessed, new OwnedSelf(), new NoHostReading());
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Write one frame file of known bytes into the execution's own frames folder, and name it as
+        //◆               the one accepted frame of an otherwise arranged boundary window.
+        private static WindowFact Framed(string rootPath, ExecutionBinding binding, string windowId, long from,
+            long to, long sequence)
+        {
+            string frames = Path.Combine(rootPath, binding.ExecutionId.ToLowerInvariant(), "frames");
+            Directory.CreateDirectory(frames);
+            File.WriteAllBytes(Path.Combine(frames, "frame-" + windowId + ".jpg"), KnownBytes);
+            var frame = new FrameReference("frame-" + windowId, "frames/frame-" + windowId + ".jpg",
+                Bound(KnownBytes), null, Observed(from), Observed(from), FrameRepresentation.Observed, sequence);
+            return new WindowFact(windowId, null, TriggerClass.ExecutionTimeout, Video(), "profile-digest-held",
+                Observed(from), Observed(to), false, Observed(from), ImmutableArray.Create(frame),
+                ImmutableArray<MissingExtent>.Empty, Cause);
+        }
+
+        private static int Completed(TwoJobRoot prepared)
+        {
+            int completed = CompletedOf(prepared);
+            foreach (JobProgress row in ProgressOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage))
+                if (row.Standing == JobStanding.Completed) completed++;
+            return completed;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire a later worker's recovery and dispatch and report each observed answer.
+        private static List<string> Retired(WorkerObligationsOffer worker)
+        {
+            var failures = new List<string>();
+            try
+            {
+                ReconcileAnswer closed = worker.Recovery.Retire(Cut(), CancellationToken.None);
+                if (closed.Status != ReconcileStatus.Settled)
+                    failures.Add("the later worker's recovery retirement answered " + closed.Status + ": "
+                        + closed.Reason);
+                ReaderCloseAnswer given = worker.DispatchRetirement.Retire(Cut(), CancellationToken.None);
+                if (given.Status != ReaderCloseStatus.Retired)
+                    failures.Add("the later worker's dispatch retirement answered " + given.Status);
+            }
+            catch (Exception failure) { failures.Add("the later worker's retirement threw: " + failure.Message); }
+            return failures;
         }
 
         //◆ Duty:
@@ -2267,6 +2470,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Assert.True(answer.Status == ReconcileStatus.Pending && answer.NativeCustodyOwed,
                 execution + "'s pass answered " + answer.Status + ", NativeCustodyOwed=" + answer.NativeCustodyOwed
                     + ": " + answer.Reason);
+        }
+
+        //◆ Invariant:    A pending pass that held no attempt gave its course back and discloses no native custody.
+        private static void PendingGivenBack(string execution, ReconcileAnswer answer)
+        {
+            Assert.NotNull(answer);
+            Assert.True(answer.Status == ReconcileStatus.Pending && !answer.NativeCustodyOwed,
+                execution + "'s pass answered " + answer.Status + ", NativeCustodyOwed=" + answer.NativeCustodyOwed
+                    + ": " + answer.Reason);
+        }
+
+        private static List<ProcessVideoRequest> RequestsOf(EndsOneAttemptThenEncodes media,
+            ExecutionBinding binding)
+        {
+            var asked = new List<ProcessVideoRequest>();
+            for (int i = 0; i < media.Asked.Count; i++)
+                if (string.Equals(media.Asked[i].Binding.ExecutionId, binding.ExecutionId, StringComparison.Ordinal))
+                    asked.Add(media.Asked[i]);
+            return asked;
         }
 
         //◆ Precondition: Exactly one case-owned file has the published prefix length. An absent or ambiguous match

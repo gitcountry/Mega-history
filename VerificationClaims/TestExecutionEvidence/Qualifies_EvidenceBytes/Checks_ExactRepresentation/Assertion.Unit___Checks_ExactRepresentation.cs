@@ -247,6 +247,43 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       A scripted decoder answering Unfinished with its own receipt, asked once on an unspent cut and
+        //◆               once on a cut that lapses right after the decode, and a read answering Changed, each request
+        //◆               presenting a receipt of its own.
+        //◆   Warrants:   The decoder is asked with the request's verified binding and presented receipt. The decoder's
+        //◆               receipt rides on the Pending answer and on the Expired one, so a spent cut does not lose it.
+        //◆               An answer that never reached the decoder carries the presented receipt.
+        [Fact]
+        public void Qualify_CarriesTheReceiptToPresentNext_OnEachAnswer_IncludingOneWhoseCutLapsedAfterTheDecode()
+        {
+            using (var root = new OwnedCandidateRoot())
+            {
+                byte[] jpeg = Jpeg(64, 40);
+                var issued = new QualificationReceipt();
+                var presented = new QualificationReceipt();
+                var clock = new UndeliveredTimerClock();
+                var decoder = new ScriptedDecodedImage(new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 0, 0, null, issued), DecodeRetirement.Retired);
+                var qualification = new RepresentationQualification(new CandidateBytes(root.Path, clock), decoder, new ScriptedJpegFraming(), clock);
+                QualificationRequest request = Presenting(Request(root, "carried.jpg", jpeg, clock), presented);
+                QualificationResult pending = qualification.QualifyRepresentation(request, CancellationToken.None);
+                AssertAnswer(QualificationStatus.Pending, QualificationRefusal.None, pending);
+                Assert.Same(request.Binding, decoder.LastBinding);
+                Assert.Same(presented, decoder.LastReceipt);
+                Assert.Same(issued, pending.Receipt);
+                decoder.AfterDecode = () => clock.Advance(Bound);
+                QualificationResult expired = qualification.QualifyRepresentation(Presenting(Request(root, "spent.jpg", jpeg, clock), presented), CancellationToken.None);
+                AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, expired);
+                Assert.Same(issued, expired.Receipt);
+            }
+            var changedClock = new UndeliveredTimerClock();
+            var unread = new QualificationReceipt();
+            var changed = new ForwardingCandidateBytes(new CandidateRead(CandidateReadStatus.Changed, null, 0));
+            QualificationResult carried = new RepresentationQualification(changed, Decoder(), new ScriptedJpegFraming(), changedClock).QualifyRepresentation(new QualificationRequest(QualificationSpecimen.UnreadLocator, QualificationSpecimen.BindingOf(Sample), QualificationSpecimen.Roomy, Cut(changedClock), unread), CancellationToken.None);
+            AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, carried);
+            Assert.Same(unread, carried.Receipt);
+        }
+
         [Fact]
         public void Qualify_CarriesTheReadOutcome_WhenTheReadEstablishedNoBytes()
         {
@@ -325,11 +362,12 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 QualificationRetirement settled = QualificationRetirement.Owed;
                 try
                 {
-                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "warm.jpg", jpeg, clock), CancellationToken.None));
+                    AssertAnswer(QualificationStatus.Qualified, QualificationRefusal.None, Collected(qualification, Request(root, "warm.jpg", jpeg, clock)));
+                    int warmed = read.Calls;
                     read.AfterRead = () => retired = qualification.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
                     AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, qualification.QualifyRepresentation(Request(root, "lapsed.jpg", jpeg, clock), CancellationToken.None));
                     Assert.Equal(QualificationRetirement.Expired, retired);
-                    Assert.Equal(2, read.Calls);
+                    Assert.Equal(warmed + 1, read.Calls);
                 }
                 finally
                 {
@@ -393,6 +431,29 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
                 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0x55,
                 0xFF, 0xD9);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The waiting caller this case was written against: the same request is asked again,
+        //◆               presenting each answer's receipt, while its decode answers unfinished.
+        //◆   Excludes:   Any wait inside the decoder, which answers each call at once.
+        private static QualificationResult Collected(RepresentationQualification qualification,
+            QualificationRequest request)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            QualificationResult result = qualification.QualifyRepresentation(request, CancellationToken.None);
+            while (result != null && result.Status == QualificationStatus.Pending
+                && watch.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                Thread.Sleep(1);
+                result = qualification.QualifyRepresentation(Presenting(request, result.Receipt), CancellationToken.None);
+            }
+            return result;
+        }
+
+        private static QualificationRequest Presenting(QualificationRequest request, QualificationReceipt receipt)
+        {
+            return new QualificationRequest(request.Locator, request.Binding, request.Bounds, request.Cut, receipt);
         }
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)

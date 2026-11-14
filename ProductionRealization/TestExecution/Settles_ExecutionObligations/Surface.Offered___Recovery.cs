@@ -20,14 +20,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆               extent stay unclaimed rather than guessed, and a handoff this prefix already holds,
         //◆               from any writer, is preserved.
         //◆ CourseRelease [REQ-017, REQ-034]
-        //◆ Precondition: Release only once that ending is durable, nothing of this pass's own is left
-        //◆               unacknowledged, and either the one arm still owed is accepted materialization or the
-        //◆               capture closure this pass just appended, or the pass concluded a finalized and published
-        //◆               execution with nothing owed.
+        //◆ Precondition: Release at every pass boundary whose custody is reproducible: no read cursor, no
+        //◆               unacknowledged closure, artifact or completion of this pass's own, and no owed close. A
+        //◆               held media attempt moves to a fresh unopened course, except after a concluded pass, where
+        //◆               it ends with the observed close.
         //◆ BoundInference:
         //◆   From:       A released pass.
-        //◆   Warrants:   Only the record course was given back. A held media attempt stays held and disclosed. A later
-        //◆               pass with work to append must reacquire the course.
+        //◆   Warrants:   Only the record course was given back. A held media attempt stays held on a fresh unopened
+        //◆               course, except after a concluded pass. A later pass reopens the course and folds afresh
+        //◆               before it acts.
         //◆ BoundInference:
         //◆   From:       Settled with no native custody owed.
         //◆   Warrants:   This worker concluded the execution and gave its course back. Its frame sweep stays owed

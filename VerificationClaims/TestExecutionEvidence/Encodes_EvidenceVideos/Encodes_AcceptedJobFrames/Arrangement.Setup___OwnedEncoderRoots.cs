@@ -159,12 +159,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the encoder's own clock for its cleanup cut.
         //◇   Because:    An unadvanced manual clock cannot bound a join of a started owner.
-        internal MediaFoundationEncoder OwnedEncoder(TimeProvider time, IJpegFramingRules jpeg, string scratchRoot = null)
+        internal ReaskingEncoder OwnedEncoder(TimeProvider time, IJpegFramingRules jpeg, string scratchRoot = null)
         {
             var encoder = new MediaFoundationEncoder(SourceRoot, scratchRoot ?? Scratch, jpeg, time);
             _owned.Add(encoder);
             _clocks.Add(time);
-            return encoder;
+            return new ReaskingEncoder(encoder, time);
         }
 
         //◆ Invariant:    The arrangement owns independent decoders and observes their release and platform shutdown on

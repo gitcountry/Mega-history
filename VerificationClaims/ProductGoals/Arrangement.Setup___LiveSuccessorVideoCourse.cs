@@ -140,8 +140,10 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     An alternative FileAccess.Read/FileShare.Read hold that permits the ordinary encoder read
-        //◆               while denying removal, even across runner exit, drain and later kick.
+        //◆   Covers:     An alternative FileAccess.Read hold that shares read and write but not delete. It admits the
+        //◆               capture's own write of that frame, which may still be open when the frame first appears, and
+        //◆               the ordinary encoder read, while denying removal even across runner exit, drain and later
+        //◆               kick.
         //◆   Excludes:   The separate oplock's conflicting-open observation.
         internal void BeginDeniedDeleteCourse(IDictionary<string, string> environment, string[] steps,
             int outstandingCallOrdinal, TimeSpan bound)
@@ -175,7 +177,7 @@ namespace Mega.Tests.ProductGoals
             _course = Task.Factory.StartNew(() => _runnerCase.Run(environment, path => _reportPath = path, steps),
                 TaskCreationOptions.LongRunning);
             HeldFrame = FrameDuringOutstandingCall(outstandingCallOrdinal, bound);
-            if (denyDelete) _denied = new FileStream(HeldFrame, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (denyDelete) _denied = new FileStream(HeldFrame, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             else _hold = FileOpenOplock.Open(HeldFrame);
             if (!StillOutstanding(outstandingCallOrdinal))
             {

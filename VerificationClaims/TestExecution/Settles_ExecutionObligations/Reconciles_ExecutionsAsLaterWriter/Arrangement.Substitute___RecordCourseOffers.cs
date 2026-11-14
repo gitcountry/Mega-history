@@ -35,6 +35,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private ParticipantIdentity _activationHost;
         private bool _policyUnresolved;
         private bool _constructNothing;
+        private bool _acquisition;
 
         internal IList<ScriptedCourse> Created { get { return _created; } }
 
@@ -61,6 +62,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptNoCourse() { _constructNothing = true; }
 
+        //◆ Invariant:    Every course made after this call admits the torn-Evidence acquisition.
+        internal void ScriptEvidenceAcquisition() { _acquisition = true; }
+
         //◆ Invariant:    A case may act when a course is asked for, before it is made or opened.
         internal Action Constructing { get; set; }
 
@@ -86,6 +90,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             if (_progressAnswers != null) course.ScriptProgressAnswers(_progressAnswers);
             if (_activationHost != null) course.ScriptActivationHost(_activationHost);
             if (_policyUnresolved) course.ScriptUnresolvedPolicy(true);
+            if (_acquisition) course.AllowEvidenceAcquisition = true;
             _created.Add(course);
             control = course;
             commands = course;

@@ -185,10 +185,18 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆               it, and publishes without replacement.
                 ReconcileAnswer settled = Reconciled(participants, c);
                 //◆ BoundInference:
-                //◆   From:       Settled reconciliation with NativeCustodyOwed.
-                //◆   Warrants:   Reconciliation settled. Retire must still confirm both streams closed.
-                Assert.True(settled.NativeCustodyOwed, "a settled pass that already cleared its own custody "
-                    + "would mean a course closed outside Retire: " + settled.Reason);
+                //◆   From:       Settled reconciliation without NativeCustodyOwed, then the origin's own deny-writer
+                //◆               read acquiring.
+                //◆   Warrants:   Reconciliation settled and gave its record course back. Retire must still confirm
+                //◆               its media owners closed.
+                Assert.False(settled.NativeCustodyOwed, "a settled pass gives its record course back, so it must "
+                    + "disclose no remaining native custody: " + settled.Reason);
+                SourceRead origin = participants.Records.Read.ReadSources(c.Root, c.Binding, c.Cut(),
+                    CancellationToken.None);
+                Assert.True(origin.Status == RecordReadStatus.Read,
+                    "the record's own source read answered " + origin.Status + "/" + origin.Fault);
+                Assert.Equal(ReleaseReadStatus.WriterExcluded, participants.Records.Read.ReadReleasedHandoff(
+                    c.Binding, origin.Commands, c.Cut(), CancellationToken.None).Status);
 
                 QualifiedArtifact published;
                 JobProgress completed;
