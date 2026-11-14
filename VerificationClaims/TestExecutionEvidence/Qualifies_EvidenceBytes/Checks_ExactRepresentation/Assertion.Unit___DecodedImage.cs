@@ -217,28 +217,126 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
+        //◆ BoundInference:
+        //◆   From:       A real JPEG submitted and not collected, other bytes asked until their decode was submitted,
+        //◆               which the decoder allows only once the first decode returned, then the first bytes asked once
+        //◆               with the first receipt.
+        //◆   Warrants:   The native slot freed when the first decode returned, before anyone collected it. The later
+        //◆               submission did not drop that result: the first receipt collected it at once.
         [Fact]
-        public void Decode_DiscardsALateResult_AndFreesTheSlotOnceItReturned()
+        public void Decode_KeepsAFinishedDecodeForItsReceipt_AfterTheFreedSlotTookOtherBytes()
         {
-            byte[] stall;
-            TimeSpan measured;
-            TimeSpan quarter = Calibrated(out stall, out measured);
-            byte[] small = ImageSamples.Jpeg(64, 40);
+            byte[] first = ImageSamples.Jpeg(64, 40);
+            byte[] second = ImageSamples.Jpeg(16, 12);
             var decoder = new DecodedImage(TimeProvider.System);
             try
             {
-                Assert.Equal(ImageDecodeStatus.Unfinished, Ask(decoder, stall, Cut(quarter), CancellationToken.None).Status);
-                ImageDecodeFacts next = Ask(decoder, small, Cut(Ample), CancellationToken.None);
+                ImageDecodeFacts submitted = Ask(decoder, first, Cut(Ample), CancellationToken.None);
+                Assert.Equal(ImageDecodeStatus.Unfinished, submitted.Status);
+                ImageDecodeFacts next = Ask(decoder, second, Cut(Ample), CancellationToken.None);
                 var watch = Stopwatch.StartNew();
-                while ((next.Status == ImageDecodeStatus.Busy || next.Status == ImageDecodeStatus.Unfinished) && watch.Elapsed < Ample)
+                while (next.Status == ImageDecodeStatus.Busy && watch.Elapsed < Ample)
                 {
-                    Thread.Sleep(20);
-                    next = Ask(decoder, small, Cut(Ample), CancellationToken.None);
+                    Thread.Sleep(1);
+                    next = Ask(decoder, second, Cut(Ample), CancellationToken.None);
                 }
-                Assert.Equal(ImageDecodeStatus.Decoded, next.Status);
-                Assert.Equal(64, next.Width);
-                Assert.Equal(40, next.Height);
-                Assert.Equal("jpeg", next.Format);
+                Assert.Equal(ImageDecodeStatus.Unfinished, next.Status);
+                ImageDecodeFacts kept = Ask(decoder, first, Cut(Ample), CancellationToken.None, submitted.Receipt);
+                Assert.Equal(ImageDecodeStatus.Decoded, kept.Status);
+                Assert.Equal(64, kept.Width);
+                Assert.Equal(40, kept.Height);
+                Assert.Equal("jpeg", kept.Format);
+                ImageDecodeFacts later = Collected(decoder, second, Cut(Ample), CancellationToken.None, next.Receipt);
+                Assert.Equal(ImageDecodeStatus.Decoded, later.Status);
+                Assert.Equal(16, later.Width);
+                Assert.Equal(12, later.Height);
+            }
+            finally
+            {
+                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A real JPEG submitted on a clock that the decoder's owner reads an hour later than the
+        //◆               asker does, so the work's own cut has lapsed before it runs, then asked with its receipt until
+        //◆               the answer was other than Unfinished on that receipt.
+        //◆   Warrants:   The decode whose own cut lapsed kept no result: its receipt was answered as none, and the ask
+        //◆               submitted the bytes again under a new receipt rather than receiving Expired as their answer.
+        [Fact]
+        public void Decode_VoidsTheReceiptOfADecodeWhoseOwnCutLapsed_SoTheNextAskSubmitsAgain()
+        {
+            byte[] jpeg = ImageSamples.Jpeg(64, 40);
+            var clock = new LaterForOtherThreads();
+            var decoder = new DecodedImage(clock);
+            try
+            {
+                ImageDecodeFacts submitted = Ask(decoder, jpeg, new MonotonicCut(clock.GetTimestamp(), Ample),
+                    CancellationToken.None);
+                Assert.Equal(ImageDecodeStatus.Unfinished, submitted.Status);
+                ImageDecodeFacts again = submitted;
+                var watch = Stopwatch.StartNew();
+                while (again.Status == ImageDecodeStatus.Unfinished && ReferenceEquals(again.Receipt, submitted.Receipt)
+                    && watch.Elapsed < Ample)
+                {
+                    Thread.Sleep(1);
+                    again = Ask(decoder, jpeg, new MonotonicCut(clock.GetTimestamp(), Ample), CancellationToken.None,
+                        submitted.Receipt);
+                }
+                Assert.Equal(ImageDecodeStatus.Unfinished, again.Status);
+                Assert.NotSame(submitted.Receipt, again.Receipt);
+            }
+            finally
+            {
+                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(new MonotonicCut(clock.GetTimestamp(), Ample),
+                    CancellationToken.None));
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A clock that every thread but the one that built it reads an hour later and that does not
+        //◆               advance, so the decoder's owner finds each submitted cut lapsed while the asker finds it
+        //◆               unspent.
+        private sealed class LaterForOtherThreads : TimeProvider
+        {
+            private readonly int _asker = Environment.CurrentManagedThreadId;
+            private readonly long _start = TimeProvider.System.GetTimestamp();
+
+            public override long GetTimestamp()
+            {
+                return Environment.CurrentManagedThreadId == _asker ? _start : _start + TimestampFrequency * 3600;
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A real JPEG collected with its receipt, then asked with that receipt on a lapsed cut, on a
+        //◆               withdrawn token, and on an ample cut.
+        //◆   Warrants:   The spent and withdrawn asks answer Expired and Unavailable with the same receipt riding on
+        //◆               the answer, and neither consumes it: the ample ask collects the same facts again.
+        [Fact]
+        public void Decode_CollectsAgainWithTheSameReceipt_AfterAskingItOnASpentOrWithdrawnCut()
+        {
+            byte[] jpeg = ImageSamples.Jpeg(64, 40);
+            var decoder = new DecodedImage(TimeProvider.System);
+            try
+            {
+                ImageDecodeFacts submitted = Ask(decoder, jpeg, Cut(Ample), CancellationToken.None);
+                Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, jpeg, Cut(Ample), CancellationToken.None,
+                    submitted.Receipt).Status);
+                ImageDecodeFacts spent = Ask(decoder, jpeg, Cut(TimeSpan.Zero), CancellationToken.None, submitted.Receipt);
+                Assert.Equal(ImageDecodeStatus.Expired, spent.Status);
+                Assert.Same(submitted.Receipt, spent.Receipt);
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    ImageDecodeFacts left = Ask(decoder, jpeg, Cut(Ample), withdrawn.Token, submitted.Receipt);
+                    Assert.Equal(ImageDecodeStatus.Unavailable, left.Status);
+                    Assert.Same(submitted.Receipt, left.Receipt);
+                }
+                ImageDecodeFacts again = Ask(decoder, jpeg, Cut(Ample), CancellationToken.None, submitted.Receipt);
+                Assert.Equal(ImageDecodeStatus.Decoded, again.Status);
+                Assert.Equal(64, again.Width);
+                Assert.Equal(40, again.Height);
             }
             finally
             {
@@ -309,13 +407,14 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Submit the calibrated stall image under an ample cut, then ask again with a copy of the same
-        //◇               bytes.
-        //◇   Because:    Only a decode that waits on nothing answers before the measured decode time, and only a result
-        //◇               kept for the same content can answer the copy. Mutation: a wait for the owner answers Decoded
-        //◇               on the first call.
+        //◇   Choice:     Submit the calibrated stall image under an ample cut, ask with a copy of the same bytes but
+        //◇               no receipt while it acts, collect with its receipt, then ask with the copy and no receipt
+        //◇               again.
+        //◇   Because:    Only a decode that waits on nothing answers before the measured decode time. Equal bytes
+        //◇               without the receipt neither collect nor share the acting decode, and once it returned they
+        //◇               submit anew. Mutation: a wait for the owner answers Decoded on the first call.
         [Fact]
-        public void Decode_ReturnsOnceSubmitted_AndAnAskWithTheSameBytesCollectsThatDecode()
+        public void Decode_ReturnsOnceSubmitted_AndOnlyItsReceiptCollectsThatDecode()
         {
             byte[] stall;
             TimeSpan measured;
@@ -329,13 +428,16 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
                 Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds
                     + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
+                Assert.Equal(ImageDecodeStatus.Busy,
+                    Ask(decoder, (byte[])stall.Clone(), Cut(Ample), CancellationToken.None).Status);
                 ImageDecodeFacts collected = Collected(decoder, (byte[])stall.Clone(), Cut(Ample),
-                    CancellationToken.None);
+                    CancellationToken.None, first.Receipt);
                 Assert.Equal(ImageDecodeStatus.Decoded, collected.Status);
                 Assert.Equal("jpeg", collected.Format);
                 Assert.True(collected.Width > 0 && collected.Height > 0);
-                Assert.Equal(ImageDecodeStatus.Unfinished,
-                    Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                ImageDecodeFacts anew = Ask(decoder, (byte[])stall.Clone(), Cut(Ample), CancellationToken.None);
+                Assert.Equal(ImageDecodeStatus.Unfinished, anew.Status);
+                Assert.NotSame(first.Receipt, anew.Receipt);
             }
             finally
             {
