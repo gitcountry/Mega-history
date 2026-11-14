@@ -2463,6 +2463,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
+            //◆ Invariant:    A still artifact or gap authored and not yet accepted is written again exactly, before any
+            //◆               shortcut or new ask; only the record's acceptance releases its attempt.
+            QualifiedArtifact heldArtifact;
+            GapFact heldGap;
+            if (_custody.TryReadStill(binding, artifactId, out heldArtifact, out heldGap))
+                return Recorded(binding, control, work, artifactId, heldArtifact, heldGap, out appended, cut,
+                    cancellation);
             //◆ Invariant:    This still is settled by an accepted artifact under its frame's identity and digest, or
             //◆               by an accepted gap under this still's own identity. Either terminal is never qualified
             //◆               again. A repeated refusal would re-author that one fixed gap identity with a later
@@ -2488,8 +2495,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return Answer(before == CutEnd.Expired ? ReconcileStatus.Expired : ReconcileStatus.Cancelled,
                     true, "this execution's stills were not qualified: the cut ended first");
             //◆ Precondition: Own the course's one attempt slot under this still's artifact before qualifying it. A
-            //◆               settling answer frees the slot once read; any other is asked again with the receipt it
-            //◆               carried.
+            //◆               settling answer keeps the slot until the artifact or gap it authors is accepted; any
+            //◆               other is asked again with the receipt it carried.
             if (!Holds(binding, control, artifactId, artifactId))
             {
                 owed = "a media attempt of this execution is still held, so this retained still was not qualified"
@@ -2498,10 +2505,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             QualificationResult result;
             _custody.TryReadAnswer(binding, artifactId, artifactId, locator, out _, out result);
-            if (result != null && (result.Status == QualificationStatus.Qualified
-                || (result.Status == QualificationStatus.Refused && result.Refusal != QualificationRefusal.Changed)))
-                _custody.ReleaseAttempt(binding, control, artifactId);
-            else
+            if (result == null || (result.Status != QualificationStatus.Qualified
+                && (result.Status != QualificationStatus.Refused || result.Refusal == QualificationRefusal.Changed)))
                 tenure.Defer(new MediaStep(artifactId, artifactId, locator, null, null, new QualificationRequest(
                     locator, still.Frame.Content, new RepresentationBounds(frozen.MaxJpegBytes, frozen.FrameWidth,
                         frozen.FrameHeight), cut, result == null ? null : result.Receipt)));
@@ -2518,6 +2523,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 string inputs = MediaIdentity.SourceInputs(still.Frame);
                 if (inputs == null)
                 {
+                    _custody.ReleaseAttempt(binding, control, artifactId);
                     owed = "this execution's retained still candidate is not fully bound, so no qualified"
                         + " artifact names the input it was built from";
                     return null;
@@ -2525,11 +2531,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 var artifact = new QualifiedArtifact(artifactId, null, still.Command, "Jpeg",
                     RepresentationRules.JpegV1RuleId, still.Frame.RelativePath, still.Frame.Content, inputs,
                     stamp);
-                ReconcileAnswer refused = Append(work.RecordArtifact(artifact, cut, cancellation),
-                    "this execution's qualified still artifact");
-                if (refused != null) return refused;
-                appended = true;
-                return null;
+                return Recorded(binding, control, work, artifactId, artifact, null, out appended, cut, cancellation);
             }
             //◆ BoundInference:
             //◆   From:       A Changed qualification answer.
@@ -2546,9 +2548,23 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 EvidenceSourceKind.VerificationStills,
                 result.Refusal == QualificationRefusal.Truncated ? GapKind.Truncated : GapKind.Unknown,
                 Named(result), still.Command, null, null, still.Obligation, stamp);
-            ReconcileAnswer rejected = Append(work.RecordGap(gap, cut, cancellation),
-                "this execution's unqualifiable still gap");
-            if (rejected != null) return rejected;
+            return Recorded(binding, control, work, artifactId, null, gap, out appended, cut, cancellation);
+        }
+
+        //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write, and only
+        //◆               the record's acceptance, Committed or Existing, releases that attempt; any other answer keeps
+        //◆               it, so the course is not given back and the same payload is written again.
+        private ReconcileAnswer Recorded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
+            string artifactId, QualifiedArtifact artifact, GapFact gap, out bool appended, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            appended = false;
+            _custody.RememberPending(binding, control, artifactId, artifact, null, gap);
+            ReconcileAnswer refused = artifact != null
+                ? Append(work.RecordArtifact(artifact, cut, cancellation), "this execution's qualified still artifact")
+                : Append(work.RecordGap(gap, cut, cancellation), "this execution's unqualifiable still gap");
+            if (refused != null) return refused;
+            _custody.ReleaseAttempt(binding, control, artifactId);
             appended = true;
             return null;
         }

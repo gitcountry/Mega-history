@@ -540,11 +540,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Retain the exact unacknowledged artifact and terminal on the attempt.
+        //◇   Choice:     Retain the exact unacknowledged artifact and terminal, or a still's artifact or gap, on the
+        //◇               attempt.
         //◇   Because:    The record converges on identical payloads. Reauthoring their observation time under the same
         //◇               identity would conflict.
         internal void RememberPending(ExecutionBinding binding, IRecordControl control, string jobId,
-            QualifiedArtifact artifact, JobProgress completion)
+            QualifiedArtifact artifact, JobProgress completion, GapFact gap = null)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
             if (control == null) throw new ArgumentNullException(nameof(control));
@@ -556,7 +557,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     MediaAttempt acting = _held[i].Attempt;
                     if (acting == null || !string.Equals(acting.JobId, jobId, StringComparison.Ordinal)) return;
                     _held[i] = _held[i].Attempting(new MediaAttempt(acting.JobId, acting.AttemptId,
-                        acting.Scratch, artifact, completion));
+                        acting.Scratch, artifact, completion, gap: gap));
                     return;
                 }
             }
@@ -579,6 +580,29 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             artifact = null;
             completion = null;
+            return false;
+        }
+
+        //◆ Invariant:    Read the still artifact or gap this still's own attempt authored and the record has not yet
+        //◆               accepted; a video job's attempt answers nothing here.
+        internal bool TryReadStill(ExecutionBinding binding, string artifactId, out QualifiedArtifact artifact,
+            out GapFact gap)
+        {
+            if (binding == null) throw new ArgumentNullException(nameof(binding));
+            artifact = null;
+            gap = null;
+            lock (_gate)
+            {
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    MediaAttempt held = _held[i].Attempt;
+                    if (!Same(_held[i].Binding, binding) || held == null || held.Completion != null
+                        || !string.Equals(held.JobId, artifactId, StringComparison.Ordinal)) continue;
+                    artifact = held.Artifact;
+                    gap = held.Gap;
+                    return artifact != null || gap != null;
+                }
+            }
             return false;
         }
 
@@ -681,8 +705,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     closeOwed = course.CloseOwed;
                     attemptHeld = course.Attempt != null;
                     return course.Cursor == null && course.CommandCursor == null && course.Closure == null
-                        && (course.Attempt == null
-                            || (course.Attempt.Artifact == null && course.Attempt.Completion == null));
+                        && (course.Attempt == null || (course.Attempt.Artifact == null
+                            && course.Attempt.Completion == null && course.Attempt.Gap == null));
                 }
             }
             return false;
@@ -857,7 +881,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             internal MediaAttempt(string jobId, string attemptId, string scratch, QualifiedArtifact artifact,
                 JobProgress completion, string publishedPath = null, ContentBinding expectedContent = null,
                 string answerPath = null, VideoProcessingAnswer video = null, QualificationResult still = null,
-                string verifying = null)
+                string verifying = null, GapFact gap = null)
             {
                 JobId = jobId;
                 AttemptId = attemptId;
@@ -870,6 +894,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 Video = video;
                 Still = still;
                 Verifying = verifying;
+                Gap = gap;
             }
             internal string JobId { get; }
             internal string AttemptId { get; }
@@ -886,6 +911,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◆ Invariant:    The completed output path whose deferred verification this attempt carries; null for
             //◆               every other attempt.
             internal string Verifying { get; }
+            //◆ Invariant:    The still gap this attempt authored and the record has not yet accepted; null for every
+            //◆               other attempt.
+            internal GapFact Gap { get; }
         }
 
         private sealed class Released
