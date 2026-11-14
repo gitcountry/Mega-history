@@ -1,7 +1,6 @@
 //◆ Scope: Paces dispatcher re-invocation and owns the worker's one idle decision.
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Settles_ExecutionObligations;
@@ -18,6 +17,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇               census may stop.
         private const int PaceMilliseconds = 250;
 
+        private readonly object _pace = new object();
         private readonly IWorkDispatch _dispatch;
         //◆ Invariant:    The kicked target is this launch's immutable argument and is tried first on each pass.
         private readonly ExecutionBinding _kicked;
@@ -108,7 +108,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (pass.TraversalComplete && Quieted())
                     return WorkerDrain.Drained;
 
-                _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), CancellationToken.None).Wait();
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Pace on this thread's own kernel timeout rather than the clock's delay task.
+                //◇   Because:    That task completes from a timer callback on a pool thread, which a lowered thread
+                //◇               can keep from running.
+                lock (_pace) Monitor.Wait(_pace, PaceMilliseconds);
             }
         }
 

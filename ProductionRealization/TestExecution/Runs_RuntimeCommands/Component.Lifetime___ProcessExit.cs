@@ -1,7 +1,6 @@
 //◆ Scope: Paces shutdown observations and joins the process root's actual activities.
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -21,6 +20,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇   Because:    It prevents spinning between observations and is separate from each configured attempt budget.
         private const int PaceMilliseconds = 20;
 
+        private readonly object _pace = new object();
         private readonly IScriptServer _server;
         private readonly IRunControl _run;
         private readonly IRecordControl _record;
@@ -116,7 +116,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         serverDone = true;
                     else
                     {
-                        _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), none).Wait();
+                        Paced();
                         continue;
                     }
                 }
@@ -221,8 +221,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
 
                 if (allDone && recordDone) return failed;
-                _time.Delay(TimeSpan.FromMilliseconds(PaceMilliseconds), none).Wait();
+                Paced();
             }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pace on this thread's own kernel timeout rather than the clock's delay task.
+        //◇   Because:    That task completes from a timer callback on a pool thread, which a lowered thread can keep
+        //◇               from running.
+        private void Paced()
+        {
+            lock (_pace) Monitor.Wait(_pace, PaceMilliseconds);
         }
 
         //◆ Invariant:    Each attempt starts immediately before its owner's call with the full configured retirement
