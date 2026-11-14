@@ -1,4 +1,4 @@
-//◆ Scope: Checks what a recovery pass does with its record course through the real Record.
+//◆ Scope: Checks course release, media admission and lost acknowledgements across passes through the real Record.
 using System;
 using System.Collections.Generic;
 using System.IO;
