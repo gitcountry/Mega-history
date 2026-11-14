@@ -1,4 +1,4 @@
-//◆ Scope: Forwards every course call to the real record and withholds one named close or one artifact acknowledgement.
+//◆ Scope: Forwards every course call to the real record and withholds, scripts or delays one named reply.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -12,7 +12,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               a named execution, that course's Close answers neither stream closed and asks the real course
     //◆               nothing, so its real writer stays held. While an artifact acknowledgement is withheld, the
     //◆               first artifact write answers Uncertain, after the real write when it is set to land and without
-    //◆               it otherwise.
+    //◆               it otherwise. A case probe may run inside the pass before each forwarded close. The next job
+    //◆               definition may be answered or delayed by the case, and the next acquisition of existing
+    //◆               Evidence may be answered with a scripted standing.
     //◆   Excludes:   Authoring, reading or storing any row. Commands and Capture pass through untouched.
     internal sealed class RecordReplies : IRecordCourseFactory
     {
@@ -30,6 +32,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal int WithheldCloses { get; private set; }
 
         internal int LostArtifacts { get; private set; }
+
+        //◆ Invariant:    Run inside the pass before each course close is forwarded, while its real writer is still
+        //◆               held. The case clears it once observed.
+        internal Action Closing { get; set; }
+
+        //◆ Invariant:    Asked once, with that write's own cut, at the next job definition. An answer it returns stands
+        //◆               for the write, which then never reaches the real course. A null answer forwards the write.
+        internal Func<MonotonicCut, FactWriteAnswer> Defining { get; set; }
+
+        //◆ Invariant:    The next acquisition of existing Evidence answers this standing and asks the real course
+        //◆               nothing.
+        internal RecordOpenStatus? Acquisition { get; set; }
 
         internal void HoldClose(ExecutionBinding binding) { _heldClose = binding.ExecutionId; }
 
@@ -80,6 +94,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
             {
+                _owner.Closing?.Invoke();
                 if (_owner.Withholds(_executionId)) return new RecordCloseAnswer(false, false, RecordFault.Unestablished);
                 return _real.Close(cut, cancellation);
             }
@@ -121,7 +136,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
                 out RecordFault fault)
-            { return _real.EstablishExistingEvidence(cut, cancellation, out fault); }
+            {
+                RecordOpenStatus? scripted = _owner.Acquisition;
+                _owner.Acquisition = null;
+                if (scripted == null) return _real.EstablishExistingEvidence(cut, cancellation, out fault);
+                fault = RecordFault.Busy;
+                return scripted.Value;
+            }
 
             public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
                 MonotonicCut cut, CancellationToken cancellation)
@@ -137,7 +158,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut,
                 CancellationToken cancellation)
-            { return _real.DefineRecoveredJob(job, cut, cancellation); }
+            {
+                Func<MonotonicCut, FactWriteAnswer> defining = _owner.Defining;
+                _owner.Defining = null;
+                return defining?.Invoke(cut) ?? _real.DefineRecoveredJob(job, cut, cancellation);
+            }
 
             public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,
                 CancellationToken cancellation)
