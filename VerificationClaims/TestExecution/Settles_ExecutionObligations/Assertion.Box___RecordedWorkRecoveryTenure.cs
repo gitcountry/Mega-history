@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Settles_ExecutionObligations;
@@ -390,7 +391,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(media.Count(prepared.LaterPage, "Busy") > 0, "the later execution's media never met the"
                     + " kept verification: " + media.Seen());
                 Assert.Equal(prepared.Target.ExecutionId, media.Holder);
-                Kept(prepared, media);
+                Assert.Equal(2, Frames(prepared, prepared.Target).Length);
+                Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+                Assert.Equal(2, CompletedOf(prepared));
+                Assert.Equal(media.Count(prepared.LaterPage, "Encoded"), Completed(prepared) - 2);
+                Assert.Equal(media.Count(prepared.LaterPage, "Verified"),
+                    AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage).Length);
+                string[] obstruction = Held(prepared);
 
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
@@ -403,7 +410,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
                 Assert.Equal(ReleaseReadStatus.WriterExcluded,
                     Exclusion(prepared, prepared.LaterPage, prepared.LaterRecord).Status);
-                Kept(prepared, media);
+                Kept(obstruction, prepared);
 
                 var fresh = new OneSlotEncoder();
                 ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
@@ -435,15 +442,56 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Invariant:    The kicked execution keeps both frames with no absence and both completions. Each of the
         //◆               later execution's completions follows an encode made, and each of its absences a
         //◆               verification that answered Verified.
-        private static void Kept(TwoJobRoot prepared, OneSlotEncoder media)
+        private static void Kept(string[] obstruction, TwoJobRoot prepared)
         {
+            Assert.Equal(obstruction, Held(prepared));
             Assert.Equal(2, Frames(prepared, prepared.Target).Length);
-            Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
-            Assert.Equal(2, CompletedOf(prepared));
-            Assert.Equal(media.Count(prepared.LaterPage, "Encoded"), Completed(prepared) - 2);
-            int absent = AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage).Length;
-            Assert.Equal(media.Count(prepared.LaterPage, "Verified"), absent);
-            Assert.Equal(1, absent + Frames(prepared, prepared.LaterPage).Length);
+            Assert.Equal(1, AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage).Length
+                + Frames(prepared, prepared.LaterPage).Length);
+        }
+
+        private static string[] Held(TwoJobRoot prepared)
+        {
+            var held = new List<string>();
+            Held(held, prepared, prepared.Target, prepared.TargetRecord);
+            Held(held, prepared, prepared.LaterPage, prepared.LaterRecord);
+            return held.ToArray();
+        }
+
+        private static void Held(List<string> held, TwoJobRoot prepared, ExecutionBinding binding,
+            ExecutionFactsOffer facts)
+        {
+            foreach (RecordedEvidence row in EvidenceRows(facts, prepared.Root, binding))
+                if (row.Kind == EvidenceFactKind.JobProgress && row.JobProgress != null
+                    && row.JobProgress.Standing == JobStanding.Completed)
+                    held.Add(binding.ExecutionId + " completion " + row.Sequence + " " + Payload(row.JobProgress));
+                else if (row.Kind == EvidenceFactKind.InputAbsence && row.InputAbsence != null)
+                    held.Add(binding.ExecutionId + " absence " + row.Sequence);
+            string[] frames = Frames(prepared, binding);
+            Array.Sort(frames, StringComparer.Ordinal);
+            foreach (string frame in frames) held.Add(binding.ExecutionId + " frame " + Path.GetFileName(frame));
+        }
+
+        private static string Payload(JobProgress progress)
+        {
+            QualifiedArtifact output = progress.Output;
+            return string.Join("|", progress.JobId, progress.AttemptId, progress.Reason, Who(progress.Worker),
+                Who(progress.Encoder), When(progress.Observed), output == null ? "-" : string.Join("|",
+                    output.ArtifactId, output.JobId, output.Representation, output.QualificationRule,
+                    output.RelativePath, output.Content == null ? "-" : output.Content.Length + ":"
+                    + output.Content.Sha256, output.SourceDigest, When(output.Observed)));
+        }
+
+        private static string Who(ParticipantIdentity participant)
+        {
+            return participant == null ? "-"
+                : participant.Role + ":" + participant.Pid + ":" + participant.StartTime.UtcTicks;
+        }
+
+        private static string When(ObservationTime at)
+        {
+            return at == null ? "-"
+                : at.ClockDomain + ":" + at.ReceiptTick + ":" + at.UtcBefore.UtcTicks + ":" + at.UtcAfter.UtcTicks;
         }
 
         //◆ Scope:
@@ -534,6 +582,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             private readonly List<string> _answered = new List<string>();
             private string _refused;
             private bool _keeps;
+            private string _kept;
             private string _next;
 
             internal string Holder { get; private set; }
@@ -561,7 +610,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
             {
-                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, false);
+                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, null);
                 if (held != null) return held;
                 File.WriteAllBytes(request.ScratchLocator, KnownBytes);
                 _answered.Add(request.Binding.ExecutionId + ":Encoded");
@@ -573,7 +622,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
                 CancellationToken cancellation)
             {
-                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, true);
+                VideoProcessingAnswer held = Slot(request.Binding.ExecutionId, string.Join("/",
+                    request.Binding.ExecutionId, request.Job.JobId, request.AttemptId, request.OutputRelativePath));
                 if (held != null) return held;
                 _answered.Add(request.Binding.ExecutionId + ":Verified");
                 return new VideoProcessingAnswer(VideoProcessingStatus.Verified,
@@ -585,12 +635,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 Retirements++;
                 Holder = null;
+                _kept = null;
                 return new VideoRetirement(VideoRetirementStatus.Retired, null, null, null);
             }
 
             //◆ Invariant:    A delay outranks the slot, the slot outranks the refusal, and the refusal outranks the
             //◆               scripted native tail. Null lets the ask proceed.
-            private VideoProcessingAnswer Slot(string asker, bool verifying)
+            private VideoProcessingAnswer Slot(string asker, string verification)
             {
                 VideoProcessingStatus status;
                 VideoPendingReason reason = VideoPendingReason.None;
@@ -599,15 +650,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     status = VideoProcessingStatus.Pending;
                     reason = VideoPendingReason.IoFailure;
                 }
-                else if (Holder != null && Holder != asker)
+                else if (_kept != null ? verification != _kept : Holder != null && Holder != asker)
                 {
                     status = VideoProcessingStatus.Busy;
                     reason = VideoPendingReason.EncoderBusy;
                 }
-                else if (verifying && asker == _refused)
+                else if (verification != null && (_kept != null || asker == _refused))
                 {
                     status = VideoProcessingStatus.Refused;
-                    if (_keeps) Holder = asker;
+                    if (_keeps)
+                    {
+                        _kept = verification;
+                        Holder = asker;
+                    }
                 }
                 else if (asker == _next && Holder == null)
                 {
