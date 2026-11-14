@@ -359,13 +359,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
-        //◆   Covers:     One worker whose encoder refuses the later execution's verification of its completed output
-        //◆               and keeps that verification until retirement, beside the kicked execution's healthy encodes.
-        //◆               That verification is asked once, the kicked execution's media then meets Busy, and the
-        //◆               censuses end blocked with nothing pending. Retirement retires the encoder and leaves both
-        //◆               writers closed, the later execution's frame kept with no absence, and no completion beyond
-        //◆               the encodes made. A later worker composed the supported way then completes every job and
-        //◆               reclaims every frame.
+        //◆   Covers:     One worker whose encoder refuses the kicked execution's verification of its first completed
+        //◆               output and keeps that verification until retirement. That verification is asked once, the
+        //◆               later execution's healthy media then meets Busy, and the censuses end blocked with nothing
+        //◆               pending. Retirement retires the encoder and leaves both writers closed, the kicked
+        //◆               execution's frames kept with no absence, and no completion beyond the encodes made. A later
+        //◆               worker composed the supported way then verifies, completes every job and reclaims every
+        //◆               frame.
         //◆   Excludes:   The worker's process, its exit code and its pacing, as for the owed read cursor. A real
         //◆               encoder keeping a mismatched request: the refusal and its kept slot are the substitute's. A
         //◆               marked course whose own pass then ends before its reclaim loop for a lasting reason, a corrupt
@@ -377,7 +377,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         {
             var media = new OneSlotEncoder();
             TwoJobRoot prepared = Prepared(framed: true, video: media, videoRetirement: media);
-            media.Refuses(prepared.LaterPage, true);
+            media.Refuses(prepared.Target, true);
             bool retired = false;
             WorkerObligationsOffer successor = null;
             bool successorRetired = false;
@@ -386,10 +386,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 string seen;
                 Assert.True(Blocked(prepared, 12, out seen), "the first worker's censuses never ended blocked with"
                     + " nothing pending: " + seen + " media: " + media.Seen());
-                Assert.Equal(1, media.Count(prepared.LaterPage, "Refused"));
-                Assert.True(media.Count(prepared.Target, "Busy") > 0, "the kicked execution's media never met the"
+                Assert.Equal(1, media.Count(prepared.Target, "Refused"));
+                Assert.True(media.Count(prepared.LaterPage, "Busy") > 0, "the later execution's media never met the"
                     + " kept verification: " + media.Seen());
-                Assert.Equal(prepared.LaterPage.ExecutionId, media.Holder);
+                Assert.Equal(prepared.Target.ExecutionId, media.Holder);
                 Kept(prepared, media);
 
                 Assert.Equal(ReaderCloseStatus.Retired,
@@ -418,7 +418,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(Frames(prepared, prepared.LaterPage));
                 Assert.Equal(2, AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
                 Assert.Single(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
-                Assert.Equal(1, fresh.Count(prepared.LaterPage, "Verified"));
+                Assert.Equal(2, fresh.Count(prepared.Target, "Verified"));
 
                 List<string> ended = Retired(successor);
                 successorRetired = true;
@@ -432,19 +432,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Discarded(prepared, retired);
         }
 
-        //◆ Invariant:    The later execution keeps its frame with no absence and its one completion. Each of the
-        //◆               kicked execution's completions follows an encode made, and each of its absences a
+        //◆ Invariant:    The kicked execution keeps both frames with no absence and both completions. Each of the
+        //◆               later execution's completions follows an encode made, and each of its absences a
         //◆               verification that answered Verified.
         private static void Kept(TwoJobRoot prepared, OneSlotEncoder media)
         {
-            Assert.Single(Frames(prepared, prepared.LaterPage));
-            Assert.Empty(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
-            Assert.Equal(1, Array.FindAll(ProgressOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage),
-                row => row.Standing == JobStanding.Completed).Length);
-            Assert.Equal(media.Count(prepared.Target, "Encoded"), CompletedOf(prepared));
-            int absent = AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length;
-            Assert.Equal(media.Count(prepared.Target, "Verified"), absent);
-            Assert.Equal(2, absent + Frames(prepared, prepared.Target).Length);
+            Assert.Equal(2, Frames(prepared, prepared.Target).Length);
+            Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
+            Assert.Equal(2, CompletedOf(prepared));
+            Assert.Equal(media.Count(prepared.LaterPage, "Encoded"), Completed(prepared) - 2);
+            int absent = AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage).Length;
+            Assert.Equal(media.Count(prepared.LaterPage, "Verified"), absent);
+            Assert.Equal(1, absent + Frames(prepared, prepared.LaterPage).Length);
         }
 
         //◆ Scope:
