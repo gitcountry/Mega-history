@@ -663,13 +663,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ BoundInference:
         //◆   From:       The same course asked to its end from a pool thread.
-        //◆   Warrants:   No pool thread is raised: no sample saw the submitting pool thread at any level but Normal,
-        //◆               though a body held the host at Below-Normal.
+        //◆   Warrants:   A pool thread is never raised, so the bodies it submits run without lowering the host: no
+        //◆               sample saw the host Below-Normal or the pool thread at any level but Normal.
         [Fact]
-        public void ProcessVideo_RaisesNoPoolThread_ThatSubmitsWhileANormalHostIsLowered()
+        public void ProcessVideo_NeitherRaisesAPoolThreadNorLowersTheHost_ForTheBodiesItSubmits()
         {
             Levels levels = SubmittedFrom(true);
-            Assert.True(levels.Lowered > 0, "no sample saw the host Below-Normal: " + levels);
+            Assert.True(levels.Count > 0, "the sampler took no sample: " + levels);
+            Assert.True(levels.Lowered == 0, "a sample saw the host Below-Normal: " + levels);
             Assert.Equal(new[] { EncodesEvidenceVideosSetup.ThreadLevel.Normal }, levels.ThreadSeen);
             Assert.Equal(EncodesEvidenceVideosSetup.ThreadLevel.Normal, levels.ThreadAfter);
         }
