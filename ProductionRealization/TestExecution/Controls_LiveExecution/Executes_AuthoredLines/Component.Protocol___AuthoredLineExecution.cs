@@ -333,8 +333,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return continuation == ContinuationKind.Continue ? LineStatus.FailedContinue : LineStatus.FailedStop;
         }
 
-        //◆ Invariant:    Explain only the accepted result. Preview comparison cells from readable page text or counts,
-        //◆               never authored action inputs, field values or arbitrary attributes.
+        //◆ Invariant:    Explain only the accepted result. Preview page text, table cells, counts or disabled state.
+        //◆               Omit authored action inputs, field values and arbitrary attributes.
         private static string Message(CommandFact fact, LineStatus status)
         {
             if (fact == null || fact.Result == null) return "the authored line's outcome is not established";
@@ -350,7 +350,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (meaning != null && (meaning.Intent == CommandIntent.VerifyProperty || meaning.Intent == CommandIntent.VerifyCollection))
             {
                 BrowserReadKind? read = meaning.ReadSelection?.Kind;
-                if (read == BrowserReadKind.TextContent || read == BrowserReadKind.TableRow || read == BrowserReadKind.ChildElementCount)
+                if (read == BrowserReadKind.TextContent || read == BrowserReadKind.TableRow
+                    || read == BrowserReadKind.ChildElementCount || read == BrowserReadKind.SelectorMatchCount
+                    || read == BrowserReadKind.DisabledState)
                 {
                     ComparisonCell mismatch = FirstObservedMismatch(observations);
                     if (mismatch != null && mismatch.Matcher == "ordinal-equals")
