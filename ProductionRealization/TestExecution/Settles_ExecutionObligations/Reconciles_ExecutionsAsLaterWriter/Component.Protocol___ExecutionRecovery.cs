@@ -801,9 +801,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   Actor:      Recovery.
         //◆   Do:         Complete the ending of an execution whose configured publication already stands, then answer
         //◆               Settled. With that ending complete and a named activation host the pass is concluded. Its
-        //◆               course is then released at the pass boundary with the frame sweep owed, unless an owed cursor,
-        //◆               a remembered closure or a held attempt keeps it. A close that is not yet observed keeps it
-        //◆               held until a later pass confirms it.
+        //◆               course is then released at the pass boundary with the frame sweep owed, unless an owed cursor
+        //◆               or a remembered closure keeps it; a held attempt ends with the observed close. A close that
+        //◆               is not yet observed keeps it held until a later pass confirms it.
         //◆ Scope:
         //◆   Covers:     The ending and participant disclosure that a finalized record owes until a pass concludes it.
         //◆   Excludes:   The Evidence fold, lost-capture closure, materialization, completeness assessment and
@@ -1648,6 +1648,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               re-derivable keys, scratch and media answers that a later tenure applies after that fold.
         //◆ Invariant:    A concluded pass never carries a media attempt to a replacement course; its attempt ends
         //◆               with the observed close.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give the course back at every pass boundary rather than hold it across passes.
+        //◇   Because:    A successor of the same runner can observe the release only while no pass holds the course
+        //◇               (REQ-017). The price is one reopen and a fresh fold on each later pass.
         private ReconcileAnswer Relinquished(ExecutionBinding binding, IRecordControl control,
             ReconcileAnswer answer, PassTenure tenure, MonotonicCut cut, CancellationToken cancellation)
         {
