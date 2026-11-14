@@ -202,7 +202,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆ Scope:
     //◆   Covers:     Pinned real Chrome against loopback servers: 200 and 404 are each answered from exactly one
     //◆               logged GET with no Cookie header, and the check's Set-Cookie never reaches the browser's next
-    //◆               request. A held answer expires at the operation budget after one request. A 302 to a second
+    //◆               request. A held answer expires at the operation budget after one request. A request context
+    //◆               that arrives only after the budget ended, or after withdrawal, sends no GET. A 302 to a second
     //◆               loopback origin is answered as 302 and that origin's log stays empty. A path of two leading
     //◆               slashes stays on the page's origin. A path that would move the request to another origin, and a
     //◆               page with no http origin, are each refused before any request.
@@ -287,6 +288,59 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Null(outcome.Checked);
                 Assert.True(returned < TimeSpan.FromSeconds(5), "returned after " + returned);
                 Assert.Equal("GET", Only(server, "/api/slow").Method);
+            });
+        }
+
+        [Fact]
+        public void Provider_SendsNoGet_WhenItsRequestContextArrivesAfterTheBudgetEnded()
+        {
+            LateContext("/api/late", page => Checked(page, "/api/late", TimeSpan.FromMilliseconds(1500)),
+                ProviderOperationStatus.Expired);
+        }
+
+        [Fact]
+        public void Provider_SendsNoGet_WhenItsRequestContextArrivesAfterWithdrawal()
+        {
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                LateContext("/api/withdrawn", page =>
+                {
+                    withdrawal.CancelAfter(TimeSpan.FromMilliseconds(1500));
+                    return page.Page.Execute(CommandIntent.CheckHttpStatus, "/api/withdrawn", null,
+                        LoopbackProviderPage.Cut(Budget), withdrawal.Token);
+                }, ProviderOperationStatus.CompletionUnknown);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Suspend the SDK driver around the check, so its request context cannot exist before the
+        //◇               check returns; resume it, then check another path on the same page.
+        //◇   Because:    The resumed driver creates the late context. The next check first waits for the late course
+        //◇               to end, so the log read after it shows whether that course sent its GET.
+        private static void LateContext(string path, Func<LoopbackProviderPage, ProviderOperationOutcome> check,
+            ProviderOperationStatus expected)
+        {
+            LoopbackProviderPage.Serve(server =>
+            {
+                server.Answer("/page", new LoopbackHttpAnswer(200, "<p>late</p>", "text/html; charset=utf-8"));
+                server.Answer(path, new LoopbackHttpAnswer(200, "late"));
+                server.Answer("/api/next", new LoopbackHttpAnswer(200, "next"));
+            }, server => server.Origin + "/page", (server, page) =>
+            {
+                Assert.True(page.Launcher.SuspendDriver(), "the driver could not be suspended");
+                ProviderOperationOutcome outcome;
+                try
+                {
+                    outcome = check(page);
+                }
+                finally
+                {
+                    Assert.True(page.Launcher.ResumeDriver(), "the driver could not be resumed");
+                }
+                Assert.True(outcome.Status == expected, outcome.Status + " " + outcome.ProviderCode);
+                Assert.Null(outcome.Checked);
+                Assert.Equal(200, Answered(page, "/api/next", server).Status);
+                Assert.Empty(server.Requests().Where(r => r.Path == path));
             });
         }
 

@@ -111,6 +111,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal ChromeProvider Provider { get; }
         internal IProviderPage Page { get; private set; }
+        internal JobLaunchedChrome Launcher { get { return _launcher; } }
 
         internal static MonotonicCut Cut(TimeSpan bound)
         {
