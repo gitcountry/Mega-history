@@ -11,7 +11,7 @@ namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
     //◆   Covers:     The pinned stock FitSharp 2022.11.13 binder, one real Slim nested-list call per table, the staged
-    //◆               private host and the table-authored Begin/End. One session case uses pinned Chromium.
+    //◆               private host and the table-authored Begin/End. Two session cases use pinned Chromium.
     //◆   Excludes:   A real Java FitNesse front-end run, which remains an unproved join.
     //◇ CiteReliedOnFact:
     //◇   Source:     Pinned FitNesse 5.3.26 TableTable class and UserGuide in the HSAC 5.3.26 archive.
@@ -152,12 +152,15 @@ namespace Mega.Tests.ProductGoals
             const string typed = "synthetic-input-for-row-disclosure";
             const string fieldExpectation = "synthetic-field-expectation";
             var runner = new StockRunnerCase();
-            string expected = "Different heading " + new string('x', 100) + " tail beyond preview";
+            const string prefix = "Different heading ";
+            string expected = prefix + new string('x', 100) + " tail beyond preview";
             string[][] rows =
             {
                 Begin("failure-reasons"),
                 new[] { "EstablishSession", runner.Page },
                 new[] { "VerifyProperty", "#greeting", "textContent", "Equals", expected },
+                new[] { "ReplaceText", "#field", typed },
+                new[] { "VerifyProperty", "#field", "value", "Equals", typed },
                 new[] { "VerifyProperty", "#field", "value", "Equals", fieldExpectation },
                 new[] { "ReplaceText", "input, h1", typed },
                 new[] { "VerifyProperty", "#greeting", "textContent", "Equals", "Hello Mega" },
@@ -171,18 +174,21 @@ namespace Mega.Tests.ProductGoals
             string[][] answered = SlimTableCarriage.Rows(run.Answers[1]);
             Assert.NotNull(answered);
             Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[1][0]));
-            Assert.Contains("FailedContinue: verification did not match: expected \"Different heading ",
-                Message(answered[2][0]), StringComparison.Ordinal);
-            Assert.Contains("observed \"Hello Mega\"", Message(answered[2][0]), StringComparison.Ordinal);
-            Assert.DoesNotContain("tail beyond preview", Message(answered[2][0]), StringComparison.Ordinal);
-            Assert.Contains("FailedContinue: verification failed; see the recorded row", Message(answered[3][0]),
+            Assert.StartsWith("FailedContinue: verification did not match: expected \""
+                + prefix + new string('x', 80 - prefix.Length) + "…\", observed \"Hello Mega\";",
+                Message(answered[2][0]));
+            Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[3][0]));
+            Assert.Equal(Passed, SlimTableCarriage.Verdict(answered[4][0]));
+            string fieldMismatch = Message(answered[5][0]);
+            Assert.Contains("FailedContinue: verification failed; see the recorded row", fieldMismatch,
                 StringComparison.Ordinal);
-            Assert.DoesNotContain(fieldExpectation, Message(answered[3][0]), StringComparison.Ordinal);
-            Assert.Contains("FailedStop: the target matched more than one element", Message(answered[4][0]),
+            Assert.DoesNotContain(fieldExpectation, fieldMismatch, StringComparison.Ordinal);
+            Assert.DoesNotContain(typed, fieldMismatch, StringComparison.Ordinal);
+            Assert.Contains("FailedStop: the target matched more than one element", Message(answered[6][0]),
                 StringComparison.Ordinal);
-            Assert.DoesNotContain(typed, Message(answered[4][0]), StringComparison.Ordinal);
-            Assert.Contains(NothingSent, Message(answered[5][0]), StringComparison.Ordinal);
-            Assert.StartsWith("report:Released: Failed", answered[6][0]);
+            Assert.DoesNotContain(typed, Message(answered[6][0]), StringComparison.Ordinal);
+            Assert.Contains(NothingSent, Message(answered[7][0]), StringComparison.Ordinal);
+            Assert.StartsWith("report:Released: Failed", answered[8][0]);
         }
 
         //◇ JustifyNonobviousChoice:
