@@ -2756,6 +2756,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("neither qualified nor recorded as a gap", owed.Reason);
         }
 
+        //◆ BoundInference:
+        //◆   From:       A Pending answer from the qualifier for the one still candidate without an accepted gap.
+        //◆   Warrants:   The still stays owed with no artifact and no gap appended for it, and the owed text names
+        //◆               the answer as Pending, not as Refused or Expired.
+        [Fact]
+        public void ReconcileExecution_KeepsTheStillOwedAndNamesPending_WhenItsQualifierAnswersPending()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var qualifier = new ScriptedQualifier();
+            qualifier.ScriptResult(new QualificationResult(
+                (QualificationStatus)Enum.Parse(typeof(QualificationStatus), "Pending"), QualificationRefusal.None));
+            Staging(read, Stills(Still("still-2", "frame-c"), Still("still-3", "frame-d")), "still-2");
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
+                qualifier, new ScriptedProcessRead(), new ScriptedHostObservation());
+            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            Assert.Equal("C:\\data\\exec-01\\frames/frame-d.jpg", Assert.Single(qualifier.Asked).Locator);
+            ReconcileAnswer owed = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+            Assert.Empty(offers.Created[1].Artifacts);
+            Assert.Empty(offers.Created[1].Gaps);
+            Assert.Equal(ReconcileStatus.Pending, owed.Status);
+            Assert.Contains("its qualifier answered Pending", owed.Reason);
+        }
+
         //◆ Scope:        Check session-diagnostic coverage follows distinct observer identities and uses the repeated
         //◆               identity's later count.
         [Fact]
