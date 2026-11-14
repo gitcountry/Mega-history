@@ -137,10 +137,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             Work work;
             lock (_gate)
             {
-                while (true)
+                Work opening = _opening;
+                if (opening != null && opening.Key == key) work = opening;
+                else
                 {
-                    Work opening = _opening;
-                    if (opening != null && opening.Key == key) { work = opening; break; }
                     if (_tornDown || _retiring || opening != null)
                         return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Busy), full, null, null, null);
                     //◇ JustifyNonobviousChoice:
@@ -177,7 +177,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     _openingOwner = owner;
                     _queued = work;
                     Monitor.PulseAll(_gate);
-                    break;
                 }
             }
             return AwaitOpening(work, key, cut, cancellation, out session);
