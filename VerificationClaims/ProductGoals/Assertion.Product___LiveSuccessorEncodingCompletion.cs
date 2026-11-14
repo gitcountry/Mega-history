@@ -101,15 +101,18 @@ namespace Mega.Tests.ProductGoals
         private const string ConcludedRunner = "ccr-runner-1";
         private const string ConcludedReleaseTimeoutMs = "5000";
         private const string ConcludedFailureTailMs = "10000";
-        //◇ CiteReliedOnFact:
-        //◇   Source:     The shared-worker clause of Runs_RuntimeCommands' runtime command line contract.
-        //◇   Fact:       60 seconds is the product's operational idle default for a worker launched without IDLE_MS.
-        private const string ConcludedWorkerIdleBoundMs = "60000";
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Wait at most 20 seconds for the predecessor's Commands writer to be given back.
-        //◇   Because:    A worker that keeps the course until it retires holds it for at least its 60-second idle
-        //◇               bound after its last change, so the wait tells a pass-boundary release from one at exit.
-        private static readonly TimeSpan ConcludedWriterWait = TimeSpan.FromSeconds(20);
+        //◇   Choice:     Give the worker a 20-second idle bound.
+        //◇   Because:    It outlasts the steps from the predecessor's publication to the successor's first row,
+        //◇               and the starter's worker and the predecessor's queued one, each retiring after its own idle
+        //◇               bound in turn, still exit within the course's 60-second drain after the runner exits.
+        private const string ConcludedWorkerIdleBoundMs = "20000";
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Wait at most 10 seconds for the predecessor's Commands writer to be given back.
+        //◇   Because:    A worker that keeps the course until it retires holds it for its whole 20-second idle
+        //◇               bound after the pass that published, so the wait tells a pass-boundary release from one at
+        //◇               exit.
+        private static readonly TimeSpan ConcludedWriterWait = TimeSpan.FromSeconds(10);
 
         //◆ Scope:
         //◆   Covers:     A held open on the original's promised frame, a real outstanding successor command, and
@@ -791,7 +794,7 @@ namespace Mega.Tests.ProductGoals
         //◆               owing no video is the Box concluded-course case. The company's End-then-Dispose shape.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Set the release timeout to its 5-second floor and the failure tail to its 10-second
-        //◇               ceiling, end the predecessor with End alone, and give this run's own stage policy a 60-second
+        //◇               ceiling, end the predecessor with End alone, and give this run's own stage policy a 20-second
         //◇               worker idle bound.
         //◇   Because:    These are supported settings and an existing test-side control, not a product hook. The tail
         //◇               outlives End's release budget, End alone lets the successor begin while the old host lives,
@@ -874,8 +877,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
                 Assert.Equal(0, wait.Launch.ExitCode);
                 //◆ BoundInference:
-                //◆   From:       A deny-writer open admitted within 20 seconds of the publication reading Ready,
-                //◆               under a worker whose idle bound is 60 seconds.
+                //◆   From:       A deny-writer open admitted within 10 seconds of the publication reading Ready,
+                //◆               under a worker whose idle bound is 20 seconds.
                 //◆   Warrants:   The worker gave the concluded course back at a pass boundary, not when it retired.
                 AwaitWriter(Path.Combine(runnerCase.DataRoot, execution, "commands.mrf"), false,
                     "the predecessor's Commands file stayed held after its publication read Ready",
