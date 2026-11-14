@@ -630,12 +630,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var after = new RecordCourseOffers();
             var afterRead = new ScriptedRecordRead();
             var afterFiles = new ScriptedWorkFiles();
+            var afterVideo = new ScriptedVideo();
+            var afterQualifier = new ScriptedQualifier();
+            afterVideo.ScriptAnswer(ScriptedVideo.Verified("C:\\data\\exec-01\\videos\\job-1-attempt-1.mp4",
+                PublishedBytes()));
+            afterQualifier.ScriptResult(ScriptedQualifier.Qualified());
             Settling(afterRead, ProgressRow(4, "job-1", "attempt-1", JobStanding.Completed),
                 StillRow(5, "still-1", "frame-b"));
-            Reached(Recovery(after, new RecoveryCustody(), afterRead, Union(), new ScriptedOutcomePolicy(),
-                Assessed(), new ScriptedVideo(), afterFiles), Request(binding));
+            IRecovery later = Recovery(after, new RecoveryCustody(), afterRead, Union(), new ScriptedOutcomePolicy(),
+                Assessed(), afterVideo, afterFiles, afterQualifier, new ScriptedProcessRead(),
+                new ScriptedHostObservation());
+            //◆ Invariant:    The still's attempt takes the course's one slot first, so the completion's own
+            //◆               verification is asked only once the still frees it, and no input is removed before
+            //◆               that answer is read.
+            for (int pass = 0; pass < 2; pass++) Reached(later, Request(binding));
+            Assert.Empty(afterFiles.Removed);
+            Assert.Single(afterVideo.Verifications);
+            Reached(later, Request(binding));
             Assert.Equal(new[] { "frame-a" }, afterFiles.Removed);
-            Assert.Equal(Ending("absence:frame-a"), after.Created[0].Appends);
+            Assert.Single(afterVideo.Verifications);
+            Assert.Equal(Ending("absence:frame-a"), after.Created[2].Appends);
         }
 
         [Fact]
