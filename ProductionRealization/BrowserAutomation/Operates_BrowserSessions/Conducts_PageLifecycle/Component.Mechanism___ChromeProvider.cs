@@ -2318,7 +2318,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         Join the rooted path to the page's current http or https origin and fail before any
             //◆               request unless the joined address keeps that origin. Send one GET from a fresh driver
             //◆               request context with no redirect or retry, and dispose that context, unread answer
-            //◆               included, inside the owned call. Only a completed call gives a status.
+            //◆               included, inside the owned call. Only a completed call gives a status. Once the
+            //◆               context exists, read the original cut and withdrawal again immediately before the GET;
+            //◆               a context acquired after either is disposed with nothing sent.
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     A fresh request context from the driver for each check, never the browser context's own.
             //◇   Because:    The browser context's request context shares the page's cookie jar both ways. A fresh one
@@ -2338,7 +2340,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) driver = _owner._driver;
                 if (driver == null) return Outcome(ProviderOperationStatus.Failed, false, "check:no-driver");
                 string address = origin + path;
-                Task<int> call = _owner.Run(() => Status(driver, address, timeout));
+                Task<int> call = _owner.Run(() => Status(driver, address, timeout, cut, cancellation));
                 ReadFault(call);
                 Ended ended = _owner.Await(call, cut, cancellation);
                 if (ended != Ended.Completed) Unsettled(call);
@@ -2356,15 +2358,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇   Fact:       A context from IPlaywright.APIRequest has its own cookie storage. MaxRedirects 0 follows
             //◇               no redirect and MaxRetries 0 retries nothing. A status other than 2xx does not throw
             //◇               while FailOnStatusCode is false.
-            private static async Task<int> Status(IPlaywright driver, string address, int timeout)
+            //◆ Invariant:    The GET is sent only while the original cut and withdrawal still admit it, with the
+            //◆               remaining time as its timeout; a refused send ends the call cancelled.
+            private async Task<int> Status(IPlaywright driver, string address, int timeout, MonotonicCut cut,
+                CancellationToken cancellation)
             {
                 IAPIRequestContext isolated = await driver.APIRequest.NewContextAsync(
                     new APIRequestNewContextOptions { Timeout = timeout }).ConfigureAwait(false);
                 try
                 {
+                    if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                        throw new OperationCanceledException("the check's request context arrived too late to send");
                     IAPIResponse answer = await isolated.GetAsync(address, new APIRequestContextOptions
                     {
-                        MaxRedirects = 0, MaxRetries = 0, Timeout = timeout, FailOnStatusCode = false
+                        MaxRedirects = 0, MaxRetries = 0, Timeout = _owner.Milliseconds(cut),
+                        FailOnStatusCode = false
                     }).ConfigureAwait(false);
                     return answer.Status;
                 }
