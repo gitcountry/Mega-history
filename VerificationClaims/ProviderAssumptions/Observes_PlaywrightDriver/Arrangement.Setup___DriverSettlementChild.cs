@@ -1,4 +1,4 @@
-//◆ Scope: Run one provider-settlement or request-cost arm in a child with pinned Chrome and SDK driver.
+//◆ Scope: Run one provider-settlement or request-subscription arm in a child with pinned Chrome and SDK driver.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -153,7 +153,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal const string RootLossArm = "settlement-root-loss";
         internal const string DriverLossArm = "settlement-driver-loss";
         internal const string HealthyArm = "settlement-healthy";
-        internal const string RequestCostArm = "request-subscription-cost";
+        internal const string RequestSubscriptionArm = "page-request-subscription";
 
         private const string Marker = "mega-settlement-admitted";
         private const string DriverBundleRelative = @".playwright\package\cli.js";
@@ -178,7 +178,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             if (args.Length != 2) return UsageExit;
             string arm = args[0];
             if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm
-                && arm != RequestCostArm) return UsageExit;
+                && arm != RequestSubscriptionArm) return UsageExit;
             var record = new StringBuilder();
             int code = FaultExit;
             try
@@ -232,7 +232,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 IBrowser browser = owned.Instance.Chromium.ConnectOverCDPAsync(endpoint).GetAwaiter().GetResult();
                 IBrowserContext context = browser.NewContextAsync().GetAwaiter().GetResult();
                 IPage page = context.NewPageAsync().GetAwaiter().GetResult();
-                if (arm == RequestCostArm) return RequestCost(record, context, page, owned, chrome, driver);
+                if (arm == RequestSubscriptionArm) return RequestSubscription(record, page, owned, chrome, driver);
                 page.SetContentAsync("<html><body><p id='mega'>settlement</p></body></html>").GetAwaiter().GetResult();
 
                 //◇ JustifyNonobviousChoice:
@@ -321,10 +321,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             return 0;
         }
 
-        private static int RequestCost(StringBuilder record, IBrowserContext context, IPage page, OwnedDriver owned,
-            Process chrome, Process driver)
+        private static int RequestSubscription(StringBuilder record, IPage page, OwnedDriver owned, Process chrome,
+            Process driver)
         {
-            int code = RequestSubscriptionCost.Observe(record, context, page, driver);
+            int code = PageRequestSubscription.Observe(record, page);
             if (code != 0) return code;
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
