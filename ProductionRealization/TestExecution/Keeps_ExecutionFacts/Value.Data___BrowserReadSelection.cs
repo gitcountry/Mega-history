@@ -13,16 +13,24 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   Warrants:   Return invariant nonnegative decimal text for all target matches before single-element rules.
     //◆               Zero, multiple and hidden matches are counts.
     //◆               It states nothing about visibility, control state or child relation.
+    //◆ BoundInference:
+    //◆   From:       DisabledState.
+    //◆   Warrants:   Return true when the one target matches :disabled. Otherwise the nearest aria-disabled stated as
+    //◆               true or false, ASCII case ignored, on the target or an ancestor through shadow hosts decides, and
+    //◆               none reads false.
+    //◆               It applies no role check, so it is not Playwright's disabled state: an element that cannot be
+    //◆               disabled still reads true when its nearest stated aria-disabled is true. It states nothing about
+    //◆               visibility.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial, SelectorMatchCount
+        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState
     }
     public sealed class BrowserReadSelection
     {
         public BrowserReadSelection(BrowserReadKind kind, string keyColumn, string rowKey,
             ImmutableArray<string> columns, string attributeName = null,
-            string probeValue = null, string probeText = null)
+            string probeValue = null, string probeText = null, string keyElement = null)
         {
             Kind = kind;
             KeyColumn = keyColumn;
@@ -31,6 +39,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             AttributeName = attributeName;
             ProbeValue = probeValue;
             ProbeText = probeText;
+            KeyElement = keyElement;
         }
 
         public BrowserReadKind Kind { get; }
@@ -43,6 +52,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               supplies it to both sides of the predicate.
         public string ProbeValue { get; }
         public string ProbeText { get; }
+        //◆ Precondition: Only a table row names a key element, and then no RowKey. It is the author's selector text
+        //◆               for the element that marks the key cell, resolved inside the target table.
+        public string KeyElement { get; }
 
         public static readonly BrowserReadSelection None = new BrowserReadSelection(BrowserReadKind.None,
             null, null, ImmutableArray<string>.Empty);
