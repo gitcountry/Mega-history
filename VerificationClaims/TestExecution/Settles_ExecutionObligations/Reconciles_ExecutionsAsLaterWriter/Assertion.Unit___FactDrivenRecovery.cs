@@ -410,8 +410,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ Scope:
         //◆   Covers:     A concluding pass whose course still holds a media attempt gives that course back: it asks
         //◆               one close and ends the attempt with that observed close.
-        //◆   Excludes:   A real route to that state. A published record owes no job, so no pass of it holds an
-        //◆               attempt; the attempt is placed in custody directly, and the case guards that gate alone.
+        //◆   Excludes:   Reaching that state through real passes: the attempt is placed in custody directly, and the
+        //◆               case guards that gate alone.
         [Fact]
         public void ReconcileExecution_GivesAConcludedCourseBack_AndEndsTheMediaAttemptItsCustodyHeld()
         {

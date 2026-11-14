@@ -363,16 +363,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆   Covers:     One worker whose encoder refuses the kicked execution's verification of its first completed
         //◆               output and keeps that verification until retirement. That verification is asked once, the
         //◆               later execution's healthy media then meets Busy, and the censuses end blocked with nothing
-        //◆               pending. Retirement retires the encoder and leaves both writers closed, the kicked
-        //◆               execution's frames kept with no absence, and no completion beyond the encodes made. A later
-        //◆               worker composed the supported way then verifies, completes every job and reclaims every
-        //◆               frame.
+        //◆               pending. Retirement retires the encoder and leaves both writers closed. Across it the accepted
+        //◆               completions stand unchanged, no completion or absence is added, and every promised frame is
+        //◆               kept. A later worker composed the supported way then verifies, completes every job and
+        //◆               reclaims every frame.
         //◆   Excludes:   The worker's process, its exit code and its pacing, as for the owed read cursor. A real
         //◆               encoder keeping a mismatched request: the refusal and its kept slot are the substitute's. A
         //◆               marked course whose own pass then ends before its reclaim loop for a lasting reason, a corrupt
         //◆               or unauthenticated accepted prefix: it keeps its mark and the encoder keeps its delivery, so
         //◆               other executions' media answers Busy while that worker lives. Such a pass answers Unavailable
-        //◆               naming nothing, which dispatch counts as partial, so that worker takes no blocked exit.
+        //◆               with nothing pending, or Refused, and dispatch counts either as partial, so that worker takes
+        //◆               no blocked exit.
         [Fact]
         public void Recovery_LeavesARefusedHeldVerificationToRetirement_ThenALaterWorkerVerifiesAndReclaims()
         {
@@ -439,9 +440,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Discarded(prepared, retired);
         }
 
-        //◆ Invariant:    The kicked execution keeps both frames with no absence and both completions. Each of the
-        //◆               later execution's completions follows an encode made, and each of its absences a
-        //◆               verification that answered Verified.
+        //◆ Invariant:    The completions accepted at the obstruction are read again after retirement and are the same
+        //◆               payloads. No completion or absence was added for either execution, and every promised frame is
+        //◆               kept.
         private static void Kept(string[] obstruction, TwoJobRoot prepared)
         {
             Assert.Equal(obstruction, Held(prepared));
@@ -571,10 +572,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Scope:
         //◆   Covers:     One encoder slot the case scripts. An encode writes known bytes to the real scratch locator
         //◆               and answers Verified, and a verification answers Verified for those bytes. The named
-        //◆               execution's verification answers Refused, with the slot kept for it until retirement or left
-        //◆               free. A delayed execution answers Pending on an I/O failure. The execution named next takes
-        //◆               the slot on a native tail at its next ask and releases it at the ask after. While the slot is
-        //◆               kept, another execution's ask answers Busy. Each answer is noted by execution.
+        //◆               execution's verification answers Refused, with the slot kept for that exact request until
+        //◆               retirement or left free. A delayed execution answers Pending on an I/O failure. The execution
+        //◆               named next takes the slot on a native tail at its next ask and releases it at the ask after.
+        //◆               While the slot is kept, every other request answers Busy, the same execution's included. Each
+        //◆               answer is noted by execution.
         //◆   Excludes:   Reading frames, encoding or decoding a media timeline.
         private sealed class OneSlotEncoder : IVideoProcessing, IVideoRetirement
         {

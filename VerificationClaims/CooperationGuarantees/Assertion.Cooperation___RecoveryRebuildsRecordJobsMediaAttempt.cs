@@ -637,7 +637,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ BoundInference:
-        //◆   From:       The origin's own deny-writer read answering Busy, or anything else.
+        //◆   From:       The origin's own deny-writer read answering Busy, or WriterExcluded.
         //◆   Warrants:   A writer still holds this execution's record course, or none does.
         private static void Owned(ReadSelectionRecordCourse course, ExecutionFactsOffer facts, bool held = true)
         {
