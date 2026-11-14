@@ -1245,8 +1245,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             ActivationSnapshot activation = opened.Activation;
             //◆ Invariant:    An unestablished closed-job set authorizes no media, input removal or new finalization.
             bool jobSetKnown = !evidence.Rebuilt.IsDefault;
-            //◆ Invariant:    A boundary on unestablished membership would close and replay a prefix every
-            //◆               pass with no durable step between them.
+            //◆ Invariant:    Unestablished membership of an unfinalized execution, with capture closed or any job known,
+            //◆               is answered as this named Pending obligation before any media, input removal or new
+            //◆               finalization is decided. A later pass derives the membership again from its own fold.
             if (!jobSetKnown && sources.Finalized == null
                 && (evidence.CaptureClosed == true || (!evidence.Jobs.IsDefault && evidence.Jobs.Length != 0)))
                 return Pending(ReconcilePending.JobsPending,
@@ -1738,8 +1739,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   From:       A pending pass whose step was not asked, or was asked and answered Busy, while another
         //◆               course keeps such a refused verification.
         //◆   Warrants:   The work may wait on custody only retirement ends, so it is classed blocked. That Busy is not
-        //◆               shown to come from the refused verification; the worker leaves only when a whole census finds
-        //◆               nothing pending. Any other answer keeps the pass pending.
+        //◆               shown to come from the refused verification; this classification ends the worker only when a
+        //◆               whole census finds nothing pending. Any other answer keeps the pass pending.
         private ReconcileAnswer Submitted(ExecutionBinding binding, MediaStep step, ReconcileAnswer answer,
             CancellationToken cancellation)
         {
