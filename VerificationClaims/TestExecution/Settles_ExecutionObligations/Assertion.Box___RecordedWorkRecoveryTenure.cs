@@ -1,15 +1,21 @@
-//◆ Scope: Checks course release, media admission and lost acknowledgements across passes through the real Record.
+//◆ Scope: Checks pass-boundary custody, media admission, still progress and lost acknowledgements through Record.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
@@ -20,6 +26,262 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               and may keep, to retirement.
     public sealed partial class RecordedWorkRecoveryTest
     {
+        //◆ Scope:
+        //◆   Covers:     One worker through real dispatch, Record and publication when two stills share a frame and a
+        //◆               later still needs its own frame. A later execution uses the same root.
+        //◆   Excludes:   Native JPEG decoding and process exit.
+        [Fact]
+        public void Recovery_PublishesADistinctStill_WhenEarlierRowsShareOneQualifiedFrame()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "shared-still-" + Token());
+            string origin = Path.Combine(owned, "origin");
+            string destination = Path.Combine(owned, "published");
+            Directory.CreateDirectory(origin);
+            var root = new StorageRoot(origin);
+            ExecutionBinding target = ExecutionIdentity.BindInvocation(root, "invocation-shared-still-" + Token());
+            ExecutionBinding successor = ExecutionIdentity.BindInvocation(root, "invocation-later-still-" + Token());
+            var producers = new List<IRecordControl>();
+            var media = new ExactStillQualification();
+            WorkerObligationsOffer worker = null;
+            try
+            {
+                byte[] otherBytes = { 4, 8, 15, 16, 23, 42 };
+                FrameReference shared = StillFrame(root, target, "frame-shared.jpg", KnownBytes, 1);
+                FrameReference distinct = StillFrame(root, target, "frame-distinct.jpg", otherBytes, 2);
+                ExecutionFactsOffer record = HandedOffStills(target, producers, shared, distinct);
+                worker = StillWorker(root, owned, destination, record, record.Courses, media);
+                DispatchSummary pass = worker.Dispatch.RunDispatch(new RunDispatchRequest(target, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(DispatchStanding.Pending, pass.Standing);
+                Assert.Equal(shared.Content.Sha256, Assert.Single(media.Asked));
+                Assert.Empty(ArtifactsOf(record, root, target));
+
+                string laterFrame = Path.Combine(origin, successor.ExecutionId, "frames", "frame-unpromised.jpg");
+                ExecutionFactsOffer later = SucceededLeavingAFrame(root, successor, producers, laterFrame);
+                for (int sweep = 0; sweep < 8; sweep++)
+                {
+                    pass = worker.Dispatch.RunDispatch(new RunDispatchRequest(target, Cut()), CancellationToken.None);
+                    if (pass.TraversalComplete && pass.Settled == 2) break;
+                }
+
+                Assert.NotNull(later.Read.ReadSources(root, successor, Cut(), CancellationToken.None).Finalized);
+                Assert.Equal(PublicationStanding.Verified,
+                    Scoped(PublicationsOf(later, root, successor), PublicationScope.Configured).Standing);
+                QualifiedArtifact[] artifacts = ArtifactsOf(record, root, target);
+                Assert.Contains(artifacts, artifact => artifact.RelativePath == shared.RelativePath);
+                Assert.True(Array.Exists(artifacts, artifact => artifact.RelativePath == distinct.RelativePath),
+                    "the shared frame was recorded as an artifact, but the distinct still never qualified");
+                Assert.Equal(2, artifacts.Length);
+                Assert.Equal(new[] { shared.Content.Sha256, distinct.Content.Sha256 }, media.Asked);
+                Assert.NotNull(record.Read.ReadSources(root, target, Cut(), CancellationToken.None).Finalized);
+                Assert.Equal(PublicationStanding.Verified,
+                    Scoped(PublicationsOf(record, root, target), PublicationScope.Configured).Standing);
+                string published = Path.Combine(destination, target.ExecutionId, "frames");
+                Assert.Equal<byte>(KnownBytes, File.ReadAllBytes(Path.Combine(published, "frame-shared.jpg")));
+                Assert.Equal<byte>(otherBytes, File.ReadAllBytes(Path.Combine(published, "frame-distinct.jpg")));
+                Assert.True(pass.TraversalComplete);
+                Assert.Equal(DispatchStanding.Idle, pass.Standing);
+                Assert.Equal(2, pass.Settled);
+            }
+            catch (Exception primary)
+            {
+                List<string> owed = worker == null ? new List<string>() : Retired(worker);
+                owed.AddRange(Closed(producers));
+                if (owed.Count > 0)
+                    throw new AggregateException("recovery custody remains owed at " + owned, primary,
+                        new InvalidOperationException(string.Join("; ", owed)));
+                throw;
+            }
+            List<string> retirement = Retired(worker);
+            retirement.AddRange(Closed(producers));
+            Removed(owned, retirement);
+        }
+
+        //◆ Scope: Checks separate gaps for two qualification refusals of one frame, followed by a distinct still.
+        [Fact]
+        public void Recovery_PublishesTheDistinctStill_AfterRecordingBothSharedFrameRefusals()
+        {
+            RefusedStillAliases(false);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Real Record rejects the second gap at its spent write cut. The same worker retries that
+        //◆               exact gap, then qualifies and publishes the distinct still.
+        //◆   Excludes:   Native JPEG decoding and process exit.
+        [Fact]
+        public void Recovery_PublishesTheDistinctStill_AfterRetryingAnExpiredGapForTheLastAlias()
+        {
+            RefusedStillAliases(true);
+        }
+
+        private static void RefusedStillAliases(bool expireGap)
+        {
+            const string firstGap = "recovered-still-still-one";
+            const string lastGap = "recovered-still-still-two";
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "still-gap-" + Token());
+            string origin = Path.Combine(owned, "origin");
+            string destination = Path.Combine(owned, "published");
+            Directory.CreateDirectory(origin);
+            var root = new StorageRoot(origin);
+            ExecutionBinding target = ExecutionIdentity.BindInvocation(root, "invocation-still-gap-" + Token());
+            var producers = new List<IRecordControl>();
+            WorkerObligationsOffer worker = null;
+            try
+            {
+                byte[] otherBytes = { 4, 8, 15, 16, 23, 42 };
+                FrameReference shared = StillFrame(root, target, "frame-shared.jpg", KnownBytes, 1);
+                FrameReference distinct = StillFrame(root, target, "frame-distinct.jpg", otherBytes, 2);
+                ExecutionFactsOffer record = HandedOffStills(target, producers, shared, distinct);
+                var replies = new RecordReplies(record.Courses) { ExpiringGap = expireGap ? lastGap : null };
+                var media = new ExactStillQualification(shared.Content.Sha256);
+                long stamps = 0;
+                var host = new NoHostReading(() =>
+                {
+                    long tick = ++stamps;
+                    return new ClockReading(tick, Observed(tick));
+                });
+                worker = StillWorker(root, owned, destination, record, replies, media, host);
+                bool observedExpiry = false;
+                DispatchSummary pass = null;
+                for (int sweep = 0; sweep < 8; sweep++)
+                {
+                    pass = worker.Dispatch.RunDispatch(new RunDispatchRequest(target, Cut()), CancellationToken.None);
+                    if (!observedExpiry && replies.ExpiredGap != null)
+                    {
+                        Assert.Equal(DispatchStanding.Expired, pass.Standing);
+                        Assert.Equal(firstGap, Assert.Single(StillGaps(record, root, target)).Identity);
+                        Assert.Equal(new[] { shared.Content.Sha256, shared.Content.Sha256 }, media.Asked);
+                        observedExpiry = true;
+                    }
+                    if (pass.TraversalComplete && pass.Settled == 1) break;
+                }
+                Assert.Equal(expireGap, observedExpiry);
+                List<GapFact> recorded = StillGaps(record, root, target);
+                Assert.Collection(recorded, gap => Assert.Equal(firstGap, gap.Identity),
+                    gap => Assert.Equal(lastGap, gap.Identity));
+                Assert.All(recorded, gap => Assert.Equal(GapKind.Truncated, gap.Kind));
+                if (observedExpiry)
+                {
+                    Assert.Equal(replies.ExpiredGap.Observed.ReceiptTick, recorded[1].Observed.ReceiptTick);
+                    Assert.Equal(replies.ExpiredGap.Observed.ClockDomain, recorded[1].Observed.ClockDomain);
+                }
+                QualifiedArtifact[] artifacts = ArtifactsOf(record, root, target);
+                Assert.True(artifacts.Length == 1 && artifacts[0].RelativePath == distinct.RelativePath,
+                    "both shared-frame gaps were accepted, but the distinct still was not the sole artifact");
+                Assert.Equal(new[] { shared.Content.Sha256, shared.Content.Sha256, distinct.Content.Sha256 },
+                    media.Asked);
+                Assert.NotNull(record.Read.ReadSources(root, target, Cut(), CancellationToken.None).Finalized);
+                Assert.Equal(PublicationStanding.Verified,
+                    Scoped(PublicationsOf(record, root, target), PublicationScope.Configured).Standing);
+                string published = Path.Combine(destination, target.ExecutionId, "frames", "frame-distinct.jpg");
+                Assert.Equal<byte>(otherBytes, File.ReadAllBytes(published));
+                Assert.True(pass.TraversalComplete);
+                Assert.Equal(DispatchStanding.Idle, pass.Standing);
+            }
+            catch (Exception primary)
+            {
+                List<string> owed = worker == null ? new List<string>() : Retired(worker);
+                owed.AddRange(Closed(producers));
+                if (owed.Count > 0)
+                    throw new AggregateException("recovery custody remains owed at " + owned, primary,
+                        new InvalidOperationException(string.Join("; ", owed)));
+                throw;
+            }
+            List<string> retirement = Retired(worker);
+            retirement.AddRange(Closed(producers));
+            Removed(owned, retirement);
+        }
+
+        private static List<GapFact> StillGaps(ExecutionFactsOffer record, StorageRoot root, ExecutionBinding target)
+        {
+            return EvidenceRows(record, root, target).FindAll(row => row.Gap?.Origin == EvidenceSourceKind.VerificationStills)
+                .ConvertAll(row => row.Gap);
+        }
+
+        private static WorkerObligationsOffer StillWorker(StorageRoot root, string owned, string destination,
+            ExecutionFactsOffer record, IRecordCourseFactory courses, IRepresentationQualification media,
+            IHostObservation host = null)
+        {
+            var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 16, destination, TimeProvider.System);
+            return ExecutionObligationsBox.CreateWorker(options, courses, record.Read, record.Outcome,
+                CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)),
+                new UnstartedEncoder(), new UnstartedVideoRetirement(), media, new UnstartedQualificationRetirement(),
+                new AssessedCompleteness(), new OwnedSelf(), host ?? new NoHostReading());
+        }
+
+        private static FrameReference StillFrame(StorageRoot root, ExecutionBinding binding, string name,
+            byte[] bytes, long sequence)
+        {
+            string folder = Path.Combine(root.Identity, binding.ExecutionId, "frames");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, name), bytes);
+            ObservationTime seen = Observed(12000000L + sequence * 100000L);
+            return new FrameReference(Path.GetFileNameWithoutExtension(name), "frames/" + name, Bound(bytes),
+                null, seen, seen, FrameRepresentation.Observed, sequence);
+        }
+
+        private static ExecutionFactsOffer HandedOffStills(ExecutionBinding binding, List<IRecordControl> producers,
+            FrameReference shared, FrameReference distinct)
+        {
+            ExecutionFactsOffer record = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            producers.Add(record.Control);
+            Assert.Equal(RecordOpenStatus.Opened,
+                record.Control.Open(binding, RecordOpenPurpose.Live, Cut(), CancellationToken.None).Status);
+            var optional = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional,
+                null);
+            ActivationSnapshot template = Activation(binding);
+            PolicyTerms terms = template.Policy.Terms;
+            var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "shared-still-policy",
+                new PolicyTerms(terms.SchemaVersion, ImmutableArray.Create(optional), terms.Capture, terms.Video,
+                    terms.Admission), InvalidSettingsReason.None);
+            var activation = new ActivationSnapshot(binding, template.InvocationId, template.ExternalReferences,
+                template.Settings, policy, template.Deadline, template.Host, template.Runner, template.Activated,
+                template.Revision, template.MeaningDigest);
+            Committed("activate", record.Commands.Activate(activation, Cut(), CancellationToken.None));
+            Committed("first shared still", record.Capture.RecordStill(new StillFact("still-one", null, optional, shared),
+                Cut(), CancellationToken.None));
+            Committed("second shared still", record.Capture.RecordStill(new StillFact("still-two", null, optional, shared),
+                Cut(), CancellationToken.None));
+            Committed("distinct still", record.Capture.RecordStill(new StillFact("still-three", null, optional, distinct),
+                Cut(), CancellationToken.None));
+            var basis = new TerminalBasis(BasisKind.Lifecycle, Cause);
+            ObservationTime ended = Observed(70000000L);
+            Committed("terminal", record.Commands.RecordLifecycle(BoundaryCause(),
+                new TerminalProposal(TerminalOutcome.Failed, 1L, ended, basis), Cut(), CancellationToken.None));
+            var closure = new CaptureClosure("shared-still-capture", 1L, ended, CaptureClosureReason.Deadline,
+                ImmutableArray<string>.Empty, ImmutableArray.Create("still-one", "still-two", "still-three"),
+                ImmutableArray<string>.Empty);
+            Committed("capture close", record.Capture.CloseCapture(closure, Cut(), CancellationToken.None));
+            Committed("recording close", record.Commands.CloseRecording(new RecordingClosure("shared-still-recording",
+                basis, ended), Cut(), CancellationToken.None));
+            Committed("handoff", record.Commands.BindHandoff(new HandoffFact("shared-still-handoff", basis,
+                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, closure, null, RecordFault.None,
+                activation.Host, ended), Cut(), CancellationToken.None));
+            RecordCloseAnswer closed = record.Control.Close(Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+            return record;
+        }
+
+        private sealed class ExactStillQualification : IRepresentationQualification
+        {
+            private readonly string _refusedDigest;
+
+            internal ExactStillQualification(string refusedDigest = null) { _refusedDigest = refusedDigest; }
+
+            internal List<string> Asked { get; } = new List<string>();
+
+            public QualificationResult QualifyRepresentation(QualificationRequest request,
+                CancellationToken cancellation)
+            {
+                ContentBinding content = Bound(File.ReadAllBytes(request.Locator));
+                Assert.Equal(content.Length, request.Binding.Length);
+                Assert.Equal(content.Sha256, request.Binding.Sha256);
+                Asked.Add(content.Sha256);
+                return string.Equals(content.Sha256, _refusedDigest, StringComparison.Ordinal)
+                    ? new QualificationResult(QualificationStatus.Refused, QualificationRefusal.Truncated)
+                    : new QualificationResult(QualificationStatus.Qualified, QualificationRefusal.None);
+            }
+        }
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the spent-cut pass a few seconds.
         //◇   Because:    Its open and fold must reach the job definition first, also on a loaded host.

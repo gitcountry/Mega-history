@@ -2205,21 +2205,39 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
-            //◆ Invariant:    When a pass reaches this still, an artifact or gap it authored whose write the record has
-            //◆               not settled is written again exactly, before any shortcut or new ask. Only the record's
-            //◆               acceptance or definitive rejection releases its attempt to an ordinary pass.
+            //◆ Invariant:    Replay an unsettled write exactly before any shortcut or new ask. Its artifact is
+            //◆               shared by the frame. Its gap belongs to one still, and other aliases leave it held.
             QualifiedArtifact heldArtifact;
             GapFact heldGap;
             if (_custody.TryReadStill(binding, artifactId, out heldArtifact, out heldGap))
-                return Recorded(binding, control, work, artifactId, heldArtifact, heldGap, out appended, cut,
+            {
+                if (heldGap != null && !string.Equals(heldGap.Identity, StillGap + still.StillId,
+                    StringComparison.Ordinal))
+                {
+                    owed = "this execution's retained gap belongs to another still of this frame";
+                    return null;
+                }
+                return Recorded(binding, control, tenure, work, artifactId, heldArtifact, heldGap, out appended, cut,
                     cancellation);
-            //◆ Invariant:    This still is settled by an accepted artifact under its frame's identity and digest, or
-            //◆               by an accepted gap under this still's own identity. Either terminal is never qualified
-            //◆               again. A repeated refusal would re-author that one fixed gap identity with a later
-            //◆               observation, and Record answers that key by whole payload: it refuses the conflicting
-            //◆               write, which is no append at all and prevents this pass from sealing, or it answers
-            //◆               Existing for an exact retry, which is an append that defers the seal to a later pass.
-            if (AlreadyQualified(evidence, artifactId) || Gapped(evidence, still.StillId)) return null;
+            }
+            //◆ Invariant:    An accepted artifact settles every still of that exact frame. The fold or this pass's
+            //◆               accepted write establishes it, and any remaining attempt for that artifact can end.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Release a matching attempt at this shortcut.
+            //◇   Because:    No traced path reaches this shortcut with one held. If one ever does, the next
+            //◇               frame is not stranded behind it.
+            if (AlreadyQualified(evidence, artifactId)
+                || string.Equals(tenure.AcceptedStillArtifactId, artifactId, StringComparison.Ordinal))
+            {
+                _custody.ReleaseAttempt(binding, control, artifactId);
+                return null;
+            }
+            //◆ Invariant:    An accepted gap settles only its own still. Do not re-author that fixed key.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Skip an accepted still gap.
+            //◇   Because:    A new observation conflicts under its fixed key. Even an exact Existing answer
+            //◇               marks this pass as having appended and defers sealing.
+            if (Gapped(evidence, still.StillId)) return null;
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
             {
@@ -2274,7 +2292,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 var artifact = new QualifiedArtifact(artifactId, null, still.Command, "Jpeg",
                     RepresentationRules.JpegV1RuleId, still.Frame.RelativePath, still.Frame.Content, inputs,
                     stamp);
-                return Recorded(binding, control, work, artifactId, artifact, null, out appended, cut, cancellation);
+                return Recorded(binding, control, tenure, work, artifactId, artifact, null, out appended, cut, cancellation);
             }
             //◆ BoundInference:
             //◆   From:       A Changed qualification answer.
@@ -2291,7 +2309,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 EvidenceSourceKind.VerificationStills,
                 result.Refusal == QualificationRefusal.Truncated ? GapKind.Truncated : GapKind.Unknown,
                 Named(result), still.Command, null, null, still.Obligation, stamp);
-            return Recorded(binding, control, work, artifactId, null, gap, out appended, cut, cancellation);
+            return Recorded(binding, control, tenure, work, artifactId, null, gap, out appended, cut, cancellation);
         }
 
         //◆ Invariant:    The still's authored artifact or gap rides on its attempt before its first write. The record's
@@ -2302,9 +2320,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   From:       Conflict, or Refused for any fault but Busy, from the record for this exact payload.
         //◆   Warrants:   The record rejected that payload, so the attempt to write it ends and its course may be
         //◆               given back. Nothing is accepted in its place.
-        private ReconcileAnswer Recorded(ExecutionBinding binding, IRecordControl control, IRecordWork work,
-            string artifactId, QualifiedArtifact artifact, GapFact gap, out bool appended, MonotonicCut cut,
-            CancellationToken cancellation)
+        private ReconcileAnswer Recorded(ExecutionBinding binding, IRecordControl control, PassTenure tenure,
+            IRecordWork work, string artifactId, QualifiedArtifact artifact, GapFact gap, out bool appended,
+            MonotonicCut cut, CancellationToken cancellation)
         {
             appended = false;
             _custody.RememberPending(binding, control, artifactId, artifact, null, gap);
@@ -2317,6 +2335,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return refused;
             _custody.ReleaseAttempt(binding, control, artifactId);
             appended = refused == null;
+            if (appended && artifact != null) tenure.AcceptedStillArtifactId = artifactId;
             return refused;
         }
 
@@ -2970,6 +2989,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
             internal IRecordControl Held { get; set; }
             internal bool Concluded { get; set; }
+            //◆ Invariant:    At most one still artifact can be accepted in a pass. The next qualification is asked
+            //◆               after the course is given back.
+            internal string AcceptedStillArtifactId { get; set; }
             //◆ Invariant:    The first media step this pass deferred. The course's one attempt slot admits at most
             //◆               one attempt, so a later deferral in the same pass can only repeat or follow it.
             internal MediaStep Step { get; private set; }
