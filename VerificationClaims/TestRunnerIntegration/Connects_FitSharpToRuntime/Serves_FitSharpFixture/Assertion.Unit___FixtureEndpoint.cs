@@ -81,10 +81,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             }
 
             internal ScriptActivateAnswer Activate(string invocation = "inv-1", string duration = null, string soft = null,
-                TimeSpan? releaseBudget = null, TimeSpan? loginStepTimeout = null)
+                TimeSpan? releaseBudget = null)
             {
                 return Subject.Activate(new ScriptActivateRequest(invocation, new ExternalReferences("run", "test", "1"),
-                    duration, soft, Budget, releaseBudget ?? Budget, loginStepTimeout), CancellationToken.None);
+                    duration, soft, Budget, releaseBudget ?? Budget), CancellationToken.None);
             }
 
             internal void Answer(RunActivationAnswer answer)
@@ -112,11 +112,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Channel.Queue(frame => new ChannelReply(status, frame.RequestId, default(ImmutableArray<byte>)));
             }
 
-            internal void Activated(TimeSpan? loginStepTimeout = null)
+            internal void Activated()
             {
                 Start();
                 Answer(new RunActivationAnswer(RunActivationStatus.Activated, E1, FrozenPolicyKind.Unavailable, RefusalExplanation.None));
-                Assert.Equal(ScriptActivateStatus.Activated, Activate(loginStepTimeout: loginStepTimeout).Status);
+                Assert.Equal(ScriptActivateStatus.Activated, Activate().Status);
             }
 
             internal void ReleasedEnd()
@@ -1179,33 +1179,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void RejectEntryRow_ReportsTheActualStopCallAndKeepsUnnumberedRowsDistinctFromSourceZero()
+        public void RejectEntryRow_ReportsTheActualStopCallAndPreservesSourceZero()
         {
             var c = new Case();
             c.Activated();
-            PassLines(c, 1);
-            var unnumbered = new ScriptRowRequest(0, ImmutableArray.Create("HResetPollingTimeout"), null, null,
-                Budget, hasSourceRow: false);
-            Assert.True(c.Subject.Execute(unnumbered, CancellationToken.None).Passed);
+            c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.True(c.Subject.Execute(Row("ResetOperationTimeout", ""), CancellationToken.None).Passed);
 
             const string entryRefusal = "Mega row refused: sourceRow is not a decimal row number";
             const string stopped = "Mega row refused: an earlier row was refused, so the script stopped; nothing was sent.";
             Assert.Equal(entryRefusal + "; call #2", c.Subject.RejectEntryRow(entryRefusal, null));
             Assert.Equal(stopped, c.Subject.EntryRowStopMessage);
-            ScriptRowAnswer pfbn = c.Subject.Execute(unnumbered, CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.Refused, pfbn.Status);
-            Assert.Equal(stopped + "; call #3 stopped by call #2 (Refused)", pfbn.Message);
-
             var sourceZero = new ScriptRowRequest(0, ImmutableArray.Create("EndSession", ""), "g", "p", Budget);
             ScriptRowAnswer packed = c.Subject.Execute(sourceZero, CancellationToken.None);
-            Assert.Equal(stopped + "; call #4 stopped by call #2 (Refused); source row 0", packed.Message);
+            Assert.Equal(ScriptRowStatus.Refused, packed.Status);
+            Assert.Equal(stopped + "; call #3 stopped by call #2 (Refused); source row 0", packed.Message);
             Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
 
             c.ReleasedEnd();
             Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
             Assert.False(ReportedCompletionFailure(c));
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
-            Assert.Equal(stopped, c.Subject.Execute(unnumbered, CancellationToken.None).Message);
+            Assert.Equal(stopped, c.Subject.Execute(sourceZero, CancellationToken.None).Message);
         }
 
         [Fact]
@@ -1217,7 +1212,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.Refused, first.Status);
             Assert.Contains("call #1", first.Message);
 
-            const string argument = "Mega PFBN row refused: seconds is not a decimal number of whole seconds";
+            const string argument = "Mega row refused: sourceRow is not a decimal row number";
             Assert.Equal(argument + "; call #2 stopped by call #1 (Refused)", c.Subject.RejectEntryRow(argument, null));
             Assert.Null(c.Subject.EntryRowStopMessage);
             ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#later"), CancellationToken.None);
@@ -1851,162 +1846,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
             c.Launch.RetireAnswer = RuntimeLaunchRetireAnswer.Owed;
             Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
-        }
-
-        private static ScriptRowRequest LoginRow(string password = "s3cr3t")
-        {
-            return Row("LoginWithWebAddressClientNameUserNamePassword", "https://login.example/", "acme", "ada", password);
-        }
-
-        private static void PassLines(Case c, int count)
-        {
-            for (int at = 0; at < count; at++)
-                c.Answer(new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
-        }
-
-        [Fact]
-        public void ExecuteLoginCourse_SendsTheEightFixedSubsteps_WithThe60sBudgetOnlyOnTheWaitFrame()
-        {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 8);
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.True(answer.Passed);
-            Assert.True(answer.ContinueScript);
-            Assert.Equal("Passed: ok", answer.Message);
-            ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
-            Assert.Equal(8, sent.Length);
-            AuthoredLine[] lines = sent.Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line).ToArray();
-            Assert.Equal(new[]
-            {
-                CommandIntent.EstablishSession, CommandIntent.ReplaceText, CommandIntent.ActivateTarget,
-                CommandIntent.ReplaceText, CommandIntent.ActivateTarget, CommandIntent.ReplaceText,
-                CommandIntent.ActivateTarget, CommandIntent.WaitCondition
-            }, lines.Select(line => line.Intent).ToArray());
-            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.SetOperationTimeout);
-            Assert.DoesNotContain(lines, line => line.Intent == CommandIntent.ResetOperationTimeout);
-            for (int at = 0; at < lines.Length - 1; at++) Assert.Null(lines[at].OperationTimeout);
-            Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
-            Assert.Equal(8, sent.Select(frame => frame.RequestId).Distinct().Count());
-            foreach (ChannelFrame frame in sent)
-                Assert.DoesNotContain("s3cr3t", c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Command ?? "");
-        }
-
-        [Fact]
-        public void ExecuteLoginCourse_UsesItsActivationTimeoutOnlyForTheSevenEarlySteps()
-        {
-            foreach (TimeSpan configured in new[] { TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(45) })
-            {
-                var c = new Case();
-                c.Activated(configured);
-                Assert.Equal(ScriptActivateStatus.Failed,
-                    c.Activate(loginStepTimeout: configured + TimeSpan.FromSeconds(1)).Status);
-                PassLines(c, 9);
-
-                Assert.True(c.Subject.Execute(LoginRow(), CancellationToken.None).Passed);
-                Assert.True(c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None).Passed);
-                AuthoredLine[] lines = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute)
-                    .Select(frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line).ToArray();
-                Assert.Equal(9, lines.Length);
-                Assert.All(lines.Take(7), line => Assert.Equal(configured, line.OperationTimeout));
-                Assert.Equal(TimeSpan.FromSeconds(60), lines[7].OperationTimeout);
-                Assert.Equal(CommandIntent.WaitCondition, lines[7].Intent);
-                Assert.Null(lines[8].OperationTimeout);
-                Assert.Equal(CommandIntent.ActivateTarget, lines[8].Intent);
-            }
-        }
-
-        [Fact]
-        public void ExecuteLoginCourse_StopsAtTheFirstFailingSubstepBeforeTheWait_NamesThatStep_AndNeverSendsTheWait()
-        {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 3);
-            c.Answer(new LineAnswer(LineStatus.FailedStop, "value mismatch", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.FailedStop, answer.Status);
-            Assert.False(answer.Passed);
-            Assert.False(answer.ContinueScript);
-            Assert.StartsWith("ReplaceText(txtNewUserName): FailedStop: value mismatch", answer.Message);
-            Assert.DoesNotContain("s3cr3t", answer.Message);
-            Assert.Equal(4, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
-        }
-
-        //◆ Scope:
-        //◆   Covers:     Stopping on a typed LineStatus.Cancelled in an Answered reply for an early login step. The
-        //◆               result names that step and no later frame is sent.
-        //◆   Excludes:   Caller-token withdrawal. This case uses CancellationToken.None.
-        [Fact]
-        public void ExecuteLoginCourse_WhenAnEarlySubstepsReplyIsCancelled_StopsImmediately_WithZeroExtraFrames()
-        {
-            var c = new Case();
-            c.Activated();
-            PassLines(c, 1);
-            c.Answer(new LineAnswer(LineStatus.Cancelled, "the caller withdrew this line", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
-            ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-            Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
-            Assert.StartsWith("ReplaceText(txtCompanyId): Cancelled: the caller withdrew this line", answer.Message);
-            Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Exercise both FailedContinue/Continue and Expired/Stop.
-        //◇   Because:    The first needs a separate course latch. The second is already stopped by the line result.
-        [Fact]
-        public void ExecuteLoginCourse_WhenTheToolbarWaitFails_StopsWithExactlyEightFrames_LatchesEitherWay_AndSendsNoLaterRow()
-        {
-            foreach (var shape in new[]
-            {
-                Tuple.Create(LineStatus.FailedContinue, ContinuationKind.Continue, ScriptRowStatus.FailedContinue),
-                Tuple.Create(LineStatus.Expired, ContinuationKind.Stop, ScriptRowStatus.Expired)
-            })
-            {
-                var c = new Case();
-                c.Activated();
-                PassLines(c, 7);
-                c.Answer(new LineAnswer(shape.Item1, "wrong credentials: no toolbar", shape.Item2, null, TerminalPersistence.NotApplicable));
-                ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), CancellationToken.None);
-                Assert.Equal(shape.Item3, answer.Status);
-                Assert.False(answer.Passed);
-                Assert.False(answer.ContinueScript);
-                Assert.StartsWith("WaitCondition(feature toolbar visible): " + shape.Item3 + ": wrong credentials: no toolbar", answer.Message);
-                Assert.Contains("call #1", answer.Message);
-                ChannelFrame[] sent = c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute).ToArray();
-                Assert.Equal(8, sent.Length);
-                Assert.DoesNotContain(sent, frame => c.Codec.DecodeExecute(frame.Payload, frame.RequestId).Line.Intent == CommandIntent.ResetOperationTimeout);
-                ScriptRowAnswer later = c.Subject.Execute(Row("ActivateTarget", "#next"), CancellationToken.None);
-                Assert.Equal(ScriptRowStatus.Refused, later.Status);
-                Assert.False(later.ContinueScript);
-                Assert.StartsWith("Refused: an earlier row stopped the script; nothing was sent", later.Message);
-                Assert.Contains("call #2 stopped by call #1 (" + shape.Item3 + ")", later.Message);
-                Assert.Equal(8, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
-            }
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Cancel a real caller token in the scripted channel after the first Passed reply.
-        //◇   Because:    The next step reaches the shared pre-dispatch check, sends no additional frame and answers
-        //◇               Cancelled without a supported-completion failure.
-        [Fact]
-        public void ExecuteLoginCourse_WhenTheRealCallerTokenIsCancelledAfterTheFirstPassedFrame_SendsNoLaterFrame()
-        {
-            var c = new Case();
-            c.Activated();
-            using (var withdrawal = new CancellationTokenSource())
-            {
-                c.Channel.Queue(frame =>
-                {
-                    withdrawal.Cancel();
-                    return Reply(frame, c.Codec.EncodeLineAnswer(
-                        new LineAnswer(LineStatus.Passed, "ok", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable)));
-                });
-                ScriptRowAnswer answer = c.Subject.Execute(LoginRow(), withdrawal.Token);
-                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
-                Assert.False(answer.ContinueScript);
-                Assert.StartsWith("ReplaceText(txtCompanyId): Cancelled: withdrawn before this line was sent", answer.Message);
-                Assert.Equal(1, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Execute));
-                Assert.Equal(0, c.Channel.PendingReplies);
-            }
         }
 
         //◇ JustifyNonobviousChoice:

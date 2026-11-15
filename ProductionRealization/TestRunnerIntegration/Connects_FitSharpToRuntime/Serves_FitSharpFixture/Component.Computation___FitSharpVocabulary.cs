@@ -19,24 +19,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private const string RequireVisibleCommand = "RequireVisibleWithin";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
-        //◆ Invariant:    Delegate a company-only row to its owner before the generic Target-bearing check. A missing
-        //◆               Target therefore retains the company's refusal.
         internal static string Refusal(ScriptRowRequest row)
         {
             if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
             ImmutableArray<string> cells = row.Cells;
             for (int at = 0; at < cells.Length; at++) if (cells[at] == null) return "a missing field";
             string command = cells[0];
-            if (CompanyRowVocabulary.Recognizes(command))
-                return CompanyRowVocabulary.Refusal(cells, command);
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
-            if (IsHVerifyAttribute(command))
-            {
-                string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 4, command);
-                if (shape != null) return shape;
-                return string.IsNullOrEmpty(cells[2]) ? "missing Property field for " + command : null;
-            }
             if (ScriptRowFields.Is(command, "EndSession") || ScriptRowFields.Is(command, "ResetOperationTimeout")
                 || ScriptRowFields.Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
@@ -127,16 +117,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             return "unsupported command " + command;
         }
 
-        //◆ Precondition: Refusal returned null and the row does not take the login course.
-        //◆ Invariant:    Delegate company-only rows, including no-Target forms, before reading the generic Target cell.
+        //◆ Precondition: Refusal accepted the row.
         internal static AuthoredLine Translate(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
             string command = cells[0];
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
-            if (CompanyRowVocabulary.Recognizes(command))
-                return CompanyRowVocabulary.Translate(row, authoredId, command, cells);
             string target = cells[1];
             if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
@@ -168,11 +155,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     null, ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
                     match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]),
                     expectedPatternFlags: PatternRule(cells[3]) ? ImmutableArray.Create(true) : default(ImmutableArray<bool>));
-            if (IsHVerifyAttribute(command))
-                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
-                    WaitIntent.NotAWait, null, target, cells[2], ImmutableArray.Create(cells[3]), row.Group, row.Page, row.Cells,
-                    null, ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
-                    match: HVerifyAttributeRule(command), negated: HVerifyAttributeNegated(command));
             if (ScriptRowFields.Is(command, "VerifyProperty"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
                     ScriptRowFields.Selection(ScriptRowFields.Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
@@ -230,7 +212,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         //◆ BoundInference:
         //◆   From:       A recognized RequireVisibleWithin command.
-        //◆   Warrants:   The endpoint treats its non-Passed reply as a login prerequisite stop, even when the
+        //◆   Warrants:   The endpoint treats its non-Passed reply as a prerequisite stop, even when the
         //◆               verification shape permits continuation.
         internal static bool IsRequireVisibleCommand(string command)
         {
@@ -275,26 +257,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private static bool NegatedBy(string field)
         {
             return ScriptRowFields.Is(field, "NotEquals") || ScriptRowFields.Is(field, "NotContains") || ScriptRowFields.Is(field, "NotMatches");
-        }
-
-        private static bool IsHVerifyAttribute(string command)
-        {
-            return ScriptRowFields.Is(command, "HVerifyElementAttributeEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeContains")
-                || ScriptRowFields.Is(command, "HVerifyElementAttributeStartsWith") || ScriptRowFields.Is(command, "HVerifyElementAttributeEqualsIgnoreCase")
-                || ScriptRowFields.Is(command, "HVerifyElementAttributeNotEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains");
-        }
-
-        private static MatchRule HVerifyAttributeRule(string command)
-        {
-            if (ScriptRowFields.Is(command, "HVerifyElementAttributeContains") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains")) return MatchRule.Contains;
-            if (ScriptRowFields.Is(command, "HVerifyElementAttributeStartsWith")) return MatchRule.StartsWith;
-            if (ScriptRowFields.Is(command, "HVerifyElementAttributeEqualsIgnoreCase")) return MatchRule.EqualsAsciiIgnoreCase;
-            return MatchRule.OrdinalEquals;
-        }
-
-        private static bool HVerifyAttributeNegated(string command)
-        {
-            return ScriptRowFields.Is(command, "HVerifyElementAttributeNotEquals") || ScriptRowFields.Is(command, "HVerifyElementAttributeNotContains");
         }
 
         private static bool PatternRule(string field)

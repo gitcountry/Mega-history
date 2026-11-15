@@ -2,7 +2,7 @@
 
 **In one screen**
 Mega is a Windows browser automation and evidence system for supported Chrome test instructions.
-It incrementally replaces PFBN while preserving selected FitNesse/FitSharp script behavior.
+It replaces legacy UI automation area by area using its own FitSharp vocabulary.
 It serves test authors, migration and framework maintainers, operators, policy maintainers and human/AI reviewers.
 Never fabricate success, completion, evidence or process attribution.
 Keep automation outcome, external verdict, evidence, readiness and persistence facts separate.
@@ -50,7 +50,6 @@ Protect accepted work: retain accepted video until verified success or explicit 
 | Role | Needs |
 |---|---|
 | **Test authors** | Express supported browser actions and checks through FitNesse/FitSharp; understand failure and continuation behavior; set permitted operation and execution timeouts; receive reliable results without managing evidence processing. |
-| **PFBN migration maintainers** | Move selected scripts to Mega with minimal script changes, verify behavioral compatibility and avoid mixing two UI engines within one script. |
 | **Failure reviewers** | Find the exact execution; see what failed or became unobservable, when it happened and which command was involved; inspect relevant video, images, command results and diagnostics without consuming an indiscriminate evidence dump. |
 | **External AI reviewers** | Read a compact machine-consumable summary, discover available evidence, follow stable references and retrieve bounded selections. Mega supplies facts; the external reviewer performs interpretation. |
 | **Operators** | Configure approved execution and evidence settings, provision the supported environment, run several isolated runners, see pending processing and failures, recover interrupted evidence work and know when selected results are ready. |
@@ -68,7 +67,7 @@ Required behavior; these explanatory steps do not claim complete implementation.
    [REQ-014](#req-014), [REQ-030](#req-030), [REQ-035](#req-035), [REQ-045](#req-045)
 
 2. Activate Mega before setup or test activity; keep one UI engine per selected script.
-   [REQ-001](#req-001), [REQ-024](#req-024), [REQ-041](#req-041)
+   [REQ-001](#req-001), [REQ-024](#req-024)
 
 3. Accept activation durably with identity, settings and policy resolution; refuse conflicts before browser effects.
    [REQ-001](#req-001), [REQ-033](#req-033), [REQ-035](#req-035)
@@ -123,13 +122,10 @@ See [OQ-10](#oq-10). Background scheduling and recovery also retain the qualific
 
 ## Requirements by area
 
-The last retained consolidated requirement register contains **44 requirements**, numbered within REQ-001 through REQ-047.
-**REQ-018, REQ-031 and REQ-032 are absent from that register; the numbering is preserved rather than filled in.**
+The active consolidated requirement register contains **43 requirements**, numbered within REQ-001 through REQ-047.
+**The original numbering is preserved, with gaps for absent or retired requirements.**
 
-The statements below preserve that register’s original numbers and wording except for explicitly bracketed substitutions: two legacy identifiers
-are withheld, and historical internal responsibility names or implementation-boundary wording are translated into behavioral language.
-Original REQ text and qualifications remain visible. Where present, **Amended (O23)** is the governing owner-approved change;
-otherwise the original obligation applies. O23 decisions are recorded in [Open questions](#open-questions).
+The register retains its original requirement numbers. It incorporates owner decisions, including retirement of a former migration obligation. Historical implementation terms are translated into behavioral language where needed. O23 decisions are recorded in [Open questions](#open-questions).
 
 - **H — High confidence, from history:** an explicitly recorded accepted requirement. This does **not** mean
   its implementation is complete or that every historical constraint has been reconfirmed for the redesign.
@@ -160,7 +156,6 @@ Retention is governed separately by [REQ-PERSIST-004](#req-persist-004) and [REQ
 | [REQ-042](#req-042) | Timeouts and continuation | Gist: Resolve exactly succeeded, failed, or interrupted while preserving uncertainty and external verdicts. | H |
 | [REQ-004](#req-004) | <a id="area-browser-and-migration"></a>Browser and migration | Gist: Keep authored commands provider-neutral; implement Chrome only. | H |
 | [REQ-024](#req-024) | Browser and migration | Gist: Migrate selected scripts incrementally with one UI engine per script. | H |
-| [REQ-041](#req-041) | Browser and migration | Gist: Prove endpoint parity before silent migration without reusing PFBN implementation mechanics. | H |
 | [REQ-006](#req-006) | <a id="area-evidence-capture"></a>Evidence capture | Gist: Preserve automation outcome when evidence fails. | H |
 | [REQ-027](#req-027) | Evidence capture | Gist: Protect bounded JPEG failure windows; encode off the active path. | H |
 | [REQ-030](#req-030) | Evidence capture | Gist: Begin approved capture before authentication without deliberate access-material extraction. | H |
@@ -202,7 +197,7 @@ Confidence: H
 
 Area: [Activation and identity](#area-activation-and-identity)
 
-A Mega-enabled script explicitly activates Mega before its setup or test activity; each accepted activation binds one full script invocation to exactly one login-independent Mega execution that spans the invocation through one truthful terminal boundary. Login or session changes never split it, external run membership never aggregates it, and one durable identity, frozen effective context, and immutable terminal winner govern it; a PFBN-only script does not create a Mega execution.
+A Mega-enabled script explicitly activates Mega before its setup or test activity; each accepted activation binds one full script invocation to exactly one login-independent Mega execution that spans the invocation through one truthful terminal boundary. Login or session changes never split it, external run membership never aggregates it, and one durable identity, frozen effective context, and immutable terminal winner govern it.
 
 **Amended (O23):** Each accepted script invocation has a unique durable Mega execution identity. External run, test and attempt ids are explicit lookup references, not execution identity; repeated attempts stay distinct and independently retrievable without overwriting results. The original activation, login independence and terminal obligations remain.
 
@@ -390,7 +385,7 @@ Confidence: H
 
 Area: [Commands and sessions](#area-commands-and-sessions)
 
-For every supported authored command Mega preserves exact authored identity and order, explicit operation intent, and the original supplied target identifier exactly as authored; target-derived meaning is only a separate non-authoritative hint, and later aliasing, standardization, or enrichment never overwrites the original. Authored section or group labels remain context rather than fake commands; composite children, provider calls, attempts, waits, and polls remain correlated execution detail beneath one authored command. The record preserves effective timeout and winning source, continuation policy, objective provider result, and explicit unknown or unobservable detail. Each completed authored line retains total elapsed duration including polling and its effective timeout, result and session identity with available authored group label. The first actual core session-establishment attempt supplies the login-start fact, including slow or failed establishment, distinct from activation/setup and later encoding; company login mapping remains explicitly unavailable until commissioned. A failed collection verification retains the addressed row and each observed column expected/actual value; multiple mismatching cells remain one authored-line failure.
+For every supported authored command Mega preserves exact authored identity and order, explicit operation intent, and the original supplied target identifier exactly as authored; target-derived meaning is only a separate non-authoritative hint, and later aliasing, standardization, or enrichment never overwrites the original. Authored section or group labels remain context rather than fake commands; composite children, provider calls, attempts, waits, and polls remain correlated execution detail beneath one authored command. The record preserves effective timeout and winning source, continuation policy, objective provider result, and explicit unknown or unobservable detail. Each completed authored line retains total elapsed duration including polling and its effective timeout, result and session identity with available authored group label. The first actual core session-establishment attempt supplies the login-start fact, including slow or failed establishment, distinct from activation, setup and later encoding. A failed collection verification retains the addressed row and each observed column expected/actual value; multiple mismatching cells remain one authored-line failure.
 
 ### REQ-023
 
@@ -404,11 +399,13 @@ Current UI automation supports session establishment and ending, navigation, vie
 
 ### REQ-024
 
-Confidence: H; one legacy identifier redacted
+Confidence: H
 
 Area: [Browser and migration](#area-browser-and-migration)
 
-A selected V1 script has exactly one UI engine, PFBN or Mega, and never mixes their UI activity; a Mega-enabled script may still contain external non-UI [legacy setup identifier omitted] or legacy setup activity within the script and execution while that activity remains outside detailed Mega UI coverage. Supported PFBN/FitNesse outward vocabulary is translated only at [the script compatibility boundary], migration may be incremental, and [Mega's own execution behavior] neither imports nor reuses PFBN implementation truth or implies observation outside its supported boundary.
+A script uses one UI engine throughout. A Mega-enabled script may still call external non-UI setup fixtures. Their actions remain outside Mega's detailed UI evidence. Scripts adopt Mega's UI vocabulary area by area.
+
+Mega owns its UI execution. It does not depend on the UI classes, code, methods, drivers, locators, provider models or browser state of the framework it replaces.
 
 ### REQ-025
 
@@ -545,16 +542,6 @@ A failed or interrupted Investigation Case File exposes the common review founda
 **Amended (O23):** Investigation Case File names the failed/interrupted-execution content of the same review foundation, not a mandatory separate page or store. All original trigger, timing, failure-detail, gap, comparison-reference and no-diagnosis obligations remain; authoritative evidence is not duplicated.
 
 **Amended (O74):** The optional stable comparison reference to a compatible successful Proof Record is built only when a current consumer needs it. Every other obligation in this row stands.
-
-### REQ-041
-
-Confidence: H; one legacy base-class name redacted
-
-Area: [Browser and migration](#area-browser-and-migration)
-
-A script selected for silent migration uses a distinct Mega FitSharp fixture or library while existing UI instruction rows remain unchanged except the bounded library, import, and deployment seam. Every deliberately public PFBN-derived endpoint used by that script has a known compatibility contract and passes applicable parity proof before migration eligibility, preserving outward callable names and table shapes, parameter order, conversion and defaults, overloads or aliases, return and FitSharp interpretation, prerequisite session or page state, observable effects, timeout or polling behavior, continuation, failure or exception behavior, and state relied on by later rows. PFBN source and scripts are behavioral evidence only; Mega never inherits PFBN or [legacy base-class name omitted], calls PFBN Selenium UI methods, shares its browser driver as a shortcut, or adopts its locators, provider models, or browser state as canonical truth. Exact company endpoint inventory and final parity execution remain company-laptop work.
-
-**Amended (O74):** What Mega owes is the no-PFBN-reuse prohibition and parity for the endpoints the selected scripts actually use. The exhaustive company endpoint inventory and the full parity checklist are company-laptop commissioning work, not a box obligation.
 
 ### REQ-042
 
@@ -857,8 +844,6 @@ Operator final-wait results — V:
 - **A distributed, multi-machine scheduler or permanent machine-supervision service.** Supporting
   the originating runner’s next test does not imply such a service. **Confidence: H.**
 - **Supporting alternative browsers in the current scope.** Chrome is the supported browser. **Confidence: H.**
-- **Mixing PFBN and Mega UI engines within one selected script.** Incremental migration is across
-  selected scripts, not uncontrolled UI-engine mixing inside a script. **Confidence: H.**
 - **Claiming detailed coverage of arbitrary external setup, application internals or unsupported activities.** Coverage limits must be stated. **Confidence: H.**
 - **Replaying uncertain browser effects as recovery.** Evidence recovery does not authorize rerunning those actions. This does not forbid a separately
   requested new test execution with a new identity. **Confidence: H for the replay prohibition. Autonomous test repair/healing is not established
@@ -987,10 +972,6 @@ Evidence: `D:/MT/rem/pkg/product-canon/inventory-round1.json` (per-root counts, 
 Snapshot SHA-256: `ca63bd3215b27d028fca2d4eb56285567a7ec46cc02ba62ac91042eacffb42bf` (main); `4432fb9408bade4be5d4bea57e402f6d32664cac76d9421b8b2b9aed40020496` (extra).
 
 Decided (O25): development scratch and test evidence are not retained results and Mega's own readers are not external consumers; the redesign uses a clean transition to a fresh data root, leaves old development data untouched (never deleted), and new readers refuse old formats with a clear message. Compatibility is owed from the first real deployment onward.
-
-### OQ-18
-**Which PFBN behaviors are migration obligations?**
-Out of scope. The endpoint inventory and parity executions remain necessary before a selected script can claim migration eligibility (REQ-041).
 
 ### OQ-19
 **Are the historical review-type names still user-facing requirements?**

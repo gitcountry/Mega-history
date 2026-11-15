@@ -185,25 +185,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("release timeout 12000 ms (settings)", next[1][0], StringComparison.Ordinal);
         }
         [Fact]
-        public void FixtureEntryFinalizationIdentity_RefusesVisiblyAsUnsupported_OnEveryCall()
-        {
-            using (var entry = new FixtureEntryCase())
-            {
-                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
-                    FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("finalization"),
-                    FixtureEntryCase.Step("finalization"));
-                AssertRan(run, 3);
-                foreach (StepOutcome outcome in new[] { run.Steps[1], run.Steps[2] })
-                {
-                    Assert.Equal(Refusal, outcome.ExceptionType);
-                    Assert.Null(outcome.Parameter);
-                    Assert.Equal("FinalizationIdentity is not supported by this fixture; finalization runs separately from release.", outcome.Message);
-                }
-            }
-        }
-
-        [Fact]
         public void FixtureEntryBegin_RefusesEachUncarriedParameterByNameBeforeLaunch_WithoutPrintingItsValue()
         {
             string[] names = { "meaningFingerprint", "requiredEvidenceSchema", "evidenceCapabilityFingerprint", "decisionProvenance" };
@@ -484,7 +465,7 @@ namespace Mega.Tests.ProductGoals
             {
                 string[] invalid =
                 {
-                    "login-step-timeout-ms=30000\nlogin-step-timeout-ms=45000\n",
+                    "release-timeout-ms=\n",
                     "release-timeout-ms=4999\n",
                     "release-timeout-ms=600001\n",
                     "release-timeout-ms=5000\nrelease-timeout-ms=60000\n",
@@ -495,7 +476,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     bool unreadable = keys == null;
                     System.IO.File.WriteAllText(settings, "MEGA-FIXTURE-SETTINGS-V1\n"
-                        + (keys ?? "login-step-timeout-ms=30000\n") + "end\n");
+                        + (keys ?? "release-timeout-ms=60000\n") + "end\n");
                     using (var held = unreadable
                         ? System.IO.File.Open(settings, System.IO.FileMode.Open, System.IO.FileAccess.Read,
                             System.IO.FileShare.None) : null)
@@ -674,36 +655,29 @@ namespace Mega.Tests.ProductGoals
         {
             var runner = new StockRunnerCase();
             var steps = new List<string>();
-            foreach (string fixture in new[] { "vocabulary", "entry", "pfbn", "healthy" })
+            foreach (string fixture in new[] { "vocabulary", "entry", "healthy" })
             {
                 steps.Add(StockRunnerCase.Step("make-as", fixture));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "BeginExecution", fixture + "-attempt", "",
                     fixture + "-invocation", "end-note-run", fixture + "-test", "", "", ""));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "1", "Rows",
                     "SetOperationTimeout", "\t10000"));
-                if (fixture == "pfbn")
-                {
-                    steps.Add(StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "1.5"));
-                    steps.Add(StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "invalid"));
-                }
-                else if (fixture != "healthy")
+                if (fixture != "healthy")
                 {
                     steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page",
                         fixture == "entry" ? "bad-row" : "2", "Rows", "VerifyProperty", "#field\tvalue"));
-                    steps.Add(fixture == "entry"
-                        ? StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "3", "Rows",
-                            "SetOperationTimeout", "\t5000")
-                        : StockRunnerCase.Step("call-as", fixture, "HSetPollingTimeout", "invalid"));
+                    steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "3", "Rows",
+                        "SetOperationTimeout", "\t5000"));
                 }
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "EndExecution"));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "Dispose"));
             }
 
             SlimRun run = runner.Run(steps.ToArray());
-            AssertSlimRan(run, 26);
+            AssertSlimRan(run, 19);
             Assert.StartsWith("Passed: ", run.Answers[2]);
             Assert.Equal("Refused: missing field for VerifyProperty; call #2; source row 2", Thrown(run.Answers[3]));
-            Assert.Equal("Mega PFBN row refused: seconds is not a decimal number of whole seconds; call #3 stopped by call #2 (Refused)",
+            Assert.Equal("Refused: an earlier row stopped the script; nothing was sent; call #3 stopped by call #2 (Refused); source row 3",
                 Thrown(run.Answers[4]));
             Assert.Equal("Released: Succeeded: fixture rows stopped before End", run.Answers[5]);
             Assert.Equal(Void, run.Answers[6]);
@@ -714,20 +688,12 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Released: Succeeded: entry refused an authored row before dispatch", run.Answers[12]);
             Assert.Equal(Void, run.Answers[13]);
 
+            Assert.StartsWith("Mega ", run.Answers[15]);
+            Assert.NotEqual(run.Answers[1], run.Answers[15]);
+            Assert.NotEqual(run.Answers[8], run.Answers[15]);
             Assert.StartsWith("Passed: ", run.Answers[16]);
-            Assert.Equal("Mega PFBN row refused: seconds is not a decimal number of whole seconds; call #2",
-                Thrown(run.Answers[17]));
-            Assert.Equal(RowsStopped + "; call #3 stopped by call #2 (Refused)", Thrown(run.Answers[18]));
-            Assert.Equal("Released: Succeeded: entry refused an authored row before dispatch", run.Answers[19]);
-            Assert.Equal(Void, run.Answers[20]);
-
-            Assert.StartsWith("Mega ", run.Answers[22]);
-            Assert.NotEqual(run.Answers[1], run.Answers[22]);
-            Assert.NotEqual(run.Answers[8], run.Answers[22]);
-            Assert.NotEqual(run.Answers[15], run.Answers[22]);
-            Assert.StartsWith("Passed: ", run.Answers[23]);
-            Assert.Equal("Released: Succeeded", run.Answers[24]);
-            Assert.Equal(Void, run.Answers[25]);
+            Assert.Equal("Released: Succeeded", run.Answers[17]);
+            Assert.Equal(Void, run.Answers[18]);
 
             string execution = run.Answers[1].Substring("Mega ".Length);
             Dictionary<string, string> read = runner.CompleteEnvironment();

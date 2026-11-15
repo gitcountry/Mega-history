@@ -1,4 +1,4 @@
-//◆ Scope: Checks stock-runner browser reads, pattern and table meaning, widget states and wait budgets.
+//◆ Scope: Checks stock-runner scalar and table reads, comparisons, and wait outcomes.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,355 +13,6 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
         private const string Void = "/__VOID__/";
         private const string SlimException = "__EXCEPTION__:";
-
-        [Fact]
-        public void StockRunner_UsesTheLiteralCompanyIdAndTheGridPageIdForABlankIdentifier()
-        {
-            var fixture = new StockRunnerCase();
-            string page = fixture.NewFile("company-identifiers.html");
-            File.WriteAllText(page, "<!doctype html><div id='clicked'>none</div>"
-                + "<button id='raw/save' onclick=\"document.querySelector('#clicked').textContent='literal'\">Save</button>"
-                + "<button id='*raw/save-Button-save' onclick=\"document.querySelector('#clicked').textContent='decoy'\">Wrong</button>"
-                + "<table id='PayrollGrid'><tbody><tr><td>Payroll</td></tr></tbody></table>",
-                new UTF8Encoding(false));
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make", "chromenogui", "company-identifiers"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyIdentifiers", "1", "Session",
-                    "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", "HWidgetClickOnElementIdentifiedBy", "*raw/save", "Button", "save"),
-                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#clicked", "textContent"),
-                StockRunnerCase.Step("call", "HWidgetElementIsDisplayingByIdentifiers", "PayrollGrid", "Grid", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(7, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[1]);
-            Assert.Equal(Void, run.Answers[2]);
-            Assert.Equal("literal", run.Answers[3]);
-            Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal("Released: Succeeded", run.Answers[5]);
-            Assert.Equal(Void, run.Answers[6]);
-        }
-
-        [Fact]
-        public void StockRunner_RequiresAUniqueReadyGridBeforeItsRowCountCanPass()
-        {
-            var fixture = new StockRunnerCase();
-            string page = fixture.NewFile("ready-grid-count.html");
-            File.WriteAllText(page, "<!doctype html><table id='Empty-Grid-Rows'><tbody></tbody></table>"
-                + "<table id='Rows-Grid-Data'><tbody><tr class='placeholder'><td></td></tr>"
-                + "<tr><td><table><tbody><tr><td>nested</td></tr></tbody></table></td></tr>"
-                + "<tr><td>second</td></tr></tbody></table>"
-                + "<table id='Loading-Grid-Rows'><tbody><tr class='placeholder'><td class='loading-cell'>Wait</td></tr></tbody></table>"
-                + "<table id='Tie-Grid-Rows'><tbody></tbody></table><table data-testid='Tie-Grid-Rows'><tbody></tbody></table>"
-                + "<button id='prepare' onclick=\"setTimeout(()=>document.querySelector('#marker').remove(),1200)\">Load</button>"
-                + "<table id='Later-Grid-Rows'><tbody><tr id='marker' class='placeholder'><td class='loading-cell'>Wait</td></tr>"
-                + "<tr><td>one</td></tr></tbody></table>", new UTF8Encoding(false));
-            const string count = "HWidgetGridRowCountIs";
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "grid-attempt", "", "grid-invocation",
-                    "grid-runner", "grid-script", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "1", "Session",
-                    "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
-                StockRunnerCase.Step("call", count, "Empty", "Rows", "0"),
-                StockRunnerCase.Step("call", count, "Rows", "Data", "2"),
-                StockRunnerCase.Step("call", count, "Rows", "Data", "3"),
-                StockRunnerCase.Step("call", count, "Missing", "Rows", "0"),
-                StockRunnerCase.Step("call", count, "Loading", "Rows", "0"),
-                StockRunnerCase.Step("call", count, "Tie", "Rows", "0"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "3"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "GridCount", "2", "Session",
-                    "ActivateTarget", "#prepare"),
-                StockRunnerCase.Step("call", count, "Later", "Rows", "1"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
-                StockRunnerCase.Step("call", "HResetPollingTimeout"),
-                StockRunnerCase.Step("call", count, "Later", "Rows", "1"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(18, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal("true", run.Answers[5], ignoreCase: true);
-            for (int at = 6; at <= 9; at++) Assert.Equal("false", run.Answers[at], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[11]);
-            Assert.Equal("true", run.Answers[12], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[13]);
-            Assert.Equal(PassedRow, run.Answers[14]);
-            Assert.Equal("true", run.Answers[15], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[16]);
-            Assert.Equal(Void, run.Answers[17]);
-
-            Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "grid-runner", "grid-script", "grid-attempt",
-                out string executionId, out string activationId);
-            FinalWait(fixture, environment, "grid-count", executionId, activationId);
-            var observed = new List<string>();
-            var laterTimeouts = new List<string>();
-            string resetSource = null;
-            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
-            {
-                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                JsonElement result = command.GetProperty("result");
-                string commandName = meaning.GetProperty("originalCommand").GetString();
-                if (commandName == "HResetPollingTimeout")
-                {
-                    Assert.Null(resetSource);
-                    Assert.Equal("Succeeded", result.GetProperty("kind").GetString());
-                    resetSource = meaning.GetProperty("authoredId").GetString();
-                }
-                if (commandName != count) continue;
-                JsonElement fields = meaning.GetProperty("originalFields");
-                JsonElement cell = Cell(command);
-                Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
-                bool later = fields[1].GetString() == "Later";
-                Assert.Equal(!later, meaning.GetProperty("singleObservation").GetBoolean());
-                if (later)
-                {
-                    if (laterTimeouts.Count == 0)
-                        Assert.True(result.GetProperty("observations").GetProperty("polls").GetArrayLength() > 1);
-                    else
-                    {
-                        Assert.NotNull(resetSource);
-                        Assert.Equal(resetSource, meaning.GetProperty("timeoutSource").GetString());
-                    }
-                    laterTimeouts.Add(meaning.GetProperty("effectiveTimeoutTicks").GetString());
-                }
-                observed.Add(fields[1].GetString() + "/" + fields[3].GetString() + "/"
-                    + result.GetProperty("kind").GetString() + "/" + cell.GetProperty("protectedObserved").GetString());
-            }
-            Assert.Equal(new[] { "Empty/0/Succeeded/1", "Rows/2/Succeeded/1", "Rows/3/Failed/0",
-                "Missing/0/Failed/0", "Loading/0/Failed/0", "Tie/0/Failed/0", "Later/1/Succeeded/1",
-                "Later/1/Succeeded/1" }, observed);
-            Assert.Equal(new[] { "30000000", "100000000" }, laterTimeouts);
-            AssertPublished(fixture, environment, executionId, activationId, "Failed");
-        }
-
-        [Fact]
-        public void StockRunner_AnswersCompanyPresenceAndAbsenceFromTheObservedMatchCount()
-        {
-            var fixture = new StockRunnerCase();
-            string page = fixture.NewFile("company-count.html");
-            File.WriteAllText(page, "<!doctype html><div id='Roster-Row-present'>first</div>"
-                + "<div data-testid='Roster-Row-present'>second</div>"
-                + "<section hidden><div id='Roster-Row-hidden'>hidden by ancestor</div></section>",
-                new UTF8Encoding(false));
-            const string presence = "HWidgetElementIsDisplayingByIdentifiers";
-            const string absence = "HWidgetElementIsNotDisplayingByIdentifiers";
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "count-attempt", "", "count-invocation",
-                    "count-runner", "count-script", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyCount", "1", "Verification",
-                    "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
-                StockRunnerCase.Step("call", absence, "Roster", "Row", "hidden"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
-                StockRunnerCase.Step("call", absence, "Roster", "Row", "present"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
-                StockRunnerCase.Step("call", presence, "Roster", "Row", "present"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(11, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal("true", run.Answers[3], ignoreCase: true);
-            Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Equal("false", run.Answers[6], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[7]);
-            Assert.Equal("true", run.Answers[8], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[9]);
-            Assert.Equal(Void, run.Answers[10]);
-
-            Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "count-runner", "count-script", "count-attempt",
-                out string executionId, out string activationId);
-            FinalWait(fixture, environment, "company-count", executionId, activationId);
-            List<JsonElement> timeline = ReadTimeline(fixture, environment, executionId, activationId);
-            var counts = new Dictionary<string, string> { ["hidden"] = "0", ["present"] = "2" };
-            var settled = new List<string>();
-            foreach (JsonElement entry in timeline)
-            {
-                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null)
-                    continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                string name = meaning.GetProperty("originalCommand").GetString();
-                if (name != presence && name != absence) continue;
-                string id = meaning.GetProperty("originalFields")[3].GetString();
-                Assert.Equal(name == absence && id == "present", meaning.GetProperty("singleObservation").GetBoolean());
-                Assert.Equal(name == presence, meaning.GetProperty("negated").GetBoolean());
-                Assert.Equal(counts[id], Cell(command).GetProperty("protectedObserved").GetString());
-                settled.Add(name + "/" + id + "/" + command.GetProperty("result").GetProperty("kind").GetString());
-            }
-            Assert.Equal(new[] { presence + "/present/Succeeded", absence + "/hidden/Succeeded",
-                absence + "/present/Failed", presence + "/present/Succeeded" }, settled);
-            AssertPublished(fixture, environment, executionId, activationId, "Failed");
-        }
-
-        [Fact]
-        public void StockRunner_ThrowsForCompanyAbsenceBeforeSession_AndReleasesTheFailedExecution()
-        {
-            var fixture = new StockRunnerCase();
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make", "chromenogui", "company-absence-before-session"),
-                StockRunnerCase.Step("call", "HWidgetElementIsNotDisplayingByIdentifiers", "Roster", "Row", "missing"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(4, run.Answers.Length);
-            Assert.StartsWith(SlimException, run.Answers[1], StringComparison.Ordinal);
-            Assert.Contains("Unestablished", run.Answers[1]);
-            Assert.Equal("Released: Failed", run.Answers[2]);
-            Assert.Equal(Void, run.Answers[3]);
-        }
-
-        [Fact]
-        public void StockRunner_PollsCompanyAbsenceUntilThePreviouslyPresentWidgetIsGone()
-        {
-            var fixture = new StockRunnerCase();
-            string page = fixture.NewFile("delayed-absence.html");
-            File.WriteAllText(page, "<!doctype html><div id='Roster-Row-pending'>Pending</div>"
-                + "<button id='remove' onclick=\"setTimeout(()=>document.querySelector('#Roster-Row-pending').remove(),1500)\">Remove</button>",
-                new UTF8Encoding(false));
-            const string absence = "HWidgetElementIsNotDisplayingByIdentifiers";
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "abs-attempt", "", "abs-invocation",
-                    "abs-runner", "abs-script", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "DelayedAbsence", "1", "Session",
-                    "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "4"),
-                StockRunnerCase.Step("call", "HWidgetElementIsDisplayingByIdentifiers", "Roster", "Row", "pending"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "DelayedAbsence", "2", "Session",
-                    "ActivateTarget", "#remove"),
-                StockRunnerCase.Step("call", absence, "Roster", "Row", "pending"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(9, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal("true", run.Answers[4], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Equal("true", run.Answers[6], ignoreCase: true);
-            Assert.Equal("Released: Succeeded", run.Answers[7]);
-            Assert.Equal(Void, run.Answers[8]);
-
-            Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "abs-runner", "abs-script", "abs-attempt",
-                out string executionId, out string activationId);
-            FinalWait(fixture, environment, "delayed-absence", executionId, activationId);
-            var settled = new List<JsonElement>();
-            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
-            {
-                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                if (meaning.GetProperty("originalCommand").GetString() != absence) continue;
-                Assert.False(meaning.GetProperty("singleObservation").GetBoolean());
-                settled.Add(command);
-            }
-            JsonElement verified = Assert.Single(settled);
-            Assert.Equal("Succeeded", verified.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("0", Cell(verified).GetProperty("protectedObserved").GetString());
-            Assert.True(verified.GetProperty("result").GetProperty("observations").GetProperty("polls")
-                .GetArrayLength() > 1);
-            AssertPublished(fixture, environment, executionId, activationId);
-        }
-
-        [Fact]
-        public void StockRunner_VerifiesCompanyTextAcrossEligibleBases_KeepingPatternShapedInputLiteral()
-        {
-            var fixture = new StockRunnerCase();
-            string page = fixture.NewFile("company-text.html");
-            File.WriteAllText(page, "<!doctype html><section data-testid='Roster-Row-name'><span>unrelated</span></section>"
-                + "<section data-testid='Roster-Row-name'><input value=' ADA '><span>Hello   Ada!</span></section>"
-                + "<section hidden data-testid='Roster-Row-name'><span>Hidden witness</span></section>"
-                + "<section id='Roster-Row-pattern'><span>REGEX(^Ada$)</span></section>"
-                + "<section id='Roster-Row-quote'><span>Ada's &quot;team&quot;</span></section>",
-                new UTF8Encoding(false));
-            const string full = "HWidgetElementIsDisplayingTextByIdentifiers";
-            const string partial = "HWidgetElementIsDisplayingPartialTextByIdentifiers";
-            const string notFull = "HWidgetElementIsNotDisplayingTextByIdentifiers";
-            const string notPartial = "HWidgetElementIsNotDisplayingPartialTextByIdentifiers";
-            SlimRun run = fixture.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "tx-attempt", "", "tx-invocation",
-                    "tx-runner", "tx-script", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "CompanyText", "1", "Verification",
-                    "EstablishSession", new Uri(page).AbsoluteUri),
-                StockRunnerCase.Step("call", full, "Roster", "Row", "aDa", "name"),
-                StockRunnerCase.Step("call", partial, "Roster", "Row", "no-value::o ADA", "name"),
-                StockRunnerCase.Step("call", notFull, "Roster", "Row", "Hidden witness", "name"),
-                StockRunnerCase.Step("call", full, "Roster", "Row", "REGEX(^Ada$)", "pattern"),
-                StockRunnerCase.Step("call", full, "Roster", "Row", "Ada's \"team\"", "quote"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "0"),
-                StockRunnerCase.Step("call", notPartial, "Roster", "Row", "aDa!", "name"),
-                StockRunnerCase.Step("call", "HSetPollingTimeout", "1"),
-                StockRunnerCase.Step("call", full, "Roster", "Row", "no-value::hello ada!", "name"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            Assert.Equal(14, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[2]);
-            for (int at = 3; at <= 7; at++) Assert.Equal("true", run.Answers[at], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[8]);
-            Assert.Equal("false", run.Answers[9], ignoreCase: true);
-            Assert.Equal(PassedRow, run.Answers[10]);
-            Assert.Equal("true", run.Answers[11], ignoreCase: true);
-            Assert.Equal("Released: Failed", run.Answers[12]);
-            Assert.Equal(Void, run.Answers[13]);
-
-            Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "tx-runner", "tx-script", "tx-attempt",
-                out string executionId, out string activationId);
-            FinalWait(fixture, environment, "company-text", executionId, activationId);
-            var recorded = new List<string>();
-            foreach (JsonElement entry in ReadTimeline(fixture, environment, executionId, activationId))
-            {
-                if (!entry.TryGetProperty("command", out JsonElement command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                string member = meaning.GetProperty("originalCommand").GetString();
-                if (member != full && member != partial && member != notFull && member != notPartial) continue;
-                JsonElement fields = meaning.GetProperty("originalFields");
-                recorded.Add(fields[3].GetString());
-                Assert.Equal(member == notPartial, meaning.GetProperty("singleObservation").GetBoolean());
-                Assert.False(meaning.TryGetProperty("expectedPatternFlags", out _));
-            }
-            Assert.Equal(new[] { "aDa", "no-value::o ADA", "Hidden witness", "REGEX(^Ada$)",
-                "Ada's \"team\"", "aDa!", "no-value::hello ada!" }, recorded);
-            AssertPublished(fixture, environment, executionId, activationId, "Failed");
-        }
 
         [Fact]
         public void StockRunner_RecordsScalarWaitAndMixedTablePatterns_WhilePlainCellsStayLiteral()
@@ -450,7 +101,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void StockRunner_NeutralWaitExpiresNormally_AndLaterProgressEndsSucceeded()
+        public void StockRunner_NeutralWaitExpires_ThenAuthoredRowsObserveAppearanceAndDisappearance()
         {
             var runnerCase = new StockRunnerCase();
             string page = WritePage(runnerCase);
@@ -475,21 +126,36 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
                     "VerifyProperty", "#status\ttext\tReady"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
+                    "ActivateTarget", "#show"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
+                    "RequireVisibleWithin", "#transient\t4000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", courseGroup,
+                    "ActivateTarget", "#hide"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "9", courseGroup,
+                    "RequireVisibleWithin", "#gone\t4000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "10", courseGroup,
+                    "SetOperationTimeout", "\t300"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "11", courseGroup,
+                    "WaitCondition", "#transient\tNeutral\tvisible/v1"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "12", courseGroup,
+                    "ResetOperationTimeout", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "13", courseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(10, run.Answers.Length);
+            Assert.Equal(17, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.StartsWith("Neutral: ", run.Answers[4]);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Equal(PassedRow, run.Answers[6]);
-            Assert.Equal(PassedRow, run.Answers[7]);
-            Assert.Contains(run.Answers[8], new[] { "Released: Succeeded", "Released: outcome unknown" });
-            Assert.Equal(Void, run.Answers[9]);
+            for (int at = 5; at <= 11; at++) Assert.Equal(PassedRow, run.Answers[at]);
+            Assert.StartsWith("Neutral: ", run.Answers[12]);
+            Assert.Equal(PassedRow, run.Answers[13]);
+            Assert.Equal(PassedRow, run.Answers[14]);
+            Assert.Contains(run.Answers[15], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[16]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -517,204 +183,77 @@ namespace Mega.Tests.ProductGoals
                 .GetProperty("details")[0].GetProperty("cells")[0];
             Assert.Equal("Ready", readCell.GetProperty("protectedObserved").GetString());
             Assert.True(readCell.GetProperty("matched").GetBoolean());
+            AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "7", "40000000", "Succeeded");
+            AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "9", "40000000", "Succeeded");
+
+            JsonElement disappearance = FindCommand(timeline, coursePage, courseGroup, "11");
+            JsonElement disappearanceResult = disappearance.GetProperty("result");
+            Assert.Equal("WaitExpired", disappearanceResult.GetProperty("kind").GetString());
+            Assert.Equal("None", disappearance.GetProperty("uncertainty").GetString());
+            Assert.Equal("Continue", disappearance.GetProperty("continuation").GetString());
 
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Render two actual Appear matches and leave the independent Gone target in place.
-        //◇   Because:    The record must distinguish a positive observed count of two from a Gone wait that expires.
         [Fact]
-        public void StockRunner_WaitsForAppearWithMultipleMatches_ThenExpiresOnGoneForAPersistentTarget_WithHealthyRelease()
+        public void StockRunnerScript_RequiresVisibilityBeforeContinuing_AndStopsOnItsOwnWaitExpiry()
         {
-            var runnerCase = new StockRunnerCase();
-            string page = WriteWaitPage(runnerCase);
-            const string appear = "HWaitForWidgetElementIdentifiedByAppearWithTimeout";
-            const string gone = "HWaitForWidgetElementIdentifiedByGoneWithTimeout";
-
-            SlimRun run = runnerCase.Run(
+            var fixture = new StockRunnerCase();
+            const string coursePage = "RequiredVisibility";
+            const string courseGroup = "Session";
+            SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "ww-attempt-1", "", "ww-invocation-1",
-                    "ww-runner-1", "ww-script-1", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "WidgetWait", "1", "Session",
-                    "EstablishSession", page),
-                StockRunnerCase.Step("call", appear, "Roster", "Row", "present", "1"),
-                StockRunnerCase.Step("call", gone, "Roster", "Row", "persistent", "1"),
-                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#status", "textContent"),
+                StockRunnerCase.Step("call", "BeginExecution", "required-visibility-attempt", "", "required-visibility-invocation",
+                    "required-visibility-run", "required-visibility-test", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
+                    "EstablishSession", fixture.Page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
+                    "RequireVisibleWithin", "#greeting\t5000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
+                    "RequireVisibleWithin", "#absent\t1000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
+                    "ObserveValue", "#greeting\ttextContent"),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
+            Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(8, run.Answers.Length);
             Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
+            Assert.Equal(9, run.Answers.Length);
+            Assert.StartsWith(PassedRow, run.Answers[3]);
+            Assert.StartsWith(PassedRow, run.Answers[4]);
+            Assert.Contains("FailedContinue", Thrown(run.Answers[5]));
+            Assert.Contains("an earlier row stopped the script; nothing was sent", Thrown(run.Answers[6]));
+            Assert.Equal("Released: Failed", run.Answers[7]);
+            Assert.Equal(Void, run.Answers[8]);
 
-            Assert.Equal(PassedRow, run.Answers[2]);
-            //◆ Scope:
-            //◆   Covers:     Normal void returns for actual Appear success and Neutral Gone expiry.
-            //◆   Excludes:   Interpreting the two distinct observations as the same verdict.
-            Assert.Equal(Void, run.Answers[3]);
-            Assert.Equal(Void, run.Answers[4]);
-            Assert.Equal("Ready", run.Answers[5]);
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
-            Assert.Equal(Void, run.Answers[7]);
-
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            Locate(runnerCase, environment, "ww-runner-1", "ww-script-1", "ww-attempt-1",
-                out string executionId, out string activationId);
-            FinalWait(runnerCase, environment, "widget-wait", executionId, activationId);
-            List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
-
-            JsonElement appearRow = SettledRowNamed(timeline, appear);
-            JsonElement goneRow = SettledRowNamed(timeline, gone);
-            JsonElement readRow = SettledRowNamed(timeline, "HGetElementAttributeAndAttributeName");
-
-            JsonElement appearMeaning = appearRow.GetProperty("admission").GetProperty("meaning");
-            AssertOriginalFields(appearMeaning, appear, "Roster", "Row", "present", "1");
-            Assert.Equal("Neutral", appearMeaning.GetProperty("waitIntent").GetString());
-            Assert.Equal("10000000", appearMeaning.GetProperty("effectiveTimeoutTicks").GetString());
-            Assert.Equal(appearMeaning.GetProperty("authoredId").GetString(),
-                appearMeaning.GetProperty("timeoutSource").GetString());
-            Assert.Equal("Succeeded", appearRow.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("2", Cell(appearRow).GetProperty("protectedObserved").GetString());
-            Assert.Equal(0, appearRow.GetProperty("softFailureCount").GetInt32());
-
-            JsonElement goneMeaning = goneRow.GetProperty("admission").GetProperty("meaning");
-            AssertOriginalFields(goneMeaning, gone, "Roster", "Row", "persistent", "1");
-            Assert.Equal("Neutral", goneMeaning.GetProperty("waitIntent").GetString());
-            Assert.Equal("10000000", goneMeaning.GetProperty("effectiveTimeoutTicks").GetString());
-            Assert.Equal(goneMeaning.GetProperty("authoredId").GetString(),
-                goneMeaning.GetProperty("timeoutSource").GetString());
-            Assert.Equal("WaitExpired", goneRow.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("None", goneRow.GetProperty("uncertainty").GetString());
-            Assert.Equal("Continue", goneRow.GetProperty("continuation").GetString());
-            Assert.Equal(0, goneRow.GetProperty("softFailureCount").GetInt32());
-
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Read an ordinary command after both waits.
-            //◇   Because:    It must still carry the unmodified default ambient budget, independent of either wait's
-            //◇               own duration.
-            JsonElement readMeaning = readRow.GetProperty("admission").GetProperty("meaning");
-            Assert.Equal("100000000", readMeaning.GetProperty("effectiveTimeoutTicks").GetString());
-            Assert.Equal("product-default", readMeaning.GetProperty("timeoutSource").GetString());
-
-            AssertPublished(runnerCase, environment, executionId, activationId);
+            Dictionary<string, string> environment = fixture.CompleteEnvironment();
+            Locate(fixture, environment, "required-visibility-run", "required-visibility-test", "required-visibility-attempt",
+                out string execution, out string activation);
+            FinalWait(fixture, environment, "required-visibility", execution, activation);
+            List<JsonElement> timeline = ReadTimeline(fixture, environment, execution, activation);
+            AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "2", "50000000", "Succeeded");
+            JsonElement ordinary = FindCommand(timeline, coursePage, courseGroup, "3")
+                .GetProperty("admission").GetProperty("meaning");
+            Assert.Equal("100000000", ordinary.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal("product-default", ordinary.GetProperty("timeoutSource").GetString());
+            AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "4", "10000000", "WaitExpired");
+            JsonElement expired = FindCommand(timeline, coursePage, courseGroup, "4");
+            Assert.Equal("None", expired.GetProperty("uncertainty").GetString());
+            Assert.True(long.Parse(expired.GetProperty("result").GetProperty("observations").GetProperty("elapsedTicks")
+                .GetString(), System.Globalization.CultureInfo.InvariantCulture) >= TimeSpan.FromMilliseconds(500).Ticks);
         }
 
-        private static void AssertOriginalFields(JsonElement meaning, params string[] expected)
+        private static void AssertVisibilityWaitUsesItsOwnBudget(List<JsonElement> timeline, string page, string group,
+            string row, string ticks, string outcome)
         {
-            var fields = new List<string>();
-            foreach (JsonElement cell in meaning.GetProperty("originalFields").EnumerateArray())
-                fields.Add(cell.GetString());
-            Assert.Equal(expected, fields.ToArray());
-        }
-
-        private static JsonElement SettledRowNamed(List<JsonElement> timeline, string originalCommand)
-        {
-            JsonElement found = default(JsonElement);
-            int matches = 0;
-            foreach (JsonElement entry in timeline)
-            {
-                JsonElement command;
-                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                string name = command.GetProperty("admission").GetProperty("meaning")
-                    .GetProperty("originalCommand").GetString();
-                if (name != originalCommand) continue;
-                found = command.Clone();
-                matches++;
-            }
-            Assert.Equal(1, matches);
-            return found;
-        }
-
-        [Fact]
-        public void StockRunner_VerifiesBothCompanyStateConditions_AndContinuesAfterSettledMismatches()
-        {
-            var runnerCase = new StockRunnerCase();
-            string page = WriteStatePage(runnerCase);
-            const string stateIs = "HWidgetElementIdentifiedByStateIs";
-            const string states = "Enabled::Unchecked";
-
-            SlimRun run = runnerCase.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "cs-attempt-1", "", "cs-invocation-1",
-                    "cs-runner-1", "cs-script-1", "", "", ""),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "WidgetState", "1", "Session",
-                    "EstablishSession", page),
-                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "enabledUnchecked", states),
-                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "enabledChecked", states),
-                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "disabledUnchecked", states),
-                StockRunnerCase.Step("call", stateIs, "Roster", "Row", "missingWidget", states),
-                StockRunnerCase.Step("call", "HGetElementAttributeAndAttributeName", "#status", "textContent"),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(10, run.Answers.Length);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-
-            Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal("true", run.Answers[3], ignoreCase: true);
-            Assert.Equal("false", run.Answers[4], ignoreCase: true);
-            Assert.Equal("false", run.Answers[5], ignoreCase: true);
-            Assert.Equal("false", run.Answers[6], ignoreCase: true);
-            Assert.Equal("Ready", run.Answers[7]);
-            Assert.Contains(run.Answers[8], new[] { "Released: Failed", "Released: outcome unknown" });
-            Assert.Equal(Void, run.Answers[9]);
-
-            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
-            Locate(runnerCase, environment, "cs-runner-1", "cs-script-1", "cs-attempt-1",
-                out string executionId, out string activationId);
-            FinalWait(runnerCase, environment, "widget-state", executionId, activationId);
-            List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
-
-            AssertSettledStateRow(timeline, stateIs, states, "enabledUnchecked", "Succeeded", "1");
-            AssertSettledStateRow(timeline, stateIs, states, "enabledChecked", "Failed", "0");
-            AssertSettledStateRow(timeline, stateIs, states, "disabledUnchecked", "Failed", "0");
-            AssertSettledStateRow(timeline, stateIs, states, "missingWidget", "Failed", "0");
-            AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
-        }
-
-        private static void AssertSettledStateRow(List<JsonElement> timeline, string originalCommand, string states,
-            string identifier, string expectedResult, string expectedCount)
-        {
-            JsonElement found = default(JsonElement);
-            int matches = 0;
-            foreach (JsonElement entry in timeline)
-            {
-                JsonElement command;
-                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null
-                    || command.GetProperty("result").ValueKind == JsonValueKind.Null) continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                if (meaning.GetProperty("originalCommand").GetString() != originalCommand) continue;
-                JsonElement fields = meaning.GetProperty("originalFields");
-                if (fields.GetArrayLength() < 4 || fields[3].GetString() != identifier) continue;
-                found = command;
-                matches++;
-            }
-            Assert.Equal(1, matches);
-            AssertOriginalFields(found.GetProperty("admission").GetProperty("meaning"),
-                originalCommand, "Roster", "Row", identifier, states);
-            Assert.Equal(expectedResult, found.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal(expectedCount, Cell(found).GetProperty("protectedObserved").GetString());
-        }
-
-        private static string WriteStatePage(StockRunnerCase runnerCase)
-        {
-            string path = runnerCase.NewFile("widget-state.html");
-            File.WriteAllText(path,
-                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega widget state</title></head><body>"
-                + "<div id=\"Roster-Row-enabledUnchecked\"><input type=\"checkbox\" aria-checked=\"false\"></div>"
-                + "<div id=\"Roster-Row-enabledChecked\"><input type=\"checkbox\" aria-checked=\"true\" checked></div>"
-                + "<div id=\"Roster-Row-disabledUnchecked\"><input type=\"checkbox\" aria-checked=\"false\" disabled></div>"
-                + "<div id=\"status\">Ready</div>"
-                + "</body></html>",
-                new UTF8Encoding(false));
-            return new Uri(path).AbsoluteUri;
+            JsonElement wait = FindCommand(timeline, page, group, row);
+            JsonElement meaning = wait.GetProperty("admission").GetProperty("meaning");
+            Assert.Equal(ticks, meaning.GetProperty("effectiveTimeoutTicks").GetString());
+            Assert.Equal(row, meaning.GetProperty("timeoutSource").GetString());
+            Assert.Equal(outcome, wait.GetProperty("result").GetProperty("kind").GetString());
         }
 
         [Fact]
@@ -736,19 +275,18 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyCollection", "#roster\tid\tr2\tname\tGrace Hopper\tscore\t88"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
+                    "VerifyProperty", "#roster tbody\tchildElementCount\tEquals\t3"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(8, run.Answers.Length);
-            Assert.Equal(PassedRow, run.Answers[2]);
-            Assert.Equal(PassedRow, run.Answers[3]);
-            Assert.Equal(PassedRow, run.Answers[4]);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
-            Assert.Equal(Void, run.Answers[7]);
+            Assert.Equal(9, run.Answers.Length);
+            for (int at = 2; at <= 6; at++) Assert.Equal(PassedRow, run.Answers[at]);
+            Assert.Contains(run.Answers[7], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal(Void, run.Answers[8]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -794,29 +332,27 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("88", cells[1].GetProperty("protectedObserved").GetString());
             Assert.True(cells[1].GetProperty("matched").GetBoolean());
 
+            JsonElement count = Cell(FindCommand(timeline, coursePage, courseGroup, "4"));
+            Assert.Equal("childElementCount", count.GetProperty("column").GetString());
+            Assert.Equal("3", count.GetProperty("protectedObserved").GetString());
+            Assert.True(count.GetProperty("matched").GetBoolean());
+
             AssertPublished(runnerCase, environment, executionId, activationId);
         }
 
         //◆ Scope:        The real runner, browser and record for Full and Partial text probes, one mismatch and
         //◆               replacement after the failure.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use authored company-shaped XPath and a descendant-only value twin.
-        //◇   Because:    The live path must read both recorded probe sides. A self-only implementation fails the
-        //◇               Partial case and a text nobody carries makes the mismatch independent of the fixture's reply.
+        //◇   Choice:     Give the authored selector a hidden decoy and a descendant-only value.
+        //◇   Because:    The partial probe must inspect the selected descendant without treating the decoy as a match.
         [Fact]
-        public void StockRunner_ProbesACompanyShapedTargetThroughRealRows_ThenSettlesOneMismatchAndGoesOn()
+        public void StockRunner_ProbesTextAndDescendantValue_ThenContinuesAfterAMismatch()
         {
             var runnerCase = new StockRunnerCase();
-            string page = WriteCompanyPage(runnerCase);
+            string page = WriteTextProbePage(runnerCase);
             const string coursePage = "TextProbe";
             const string courseGroup = "Session";
-            //◇ CiteReliedOnFact:
-            //◇   Source:     The company locator builder's base shape.
-            //◇   Fact:       Any one of testId, data-testid, data-automation-id or id can match, with the not-hidden
-            //◇               guard.
-            const string baseTarget = "xpath=//*[@testId='payCode' or @data-testid='payCode'"
-                + " or @data-automation-id='payCode' or @id='payCode']"
-                + "[not(contains(@class,'hidden'))]";
+            const string baseTarget = ".probe:not([hidden])";
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
@@ -836,15 +372,21 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
                     "ReplaceText", "#entry\tOT-3"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
-                    "VerifyProperty", "#entry\tvalue\tEquals\tOT-3"),
+                    "ObserveValue", "#entry\tvalue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", courseGroup,
+                    "VerifyProperty", "#entry\tvalue\tEquals\tOT-3"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "9", courseGroup,
+                    "ReplaceText", "#entry\t"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "10", courseGroup,
+                    "VerifyProperty", "#entry\tvalue\tEquals\t"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "11", courseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(12, run.Answers.Length);
+            Assert.Equal(15, run.Answers.Length);
             Assert.Equal(PassedRow, run.Answers[2]);
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
@@ -854,11 +396,9 @@ namespace Mega.Tests.ProductGoals
             //◇   Because:    A continuing runtime failure must keep its own status and message through Slim without
             //◇               stopping the remaining steps.
             Assert.Equal("FailedContinue: ", Thrown(run.Answers[6]));
-            Assert.Equal(PassedRow, run.Answers[7]);
-            Assert.Equal(PassedRow, run.Answers[8]);
-            Assert.Equal(PassedRow, run.Answers[9]);
-            Assert.Equal("Released: Failed", run.Answers[10]);
-            Assert.Equal(Void, run.Answers[11]);
+            for (int at = 7; at <= 12; at++) Assert.StartsWith(PassedRow, run.Answers[at]);
+            Assert.Equal("Released: Failed", run.Answers[13]);
+            Assert.Equal(Void, run.Answers[14]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
 
@@ -917,8 +457,12 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("None", replacedMeaning.GetProperty("readSelection").GetProperty("kind").GetString());
             Assert.Equal("Blocking", replaced.GetProperty("admission").GetProperty("classification").GetString());
             Assert.Equal("Succeeded", replaced.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("Succeeded", FindCommand(timeline, coursePage, courseGroup, "7")
-                .GetProperty("result").GetProperty("kind").GetString());
+            Assert.Equal("OT-3", Cell(FindCommand(timeline, coursePage, courseGroup, "7"))
+                .GetProperty("protectedObserved").GetString());
+            Assert.True(Cell(FindCommand(timeline, coursePage, courseGroup, "8")).GetProperty("matched").GetBoolean());
+            JsonElement cleared = Cell(FindCommand(timeline, coursePage, courseGroup, "10"));
+            Assert.Equal("", cleared.GetProperty("protectedObserved").GetString());
+            Assert.True(cleared.GetProperty("matched").GetBoolean());
 
             AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
         }
@@ -949,19 +493,15 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◇ CiteReliedOnFact:
-        //◇   Source:     The independent local company-shaped page.
-        //◇   Fact:       The base has whitespace-rich REGULAR hours text and a descendant input with value OT-2 absent
-        //◇               from the base's text. A hidden same-ID decoy checks the visibility guard. The replacement uses
-        //◇               a separate field.
-        private static string WriteCompanyPage(StockRunnerCase runnerCase)
+        //◇   Source:     The local text-probe page.
+        //◇   Fact:       OT-2 occurs only in the descendant input. Another input holds the value to replace.
+        private static string WriteTextProbePage(StockRunnerCase runnerCase)
         {
             string path = runnerCase.NewFile("browser-text-probe.html");
             File.WriteAllText(path,
                 "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega text probe</title></head><body>"
-                + "<div data-automation-id=\"payCode\" class=\"field live\">REGULAR   hours"
-                + "<input data-automation-id=\"payCodeInner\" value=\"OT-2\">"
-                + "</div>"
-                + "<div data-automation-id=\"payCode\" class=\"field hidden\">REGULAR hours</div>"
+                + "<div class=\"probe\">REGULAR   hours<input value=\"OT-2\"></div>"
+                + "<div class=\"probe\" hidden>REGULAR hours</div>"
                 + "<input id=\"entry\" value=\"seed\">"
                 + "</body></html>",
                 new UTF8Encoding(false));
@@ -979,26 +519,16 @@ namespace Mega.Tests.ProductGoals
                 "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega browser read</title></head><body>"
                 + "<div id=\"status\">Ready</div>"
                 + "<div id=\"neverVisible\" style=\"display:none\">hidden</div>"
+                + "<div id='transient' hidden>Temporary</div><div id='gone' hidden>Removed from view</div>"
+                + "<button id='show' onclick=\"setTimeout(() => document.querySelector('#transient').hidden=false,300)\">Show</button>"
+                + "<button id='hide' onclick=\"setTimeout(() => {const item=document.querySelector('#transient');"
+                + "item.hidden=true;document.querySelector('#gone').hidden=false;},300)\">Hide</button>"
                 + "<table id=\"roster\">"
-                + "<tr><th>id</th><th>name</th><th>score</th></tr>"
+                + "<thead><tr><th>id</th><th>name</th><th>score</th></tr></thead><tbody>"
                 + "<tr><td>r1</td><td>Ada Lovelace</td><td>92</td></tr>"
                 + "<tr><td>r2</td><td>Grace Hopper</td><td>88</td></tr>"
                 + "<tr><td>r3</td><td>Linus Torvalds</td><td>77</td></tr>"
-                + "</table>"
-                + "</body></html>",
-                new UTF8Encoding(false));
-            return new Uri(path).AbsoluteUri;
-        }
-
-        private static string WriteWaitPage(StockRunnerCase runnerCase)
-        {
-            string path = runnerCase.NewFile("widget-wait.html");
-            File.WriteAllText(path,
-                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega widget wait</title></head><body>"
-                + "<div id=\"Roster-Row-present\">first</div>"
-                + "<div data-testid=\"Roster-Row-present\">second</div>"
-                + "<div id=\"Roster-Row-persistent\">stays</div>"
-                + "<div id=\"status\">Ready</div>"
+                + "</tbody></table>"
                 + "</body></html>",
                 new UTF8Encoding(false));
             return new Uri(path).AbsoluteUri;
