@@ -1929,6 +1929,84 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
+        //◆ Scope:        Diagnostic cast trace for branch w/cast-trace-bb-1115 only, ported from w/cast-trace-1115.
+        //◆               Off unless TraceCast(true) is called before Open. Entries append to memory.
+        private volatile bool _castTraceOn;
+        private readonly object _castTraceGate = new object();
+        private readonly List<CastTraceEntry> _castTrace = new List<CastTraceEntry>();
+
+        private sealed class CastTraceEntry
+        {
+            internal string Kind;
+            internal long Tick;
+            internal string Text;
+            internal string Image;
+        }
+
+        internal void TraceCast(bool on)
+        {
+            _castTraceOn = on;
+        }
+
+        private bool CastTracing
+        {
+            get { return _castTraceOn; }
+        }
+
+        private long TraceTick()
+        {
+            return _time.GetTimestamp();
+        }
+
+        private void TraceAdd(string kind, long tick, string text, string image)
+        {
+            var entry = new CastTraceEntry { Kind = kind, Tick = tick, Text = text, Image = image };
+            lock (_castTraceGate) _castTrace.Add(entry);
+        }
+
+        private void TraceSettled(string kind, Task task)
+        {
+            if (task == null) return;
+            task.ContinueWith(done =>
+            {
+                long tick = _time.GetTimestamp();
+                string text = done.Status.ToString();
+                if (done.Exception != null)
+                {
+                    Exception inner = done.Exception.GetBaseException();
+                    text += " " + Describe(done.Exception) + ": " + inner.Message;
+                }
+                TraceAdd(kind, tick, text, null);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        internal string ReadCastTrace()
+        {
+            var text = new StringBuilder();
+            lock (_castTraceGate)
+            {
+                int image = 0;
+                foreach (CastTraceEntry entry in _castTrace)
+                {
+                    text.Append(entry.Kind).Append('\t').Append(entry.Tick.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                        .Append(entry.Image == null ? "-" : "img" + (++image).ToString(CultureInfo.InvariantCulture)).Append('\t')
+                        .Append(entry.Text ?? "").Append('\n');
+                }
+            }
+            return text.ToString();
+        }
+
+        internal ImmutableArray<string> ReadCastTraceImages()
+        {
+            var images = ImmutableArray.CreateBuilder<string>();
+            lock (_castTraceGate)
+            {
+                foreach (CastTraceEntry entry in _castTrace)
+                    if (entry.Image != null) images.Add(entry.Image);
+            }
+            return images.ToImmutable();
+        }
+
         //◆ Invariant:    Own a submitted SDK task until completion. A synchronous exception becomes its task’s failure.
         private Task Run(Func<Task> start, [CallerMemberName] string origin = null)
         {
@@ -2223,6 +2301,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 page.Close += OnClose;
                 page.Crash += OnCrash;
                 context.Close += OnContextClosed;
+                if (owner.CastTracing)
+                {
+                    page.FrameNavigated += (sender, frame) =>
+                    {
+                        long tick = _owner.TraceTick();
+                        bool main = ReferenceEquals(frame, _page.MainFrame);
+                        _owner.TraceAdd("frameNavigated", tick, (main ? "main " : "sub ") + TraceUrl(frame.Url), null);
+                    };
+                    page.DOMContentLoaded += (sender, loaded) => _owner.TraceAdd("domContentLoaded", _owner.TraceTick(), TraceUrl(_page.Url), null);
+                    page.Load += (sender, loaded) => _owner.TraceAdd("load", _owner.TraceTick(), TraceUrl(_page.Url), null);
+                    page.Crash += (sender, crashed) => _owner.TraceAdd("crash", _owner.TraceTick(), "", null);
+                }
                 ObservationTime attached = HttpTime();
                 lock (owner._gate)
                 {
@@ -2249,7 +2339,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 switch (intent)
                 {
                     case CommandIntent.Navigate:
+                        long navTick = _owner.CastTracing ? _owner.TraceTick() : 0;
                         call = _owner.Run(() => _page.GotoAsync(authoredTarget, new PageGotoOptions { Timeout = timeout, WaitUntil = WaitUntilState.Load }));
+                        if (_owner.CastTracing)
+                        {
+                            _owner.TraceAdd("nav-sent", navTick, TraceUrl(authoredTarget), null);
+                            _owner.TraceSettled("nav-goto-settled", call);
+                        }
                         break;
                     case CommandIntent.ActivateTarget:
                     case CommandIntent.EnterText:
@@ -2580,7 +2676,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!stopped)
                 {
                     var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
+                    long startTick = _owner.CastTracing ? _owner.TraceTick() : 0;
                     started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
+                    if (_owner.CastTracing)
+                    {
+                        _owner.TraceAdd("start-sent", startTick, "quality=" + bounds.JpegQuality.ToString(CultureInfo.InvariantCulture) + " max=" + bounds.MaxWidth.ToString(CultureInfo.InvariantCulture) + "x" + bounds.MaxHeight.ToString(CultureInfo.InvariantCulture), null);
+                        _owner.TraceSettled("start-settled", started);
+                    }
                 }
                 lock (_owner._gate)
                 {
@@ -2928,10 +3030,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇               remains in the ledger.
             //◆ Invariant:    The callback still pays SDK message handling, text extraction/copy and ack. Decode refusal
             //◆               belongs to the later ingress selection.
+            private int _traceFrames;
+
             private void OnCastFrame(object sender, JsonElement? message)
             {
-                if (message == null) return;
-                if (!_owner.EnterEvidenceCallback()) return;
+                bool traced = _owner.CastTracing;
+                long arrived = traced ? _owner.TraceTick() : 0;
+                int ordinal = traced ? Interlocked.Increment(ref _traceFrames) : 0;
+                if (message == null)
+                {
+                    if (traced) _owner.TraceAdd("frame", arrived, "n=" + ordinal.ToString(CultureInfo.InvariantCulture) + " message=null", null);
+                    return;
+                }
+                if (!_owner.EnterEvidenceCallback())
+                {
+                    if (traced) _owner.TraceAdd("frame", arrived, "n=" + ordinal.ToString(CultureInfo.InvariantCulture) + " admission=closed " + TraceFrameText(message.Value), TraceImage(message.Value));
+                    return;
+                }
+                string traceOutcome = "entered";
                 bool open;
                 SessionRef session;
                 ICDPSession cast;
@@ -2943,9 +3059,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     cast = _cast;
                 }
                 bool handedToIngress = false;
+                string traceImage = null;
                 try
                 {
-                    if (!open) return;
+                    if (!open)
+                    {
+                        traceOutcome = "cast-closed";
+                        return;
+                    }
                     JsonElement data = message.Value;
                     int frameSession;
                     JsonElement id;
@@ -2957,19 +3078,48 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
                     string image = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
+                    traceImage = image;
                     FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, image, data, reading);
                     handedToIngress = true;
                     _owner._ingress.Enqueue(produced);
+                    traceOutcome = reading == null ? "enqueued-unstamped" : "enqueued";
                 }
-                catch (Exception)
+                catch (Exception failure)
                 {
+                    traceOutcome = "unprocessed " + Describe(failure);
                     ReportUnprocessedFrame(session, handedToIngress);
                 }
                 finally
                 {
                     lock (_owner._gate) _castCallbacks--;
                     _owner.ExitCallback();
+                    if (traced)
+                        _owner.TraceAdd("frame", arrived, "n=" + ordinal.ToString(CultureInfo.InvariantCulture) + " outcome=" + traceOutcome
+                            + " " + TraceFrameText(message.Value), traceImage ?? TraceImage(message.Value));
                 }
+            }
+
+            private static string TraceFrameText(JsonElement data)
+            {
+                string session = "?";
+                JsonElement id;
+                if (data.TryGetProperty("sessionId", out id)) session = id.GetRawText();
+                string metadata = "{}";
+                JsonElement meta;
+                if (data.TryGetProperty("metadata", out meta)) metadata = meta.GetRawText();
+                return "frameSession=" + session + " metadata=" + metadata;
+            }
+
+            private static string TraceImage(JsonElement data)
+            {
+                JsonElement encoded;
+                return data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
+            }
+
+            private static string TraceUrl(string url)
+            {
+                if (url == null) return "null";
+                return url.Length <= 48 ? url : url.Substring(0, 48) + "...(" + url.Length.ToString(CultureInfo.InvariantCulture) + ")";
             }
 
             //◆ Invariant:    Copy base64 from the SDK message. Local receipt is the represented sample point; browser
