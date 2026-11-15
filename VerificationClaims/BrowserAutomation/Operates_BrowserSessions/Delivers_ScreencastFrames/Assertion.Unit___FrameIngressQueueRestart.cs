@@ -67,6 +67,29 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◆ Scope:
+        //◆   Covers:     The restarted cast's first frame waits unclaimed until 250 ms after the last claim (100 ms
+        //◆               cadence), then an older cast's frame arrives behind it. The point the pending claim cannot
+        //◆               serve is charged once, exactly as an ordinary supersede charges it, at the waiting frame's
+        //◆               represented point; the restarted frame is still the one claimed, at once.
+        [Fact]
+        public void TryEnqueue_ChargesTheMissedPointLikeSupersede_AndKeepsTheRestartedCastsFirstFrame_WhenAnOlderCastsFrameArrivesOverdue()
+        {
+            FirstSelection();
+            FrameEvent first = Restarted(140, 1);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(first));
+            _clock.Advance(TimeSpan.FromMilliseconds(250) - IntoTheCadence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(350)));
+
+            const string onePoint = "Ingress|Ordinary|1|1|True|1|0|1|True|140/140|140/140|140/140|140/140|0";
+            Assert.Equal(onePoint, FrameSamples.Describe(_queue.Losses()).TrimEnd(';'));
+            Assert.Same(first, DueNow());
+            Assert.Equal(2, Taken().Sequence);
+            Assert.False(_queue.CandidateWaiting, "the older cast's late frame was kept as a candidate");
+            Assert.Equal(1, _queue.Discarded);
+            Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
+        }
+
+        //◆ Scope:
         //◆   Covers:     An older cast's frame already waiting for the old cadence point is superseded by the
         //◆               restarted cast's first frame, which is due at once; no point was missed, so no loss.
         [Fact]
