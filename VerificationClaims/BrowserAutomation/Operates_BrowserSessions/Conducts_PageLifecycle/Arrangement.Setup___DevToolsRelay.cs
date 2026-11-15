@@ -27,11 +27,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const string UserDataDir = "--user-data-dir=";
         private static readonly TimeSpan PortFileWait = TimeSpan.FromSeconds(30);
         private readonly JobLaunchedChrome _launched;
+        private readonly Action<DevToolsRelay> _prepared;
         private DevToolsRelay _relay;
 
-        internal RelayedChrome(JobLaunchedChrome launched)
+        //◆ Invariant:    A case's preparation runs on the new relay before the port file names it, so it applies from
+        //◆               the driver's first request.
+        internal RelayedChrome(JobLaunchedChrome launched, Action<DevToolsRelay> prepared = null)
         {
             _launched = launched;
+            _prepared = prepared;
         }
 
         //◆ BoundInference:
@@ -59,6 +63,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (lines != null && lines.Length >= 2 && int.TryParse(lines[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port))
                 {
                     var relay = new DevToolsRelay(port);
+                    if (_prepared != null) _prepared(relay);
                     File.WriteAllText(file, relay.Port.ToString(CultureInfo.InvariantCulture) + "\n" + lines[1].Trim() + "\n");
                     Volatile.Write(ref _relay, relay);
                     return result;
