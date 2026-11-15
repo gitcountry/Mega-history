@@ -43,7 +43,7 @@ namespace Mega.Tests.ProductGoals
                     (2 + at * 2).ToString(CultureInfo.InvariantCulture), CourseGroup, "ConfigureViewport", "\t" + sizes[at]));
                 steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage,
                     (3 + at * 2).ToString(CultureInfo.InvariantCulture), CourseGroup, "WaitCondition",
-                    "#viewport\tVerification\ttext_equals/v1\t" + sizes[at]));
+                    "#viewport\tVerification\ttext_equals\t" + sizes[at]));
             }
             steps.Add(StockRunnerCase.Step("call", "EndExecution"));
             steps.Add(StockRunnerCase.Step("call", "Dispose"));

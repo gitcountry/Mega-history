@@ -847,6 +847,37 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write((int)value.Match);
             writer.Write(value.Negated);
             PutPatternFlags(writer, value.ExpectedPatternFlags);
+            PutDeclaredRequest(writer, value.Intent, value.ExpectedRequest);
+        }
+
+        //◆ Invariant:    Only an activation carries the declared-request presence byte and, when present, method,
+        //◆               origin, path, status and close ticks. A declaration on any other intent is refused.
+        private static void PutDeclaredRequest(BinaryWriter writer, CommandIntent intent, ExpectedRequest value)
+        {
+            if (intent != CommandIntent.ActivateTarget)
+            {
+                if (value != null)
+                    throw new InvalidDataException("A recorded request declaration rides no activation.");
+                return;
+            }
+            writer.Write(value != null);
+            if (value == null) return;
+            Put(writer, value.Method);
+            Put(writer, value.Origin);
+            Put(writer, value.Path);
+            writer.Write(value.Status);
+            PutSpan(writer, value.CloseAfter);
+        }
+
+        //◆ Invariant:    Read the presence byte only after a V8 activation; field validity stays with the rules owner.
+        private static ExpectedRequest TakeDeclaredRequest(BinaryReader reader, int cap, CommandIntent intent)
+        {
+            if (intent != CommandIntent.ActivateTarget || !TakeFlag(reader)) return null;
+            string method = TakeText(reader, cap);
+            string origin = TakeText(reader, cap);
+            string path = TakeText(reader, cap);
+            int status = reader.ReadInt32();
+            return new ExpectedRequest(method, origin, path, status, new TimeSpan(reader.ReadInt64()));
         }
 
         //◇ JustifyNonobviousChoice:
@@ -886,15 +917,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    V3 and V4 accept intents through WaitCondition and derive the old comparison defaults. V5
-        //◆               reaches SetVerificationPoint, and V6 and later reach ReplaceText. V7 and V8 read a pattern
-        //◆               vector.
+        //◆               reaches SetVerificationPoint, V6 and V7 reach ReplaceText, and V8 reaches CheckHttpStatus. V7
+        //◆               and V8 read a pattern vector. V8 reads an activation's declared-request presence byte.
         private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
             var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
-                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint : (int)CommandIntent.ReplaceText);
+                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint
+                : format == RecordFormat.V8 ? (int)CommandIntent.CheckHttpStatus : (int)CommandIntent.ReplaceText);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);
@@ -918,9 +950,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆               in older bytes.
             ImmutableArray<bool> patternFlags = format == RecordFormat.V5 || format == RecordFormat.V6
                 ? default(ImmutableArray<bool>) : TakePatternFlags(reader, cap);
+            ExpectedRequest declared = format == RecordFormat.V8 ? TakeDeclaredRequest(reader, cap, intent) : null;
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
-                timeoutSource, selection, singleObservation, match, negated, patternFlags);
+                timeoutSource, selection, singleObservation, match, negated, patternFlags, declared);
         }
 
         private static void PutReference(BinaryWriter writer, CommandReference value)

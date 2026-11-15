@@ -153,19 +153,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void WaitCondition_TakesExactlyNeutralOrVerification_ThenItsCondition_AndRefusesAnyOtherKind()
         {
-            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "visible/v1");
+            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "visible");
             Assert.Equal(CommandIntent.WaitCondition, neutral.Intent);
             Assert.Equal(WaitIntent.Neutral, neutral.WaitIntent);
             Assert.Equal("visible/v1", neutral.ProtectedValue);
             Assert.Equal(BrowserReadKind.Visibility, neutral.ReadSelection.Kind);
             Assert.Empty(neutral.ExpectedValues);
-            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text_equals/v1", "Done");
+            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text_equals", "Done");
             Assert.Equal(WaitIntent.Verification, verification.WaitIntent);
+            Assert.Equal("text_equals/v1", verification.ProtectedValue);
             Assert.Equal(new[] { "Done" }, verification.ExpectedValues.ToArray());
             Assert.Equal(BrowserReadKind.TextContent, verification.ReadSelection.Kind);
+            Refused("WaitCondition", "#status", "Verification", "visible", "extra");
             Refused("WaitCondition", "#status", "Verification", "visible/v1", "extra");
+            Refused("WaitCondition", "#status", "Verification", "text_equals");
             Refused("WaitCondition", "#status", "Verification", "text_equals/v1");
-            Refused("WaitCondition", "#status", "Verification", "text_equals/v1", "a", "extra");
+            Refused("WaitCondition", "#status", "Verification", "text_equals", "a", "extra");
+            Refused("WaitCondition", "#status", "Verification", "Visible");
+            Refused("WaitCondition", "#status", "Verification", "visible/V1");
             Refused("WaitCondition", "#spinner", "neutral", "hidden");
             Refused("WaitCondition", "#spinner", "NotAWait", "hidden");
             Refused("WaitCondition", "#spinner", "1", "hidden");
@@ -251,7 +256,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(count.ReadSelection.AttributeName);
 
             foreach (string attribute in new[] { "data-testid", "aria-label", "role", "placeholder",
-                "aria-readonly", "aria-invalid", "TextContent", "textcontent", " textContent", "data-x']" })
+                "aria-readonly", "aria-invalid", "TextContent", "textcontent", " textContent", "data-x']",
+                "selfOrChildValueOrTextFull", "selfOrChildValueOrTextPartial", "selfOrChildValueOrTextFull/v1",
+                "selfOrChildValueOrTextPartial/v1" })
             {
                 AuthoredLine named = Crosses("ObserveValue", "#cell", attribute);
                 Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
@@ -406,15 +413,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use the two suffixed probe aliases and their bare attribute twins.
-        //◇   Because:    Only the /v1 aliases select the five-cell probe with two distinct sides. The bare names still
-        //◇               use attribute fallback, and the probe supplies no expected value, comparison or single-read
-        //◇               request.
+        //◇   Choice:     Use the two probe words and their attribute case twins.
+        //◇   Because:    Only the exact probe words, or each one's earlier /v1 form, select the five-cell probe with
+        //◇               two distinct sides. A case twin still uses attribute fallback, and the probe supplies no
+        //◇               expected value, comparison or single-read request.
         [Fact]
         public void TextProbe_SelectsItsKindFromTwoClosedAliases_CarriesBothSidesVerbatim_AndCompareNothing()
         {
             AuthoredLine full = Crosses("VerifyProperty", "xpath=//*[@id='t']",
-                "selfOrChildValueOrTextFull/v1", "Submit", "Submit");
+                "selfOrChildValueOrTextFull", "Submit", "Submit");
             Assert.Equal(CommandIntent.VerifyProperty, full.Intent);
             Assert.Equal(BrowserReadKind.TextProbeFull, full.ReadSelection.Kind);
             Assert.Equal("Submit", full.ReadSelection.ProbeValue);
@@ -426,19 +433,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(MatchRule.OrdinalEquals, full.Match);
             Assert.False(full.Negated);
             Assert.Null(full.CollectionRowKey);
-            Assert.Equal(new[] { "VerifyProperty", "xpath=//*[@id='t']", "selfOrChildValueOrTextFull/v1",
+            Assert.Equal(new[] { "VerifyProperty", "xpath=//*[@id='t']", "selfOrChildValueOrTextFull",
                 "Submit", "Submit" }, full.OriginalFields);
 
-            AuthoredLine partial = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1",
+            AuthoredLine partial = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextPartial",
                 " It's  A ", "b");
             Assert.Equal(BrowserReadKind.TextProbePartial, partial.ReadSelection.Kind);
             Assert.Equal(" It's  A ", partial.ReadSelection.ProbeValue);
             Assert.Equal("b", partial.ReadSelection.ProbeText);
+            Assert.Equal("selfOrChildValueOrTextPartial/v1", partial.ProtectedValue);
 
-            AuthoredLine named = Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "Equals", "x");
-            Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
-            Assert.Equal("selfOrChildValueOrTextFull", named.ReadSelection.AttributeName);
-            Assert.Null(named.ReadSelection.ProbeValue);
+            foreach (string twin in new[] { "selfOrChildValueOrTextfull", "SelfOrChildValueOrTextFull",
+                "selfOrChildValueOrTextpartial", "selforchildvalueortextpartial" })
+            {
+                AuthoredLine named = Crosses("VerifyProperty", "#t", twin, "Equals", "x");
+                Assert.Equal(BrowserReadKind.Attribute, named.ReadSelection.Kind);
+                Assert.Equal(twin, named.ReadSelection.AttributeName);
+                Assert.Null(named.ReadSelection.ProbeValue);
+            }
 
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Pair XML whitespace-only input with NBSP.
@@ -446,33 +458,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             //◇               side.
             foreach (string blank in new[] { "", " ", "\t", "\r\n", "  \t  " })
             {
+                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull", blank, "b");
+                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextPartial", "a", blank);
                 Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", blank, "b");
                 Refused("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1", "a", blank);
             }
             Assert.Equal(" ", Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", " ",
                 " ").ReadSelection.ProbeValue);
 
-            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a");
-            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", "a", "b", "c");
+            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "a");
+            Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "a", "b", "c");
             Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/V1", "a", "b");
             Refused("VerifyProperty", "#t", "selforchildvalueortextfull/v1", "a", "b");
-            Refused("VerifyProperty", "", "selfOrChildValueOrTextFull/v1", "a", "b");
-            Refused("ObserveValue", "#t", "selfOrChildValueOrTextFull/v1", "a", "b");
-            Refused("WaitCondition", "#t", "Verification", "selfOrChildValueOrTextFull/v1", "a");
+            Refused("VerifyProperty", "", "selfOrChildValueOrTextFull", "a", "b");
+            Refused("ObserveValue", "#t", "selfOrChildValueOrTextFull", "a", "b");
+            Refused("WaitCondition", "#t", "Verification", "selfOrChildValueOrTextFull", "a");
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Pair the suffixed state alias and wait condition with the bare disabled attribute.
-        //◇   Because:    Only the /v1 spellings select the live state, under equality polarity with an exact true or
-        //◇               false. The bare name stays an attribute read, and ObserveValue never reads the state.
+        //◇   Choice:     Pair the state word and wait condition with the bare disabled attribute.
+        //◇   Because:    Only the exact words disabledState and disabled_state_equals select the live state, under
+        //◇               equality polarity with an exact true or false. The bare disabled name stays an attribute
+        //◇               read, and ObserveValue never reads the state.
         [Fact]
-        public void DisabledState_SelectsTheLiveStateFromItsSuffixedSpellings_UnderEqualityOnly_AndLeavesTheAttributeAlone()
+        public void DisabledState_SelectsTheLiveStateFromItsOwnSpellings_UnderEqualityOnly_AndLeavesTheAttributeAlone()
         {
-            AuthoredLine disabled = Crosses("VerifyProperty", "#submit", "disabledState/v1", "Equals", "true");
+            AuthoredLine disabled = Crosses("VerifyProperty", "#submit", "disabledState", "Equals", "true");
             Assert.Equal(CommandIntent.VerifyProperty, disabled.Intent);
             Assert.Equal("DisabledState", disabled.ReadSelection.Kind.ToString());
             Assert.Null(disabled.ReadSelection.AttributeName);
-            Assert.Equal("disabledState/v1", disabled.ProtectedValue);
+            Assert.Equal("disabledState", disabled.ProtectedValue);
             Assert.Equal("true", Assert.Single(disabled.ExpectedValues));
             Assert.True(disabled.SingleObservationRequested);
             Assert.Equal(MatchRule.OrdinalEquals, disabled.Match);
@@ -481,24 +496,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(disabled.CollectionRowKey);
             Assert.Null(disabled.OperationTimeout);
 
-            AuthoredLine enabled = Crosses("VerifyProperty", "#submit", "disabledState/v1", "NotEquals", "false");
+            AuthoredLine enabled = Crosses("VerifyProperty", "#submit", "disabledState", "NotEquals", "false");
             Assert.Equal("DisabledState", enabled.ReadSelection.Kind.ToString());
             Assert.Equal(MatchRule.OrdinalEquals, enabled.Match);
             Assert.True(enabled.Negated);
             Assert.Equal("false", Assert.Single(enabled.ExpectedValues));
 
-            AuthoredLine wait = Crosses("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", "false");
+            AuthoredLine wait = Crosses("WaitCondition", "#submit", "Verification", "disabled_state_equals", "false");
             Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
             Assert.Equal("DisabledState", wait.ReadSelection.Kind.ToString());
             Assert.Null(wait.ReadSelection.AttributeName);
-            Assert.Equal("disabled_state_equals/v1", wait.ProtectedValue);
+            Assert.Equal("disabled_state_equals", wait.ProtectedValue);
             Assert.Equal(new[] { "false" }, wait.ExpectedValues.ToArray());
             Assert.Null(wait.OperationTimeout);
             Assert.False(wait.Negated);
             Assert.True(wait.ExpectedPatternFlags.IsDefault);
             Assert.Equal(WaitIntent.Neutral,
-                Crosses("WaitCondition", "#submit", "Neutral", "disabled_state_equals/v1", "true").WaitIntent);
+                Crosses("WaitCondition", "#submit", "Neutral", "disabled_state_equals", "true").WaitIntent);
 
             AuthoredLine attribute = Crosses("VerifyProperty", "#submit", "disabled", "Equals", "");
             Assert.Equal(BrowserReadKind.Attribute, attribute.ReadSelection.Kind);
@@ -509,20 +524,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             foreach (string rule in new[] { "Contains", "NotContains", "StartsWith", "EqualsIgnoreCase", "Matches",
                 "NotMatches", "equals" })
-                Refused("VerifyProperty", "#submit", "disabledState/v1", rule, "true");
+                Refused("VerifyProperty", "#submit", "disabledState", rule, "true");
             foreach (string state in new[] { "TRUE", "True", "FALSE", "1", "0", "", " true", "true ", "disabled" })
             {
-                Refused("VerifyProperty", "#submit", "disabledState/v1", "Equals", state);
-                Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", state);
+                Refused("VerifyProperty", "#submit", "disabledState", "Equals", state);
+                Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals", state);
             }
-            Refused("VerifyProperty", "#submit", "disabledState/v1", "true");
-            Refused("VerifyProperty", "#submit", "disabledState/v1", "Equals", "true", "extra");
-            Refused("VerifyProperty", "", "disabledState/v1", "Equals", "true");
-            Refused("ObserveValue", "#submit", "disabledState/v1");
-            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1");
-            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", "true", "extra");
+            Refused("VerifyProperty", "#submit", "disabledState", "true");
+            Refused("VerifyProperty", "#submit", "disabledState", "Equals", "true", "extra");
+            Refused("VerifyProperty", "", "disabledState", "Equals", "true");
+            Refused("ObserveValue", "#submit", "disabledState");
+            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals");
+            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals", "true", "extra");
             Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/V1", "true");
-            Refused("WaitCondition", "", "Verification", "disabled_state_equals/v1", "true");
+            Refused("WaitCondition", "", "Verification", "disabled_state_equals", "true");
         }
 
         //◇ JustifyNonobviousChoice:
@@ -575,39 +590,40 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Pair the suffixed count alias and wait condition with the bare child count and a case twin.
-        //◇   Because:    Only the /v1 spellings select the selector match count, under equality polarity with a
-        //◇               canonical decimal count. Any other spelling stays an attribute read or is refused.
+        //◇   Choice:     Pair the count word and wait condition with the bare child count and a case twin.
+        //◇   Because:    Only the exact words matchCount and match_count_equals select the selector match count,
+        //◇               under equality polarity with a canonical decimal count. Any other spelling stays an attribute
+        //◇               read or is refused.
         [Fact]
-        public void MatchCount_SelectsTheSelectorMatchCountFromItsSuffixedSpellings_AndRefusesPatternsAndNoncanonicalCounts()
+        public void MatchCount_SelectsTheSelectorMatchCountFromItsOwnSpellings_AndRefusesPatternsAndNoncanonicalCounts()
         {
-            AuthoredLine none = Crosses("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", "0");
+            AuthoredLine none = Crosses("VerifyProperty", "#rows tr", "matchCount", "Equals", "0");
             Assert.Equal(CommandIntent.VerifyProperty, none.Intent);
             Assert.Equal(BrowserReadKind.SelectorMatchCount, none.ReadSelection.Kind);
             Assert.Null(none.ReadSelection.AttributeName);
-            Assert.Equal("matchCount/v1", none.ProtectedValue);
+            Assert.Equal("matchCount", none.ProtectedValue);
             Assert.Equal("0", Assert.Single(none.ExpectedValues));
             Assert.True(none.SingleObservationRequested);
             Assert.Equal(MatchRule.OrdinalEquals, none.Match);
             Assert.False(none.Negated);
             Assert.True(none.ExpectedPatternFlags.IsDefault);
 
-            AuthoredLine other = Crosses("VerifyProperty", "#rows tr", "matchCount/v1", "NotEquals", "2147483647");
+            AuthoredLine other = Crosses("VerifyProperty", "#rows tr", "matchCount", "NotEquals", "2147483647");
             Assert.Equal(BrowserReadKind.SelectorMatchCount, other.ReadSelection.Kind);
             Assert.Equal(MatchRule.OrdinalEquals, other.Match);
             Assert.True(other.Negated);
 
-            AuthoredLine wait = Crosses("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", "2");
+            AuthoredLine wait = Crosses("WaitCondition", "#rows tr", "Verification", "match_count_equals", "2");
             Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
             Assert.Equal(BrowserReadKind.SelectorMatchCount, wait.ReadSelection.Kind);
-            Assert.Equal("match_count_equals/v1", wait.ProtectedValue);
+            Assert.Equal("match_count_equals", wait.ProtectedValue);
             Assert.Equal(new[] { "2" }, wait.ExpectedValues.ToArray());
             Assert.Null(wait.OperationTimeout);
             Assert.False(wait.Negated);
             Assert.True(wait.ExpectedPatternFlags.IsDefault);
             Assert.Equal(WaitIntent.Neutral,
-                Crosses("WaitCondition", "#rows tr", "Neutral", "match_count_equals/v1", "0").WaitIntent);
+                Crosses("WaitCondition", "#rows tr", "Neutral", "match_count_equals", "0").WaitIntent);
 
             Assert.Equal(BrowserReadKind.ChildElementCount,
                 Crosses("VerifyProperty", "#rows", "childElementCount", "Equals", "2").ReadSelection.Kind);
@@ -616,20 +632,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             foreach (string rule in new[] { "Contains", "NotContains", "StartsWith", "EqualsIgnoreCase", "Matches",
                 "NotMatches", "equals" })
-                Refused("VerifyProperty", "#rows tr", "matchCount/v1", rule, "2");
+                Refused("VerifyProperty", "#rows tr", "matchCount", rule, "2");
             foreach (string count in new[] { "", " 2", "2 ", "02", "00", "+2", "-2", "2.0", "two", "2147483648" })
             {
-                Refused("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", count);
-                Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", count);
+                Refused("VerifyProperty", "#rows tr", "matchCount", "Equals", count);
+                Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals", count);
             }
-            Refused("VerifyProperty", "#rows tr", "matchCount/v1", "2");
-            Refused("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", "2", "extra");
-            Refused("VerifyProperty", "", "matchCount/v1", "Equals", "2");
-            Refused("ObserveValue", "#rows tr", "matchCount/v1");
-            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1");
-            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", "2", "extra");
+            Refused("VerifyProperty", "#rows tr", "matchCount", "2");
+            Refused("VerifyProperty", "#rows tr", "matchCount", "Equals", "2", "extra");
+            Refused("VerifyProperty", "", "matchCount", "Equals", "2");
+            Refused("ObserveValue", "#rows tr", "matchCount");
+            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals");
+            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals", "2", "extra");
             Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/V1", "2");
-            Refused("WaitCondition", "", "Verification", "match_count_equals/v1", "2");
+            Refused("WaitCondition", "", "Verification", "match_count_equals", "2");
         }
 
         [Fact]
@@ -645,6 +661,87 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("SetVerificationPoint", "", "extra");
         }
 
+        private static string[] Declared(string method, string address, string status, string close)
+        {
+            return new[] { "ActivateTarget", "#save", "expectRequest", method, address, status, close };
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Split one declared absolute address at its first path slash, and vary each field alone.
+        //◇   Because:    The provider compares origin and path separately, so a query, fragment, user-info,
+        //◇               backslash or other scheme must never reach it inside either part.
+        [Fact]
+        public void ActivateTarget_CarriesOneDeclaredRequestBehindItsMarker_AndRefusesEveryMalformedField()
+        {
+            AuthoredLine line = Crosses(Declared("POST", "http://127.0.0.1:4100/api/save", "201", "1500"));
+            NoValues(line, CommandIntent.ActivateTarget);
+            Assert.Equal(BrowserReadKind.None, line.ReadSelection.Kind);
+            ExpectedRequest declared = line.ExpectedRequest;
+            Assert.NotNull(declared);
+            Assert.Equal("POST", declared.Method);
+            Assert.Equal("http://127.0.0.1:4100", declared.Origin);
+            Assert.Equal("/api/save", declared.Path);
+            Assert.Equal(201, declared.Status);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), declared.CloseAfter);
+            Assert.Null(Crosses("ActivateTarget", "#save").ExpectedRequest);
+            ExpectedRequest root = Crosses(Declared("GET", "https://app.example/", "599", "0")).ExpectedRequest;
+            Assert.Equal("https://app.example", root.Origin);
+            Assert.Equal("/", root.Path);
+            Assert.Equal(599, root.Status);
+            Assert.Equal(TimeSpan.Zero, root.CloseAfter);
+            Assert.Equal("/a/b@c", Crosses(Declared("PUT", "http://h:1/a/b@c", "100", "1")).ExpectedRequest.Path);
+
+            Assert.Equal("unsupported field for ActivateTarget", FitSharpVocabulary.Refusal(
+                Row("ActivateTarget", "#save", "expectRequest/v2", "POST", "http://h/p", "201", "1500")));
+            Assert.Equal("unsupported field for ActivateTarget", FitSharpVocabulary.Refusal(
+                Row("ActivateTarget", "#save", "expectRequest/v1", "POST", "http://h/p", "201", "1500")));
+            Refused("ActivateTarget", "#save", "expectrequest", "POST", "http://h/p", "201", "1500");
+            Refused("ActivateTarget", "#save", "expectRequest", "POST", "http://h/p", "201");
+            Refused("ActivateTarget", "#save", "expectRequest", "POST", "http://h/p", "201", "1500", "extra");
+            Refused("ActivateTarget", "", "expectRequest", "POST", "http://h/p", "201", "1500");
+            foreach (string method in new[] { "", "post", "Post", "PO ST", "POST ", "GET1", "P-T" })
+                Refused(Declared(method, "http://h/p", "201", "1500"));
+            foreach (string address in new[] { "", "ftp://h/p", "HTTP://h/p", "http://h", "https://h", "http:///p",
+                "http://h/p?x=1", "http://h/p#f", "http://u@h/p", "http://h/p q", "http://h\\p", "http://h/p\\q",
+                "h/p", "//h/p", "http://h/\tp" })
+                Refused(Declared("POST", address, "201", "1500"));
+            foreach (string status in new[] { "", "99", "600", "0201", "20x", "-1", "2010" })
+                Refused(Declared("POST", "http://h/p", status, "1500"));
+            foreach (string close in new[] { "", "-1", "1.5", "1e3", "15 " })
+                Refused(Declared("POST", "http://h/p", "201", close));
+            Refused("EnterText", "#name", "expectRequest", "POST", "http://h/p", "201", "1500");
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Vary the path and the status alone against one accepted check.
+        //◇   Because:    The provider joins the path to the page's own origin, so a scheme, query, fragment, backslash,
+        //◇               space or control character must never reach it, and only one canonical status can compare.
+        [Fact]
+        public void CheckHttpStatus_CarriesOneRootedPathAndOneCanonicalStatus_AndRefusesEveryOtherShape()
+        {
+            AuthoredLine line = Crosses("CheckHttpStatus", "/api/health", "200");
+            Assert.Equal(CommandIntent.CheckHttpStatus, line.Intent);
+            Assert.Equal(WaitIntent.NotAWait, line.WaitIntent);
+            Assert.Null(line.OperationTimeout);
+            Assert.Equal("", line.ProtectedValue);
+            Assert.Equal(new[] { "200" }, line.ExpectedValues.ToArray());
+            Assert.True(line.ExpectedPatternFlags.IsDefault);
+            Assert.Null(line.CollectionRowKey);
+            Assert.Null(line.ExpectedRequest);
+            Assert.Equal(BrowserReadKind.None, line.ReadSelection.Kind);
+            Assert.Equal(new[] { "599" }, Crosses("CheckHttpStatus", "/", "599").ExpectedValues.ToArray());
+            Assert.Equal("/a/b@c", Crosses("CheckHttpStatus", "/a/b@c", "100").Target);
+
+            Refused("CheckHttpStatus", "/api/health");
+            Refused("CheckHttpStatus", "/api/health", "200", "extra");
+            Refused("checkHttpStatus", "/api/health", "200");
+            foreach (string path in new[] { "", "api/health", "http://h/api", "/a?b=1", "/a#f", "/a\\b", "/a b",
+                "/a\tb", "/a\u007fb" })
+                Refused("CheckHttpStatus", path, "200");
+            foreach (string status in new[] { "", "99", "600", "0200", "20x", "-1", " 200", "2000" })
+                Refused("CheckHttpStatus", "/api/health", status);
+        }
+
         [Fact]
         public void OnlyExactCurrentSpellingsCross_NoAliasNumericFormOrMissingCell()
         {
@@ -657,6 +754,79 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused();
             Assert.NotNull(FitSharpVocabulary.Refusal(new ScriptRowRequest(1, default(ImmutableArray<string>), null, null, TimeSpan.Zero)));
             Assert.NotNull(FitSharpVocabulary.Refusal(null));
+        }
+
+        [Fact]
+        public void OlderWords_CrossOneTypedLine_WhetherTypedPlainOrWithTheirEarlierSuffix()
+        {
+            string[][] plain =
+            {
+                new[] { "WaitCondition", "#s", "Neutral", "visible" },
+                new[] { "WaitCondition", "#s", "Verification", "text_equals", "Done" },
+                new[] { "WaitCondition", "#s", "Verification", "text_matches", "Do.e" },
+                new[] { "VerifyProperty", "#s", "selfOrChildValueOrTextFull", "a", "b" },
+                new[] { "VerifyProperty", "#s", "selfOrChildValueOrTextPartial", "a", "b" },
+            };
+            int[] word = { 3, 3, 3, 2, 2 };
+            var kinds = new[] { BrowserReadKind.Visibility, BrowserReadKind.TextContent, BrowserReadKind.TextContent,
+                BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial };
+            for (int at = 0; at < plain.Length; at++)
+            {
+                string[] earlier = (string[])plain[at].Clone();
+                earlier[word[at]] += "/v1";
+                AuthoredLine typed = Crosses(plain[at]);
+                AuthoredLine suffixed = Crosses(earlier);
+                Assert.Equal(earlier[word[at]], typed.ProtectedValue);
+                Assert.Equal(suffixed.ProtectedValue, typed.ProtectedValue);
+                Assert.Equal(kinds[at], typed.ReadSelection.Kind);
+                Assert.Equal(suffixed.Intent, typed.Intent);
+                Assert.Equal(suffixed.WaitIntent, typed.WaitIntent);
+                Assert.Equal(suffixed.OperationTimeout, typed.OperationTimeout);
+                Assert.Equal(suffixed.ExpectedValues.ToArray(), typed.ExpectedValues.ToArray());
+                Assert.Equal(suffixed.CollectionRowKey, typed.CollectionRowKey);
+                Assert.Equal(suffixed.SingleObservationRequested, typed.SingleObservationRequested);
+                Assert.Equal(suffixed.Match, typed.Match);
+                Assert.Equal(suffixed.Negated, typed.Negated);
+                Assert.Equal(suffixed.ExpectedPatternFlags.IsDefault, typed.ExpectedPatternFlags.IsDefault);
+                if (!typed.ExpectedPatternFlags.IsDefault)
+                    Assert.Equal(suffixed.ExpectedPatternFlags.ToArray(), typed.ExpectedPatternFlags.ToArray());
+                Assert.Null(typed.ExpectedRequest);
+                Assert.Null(suffixed.ExpectedRequest);
+                BrowserReadSelection mine = typed.ReadSelection, theirs = suffixed.ReadSelection;
+                Assert.Equal(theirs.Kind, mine.Kind);
+                Assert.Equal(theirs.KeyColumn, mine.KeyColumn);
+                Assert.Equal(theirs.RowKey, mine.RowKey);
+                Assert.Equal(theirs.Columns.ToArray(), mine.Columns.ToArray());
+                Assert.Equal(theirs.AttributeName, mine.AttributeName);
+                Assert.Equal(theirs.ProbeValue, mine.ProbeValue);
+                Assert.Equal(theirs.ProbeText, mine.ProbeText);
+                Assert.Equal(theirs.KeyElement, mine.KeyElement);
+            }
+            Assert.Equal(Crosses("RequireVisibleWithin", "#s", "1500").ProtectedValue,
+                Crosses("WaitCondition", "#s", "Verification", "visible").ProtectedValue);
+        }
+
+        [Fact]
+        public void ReservedPropertyWords_AreExactAndCaseSensitive_AndEveryOtherNameStaysAnAttributeRead()
+        {
+            foreach (string name in new[] { "disabled", "data-testid", "disabledstate", "DisabledState",
+                "matchcount", "MatchCount", "disabledState/v1", "matchCount/v1", "visible", "visible/v1" })
+            {
+                AuthoredLine verified = Crosses("VerifyProperty", "#c", name, "Equals", "x");
+                Assert.Equal(BrowserReadKind.Attribute, verified.ReadSelection.Kind);
+                Assert.Equal(name, verified.ReadSelection.AttributeName);
+                Assert.Equal(name, verified.ProtectedValue);
+                AuthoredLine observed = Crosses("ObserveValue", "#c", name);
+                Assert.Equal(BrowserReadKind.Attribute, observed.ReadSelection.Kind);
+                Assert.Equal(name, observed.ReadSelection.AttributeName);
+            }
+            Refused("ObserveValue", "#c", "disabledState");
+            Refused("ObserveValue", "#c", "matchCount");
+            string unknown = FitSharpVocabulary.Refusal(Row("WaitCondition", "#c", "Verification", "hidden", "1"));
+            Assert.Equal("unsupported Condition field", unknown);
+            foreach (string earlier in new[] { "disabled_state_equals/v1", "match_count_equals/v1" })
+                Assert.Equal(unknown,
+                    FitSharpVocabulary.Refusal(Row("WaitCondition", "#c", "Verification", earlier, "1")));
         }
 
         [Fact]

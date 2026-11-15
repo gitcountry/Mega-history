@@ -26,6 +26,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆   Covers:     Fresh pinned real Chrome and the arrangement’s own Job and profiles per case. Verify image hash;
     //◆               require provider and Job retirement and zero active members.
     //◆   Excludes:   Shipping B1 implementation proof.
+    [Collection(RealChromeProviderCases.Name)]
     public sealed class ChromeProviderUnitTest
     {
         private readonly ITestOutputHelper _output;
@@ -1793,10 +1794,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◆ Scope:
         //◆   Covers:     After witnessed source flow and start/final paints, decode the handed-over sample and compare
-        //◆               its relative color to the independent document colors. Observe equal bounded geometry and
-        //◆               custody before reader navigation.
+        //◆               its relative color to the independent document colors. Observe bounded geometry and custody
+        //◆               before reader navigation.
         //◆   Excludes:   Initial static delivery, held-frame policy or proving silence excludes unprocessed callbacks.
         //◆               The browser decodes its own output; shared encoder/decoder bias is outside this oracle.
+        //◆               Frame geometry: a sample's size follows the browser's content view, which the browser
+        //◆               shrinks once shortly after a fresh window's first load, and a still page may receive no
+        //◆               sample at the new size until it next paints.
         [Fact]
         public void ChromeProvider_HandsOverAPictureOfThePagesOwnFinalState_WhenItStopsAtAWitnessedEndState()
         {
@@ -1845,10 +1849,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                 DeliveredPicture start = ReadPicture(page, startSample.Encoded);
                 DeliveredPicture final = ReadPicture(page, finalSample.Encoded);
+                Assert.InRange(start.Width, 1, Bounds.MaxWidth);
+                Assert.InRange(start.Height, 1, Bounds.MaxHeight);
                 Assert.InRange(final.Width, 1, Bounds.MaxWidth);
                 Assert.InRange(final.Height, 1, Bounds.MaxHeight);
-                Assert.Equal(start.Width, final.Width);
-                Assert.Equal(start.Height, final.Height);
                 Assert.True(Nearer(start.Mean, StartFill, FinalFill),
                     "the sample handed over at the start state is not a picture of it: " + PictureText(start));
                 Assert.True(Nearer(final.Mean, FinalFill, StartFill),

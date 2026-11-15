@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <ProjectReference Include="..\..\TestFacilities\Serves_LoopbackHttp\Serves_LoopbackHttp.Tests.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The provider assumption runs this SDK using the shared Windows driver staging default. -->

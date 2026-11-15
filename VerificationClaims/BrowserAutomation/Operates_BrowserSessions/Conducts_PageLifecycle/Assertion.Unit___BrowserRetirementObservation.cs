@@ -12,6 +12,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class BrowserRetirementObservationUnitTest
     {
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the activity's first pass in the provider's retirement until Request has returned.
+        //◇   Because:    Request wakes a pause it finds armed, which would add a pass and an arming that no clock
+        //◇               advance caused. Held, the first pass arms the only pause, so the second arming is the pass
+        //◇               that follows the changed provider outcome.
         [Fact]
         public void Retirement_ReportsProviderBeforePartialMembership_WithZeroCounts_ThenJoinsWithoutAnotherRequest()
         {
@@ -19,6 +24,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var world = resources.World();
             var peer = resources.World();
             using (var removed = new ManualResetEventSlim(false))
+            using (var requested = new ManualResetEventSlim(false))
             {
                 Thread activity = null;
                 Exception failure = null;
@@ -28,6 +34,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     peer.Established();
                     world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0);
                     world.Chrome.Containment = BrowserLaunchContainment.Partial;
+                    world.Chrome.OnRetire = (cut, token) =>
+                    {
+                        if (!requested.IsSet && !requested.Wait(ArmedTimerClock.Watchdog))
+                            throw new TimeoutException("the case never released the first retirement pass");
+                        return world.Chrome.RetireOutcome;
+                    };
                     world.Chrome.OnRemoveProfiles = () =>
                     {
                         Volatile.Write(ref activity, Thread.CurrentThread);
@@ -35,6 +47,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         return ImmutableArray<BrowserProfileCleanup>.Empty;
                     };
                     long ticket = world.Cleanup.Request(world.Binding, world.Scope);
+                    requested.Set();
                     world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
                     BrowserRetireAnswer provider = world.Cleanup.Await(ticket, world.Cut(PageLifecycleWorld.Budget), CancellationToken.None, false);
                     BrowserRetireAnswer peerRetired = peer.Cleanup.Retire(peer.Cut(PageLifecycleWorld.Budget), CancellationToken.None);

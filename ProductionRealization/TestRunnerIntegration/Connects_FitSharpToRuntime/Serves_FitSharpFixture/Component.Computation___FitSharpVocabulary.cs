@@ -14,13 +14,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆               interprets REGEX(p). Blank literal expectations stay equality.
     //◆ Invariant:    Typed answer status and continuation govern rows. An absent or unestablished answer stops.
     //◆               Diagnostic text stays opaque.
+    //◆ Invariant:    An author spelling's meaning never changes; a different behaviour gets a new word. The five
+    //◆               older words also accept their earlier /v1 form, with the same meaning.
     internal static class FitSharpVocabulary
     {
         private const string RequireVisibleCommand = "RequireVisibleWithin";
-        private const string DisabledStateProperty = "disabledState/v1";
-        private const string DisabledStateCondition = "disabled_state_equals/v1";
-        private const string MatchCountProperty = "matchCount/v1";
-        private const string MatchCountCondition = "match_count_equals/v1";
+        private const string DisabledStateProperty = "disabledState";
+        private const string DisabledStateCondition = "disabled_state_equals";
+        private const string MatchCountProperty = "matchCount";
+        private const string MatchCountCondition = "match_count_equals";
         private const string KeyElementCommand = "VerifyCollectionByKeyElement";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
@@ -35,8 +37,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "EndSession") || ScriptRowFields.Is(command, "ResetOperationTimeout")
                 || ScriptRowFields.Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
-            if (ScriptRowFields.Is(command, "EstablishSession") || ScriptRowFields.Is(command, "Navigate") || ScriptRowFields.Is(command, "ActivateTarget"))
+            if (ScriptRowFields.Is(command, "EstablishSession") || ScriptRowFields.Is(command, "Navigate"))
                 return ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
+            //◆ Invariant:    An activation is two cells, or seven when it declares one browser request.
+            if (ScriptRowFields.Is(command, "ActivateTarget"))
+                return ScriptRowFields.Required(target, command)
+                    ?? (cells.Length == 2 ? null : RequestDeclaration.Refusal(cells, command));
+            if (ScriptRowFields.Is(command, "CheckHttpStatus")) return RequestDeclaration.CheckRefusal(cells, command);
             if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
                 string shape = Unused(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
@@ -126,13 +133,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 string shape = ScriptRowFields.Required(target, command) ?? (cells.Length < 4 ? "missing field for WaitCondition" : null);
                 if (shape != null) return shape;
                 if (!ScriptRowFields.Is(cells[2], "Neutral") && !ScriptRowFields.Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
-                if (ScriptRowFields.Is(cells[3], "visible/v1")) return ScriptRowFields.Exactly(cells, 4, command);
-                if (ScriptRowFields.Is(cells[3], "text_equals/v1")) return ScriptRowFields.Exactly(cells, 5, command);
-                if (ScriptRowFields.Is(cells[3], DisabledStateCondition))
+                string condition = Spelling(cells[3]);
+                if (ScriptRowFields.Is(condition, "visible/v1")) return ScriptRowFields.Exactly(cells, 4, command);
+                if (ScriptRowFields.Is(condition, "text_equals/v1")) return ScriptRowFields.Exactly(cells, 5, command);
+                if (ScriptRowFields.Is(condition, DisabledStateCondition))
                     return ScriptRowFields.Exactly(cells, 5, command) ?? State(cells[4], command);
-                if (ScriptRowFields.Is(cells[3], MatchCountCondition))
+                if (ScriptRowFields.Is(condition, MatchCountCondition))
                     return ScriptRowFields.Exactly(cells, 5, command) ?? Count(cells[4], command);
-                if (ScriptRowFields.Is(cells[3], "text_matches/v1"))
+                if (ScriptRowFields.Is(condition, "text_matches/v1"))
                 {
                     string waitShape = ScriptRowFields.Exactly(cells, 5, command);
                     if (waitShape != null) return waitShape;
@@ -164,18 +172,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "WaitCondition"))
             {
                 WaitIntent wait = ScriptRowFields.Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
-                BrowserReadKind kind = ScriptRowFields.Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility
-                    : ScriptRowFields.Is(cells[3], DisabledStateCondition) ? BrowserReadKind.DisabledState
-                    : ScriptRowFields.Is(cells[3], MatchCountCondition) ? BrowserReadKind.SelectorMatchCount
+                string condition = Spelling(cells[3]);
+                BrowserReadKind kind = ScriptRowFields.Is(condition, "visible/v1") ? BrowserReadKind.Visibility
+                    : ScriptRowFields.Is(condition, DisabledStateCondition) ? BrowserReadKind.DisabledState
+                    : ScriptRowFields.Is(condition, MatchCountCondition) ? BrowserReadKind.SelectorMatchCount
                     : BrowserReadKind.TextContent;
-                ImmutableArray<bool> waitFlags = ScriptRowFields.Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
-                return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, ScriptRowFields.Selection(kind), waitFlags);
+                ImmutableArray<bool> waitFlags = ScriptRowFields.Is(condition, "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, condition, Tail(cells, 4), null, ScriptRowFields.Selection(kind), waitFlags);
             }
             //◆ Invariant:    A probe follows ambient verification rather than requesting one observation. It carries no
             //◆               expected value or rule and asks the browser for the fixed true predicate.
             if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5 && ProbeKind(cells[2]).HasValue)
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target,
-                    cells[2], ImmutableArray<string>.Empty, null,
+                    Spelling(cells[2]), ImmutableArray<string>.Empty, null,
                     new BrowserReadSelection(ProbeKind(cells[2]).Value, null, null,
                         ImmutableArray<string>.Empty, null, cells[3], cells[4]));
             if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5)
@@ -242,7 +251,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "Navigate"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "ActivateTarget"))
-                return ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                    target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None),
+                    expectedRequest: cells.Length == 2 ? null : RequestDeclaration.Of(cells));
+            if (ScriptRowFields.Is(command, "CheckHttpStatus"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null,
+                    target, "", ImmutableArray.Create(cells[2]), null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EstablishSession"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EndSession"))
@@ -325,14 +339,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Reserve two exact probe aliases with a /v1 suffix.
-        //◇   Because:    Their two-sided predicate must remain distinct from the ordinary attribute fallback. A DOM
-        //◇               attribute name cannot contain a solidus.
+        //◇   Choice:     Reserve two exact probe words in five-cell VerifyProperty, and accept each one's earlier /v1
+        //◇               form.
+        //◇   Because:    Their two-sided predicate must remain distinct from the ordinary attribute fallback. The cost
+        //◇               is that an attribute with exactly either name cannot be read by that row.
         private static BrowserReadKind? ProbeKind(string field)
         {
-            if (ScriptRowFields.Is(field, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
-            if (ScriptRowFields.Is(field, "selfOrChildValueOrTextPartial/v1")) return BrowserReadKind.TextProbePartial;
+            string probe = Spelling(field);
+            if (ScriptRowFields.Is(probe, "selfOrChildValueOrTextFull/v1")) return BrowserReadKind.TextProbeFull;
+            if (ScriptRowFields.Is(probe, "selfOrChildValueOrTextPartial/v1")) return BrowserReadKind.TextProbePartial;
             return null;
+        }
+
+        //◆ Invariant:    Each of the five older plain words stands for its earlier /v1 literal; any other cell is
+        //◆               returned unchanged.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Carry the earlier /v1 literal as the protected value for both forms.
+        //◇   Because:    A script's protected input digest then does not depend on which form its author typed, and
+        //◇               scripts written before the plain words keep their digest.
+        private static string Spelling(string cell)
+        {
+            if (ScriptRowFields.Is(cell, "visible")) return "visible/v1";
+            if (ScriptRowFields.Is(cell, "text_equals")) return "text_equals/v1";
+            if (ScriptRowFields.Is(cell, "text_matches")) return "text_matches/v1";
+            if (ScriptRowFields.Is(cell, "selfOrChildValueOrTextFull")) return "selfOrChildValueOrTextFull/v1";
+            if (ScriptRowFields.Is(cell, "selfOrChildValueOrTextPartial")) return "selfOrChildValueOrTextPartial/v1";
+            return cell;
         }
 
         private static ImmutableArray<string> Alternating(ImmutableArray<string> cells, int first)

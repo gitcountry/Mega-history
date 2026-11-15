@@ -36,7 +36,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", group,
                     "VerifyProperty", "#status\ttextContent\tNotMatches\t^Busy$"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", group,
-                    "WaitCondition", "#status\tVerification\ttext_matches/v1\t^Re.dy$"),
+                    "WaitCondition", "#status\tVerification\ttext_matches\t^Re.dy$"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", group,
                     "SetOperationTimeout", "\t300"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", group,
@@ -63,13 +63,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[13]);
 
             Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "rp-runner", "rp-script", "rp-attempt",
+            StockRunnerReview.Locate(fixture, environment, "rp-runner", "rp-script", "rp-attempt",
                 out string executionId, out string activationId);
-            FinalWait(fixture, environment, "raw-patterns", executionId, activationId);
+            StockRunnerReview.FinalWait(fixture, environment, "raw-patterns", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(fixture, environment, executionId, activationId);
             foreach (string id in new[] { "2", "3", "4", "6" })
             {
-                JsonElement command = FindCommand(timeline, coursePage, group, id);
+                JsonElement command = StockRunnerReview.FindCommand(timeline, coursePage, group, id);
                 JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
                 JsonElement flags = meaning.GetProperty("expectedPatternFlags");
                 Assert.Equal(1, flags.GetArrayLength());
@@ -80,7 +80,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, command.GetProperty("softFailureCount").GetInt32());
             }
 
-            JsonElement mixed = FindCommand(timeline, coursePage, group, "8");
+            JsonElement mixed = StockRunnerReview.FindCommand(timeline, coursePage, group, "8");
             JsonElement mixedMeaning = mixed.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("VerifyCollectionMatches", mixedMeaning.GetProperty("originalCommand").GetString());
             Assert.Equal("REGEX(^A.a$)", mixedMeaning.GetProperty("originalFields")[5].GetString());
@@ -94,7 +94,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("note", blank.GetProperty("column").GetString());
             Assert.Equal("", blank.GetProperty("protectedObserved").GetString());
             Assert.True(blank.GetProperty("matched").GetBoolean());
-            JsonElement literal = FindCommand(timeline, coursePage, group, "9");
+            JsonElement literal = StockRunnerReview.FindCommand(timeline, coursePage, group, "9");
             Assert.False(literal.GetProperty("admission").GetProperty("meaning").TryGetProperty("expectedPatternFlags", out _));
             Assert.Equal("REGEX(z)", Cell(literal).GetProperty("protectedObserved").GetString());
             AssertPublished(fixture, environment, executionId, activationId);
@@ -120,7 +120,7 @@ namespace Mega.Tests.ProductGoals
                 //◇   Source:     The local page's permanently hidden element.
                 //◇   Fact:       The Neutral wait cannot succeed by visibility and must reach its own expiry.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
-                    "WaitCondition", "#neverVisible\tNeutral\tvisible/v1"),
+                    "WaitCondition", "#neverVisible\tNeutral\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                     "ResetOperationTimeout", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
@@ -161,13 +161,13 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "nw-runner-1", "nw-script-1", "nw-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "nw-runner-1", "nw-script-1", "nw-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "neutral-wait", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "neutral-wait", executionId, activationId);
 
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement waitCommand = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement waitCommand = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement waitMeaning = waitCommand.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("WaitCondition", waitMeaning.GetProperty("intent").GetString());
             Assert.Equal("Neutral", waitMeaning.GetProperty("waitIntent").GetString());
@@ -177,7 +177,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Continue", waitCommand.GetProperty("continuation").GetString());
             Assert.Equal(0, waitCommand.GetProperty("softFailureCount").GetInt32());
 
-            JsonElement readCommand = FindCommand(timeline, coursePage, courseGroup, "5");
+            JsonElement readCommand = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "5");
             Assert.Equal("Succeeded", readCommand.GetProperty("result").GetProperty("kind").GetString());
             JsonElement readCell = readCommand.GetProperty("result").GetProperty("observations")
                 .GetProperty("details")[0].GetProperty("cells")[0];
@@ -186,7 +186,7 @@ namespace Mega.Tests.ProductGoals
             AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "7", "40000000", "Succeeded");
             AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "9", "40000000", "Succeeded");
 
-            JsonElement disappearance = FindCommand(timeline, coursePage, courseGroup, "11");
+            JsonElement disappearance = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "11");
             JsonElement disappearanceResult = disappearance.GetProperty("result");
             Assert.Equal("WaitExpired", disappearanceResult.GetProperty("kind").GetString());
             Assert.Equal("None", disappearance.GetProperty("uncertainty").GetString());
@@ -230,17 +230,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, run.Answers[8]);
 
             Dictionary<string, string> environment = fixture.CompleteEnvironment();
-            Locate(fixture, environment, "required-visibility-run", "required-visibility-test", "required-visibility-attempt",
-                out string execution, out string activation);
-            FinalWait(fixture, environment, "required-visibility", execution, activation);
+            StockRunnerReview.Locate(fixture, environment, "required-visibility-run", "required-visibility-test",
+                "required-visibility-attempt", out string execution, out string activation);
+            StockRunnerReview.FinalWait(fixture, environment, "required-visibility", execution, activation);
             List<JsonElement> timeline = ReadTimeline(fixture, environment, execution, activation);
             AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "2", "50000000", "Succeeded");
-            JsonElement ordinary = FindCommand(timeline, coursePage, courseGroup, "3")
+            JsonElement ordinary = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3")
                 .GetProperty("admission").GetProperty("meaning");
             Assert.Equal("100000000", ordinary.GetProperty("effectiveTimeoutTicks").GetString());
             Assert.Equal("product-default", ordinary.GetProperty("timeoutSource").GetString());
             AssertVisibilityWaitUsesItsOwnBudget(timeline, coursePage, courseGroup, "4", "10000000", "WaitExpired");
-            JsonElement expired = FindCommand(timeline, coursePage, courseGroup, "4");
+            JsonElement expired = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "4");
             Assert.Equal("None", expired.GetProperty("uncertainty").GetString());
             Assert.True(long.Parse(expired.GetProperty("result").GetProperty("observations").GetProperty("elapsedTicks")
                 .GetString(), System.Globalization.CultureInfo.InvariantCulture) >= TimeSpan.FromMilliseconds(500).Ticks);
@@ -249,7 +249,7 @@ namespace Mega.Tests.ProductGoals
         private static void AssertVisibilityWaitUsesItsOwnBudget(List<JsonElement> timeline, string page, string group,
             string row, string ticks, string outcome)
         {
-            JsonElement wait = FindCommand(timeline, page, group, row);
+            JsonElement wait = StockRunnerReview.FindCommand(timeline, page, group, row);
             JsonElement meaning = wait.GetProperty("admission").GetProperty("meaning");
             Assert.Equal(ticks, meaning.GetProperty("effectiveTimeoutTicks").GetString());
             Assert.Equal(row, meaning.GetProperty("timeoutSource").GetString());
@@ -271,7 +271,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
-                    "WaitCondition", "#roster\tVerification\tvisible/v1"),
+                    "WaitCondition", "#roster\tVerification\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyCollection", "#roster\tid\tr2\tname\tGrace Hopper\tscore\t88"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
@@ -292,20 +292,20 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "tr-runner-1", "tr-script-1", "tr-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "tr-runner-1", "tr-script-1", "tr-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "table-read", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "table-read", executionId, activationId);
 
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement waitCommand = FindCommand(timeline, coursePage, courseGroup, "2");
+            JsonElement waitCommand = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "2");
             Assert.Equal("Verification", waitCommand.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("waitIntent").GetString());
             Assert.Equal("ContinuationPermitted",
                 waitCommand.GetProperty("admission").GetProperty("classification").GetString());
             Assert.Equal("Succeeded", waitCommand.GetProperty("result").GetProperty("kind").GetString());
 
-            JsonElement tableCommand = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement tableCommand = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement readSelection = tableCommand.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection");
             Assert.Equal("TableRow", readSelection.GetProperty("kind").GetString());
@@ -332,7 +332,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("88", cells[1].GetProperty("protectedObserved").GetString());
             Assert.True(cells[1].GetProperty("matched").GetBoolean());
 
-            JsonElement count = Cell(FindCommand(timeline, coursePage, courseGroup, "4"));
+            JsonElement count = Cell(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "4"));
             Assert.Equal("childElementCount", count.GetProperty("column").GetString());
             Assert.Equal("3", count.GetProperty("protectedObserved").GetString());
             Assert.True(count.GetProperty("matched").GetBoolean());
@@ -363,9 +363,9 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
                     "SetOperationTimeout", "\t4000"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
-                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tREGULAR hours\tREGULAR hours"),
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull\tREGULAR hours\tREGULAR hours"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
-                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextPartial/v1\tOT-2\tOT-2"),
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextPartial\tOT-2\tOT-2"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
                     "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tnot on this page"
                         + "\tnot on this page"),
@@ -404,13 +404,13 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "tp-runner-1", "tp-script-1", "tp-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "tp-runner-1", "tp-script-1", "tp-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "text-probe", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "text-probe", executionId, activationId);
 
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement full = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement full = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement fullSelection = full.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection");
             Assert.Equal("TextProbeFull", fullSelection.GetProperty("kind").GetString());
@@ -430,7 +430,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("true", passedCell.GetProperty("protectedExpected").GetString());
             Assert.True(passedCell.GetProperty("matched").GetBoolean());
 
-            JsonElement partial = FindCommand(timeline, coursePage, courseGroup, "4");
+            JsonElement partial = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "4");
             Assert.Equal("TextProbePartial", partial.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection").GetProperty("kind").GetString());
             Assert.Equal("Succeeded", partial.GetProperty("result").GetProperty("kind").GetString());
@@ -440,7 +440,7 @@ namespace Mega.Tests.ProductGoals
             //◆ BoundInference:
             //◆   From:       The mismatch row's observed false.
             //◆   Warrants:   The typed predicate settled false without uncertainty. The observation is a boolean.
-            JsonElement mismatch = FindCommand(timeline, coursePage, courseGroup, "5");
+            JsonElement mismatch = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "5");
             Assert.Equal("Failed", mismatch.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", mismatch.GetProperty("uncertainty").GetString());
             Assert.Equal("not on this page", mismatch.GetProperty("admission").GetProperty("meaning")
@@ -451,16 +451,17 @@ namespace Mega.Tests.ProductGoals
             Assert.False(failedCell.GetProperty("matched").GetBoolean());
             Assert.Equal("Observed", failedCell.GetProperty("observation").GetString());
 
-            JsonElement replaced = FindCommand(timeline, coursePage, courseGroup, "6");
+            JsonElement replaced = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "6");
             JsonElement replacedMeaning = replaced.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("ReplaceText", replacedMeaning.GetProperty("intent").GetString());
             Assert.Equal("None", replacedMeaning.GetProperty("readSelection").GetProperty("kind").GetString());
             Assert.Equal("Blocking", replaced.GetProperty("admission").GetProperty("classification").GetString());
             Assert.Equal("Succeeded", replaced.GetProperty("result").GetProperty("kind").GetString());
-            Assert.Equal("OT-3", Cell(FindCommand(timeline, coursePage, courseGroup, "7"))
+            Assert.Equal("OT-3", Cell(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "7"))
                 .GetProperty("protectedObserved").GetString());
-            Assert.True(Cell(FindCommand(timeline, coursePage, courseGroup, "8")).GetProperty("matched").GetBoolean());
-            JsonElement cleared = Cell(FindCommand(timeline, coursePage, courseGroup, "10"));
+            Assert.True(Cell(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "8"))
+                .GetProperty("matched").GetBoolean());
+            JsonElement cleared = Cell(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "10"));
             Assert.Equal("", cleared.GetProperty("protectedObserved").GetString());
             Assert.True(cleared.GetProperty("matched").GetBoolean());
 
@@ -490,35 +491,35 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
                     "WaitCondition", "#submit\tVerification\tvisible/v1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
-                    "VerifyProperty", "#submit\tdisabledState/v1\tEquals\ttrue"),
+                    "VerifyProperty", "#submit\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
-                    "VerifyProperty", "#inFieldset\tdisabledState/v1\tEquals\ttrue"),
+                    "VerifyProperty", "#inFieldset\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
-                    "VerifyProperty", "#inAria\tdisabledState/v1\tEquals\ttrue"),
+                    "VerifyProperty", "#inAria\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
-                    "VerifyProperty", "#plain\tdisabledState/v1\tEquals\tfalse"),
+                    "VerifyProperty", "#plain\tdisabledState\tEquals\tfalse"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
-                    "VerifyProperty", "#plain\tdisabledState/v1\tNotEquals\ttrue"),
+                    "VerifyProperty", "#plain\tdisabledState\tNotEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", courseGroup,
                     "VerifyProperty", "#submit\tdisabled\tEquals\t"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "9", courseGroup,
                     "SetOperationTimeout", "\t300"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "10", courseGroup,
-                    "WaitCondition", "#submit\tNeutral\tdisabled_state_equals/v1\tfalse"),
+                    "WaitCondition", "#submit\tNeutral\tdisabled_state_equals\tfalse"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "11", courseGroup,
                     "ResetOperationTimeout", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "12", courseGroup,
                     "ActivateTarget", "#arm"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "13", courseGroup,
-                    "WaitCondition", "#submit\tVerification\tdisabled_state_equals/v1\tfalse"),
+                    "WaitCondition", "#submit\tVerification\tdisabled_state_equals\tfalse"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "14", courseGroup,
                     "WaitCondition", "#submit\tVerification\tvisible/v1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "15", courseGroup,
-                    "VerifyProperty", "#submit\tdisabledState/v1\tEquals\ttrue"),
+                    "VerifyProperty", "#submit\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "16", courseGroup,
-                    "VerifyProperty", "#submit\tdisabledState/v1\tEquals\tfalse"),
+                    "VerifyProperty", "#submit\tdisabledState\tEquals\tfalse"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "17", courseGroup,
-                    "VerifyProperty", "#absent\tdisabledState/v1\tNotEquals\ttrue"),
+                    "VerifyProperty", "#absent\tdisabledState\tNotEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "18", courseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -540,12 +541,12 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "ds-runner-1", "ds-script-1", "ds-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "ds-runner-1", "ds-script-1", "ds-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "disabled-state", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "disabled-state", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement native = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement native = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement nativeMeaning = native.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("DisabledState", nativeMeaning.GetProperty("readSelection").GetProperty("kind").GetString());
             Assert.Equal(JsonValueKind.Null,
@@ -553,7 +554,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(nativeMeaning.GetProperty("singleObservation").GetBoolean());
             foreach (string id in new[] { "3", "4", "5", "6", "7", "16" })
             {
-                JsonElement read = FindCommand(timeline, coursePage, courseGroup, id);
+                JsonElement read = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, id);
                 Assert.Equal("Succeeded", read.GetProperty("result").GetProperty("kind").GetString());
                 JsonElement cell = Cell(read);
                 Assert.Equal("disabledState", cell.GetProperty("column").GetString());
@@ -561,26 +562,26 @@ namespace Mega.Tests.ProductGoals
                     cell.GetProperty("protectedObserved").GetString());
                 Assert.True(cell.GetProperty("matched").GetBoolean());
             }
-            Assert.True(FindCommand(timeline, coursePage, courseGroup, "7").GetProperty("admission")
+            Assert.True(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "7").GetProperty("admission")
                 .GetProperty("meaning").GetProperty("negated").GetBoolean());
 
-            JsonElement attribute = Cell(FindCommand(timeline, coursePage, courseGroup, "8"));
+            JsonElement attribute = Cell(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "8"));
             Assert.Equal("disabled", attribute.GetProperty("column").GetString());
             Assert.Equal("", attribute.GetProperty("protectedObserved").GetString());
 
-            JsonElement before = FindCommand(timeline, coursePage, courseGroup, "10");
+            JsonElement before = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "10");
             Assert.Equal("Neutral", before.GetProperty("admission").GetProperty("classification").GetString());
             Assert.Equal("WaitExpired", before.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", before.GetProperty("uncertainty").GetString());
 
-            JsonElement enabled = FindCommand(timeline, coursePage, courseGroup, "13");
+            JsonElement enabled = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "13");
             Assert.Equal("Succeeded", enabled.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("false", Cell(enabled).GetProperty("protectedObserved").GetString());
             foreach (string id in new[] { "2", "14" })
-                Assert.Equal("Succeeded", FindCommand(timeline, coursePage, courseGroup, id)
+                Assert.Equal("Succeeded", StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, id)
                     .GetProperty("result").GetProperty("kind").GetString());
 
-            JsonElement stale = FindCommand(timeline, coursePage, courseGroup, "15");
+            JsonElement stale = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "15");
             Assert.Equal("Failed", stale.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", stale.GetProperty("uncertainty").GetString());
             JsonElement staleCell = Cell(stale);
@@ -588,7 +589,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("true", staleCell.GetProperty("protectedExpected").GetString());
             Assert.False(staleCell.GetProperty("matched").GetBoolean());
 
-            JsonElement missing = FindCommand(timeline, coursePage, courseGroup, "17");
+            JsonElement missing = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "17");
             Assert.Equal("Failed", missing.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", missing.GetProperty("uncertainty").GetString());
             JsonElement missingDetail = missing.GetProperty("result").GetProperty("observations")
@@ -651,12 +652,12 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "ke-runner-1", "ke-script-1", "ke-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "ke-runner-1", "ke-script-1", "ke-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "key-element", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "key-element", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement named = FindCommand(timeline, coursePage, courseGroup, "3");
+            JsonElement named = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "3");
             JsonElement namedSelection = named.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection");
             Assert.Equal("TableRow", namedSelection.GetProperty("kind").GetString());
@@ -677,14 +678,14 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("40", namedCells[1].GetProperty("protectedObserved").GetString());
             Assert.True(namedCells[1].GetProperty("matched").GetBoolean());
 
-            JsonElement whole = FindCommand(timeline, coursePage, courseGroup, "4");
+            JsonElement whole = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "4");
             JsonElement wholeSelection = whole.GetProperty("admission").GetProperty("meaning")
                 .GetProperty("readSelection");
             Assert.Equal("Ada Lovelace EMP-1", wholeSelection.GetProperty("rowKey").GetString());
             Assert.Equal(JsonValueKind.Null, wholeSelection.GetProperty("keyElement").ValueKind);
             Assert.Equal("Succeeded", whole.GetProperty("result").GetProperty("kind").GetString());
 
-            JsonElement wrong = FindCommand(timeline, coursePage, courseGroup, "6");
+            JsonElement wrong = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "6");
             Assert.Equal("Failed", wrong.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", wrong.GetProperty("uncertainty").GetString());
             JsonElement wrongCell = Cell(wrong);
@@ -692,7 +693,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Rejected", wrongCell.GetProperty("protectedExpected").GetString());
             Assert.False(wrongCell.GetProperty("matched").GetBoolean());
 
-            JsonElement twice = FindCommand(timeline, coursePage, courseGroup, "7");
+            JsonElement twice = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "7");
             Assert.Equal("Failed", twice.GetProperty("result").GetProperty("kind").GetString());
             Assert.Equal("None", twice.GetProperty("uncertainty").GetString());
             JsonElement twiceDetails = twice.GetProperty("result").GetProperty("observations").GetProperty("details");
@@ -742,13 +743,13 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "cf-runner-1", "cf-script-1", "cf-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "cf-runner-1", "cf-script-1", "cf-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "count-forms", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "count-forms", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
             foreach (string id in new[] { "3", "4" })
             {
-                JsonElement read = FindCommand(timeline, coursePage, courseGroup, id);
+                JsonElement read = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, id);
                 Assert.Equal("Succeeded", read.GetProperty("result").GetProperty("kind").GetString());
                 JsonElement cell = Cell(read);
                 Assert.Equal("childElementCount", cell.GetProperty("column").GetString());
@@ -780,17 +781,17 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
-                    "VerifyProperty", "#absent\tmatchCount/v1\tEquals\t0"),
+                    "VerifyProperty", "#absent\tmatchCount\tEquals\t0"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
-                    "VerifyProperty", "#rows tr\tmatchCount/v1\tEquals\t0"),
+                    "VerifyProperty", "#rows tr\tmatchCount\tEquals\t0"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                     "ActivateTarget", "#fill"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
-                    "WaitCondition", "#rows tr\tVerification\tmatch_count_equals/v1\t2"),
+                    "WaitCondition", "#rows tr\tVerification\tmatch_count_equals\t2"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
-                    "VerifyProperty", "#rows tr\tmatchCount/v1\tEquals\t10"),
+                    "VerifyProperty", "#rows tr\tmatchCount\tEquals\t10"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
-                    "VerifyProperty", "#rows tr\tmatchCount/v1\tNotEquals\t0"),
+                    "VerifyProperty", "#rows tr\tmatchCount\tNotEquals\t0"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", courseGroup,
                     "EndSession", ""),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -810,12 +811,12 @@ namespace Mega.Tests.ProductGoals
 
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             string executionId, activationId;
-            Locate(runnerCase, environment, "mc-runner-1", "mc-script-1", "mc-attempt-1",
+            StockRunnerReview.Locate(runnerCase, environment, "mc-runner-1", "mc-script-1", "mc-attempt-1",
                 out executionId, out activationId);
-            FinalWait(runnerCase, environment, "match-count", executionId, activationId);
+            StockRunnerReview.FinalWait(runnerCase, environment, "match-count", executionId, activationId);
             List<JsonElement> timeline = ReadTimeline(runnerCase, environment, executionId, activationId);
 
-            JsonElement none = FindCommand(timeline, coursePage, courseGroup, "2");
+            JsonElement none = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "2");
             JsonElement noneMeaning = none.GetProperty("admission").GetProperty("meaning");
             Assert.Equal("SelectorMatchCount", noneMeaning.GetProperty("readSelection").GetProperty("kind").GetString());
             Assert.Equal(JsonValueKind.Null,
@@ -823,17 +824,17 @@ namespace Mega.Tests.ProductGoals
             Assert.True(noneMeaning.GetProperty("singleObservation").GetBoolean());
             foreach (string id in new[] { "2", "3", "5", "7" })
             {
-                JsonElement read = FindCommand(timeline, coursePage, courseGroup, id);
+                JsonElement read = StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, id);
                 Assert.Equal("Succeeded", read.GetProperty("result").GetProperty("kind").GetString());
                 JsonElement cell = Cell(read);
                 Assert.Equal("selectorMatchCount", cell.GetProperty("column").GetString());
                 Assert.Equal(id == "5" || id == "7" ? "2" : "0", cell.GetProperty("protectedObserved").GetString());
                 Assert.True(cell.GetProperty("matched").GetBoolean());
             }
-            Assert.True(FindCommand(timeline, coursePage, courseGroup, "7").GetProperty("admission")
+            Assert.True(StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "7").GetProperty("admission")
                 .GetProperty("meaning").GetProperty("negated").GetBoolean());
-            Assert.Equal("Verification", FindCommand(timeline, coursePage, courseGroup, "5").GetProperty("admission")
-                .GetProperty("meaning").GetProperty("waitIntent").GetString());
+            Assert.Equal("Verification", StockRunnerReview.FindCommand(timeline, coursePage, courseGroup, "5")
+                .GetProperty("admission").GetProperty("meaning").GetProperty("waitIntent").GetString());
 
             AssertPublished(runnerCase, environment, executionId, activationId, "Failed");
         }
@@ -977,83 +978,25 @@ namespace Mega.Tests.ProductGoals
         }
 
 
-        private static void Locate(StockRunnerCase runnerCase, Dictionary<string, string> environment,
-            string runId, string scriptId, string attemptId, out string executionId, out string activationId)
-        {
-            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--run", runId,
-                "--test", scriptId, "--attempt", attemptId, "--format", "json");
-            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
-            Assert.Equal(0, locate.Launch.ExitCode);
-            string foundExecution = null, foundActivation = null;
-            using (JsonDocument document = JsonDocument.Parse(locate.Output))
-            {
-                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
-                Assert.Equal(1, items.GetArrayLength());
-                foreach (JsonElement item in items.EnumerateArray())
-                {
-                    JsonElement binding = item.GetProperty("binding");
-                    foundExecution = binding.GetProperty("executionId").GetString();
-                    foundActivation = binding.GetProperty("activationId").GetString();
-                }
-            }
-            Assert.False(string.IsNullOrEmpty(foundExecution));
-            Assert.False(string.IsNullOrEmpty(foundActivation));
-            executionId = foundExecution;
-            activationId = foundActivation;
-        }
-
-        //◆ Scope:        Final-wait exit 0 over the exact binding before review, establishing accepted source and
-        //◆               verified local review.
-        private static void FinalWait(StockRunnerCase runnerCase, Dictionary<string, string> environment,
-            string label, string executionId, string activationId)
-        {
-            string report = runnerCase.NewFile(label + "-final-wait-report.txt");
-            CommandRun finalWait = runnerCase.Command(environment, "--mega-final-wait", "--report-file", report,
-                "--execution", executionId, activationId, "--timeout-seconds", "20", "--poll-ms", "500");
-            Assert.True(finalWait.Launch.NormalCompletion && finalWait.Launch.SingleProcess, finalWait.Describe());
-            Assert.Equal(0, finalWait.Launch.ExitCode);
-            Assert.True(File.Exists(report), "the final-wait report was never written");
-        }
-
-        //◆ Scope:        Follow the actual cursor over one fixed source. Partial/None can return established rows
-        //◆               beside unknown groups.
+        //◆ Scope:        Every page of the shared cursor walk comes from one fixed source bound to this binding, with
+        //◆               no fault and no unknown group excluded; Partial/None can return established rows beside
+        //◆               unknown groups. The walk takes more than one page.
         private static List<JsonElement> ReadTimeline(StockRunnerCase runnerCase,
             Dictionary<string, string> environment, string executionId, string activationId)
         {
-            var timeline = new List<JsonElement>();
-            string after = null;
             string boundKey = null;
-            int page = 0;
-            do
-            {
-                page++;
-                Assert.True(page <= 40, "rows pagination did not reach a complete page within 40 requests");
-                var arguments = new List<string> { "--mega-review", "rows", "--execution", executionId,
-                    "--activation", activationId, "--format", "json", "--max-items", "5",
-                    "--max-bytes", "1048576" };
-                if (after != null) { arguments.Add("--after"); arguments.Add(after); }
-                CommandRun run = runnerCase.Command(environment, arguments.ToArray());
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.Equal(0, run.Launch.ExitCode);
-                using (JsonDocument document = JsonDocument.Parse(run.Output))
+            int pages = 0;
+            List<JsonElement> timeline = StockRunnerReview.ReadTimeline(runnerCase, environment, executionId,
+                activationId, answer =>
                 {
-                    JsonElement answer = document.RootElement.GetProperty("answer");
-                    string status = answer.GetProperty("status").GetString();
-                    Assert.True(status == "Found" || status == "Partial", "an unhealthy rows page: " + status);
+                    pages++;
                     Assert.Equal("None", answer.GetProperty("fault").GetString());
                     string key = BoundSourceKey(answer.GetProperty("source"), executionId, activationId);
                     if (boundKey == null) boundKey = key;
                     else Assert.Equal(boundKey, key);
                     Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
-                    JsonElement timelineElement = answer.GetProperty("timeline");
-                    if (timelineElement.ValueKind != JsonValueKind.Null)
-                        foreach (JsonElement entry in timelineElement.EnumerateArray())
-                            timeline.Add(entry.Clone());
-                    JsonElement afterElement = answer.GetProperty("after");
-                    after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
-                }
-            } while (after != null);
-            Assert.True(page > 1, "pagination was never exercised: the whole timeline fit in one page");
+                });
+            Assert.True(pages > 1, "pagination was never exercised: the whole timeline fit in one page");
             return timeline;
         }
 
@@ -1076,30 +1019,6 @@ namespace Mega.Tests.ProductGoals
             return prefix.GetProperty("sourceId").GetString() + "/" + prefix.GetProperty("end").GetString()
                 + "/" + prefix.GetProperty("lastSequence").GetString() + "/"
                 + prefix.GetProperty("chainDigest").GetString();
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Match a settled Result by the exact authored page, group and row-derived AuthoredId.
-        //◇   Because:    A generated identity or earlier admission is not that observation.
-        private static JsonElement FindCommand(List<JsonElement> timeline, string page, string group,
-            string authoredId)
-        {
-            foreach (JsonElement entry in timeline)
-            {
-                JsonElement command;
-                if (!entry.TryGetProperty("command", out command) || command.ValueKind == JsonValueKind.Null)
-                    continue;
-                JsonElement meaning = command.GetProperty("admission").GetProperty("meaning");
-                if (meaning.GetProperty("page").GetString() != page
-                    || meaning.GetProperty("group").GetString() != group
-                    || meaning.GetProperty("authoredId").GetString() != authoredId) continue;
-                JsonElement result;
-                if (command.TryGetProperty("result", out result) && result.ValueKind != JsonValueKind.Null)
-                    return command;
-            }
-            Assert.True(false, "no settled command row named page " + page + " group " + group
-                + " authoredId " + authoredId);
-            return default(JsonElement);
         }
 
         //◆ Scope:

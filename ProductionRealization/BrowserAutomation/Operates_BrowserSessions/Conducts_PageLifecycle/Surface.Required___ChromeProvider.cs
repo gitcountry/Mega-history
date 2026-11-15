@@ -142,7 +142,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    ReplaceText resolves once, then clicks, selects all, deletes and types once each under the
         //◆               remaining original cut, token and liveness. Stop at the first unsettled step. Any positively
         //◆               completed step establishes delivery; an unsettled first step never establishes no effect.
-        ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Duty:
+        //◆   When:       A watch accompanies ActivateTarget.
+        //◆   Actor:      Provider
+        //◆   Do:         Open this page's request window after resolution and before the one click. After a completed
+        //◆               click, keep it open until the watch's close point on the original cut, then seal it and return
+        //◆               its facts. Seal it on every exit. A request whose event arrived before the window opened never
+        //◆               counts, and a response counts only for the first matching request's own object.
+        //◆ Duty:
+        //◆   When:       The intent is CheckHttpStatus.
+        //◆   Actor:      Provider
+        //◆   Do:         Join the rooted path to the page's current http or https origin and fail before any request
+        //◆               if there is none or the joined address leaves it. Send one GET from an isolated request
+        //◆               context with no cookie, added header or body, following no redirect and retrying nothing,
+        //◆               within the original cut. Return the origin and the answer's status; never read its body.
+        ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null);
         //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.
         //◆ BoundInference:
         //◆   From:       Observed attribute
@@ -218,8 +232,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
     internal sealed class ProviderOperationOutcome
     {
-        internal ProviderOperationOutcome(ProviderOperationStatus status, bool deliveryObserved, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection) { Status = status; DeliveryObserved = deliveryObserved; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; }
+        internal ProviderOperationOutcome(ProviderOperationStatus status, bool deliveryObserved, string providerCode, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, RequestObservationFacts requests = null, HttpStatusCheckFacts checkedStatus = null) { Status = status; DeliveryObserved = deliveryObserved; ProviderCode = providerCode; Diagnostics = diagnostics; Collection = collection; Requests = requests; Checked = checkedStatus; }
         internal ProviderOperationStatus Status { get; }
+        //◆ Invariant:    The sealed window's facts for a completed watched action, otherwise null.
+        internal RequestObservationFacts Requests { get; }
+        //◆ Invariant:    A completed status check's origin and status, otherwise null.
+        internal HttpStatusCheckFacts Checked { get; }
         internal bool DeliveryObserved { get; }
         internal string ProviderCode { get; }
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
