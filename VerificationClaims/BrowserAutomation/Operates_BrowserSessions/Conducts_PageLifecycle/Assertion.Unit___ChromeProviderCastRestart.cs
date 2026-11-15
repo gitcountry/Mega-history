@@ -14,46 +14,47 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
+    //◇ JustifyNonobviousChoice:
+    //◇   Choice:     Watch the restart, and withhold its replies, on the wire, through a relay between the SDK
+    //◇               driver and Chrome.
+    //◇   Because:    The restart's stop and start are owned SDK calls whose late replies the provider must still
+    //◇               handle. Only the wire can withhold one exact reply while every other call, the next command's
+    //◇               included, still runs.
     public sealed partial class ChromeProviderUnitTest
     {
-        //◆ Invariant:    A restarted cast's first frame came 8 to 33 ms after its start in 400 measured restarts. The
-        //◆               bound only limits a case that never gets one.
-        private static readonly TimeSpan RestartWatch = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan RepaintHold = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan SlowLoad = TimeSpan.FromMilliseconds(1500);
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Find the restart's waits by the provider's restart course on the stack.
-        //◇   Because:    Its stop and start waits arm their timers on the course's own thread while the reply is
-        //◇               outstanding, so the case can count them, hold that thread or lapse the cut exactly there.
-        private const string RestartCourse = "RestartCast";
+        private const string StopCast = "Page.stopScreencast";
+        private const string StartCast = "Page.startScreencast";
         private static readonly int[] PageFill = { 0, 160, 0 };
         private static readonly int[] LoadingFill = { 200, 0, 0 };
 
         //◆ Scope:
-        //◆   Covers:     A navigation refused by the server does not reach Load: no restart course arms a wait, and
-        //◆               no cast report is made.
+        //◆   Covers:     A navigation refused by the server does not reach Load: no restart stop or start is sent,
+        //◆               and no cast report is made.
         //◆   Excludes:   Frames of the browser's own error page.
         [Fact]
         public void ChromeProvider_RestartsNoCast_WhenTheNavigationFails()
         {
             string refused;
             using (var closed = new LoopbackHttpServer()) refused = closed.Origin + "/refused";
-            ClockedCase((provider, launcher, clock, ingress, page) =>
+            RelayedCase((provider, clock, ingress, page, relay) =>
             {
-                Func<int> restartWaits = RestartWaits(clock);
+                int starts = relay.Sent(StartCast);
                 ProviderOperationOutcome failed = page.Execute(CommandIntent.Navigate, refused, null,
                     clock.Cut(Budget), CancellationToken.None);
                 _output.WriteLine("the refused navigation answered " + failed.Status + " " + failed.ProviderCode);
                 Assert.NotEqual(ProviderOperationStatus.Completed, failed.Status);
                 Thread.Sleep(RepaintHold);
-                Assert.Equal(0, restartWaits());
+                Assert.Equal(0, relay.Sent(StopCast));
+                Assert.Equal(starts, relay.Sent(StartCast));
                 Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
             });
         }
 
         //◆ Scope:
-        //◆   Covers:     A navigation held about 1.5 s by one late image keeps casting while it loads, then runs
-        //◆               exactly one restart course: one stop wait and one start wait, both after Navigate returned.
+        //◆   Covers:     A navigation held about 1.5 s by one late image keeps casting while it loads, then
+        //◆               restarts the cast exactly once: one stop and one start on the wire.
         //◆   Excludes:   Which frame takes a cadence point, which is the cooperation case's.
         [Fact]
         public void ChromeProvider_KeepsASlowNavigationsLoadingFrames_AndRestartsTheCastOnceAfterItsLoad()
@@ -62,16 +63,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 server.Answer("/slow", new LoopbackHttpAnswer(200, SlowPageBody(), "text/html; charset=utf-8"));
                 server.Answer("/late.png", new LoopbackHttpAnswer(200, "late", "image/png", SlowLoad));
-                ClockedCase((provider, launcher, clock, ingress, page) =>
+                RelayedCase((provider, clock, ingress, page, relay) =>
                 {
-                    Func<int> restartWaits = RestartWaits(clock);
+                    int starts = relay.Sent(StartCast);
                     int before = Frames(ingress);
                     Stopwatch loading = Stopwatch.StartNew();
                     ProviderOperationOutcome slow = page.Execute(CommandIntent.Navigate, server.Origin + "/slow", null,
                         clock.Cut(Budget), CancellationToken.None);
                     loading.Stop();
                     int during = Frames(ingress) - before;
-                    int waitsDuring = restartWaits();
                     _output.WriteLine("the slow navigation reached Load after " + loading.ElapsedMilliseconds.ToString(
                         CultureInfo.InvariantCulture) + " ms with " + during.ToString(CultureInfo.InvariantCulture)
                         + " frames handed over while it loaded");
@@ -80,162 +80,193 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         + " Load after " + loading.ElapsedMilliseconds + " ms, so it was not slow");
                     Assert.True(during >= 2, "only " + during + " frames were handed over while the page loaded, so"
                         + " the cast did not keep running through the navigation: " + ingress.Describe());
-                    Assert.True(Within(() => restartWaits() >= 2), "no restart course waited for a stop and a start"
-                        + " after the slow Load; " + restartWaits() + " restart wait(s) were armed: "
-                        + ingress.Describe());
+                    Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the"
+                        + " slow Load: " + relay.Describe() + "; " + ingress.Describe());
                     Thread.Sleep(RepaintHold);
-                    Assert.Equal(0, waitsDuring);
-                    Assert.Equal(2, restartWaits());
+                    Assert.Equal(1, relay.Sent(StopCast));
+                    Assert.Equal(starts + 1, relay.Sent(StartCast));
                     Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
                 });
             }
         }
 
         //◆ Scope:
-        //◆   Covers:     Navigate returns Completed while the restart's stop reply is held on the restart's own
-        //◆               thread; that cut then lapses before the stop is confirmed.
-        //◆   Excludes:   The session's own decision, which is the lifecycle's.
+        //◆   Covers:     The restart's stop reply is withheld after Navigate returned Completed. The navigation's cut
+        //◆               then lapses and the next command completes while the reply is still withheld. The late
+        //◆               successful reply then sends exactly one start, a frame of the restarted cast follows, and
+        //◆               nothing is reported.
         [Fact]
-        public void ChromeProvider_ReturnsTheNavigationCompleted_WhileItsRestartIsHeldPastTheNavigationsCut()
+        public void ChromeProvider_RestartsTheCastOnce_WhenItsStopReplyArrivesAfterTheNavigationsCut_WhileTheNextCommandRuns()
         {
-            UnconfirmedStopCourse(true);
-        }
-
-        //◆ Scope:
-        //◆   Covers:     The navigation's cut lapses while the restart's stop reply is outstanding: one unconfirmed
-        //◆               cast report, and no start, so the repainting page hands over no later frame.
-        [Fact]
-        public void ChromeProvider_ReportsTheCastUnconfirmed_AndSendsNoStart_WhenTheRestartsStopIsNotConfirmed()
-        {
-            UnconfirmedStopCourse(false);
-        }
-
-        //◆ Scope:
-        //◆   Covers:     The navigation's cut lapses while the restart's start reply is outstanding: one unconfirmed
-        //◆               cast report, and retirement still joins.
-        [Fact]
-        public void ChromeProvider_ReportsTheCastUnconfirmed_WhenTheRestartsStartIsNotConfirmed()
-        {
-            ClockedCase((provider, launcher, clock, ingress, page) =>
+            RelayedCase((provider, clock, ingress, page, relay) =>
             {
-                Func<bool> reached = AtRestartTimer(clock, 2, () => clock.Jump(TimeSpan.FromHours(1)));
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
-                Assert.True(Within(reached), "the provider armed no second timer inside its restart course, so no"
-                    + " restart start was awaited: " + ingress.Describe());
-                AssertUnconfirmedCast(AwaitStage(ingress, "restart-start-unconfirmed"));
-                Assert.Single(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                int starts = relay.Sent(StartCast);
+                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay);
+                int released = ingress.Events().Length;
+                relay.Release();
+                FrameEvent restarted = null;
+                Assert.True(Within(() =>
+                {
+                    restarted = ingress.Events().Skip(released).FirstOrDefault(each => each.Kind == FrameEventKind.Frame);
+                    return restarted != null;
+                }), "no frame followed the late stop reply: " + relay.Describe() + "; " + ingress.Describe());
+                Assert.True(restarted.Restart > 0, "the first frame after the late stop reply came from the cast as"
+                    + " first started");
+                Thread.Sleep(RepaintHold);
+                Assert.Equal(1, relay.Sent(StopCast));
+                Assert.Equal(starts + 1, relay.Sent(StartCast));
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
             });
         }
 
         //◆ Scope:
-        //◆   Covers:     Retirement is asked while the restart's stop reply is held. It stays unfinished until the
-        //◆               restart returns, then joins, and the cast is never started after the close.
+        //◆   Covers:     The restart's stop reply never reaches the driver. Navigate returns Completed, the next
+        //◆               command completes past the navigation's cut, and nothing is reported or started while
+        //◆               the session lives. Retirement then takes its ordinary owned path: one unconfirmed cast
+        //◆               report, no start, and custody drains.
         [Fact]
-        public void ChromeProvider_SendsNoStartAfterClose_AndRetires_WhenRetirementMeetsTheRestartsLateStopReply()
+        public void ChromeProvider_ReportsTheCastUnconfirmedOnce_AndSendsNoStart_WhenTheRestartsStopReplyNeverArrives()
         {
-            var held = new Hold();
-            int atRelease = -1;
-            ClockedCase((provider, launcher, clock, ingress, page) =>
+            int starts = -1;
+            RelayedCase((provider, clock, ingress, page, relay) =>
             {
-                AtRestartTimer(clock, 1, () => held.Enter(CancellationToken.None, false));
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
-                held.AwaitEntered(() => "no restart stop was awaited: " + ingress.Describe());
-                ProviderCloseOutcome early = provider.Retire(null, null, clock.Cut(TimeSpan.FromSeconds(3)),
-                    CancellationToken.None);
-                Assert.NotEqual(ProviderStatus.Done, early.Status);
-                atRelease = ingress.Events().Length;
-                held.Release();
-            }, held, ingress =>
+                starts = relay.Sent(StartCast);
+                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay);
+                Thread.Sleep(RepaintHold);
+                Assert.True(relay.Holding, "the stop reply reached the driver: " + relay.Describe());
+                Assert.Equal(starts, relay.Sent(StartCast));
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+            }, (ingress, relay) =>
             {
-                Assert.True(atRelease >= 0, "the case never released the restart");
-                Assert.DoesNotContain(ingress.Events().Skip(atRelease), each => each.Kind == FrameEventKind.Frame);
+                Assert.False(relay.Released, "the case released the stop reply");
+                Assert.Equal("restart-stop-unconfirmed", AssertSingleUnconfirmedCast(ingress).DegradationStage);
+                Assert.Equal(starts, relay.Sent(StartCast));
                 Assert.Equal(1, ingress.Ends);
                 Assert.Equal(0, ingress.LateEnqueues);
             });
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Hold the stop on the restart's thread and lapse the cut only after Navigate returned.
-        //◇   Because:    Navigate's answer is then fixed while its restart is outstanding; a restart awaited inside
-        //◇               Navigate would hold Navigate too.
-        private void UnconfirmedStopCourse(bool holdPastTheCut)
+        //◆ Scope:
+        //◆   Covers:     The restart's start reply never reaches the driver. Navigate returns Completed and nothing
+        //◆               is reported while the session lives; retirement then reports the cast unconfirmed once and
+        //◆               custody drains.
+        [Fact]
+        public void ChromeProvider_ReportsTheCastUnconfirmedOnce_WhenTheRestartsStartReplyNeverArrives()
         {
-            var held = new Hold();
-            ClockedCase((provider, launcher, clock, ingress, page) =>
+            RelayedCase((provider, clock, ingress, page, relay) =>
             {
-                Func<bool> reached = AtRestartTimer(clock, 1, () =>
-                {
-                    if (holdPastTheCut) held.Enter(CancellationToken.None, false);
-                    else clock.Jump(TimeSpan.FromHours(1));
-                });
-                var navigation = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate,
-                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None));
-                if (holdPastTheCut)
-                {
-                    held.AwaitEntered(() => "no restart stop was awaited: " + ingress.Describe());
-                    ProviderOperationOutcome returned = navigation.Result();
-                    Assert.Equal(ProviderOperationStatus.Completed, returned.Status);
-                    clock.Jump(TimeSpan.FromHours(1));
-                    held.Release();
-                }
-                else
-                {
-                    Assert.Equal(ProviderOperationStatus.Completed, navigation.Result().Status);
-                    Assert.True(Within(reached), "the provider armed no timer inside its restart course, so no restart"
-                        + " stop was awaited: " + ingress.Describe());
-                }
-                FrameEvent report = AwaitStage(ingress, "restart-stop-unconfirmed");
-                AssertUnconfirmedCast(report);
-                int at = Array.IndexOf(ingress.Events(), report);
-                Thread.Sleep(RepaintHold);
-                Assert.DoesNotContain(ingress.Events().Skip(at + 1), each => each.Kind == FrameEventKind.Frame);
-                Assert.Single(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
-            }, held);
+                relay.HoldNextReply(StartCast);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.True(Within(() => relay.Holding), "no restart start was answered: " + relay.Describe() + "; "
+                    + ingress.Describe());
+                Assert.Equal(1, relay.Sent(StopCast));
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+            }, (ingress, relay) =>
+            {
+                Assert.Equal("restart-start-unconfirmed", AssertSingleUnconfirmedCast(ingress).DegradationStage);
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+            });
         }
 
-        //◆ Invariant:    Retain the case's own failure if cleanup also fails. Every hold is released before
-        //◆               retirement; the retired check runs only after a clean retirement.
-        private void ClockedCase(Action<ChromeProvider, JobLaunchedChrome, HookedSystemClock, RecordingIngress,
-            IProviderPage> body, Hold held, Action<RecordingIngress> retired = null)
+        //◆ Scope:
+        //◆   Covers:     The restart's stop reply is withheld until retirement is under way, then given to the
+        //◆               driver, successful, just before retirement's first teardown request reaches Chrome. No start
+        //◆               follows, no frame is handed over after the close, nothing is reported, and custody drains.
+        [Fact]
+        public void ChromeProvider_SendsNoStartAfterClose_AndRetires_WhenRetirementMeetsTheRestartsLateStopReply()
+        {
+            int starts = -1;
+            int atRetire = -1;
+            RelayedCase((provider, clock, ingress, page, relay) =>
+            {
+                starts = relay.Sent(StartCast);
+                relay.HoldNextReply(StopCast);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.True(Within(() => relay.Holding), "no restart stop was answered: " + relay.Describe() + "; "
+                    + ingress.Describe());
+                Thread.Sleep(RepaintHold);
+                relay.ReleaseBefore(TeardownRequest);
+                atRetire = ingress.Events().Length;
+                ProviderCloseOutcome retired = provider.Retire(null, null, clock.Cut(Budget), CancellationToken.None);
+                _output.WriteLine("retirement with the stop reply withheld answered " + retired.Status);
+            }, (ingress, relay) =>
+            {
+                Assert.True(relay.Released, "retirement sent no teardown request before it joined: " + relay.Describe());
+                Assert.Equal(starts, relay.Sent(StartCast));
+                Assert.DoesNotContain(ingress.Events().Skip(atRetire), each => each.Kind == FrameEventKind.Frame);
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+            });
+        }
+
+        //◆ Invariant:    Navigate returns Completed while its restart's stop reply is withheld, then the navigation's
+        //◆               cut lapses and the next command completes, and the reply is still withheld after it.
+        private void NavigatedWhileTheStopReplyIsHeld(HookedSystemClock clock, IProviderPage page,
+            RecordingIngress ingress, DevToolsRelay relay)
+        {
+            relay.HoldNextReply(StopCast);
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
+            Assert.True(Within(() => relay.Holding), "no restart stop was answered: " + relay.Describe() + "; "
+                + ingress.Describe());
+            clock.Jump(TimeSpan.FromHours(1));
+            Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#next", null,
+                clock.Cut(Budget), CancellationToken.None).Status);
+            Assert.True(relay.Holding, "the stop reply reached the driver before the next command ended: "
+                + relay.Describe());
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Release a withheld reply just before the first request that tears the page down.
+        //◇   Because:    The driver then reads the successful reply after retirement began, and before Chrome
+        //◇               could end the session and turn that reply into a failure.
+        private static bool TeardownRequest(string method)
+        {
+            return method == "Target.disposeBrowserContext" || method == "Target.closeTarget"
+                || method == "Target.detachFromTarget" || method == "Browser.close";
+        }
+
+        //◆ Invariant:    Retain the case's own failure if cleanup also fails. The retired check runs only after a
+        //◆               clean retirement.
+        private void RelayedCase(Action<ChromeProvider, HookedSystemClock, RecordingIngress, IProviderPage,
+            DevToolsRelay> body, Action<RecordingIngress, DevToolsRelay> retired = null)
         {
             Exception failure = null;
             var ingress = new RecordingIngress();
+            DevToolsRelay relay = null;
             using (var launcher = new JobLaunchedChrome())
+            using (var relayed = new RelayedChrome(launcher))
             {
                 var clock = new HookedSystemClock();
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress,
+                var provider = new ChromeProvider(relayed, new ScriptedHostObservation(TimeProvider.System), ingress,
                     clock);
                 try
                 {
                     IProviderPage page = Opened(provider, launcher);
+                    relay = relayed.Relay;
+                    Assert.True(relay != null, "Chrome wrote no DevTools port file, so the provider is not relayed");
                     Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, clock.Cut(Budget),
                         CancellationToken.None).Status);
                     AssertFrameForSession(ingress.AwaitFrame());
-                    body(provider, launcher, clock, ingress, page);
+                    body(provider, clock, ingress, page, relay);
                 }
                 catch (Exception primary) { failure = primary; }
                 finally
                 {
-                    clock.AtNextTimer(null);
-                    held.Release();
                     try { RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock); }
                     catch (Exception cleanup) { failure = Joined(failure, cleanup); }
                 }
-            }
-            if (failure == null && retired != null)
-            {
-                try { retired(ingress); }
-                catch (Exception after) { failure = after; }
+                if (failure == null && retired != null)
+                {
+                    try { retired(ingress, relay); }
+                    catch (Exception after) { failure = after; }
+                }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
-        }
-
-        private void ClockedCase(Action<ChromeProvider, JobLaunchedChrome, HookedSystemClock, RecordingIngress,
-            IProviderPage> body)
-        {
-            ClockedCase(body, new Hold());
         }
 
         private static Exception Joined(Exception first, Exception next)
@@ -248,56 +279,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return ingress.Events().Count(each => each.Kind == FrameEventKind.Frame);
         }
 
-        //◆ Invariant:    Count every timer armed with the restart course on the stack, and re-arm past each timer.
-        private static Func<int> RestartWaits(HookedSystemClock clock)
+        //◆ Invariant:    Exactly one report, of the same typed shape as an unconfirmed subscribe: provider stage,
+        //◆               unknown count and extent.
+        private static FrameEvent AssertSingleUnconfirmedCast(RecordingIngress ingress)
         {
-            int armed = 0;
-            Action hook = null;
-            hook = () =>
-            {
-                if (Environment.StackTrace.Contains(RestartCourse)) Interlocked.Increment(ref armed);
-                clock.AtNextTimer(hook);
-            };
-            clock.AtNextTimer(hook);
-            return () => Volatile.Read(ref armed);
-        }
-
-        //◆ Invariant:    Act once, at the given timer armed with the restart course on the stack; re-arm past every
-        //◆               other timer.
-        private static Func<bool> AtRestartTimer(HookedSystemClock clock, int timer, Action act)
-        {
-            int seen = 0;
-            int reached = 0;
-            Action hook = null;
-            hook = () =>
-            {
-                if (Environment.StackTrace.Contains(RestartCourse) && ++seen == timer)
-                {
-                    Interlocked.Exchange(ref reached, 1);
-                    act();
-                }
-                else clock.AtNextTimer(hook);
-            };
-            clock.AtNextTimer(hook);
-            return () => Volatile.Read(ref reached) == 1;
-        }
-
-        private static FrameEvent AwaitStage(RecordingIngress ingress, string stage)
-        {
-            FrameEvent found = null;
-            Assert.True(Within(() =>
-            {
-                found = ingress.Events().FirstOrDefault(each => each.Kind == FrameEventKind.Degradation
-                    && each.DegradationStage == stage);
-                return found != null;
-            }), "no " + stage + " report reached ingress; " + ingress.Describe());
-            return found;
-        }
-
-        //◆ Invariant:    The same typed shape as an unconfirmed subscribe: provider stage, unknown count and extent.
-        private static void AssertUnconfirmedCast(FrameEvent report)
-        {
-            Assert.Equal(FrameEventKind.Degradation, report.Kind);
+            FrameEvent report = Assert.Single(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
             Assert.Same(Session, report.Session);
             Assert.Equal("exec-1", report.ExecutionId);
             Assert.Null(report.Encoded);
@@ -312,15 +298,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(report.Loss.SourceComplete);
             Assert.Null(report.Loss.FirstSource);
             Assert.Null(report.Loss.LastSource);
+            return report;
         }
 
-        //◆ Invariant:    A full fill with a 16-pixel square in the top-left corner that moves every 30 ms. The cast
-        //◆               keeps sending frames; the middle of each frame stays the fill.
+        //◆ Invariant:    A full fill with a 16-pixel square in the top-left corner that moves every 30 ms, and a
+        //◆               still button in the bottom-right corner for the next command. The cast keeps sending frames.
         private static string RepaintingPage(int[] fill)
         {
             string html = "<style>html,body{margin:0;height:100%;overflow:hidden;background:" + Rgb(fill) + "}"
-                + "#tick{position:fixed;left:0;top:0;width:16px;height:16px;background:#000}</style>"
-                + "<div id='tick'></div><script>var t=document.getElementById('tick'),n=0;"
+                + "#tick{position:fixed;left:0;top:0;width:16px;height:16px;background:#000}"
+                + "#next{position:fixed;right:0;bottom:0}</style>"
+                + "<div id='tick'></div><button id='next'>next</button><script>var t=document.getElementById('tick'),n=0;"
                 + "setInterval(function(){n++;t.style.left=(n%2?16:0)+'px';},30)</script>";
             return "data:text/html," + Uri.EscapeDataString(html);
         }
