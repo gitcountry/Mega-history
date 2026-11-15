@@ -205,11 +205,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 }
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Keep a waiting frame from a later start of the same session's cast when an earlier
-                //◇               start's frame arrives behind it, and answer Buffered with no loss.
-                //◇   Because:    The waiting frame still serves the pending point, so no point is missed; the earlier
-                //◇               frame is superseded exactly as if it had arrived first.
+                //◇               start's frame arrives behind it, and answer Buffered. A cadence point the pending
+                //◇               claim cannot serve is charged exactly as a same-session supersede charges it.
+                //◇   Because:    The earlier start's frame must never displace the later start's first frame or its
+                //◇               point, but a point missed while that frame waited is still a loss.
                 if (_candidate != null && frame.Restart < _candidate.Restart && SameSession(_candidate.Session, frame.Session))
                 {
+                    ChargeOverdue(now);
                     _discarded++;
                     return IngressAnswer.Buffered;
                 }
@@ -320,16 +322,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private void Supersede(FrameEvent arriving, long now)
         {
             if (!SameSession(_candidate.Session, arriving.Session)) _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
-            else
-            {
-                long missing = OverdueCadencePoints(now) - 1;
-                if (missing > _chargedPoints)
-                {
-                    _chargedPoints = missing;
-                    _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
-                }
-            }
+            else ChargeOverdue(now);
             _discarded++;
+        }
+
+        //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
+        //◆               candidate's represented point.
+        private void ChargeOverdue(long now)
+        {
+            long missing = OverdueCadencePoints(now) - 1;
+            if (missing > _chargedPoints)
+            {
+                _chargedPoints = missing;
+                _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
+            }
         }
 
         //◆ Invariant:    Compute elapsed cadences from the received clock, without a provider timestamp. Before the
