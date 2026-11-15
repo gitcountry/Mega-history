@@ -855,6 +855,78 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return sdk.TraceEvaluate(script);
         }
 
+        private ICDPSession _chromeTraceSession;
+        private readonly List<string> _chromeTraceChunks = new List<string>();
+        private TaskCompletionSource<bool> _chromeTraceDone;
+
+        internal string ChromeTraceStart(string categories)
+        {
+            IBrowser browser;
+            lock (_gate) browser = _browser;
+            if (browser == null) return "no-browser";
+            Task<ICDPSession> create = Run(() => browser.NewBrowserCDPSessionAsync());
+            if (!create.Wait(10000) || create.Status != TaskStatus.RanToCompletion) return "session-failed";
+            ICDPSession session = create.Result;
+            var done = new TaskCompletionSource<bool>();
+            lock (_castTraceGate)
+            {
+                _chromeTraceSession = session;
+                _chromeTraceDone = done;
+                _chromeTraceChunks.Clear();
+            }
+            session.Event("Tracing.dataCollected").OnEvent += (sender, message) =>
+            {
+                if (message == null) return;
+                JsonElement value;
+                if (!message.Value.TryGetProperty("value", out value)) return;
+                string chunk = value.GetRawText();
+                lock (_castTraceGate) _chromeTraceChunks.Add(chunk);
+            };
+            session.Event("Tracing.tracingComplete").OnEvent += (sender, message) => done.TrySetResult(true);
+            var config = new Dictionary<string, object> { { "recordMode", "recordContinuously" }, { "includedCategories", categories.Split(',') } };
+            var start = new Dictionary<string, object> { { "transferMode", "ReportEvents" }, { "traceConfig", config } };
+            Task started = Run(() => session.SendAsync("Tracing.start", start));
+            if (!started.Wait(10000)) return "start-timeout";
+            if (started.Status != TaskStatus.RanToCompletion) return "start-" + Describe(started.Exception);
+            return "started";
+        }
+
+        internal string ChromeTraceStop(out string events)
+        {
+            events = null;
+            ICDPSession session;
+            TaskCompletionSource<bool> done;
+            lock (_castTraceGate)
+            {
+                session = _chromeTraceSession;
+                done = _chromeTraceDone;
+            }
+            if (session == null || done == null) return "not-started";
+            Task ended = Run(() => session.SendAsync("Tracing.end", null));
+            if (!ended.Wait(10000)) return "end-timeout";
+            bool complete = done.Task.Wait(20000);
+            var text = new StringBuilder("[");
+            lock (_castTraceGate)
+            {
+                for (int at = 0; at < _chromeTraceChunks.Count; at++)
+                {
+                    string chunk = _chromeTraceChunks[at].Trim();
+                    if (chunk.Length < 2) continue;
+                    string inner = chunk.Substring(1, chunk.Length - 2).Trim();
+                    if (inner.Length == 0) continue;
+                    if (text.Length > 1) text.Append(',');
+                    text.Append(inner);
+                }
+                _chromeTraceSession = null;
+                _chromeTraceDone = null;
+            }
+            text.Append(']');
+            events = text.ToString();
+            Task detached = Run(() => session.DetachAsync());
+            detached.Wait(10000);
+            return complete ? "complete" : "incomplete";
+        }
+
         private static string Standing(Task task)
         {
             return task == null ? "none" : task.Status.ToString();

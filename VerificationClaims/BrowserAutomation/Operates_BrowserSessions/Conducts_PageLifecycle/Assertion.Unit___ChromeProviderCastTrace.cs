@@ -25,6 +25,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void CastTrace_AloneLoop_ChromeTraced()
+        {
+            _chromeTrace = true;
+            try { CastTraceLoop("alone-chrometrace", true, false); }
+            finally { _chromeTrace = false; }
+        }
+
+        [Fact]
         public void CastTrace_GroupPrefixLoop_Traced()
         {
             CastTraceLoop("prefix-traced", true, true);
@@ -87,6 +95,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             ImmutableArray<string> images = default(ImmutableArray<string>);
             FrameEvent[] events = null;
             _marks = marks;
+            _chromeTraceEvents = null;
             try
             {
                 using (var launcher = new JobLaunchedChrome())
@@ -126,6 +135,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             try
             {
                 CastTraceFiles.Write(dir, name, header, marks, providerTrace, images, events, !traced);
+                if (_chromeTraceEvents != null) System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + "-chrome-trace.json"), _chromeTraceEvents);
+                _chromeTraceEvents = null;
             }
             catch (Exception written) { outcome += " (trace write failed: " + written.Message + ")"; }
             int frames = 0;

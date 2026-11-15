@@ -303,6 +303,60 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        internal static string ProcessDetails(string snapshot)
+        {
+            int at = snapshot == null ? -1 : snapshot.IndexOf("pids=", StringComparison.Ordinal);
+            if (at < 0) return "no-pids";
+            var details = new StringBuilder();
+            foreach (string each in snapshot.Substring(at + 5).Split(','))
+            {
+                int pid;
+                if (!int.TryParse(each, out pid)) continue;
+                if (details.Length > 0) details.Append(' ');
+                details.Append(pid.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                IntPtr handle = OpenProcess(QueryLimitedInformation, false, pid);
+                if (handle == IntPtr.Zero) { details.Append(":gone"); continue; }
+                try
+                {
+                    long creation, exit, kernel, user;
+                    if (GetProcessTimes(handle, out creation, out exit, out kernel, out user)) details.Append(":c").Append(creation.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    const int length = 65536;
+                    IntPtr buffer = Marshal.AllocHGlobal(length);
+                    try
+                    {
+                        int returned;
+                        if (NtQueryInformationProcess(handle, ProcessCommandLineInformation, buffer, length, out returned) == 0)
+                        {
+                            int bytes = Marshal.ReadInt16(buffer) & 0xffff;
+                            IntPtr text = Marshal.ReadIntPtr(buffer, IntPtr.Size);
+                            string line = Marshal.PtrToStringUni(text, bytes / 2);
+                            details.Append(":").Append(Flag(line, "--type=") ?? "browser");
+                            string sub = Flag(line, "--utility-sub-type=");
+                            if (sub != null) details.Append("/").Append(sub);
+                            string client = Flag(line, "--renderer-client-id=");
+                            if (client != null) details.Append("/client").Append(client);
+                        }
+                        else details.Append(":cmdline-failed");
+                    }
+                    finally { Marshal.FreeHGlobal(buffer); }
+                }
+                finally { CloseHandle(handle); }
+            }
+            return details.ToString();
+        }
+
+        private static string Flag(string line, string name)
+        {
+            int at = line.IndexOf(name, StringComparison.Ordinal);
+            if (at < 0) return null;
+            int end = line.IndexOf(' ', at);
+            string value = end < 0 ? line.Substring(at + name.Length) : line.Substring(at + name.Length, end - at - name.Length);
+            return value.Trim('"');
+        }
+
+        private const int ProcessCommandLineInformation = 60;
+        [DllImport("ntdll.dll")] private static extern int NtQueryInformationProcess(IntPtr process, int infoClass, IntPtr info, int length, out int returned);
+
         private const int BasicProcessIdList = 3;
         [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "QueryInformationJobObject")] private static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, int length, IntPtr returnLength);
 

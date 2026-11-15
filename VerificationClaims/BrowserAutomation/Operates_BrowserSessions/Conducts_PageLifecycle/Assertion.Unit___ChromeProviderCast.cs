@@ -238,6 +238,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         private CastTraceMarks _marks;
+        private bool _chromeTrace;
+        private string _chromeTraceEvents;
+        private const string ChromeTraceCategories = "gpu.capture,viz,devtools";
 
         private const string PaintProbe = "JSON.stringify({timeOrigin:performance.timeOrigin,now:performance.now(),"
             + "paint:performance.getEntriesByType('paint').map(function(e){return [e.name,e.startTime];}),"
@@ -256,6 +259,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (marks != null) marks.Mark("open-begin");
             IProviderPage page = Opened(provider, launcher);
             if (marks != null) marks.Mark("open-done");
+            if (marks != null && _chromeTrace)
+            {
+                marks.Note("chrome-trace-start", provider.ChromeTraceStart(ChromeTraceCategories));
+                marks.Mark("chrome-trace-started");
+            }
             if (changeFirst) Assert.Equal(ProviderOperationStatus.Completed, page.Execute(
                 CommandIntent.ConfigureViewport, null, "800x500", Cut(Budget), CancellationToken.None).Status);
             if (marks != null && changeFirst) marks.Mark("viewport-done");
@@ -269,10 +277,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Painted(page, ingress, "white", marks);
             if (marks != null)
             {
-                marks.Note("job-after-white", launcher.ProcessSnapshot());
+                string afterWhite = launcher.ProcessSnapshot();
+                marks.Note("job-after-white", afterWhite);
                 marks.Mark("probe-begin");
                 marks.Note("paint-probe", provider.TraceEvaluate(page, PaintProbe));
                 marks.Mark("probe-done");
+                marks.Note("job-after-white-detail", JobLaunchedChrome.ProcessDetails(afterWhite));
+                marks.Mark("detail-done");
+                if (_chromeTrace)
+                {
+                    string events;
+                    marks.Note("chrome-trace-stop", provider.ChromeTraceStop(out events));
+                    _chromeTraceEvents = events;
+                    marks.Mark("chrome-trace-stopped");
+                }
             }
             FrameEvent[] opening = Painted(page, ingress, "cyan", marks);
             FrameEvent repaint = opening.Last();
