@@ -196,13 +196,13 @@ Earlier stock2022.11.13 provider research, outside this repository, supports a s
 & ./BuildVerification/Invoke-AcceptanceSet.ps1 -BuildName out-local1 -Set unit -Unit '<actual-AssemblyName>' -TempRoot <short folder>
 ```
 
-For a normal edit, run `unit` for each unit you changed, plus any set whose "run when" line names your change. Run `managed` when a change spans units or touches shared primitives. Run `release` only for a release candidate: it reconciles the build's whole Fact listing once and stops on a Fact that is in no invocation or in two. `-Plan` prints every invocation and that reconciliation and runs nothing. No set is a standing gate before review; [Build/test order and claims](#buildtest-order-and-claims) still chooses the affected owners. Coordination with other work on the machine, such as a shared browser or a quiet window, stays with the caller.
+For a normal edit, run `unit` for each unit you changed, plus any set whose "run when" line names your change. Run `managed` when a change spans units or touches shared primitives. Run `release` only for a release candidate: it reconciles the build's whole Fact listing once, stops on a Fact that is in no invocation or in two, and checks the same coverage again against the receipts. It never ends green: its last lines name the campaign Facts still pending. `-Plan` prints a set's invocations from its own listing and runs nothing; only for `release` does it also reconcile the whole listing. No set is a standing gate before review; [Build/test order and claims](#buildtest-order-and-claims) still chooses the affected owners. Coordination with other work on the machine, such as a shared browser or a quiet window, stays with the caller.
 
 What stays long, and why. Times are receipts of build `out-w3c-b36e90ca` on 2026-11-15, old binding cost included. Each runs as `-BuildName <out> -Set <name> -TempRoot <short folder>`:
 - `long-capture`, 1302.0 s: its one Fact's subject is a capture of that length.
 - `timing`, 436.2 s for real encodes beside a successor and 568.0 s for the cost and deadline Facts: these receipts are timing evidence, so each runs alone on a quiet machine, with a short machine sample written beside it.
 - `product`, 1654.8 s, of which the shared-stage group takes 475.0 s: real shipping entries, stock runners and live hosts.
-- `campaigns`: real Jenkins and stock runners on a stage, with controllers of 390.7, 156.9 and 366.2 s. The set prints the exact commands and the inputs they need instead of running them.
+- `campaigns`: real Jenkins and stock runners on a stage, with controllers of 390.7, 156.9 and 366.2 s. The set does not run them: it names their pending Facts and points to [Jenkins course: LocalHttp vs Giga](#jenkins-course-localhttp-vs-giga).
 
 ### Jenkins course: LocalHttp vs Giga
 
