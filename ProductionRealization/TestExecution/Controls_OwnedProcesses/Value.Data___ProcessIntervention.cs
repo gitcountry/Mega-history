@@ -29,9 +29,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 
     public sealed class RetireOwnedRequest
     {
-        public RetireOwnedRequest(OwnedScope scope, MonotonicCut cut) { Scope = scope; Cut = cut; }
+        public RetireOwnedRequest(OwnedScope scope, MonotonicCut cut, bool stopAcceptedEndsWait = false) { Scope = scope; Cut = cut; StopAcceptedEndsWait = stopAcceptedEndsWait; }
         public OwnedScope Scope { get; }
         public MonotonicCut Cut { get; }
+        //◆ Invariant:    Only an ending caller sets it. It may end that caller's wait at StopAccepted. Default off
+        //◆               keeps the wait for Retired or the first requested attempt.
+        public bool StopAcceptedEndsWait { get; }
     }
 
     public enum RetireOwnedStatus { Retired, Owed, Expired, Cancelled, Unavailable }
@@ -52,8 +55,18 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //◆               Expired and Cancelled end only the caller's wait: the cleanup its Retire requested goes on.
     public sealed class RetireOwnedResult
     {
-        public RetireOwnedResult(RetireOwnedStatus status, ImmutableArray<ProcessRef> stillOwned) { Status = status; StillOwned = stillOwned; }
+        public RetireOwnedResult(RetireOwnedStatus status, ImmutableArray<ProcessRef> stillOwned, bool stopAccepted = false) { Status = status; StillOwned = stillOwned; StopAccepted = stopAccepted; }
         public RetireOwnedStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
+        //◆ BoundInference:
+        //◆   From:       StopAccepted on Owed
+        //◆   Warrants:   Windows accepted a stop of this closed scope's exact OwnedJob after its admission closed,
+        //◆               and every remaining scope resource is a non-pending member of that Job. The receipt is kept
+        //◆               whenever the native answer returned, even after the cleanup attempt's cut, which bounds only
+        //◆               submission and observation.
+        //◆   LeavesOpen: Timely acceptance, Job emptiness, member exit, release and completed retirement.
+        //◆ Invariant:    Retired, Expired, Cancelled and Unavailable carry false. The caller's own cut decides what it
+        //◆               receives, so a lapsed or withdrawn caller gets no receipt.
+        public bool StopAccepted { get; }
     }
 }

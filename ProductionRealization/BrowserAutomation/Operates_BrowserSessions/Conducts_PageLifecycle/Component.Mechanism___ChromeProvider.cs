@@ -1498,19 +1498,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Precondition: Require an exact registered driver and matching scope kind and identity, Retired, and an
-        //◆               established empty StillOwned.
+        //◆ Precondition: Require an exact registered driver and matching scope kind and identity, Retired or Owed, and
+        //◆               an established StillOwned with no entry of the driver's PID and start time.
         //◆ BoundInference:
         //◆   From:       Exact relayed retirement
-        //◆   Warrants:   B1 observed the adopted driver exit and returned its pin. A foreign scope, Owed, default
-        //◆               StillOwned or the Retired enum alone cannot establish this fact.
+        //◆   Warrants:   B1 observed the adopted driver exit and returned its pin, since a closed scope's pin leaves
+        //◆               StillOwned only after an observed exit and release. A foreign scope, Expired, Cancelled,
+        //◆               Unavailable, default StillOwned, a null entry or the status alone cannot establish this fact.
         private static bool ScopeRetiredTheDriver(ProcessRef driver, OwnedScope retiredScope, RetireOwnedResult retired)
         {
             if (driver == null || driver.Scope == null || retiredScope == null || retired == null) return false;
             if (driver.Scope.Kind != retiredScope.Kind) return false;
             if (!string.Equals(driver.Scope.ScopeId, retiredScope.ScopeId, StringComparison.Ordinal)) return false;
-            if (retired.Status != RetireOwnedStatus.Retired) return false;
-            return !retired.StillOwned.IsDefault && retired.StillOwned.Length == 0;
+            if (retired.Status != RetireOwnedStatus.Retired && retired.Status != RetireOwnedStatus.Owed) return false;
+            if (retired.StillOwned.IsDefault) return false;
+            foreach (ProcessRef owned in retired.StillOwned)
+                if (owned == null || (owned.Pid == driver.Pid && owned.StartTime.UtcTicks == driver.StartTime.UtcTicks))
+                    return false;
+            return true;
         }
 
         private static string Named(OwnedScope scope)

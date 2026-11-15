@@ -97,7 +97,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             long ticket = _cleanup.Request(request.Binding, request.Scope);
             try { MergeProviderLosses(); }
             catch (Exception) { }
-            BrowserRetireAnswer answer = _cleanup.Await(ticket, request.Cut, cancellation);
+            BrowserRetireAnswer answer = _cleanup.Await(ticket, request.Cut, cancellation, request.ReleaseEligibilityEndsWait);
             try { MergeProviderLosses(); }
             catch (Exception) { }
             return answer;

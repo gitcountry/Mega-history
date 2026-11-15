@@ -84,6 +84,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return RecordReadStatus.Read;
         }
 
+        public string ExecutionFolderKey(string executionId)
+        {
+            throw new System.InvalidOperationException("this line owner never names an execution folder");
+        }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {

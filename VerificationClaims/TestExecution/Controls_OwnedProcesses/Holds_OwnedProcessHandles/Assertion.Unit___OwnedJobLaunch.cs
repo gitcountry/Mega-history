@@ -383,6 +383,304 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
+        public void Retire_EndingCaller_WhileARoundHoldsTheJob_AnAcceptedLentStopEndsTheWaitWithStopAccepted() { LentStop(true); }
+
+        [Fact]
+        public void Retire_EndingCaller_WhileARoundHoldsTheJob_ARefusedLentStopGrantsNothing() { LentStop(false); }
+
+        private static void LentStop(bool accepted)
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult root = o.LaunchContainedNow();
+            o.Host.OnRequestContainmentStop = (job, cut, token) => accepted;
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                o.Host.OnObserveMembers = (job, held, cut, token) =>
+                {
+                    entered.Set();
+                    if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held round was never released");
+                    return ScriptedProcessHost.Membership(NativeMembershipStatus.Observed, held, ImmutableArray<PinnedProcess>.Empty, MembershipCoverage.Partial);
+                };
+                ContainedMembersResult round = null;
+                RetireOwnedResult owed = null;
+                int jobsReleasedDuringHold = 0;
+                Exception observeFault = null;
+                var observing = new Thread(() =>
+                {
+                    try { round = o.Unbounded.ObserveContainedMembers(o.Scope, new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None); }
+                    catch (Exception failure) { observeFault = failure; }
+                }) { IsBackground = true };
+                observing.Start();
+                bool joined;
+                try
+                {
+                    Assert.True(entered.Wait(Watchdog), "the round never started");
+
+                    owed = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire during the held round");
+                    jobsReleasedDuringHold = o.Host.ReleasedJobs.Count;
+                }
+                finally
+                {
+                    release.Set();
+                    joined = observing.Join(Watchdog);
+                }
+
+                Assert.True(joined, "the round never answered");
+                Assert.Null(observeFault);
+                Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
+                Assert.Equal(accepted, owed.StopAccepted);
+                Assert.Equal(0, jobsReleasedDuringHold);
+            }
+            o.Host.OnRequestContainmentStop = null;
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Single(o.Host.ReleasedJobs);
+            Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        [Fact]
+        public void Retire_AHeldJobsTrueStopReturnedAfterTheAttemptCut_IsKeptForALaterInCutCaller_AndGrantsTheLapsedCallerNothing() { LateStop(false); }
+
+        [Fact]
+        public void Retire_ALentJobsTrueStopReturnedAfterTheAttemptCut_IsKeptForALaterInCutCaller_AndGrantsTheLapsedCallerNothing() { LateStop(true); }
+
+        private const int NoStep = 0, EndBeforeSubmission = 1, LateTrueAnswer = 2;
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script the stop like the native host: an ended cut submits nothing and answers false. One
+        //◇               armed step moves the clock 6 s before that check, past the 5 s attempt cut only. The other
+        //◇               moves it 11 s after the check, past the ending caller's 10 s cut too, then answers true. It
+        //◇               moves the clock only once that caller is parked in its wait, so the caller reads its answer
+        //◇               only after the receipt was latched. Every unarmed submission is refused, and the exit hold
+        //◇               keeps the Job and pin owed.
+        //◇   Because:    The late true answer is then the only receipt. The lapsed caller must gain nothing from
+        //◇               it, a later in-cut caller on the exact scope must read it, and full retirement must stay owed
+        //◇               until the hold ends. Both publication paths share this control.
+        private static void LateStop(bool lent)
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult root = o.LaunchContainedNow();
+            int armed = NoStep, unsubmitted = 0, exitHeld = 1;
+            Thread lapsingCaller = null;
+            o.Host.OnRequestContainmentStop = (job, cut, token) =>
+            {
+                int step = Interlocked.Exchange(ref armed, NoStep);
+                if (step == EndBeforeSubmission) o.Clock.Advance(TimeSpan.FromSeconds(6));
+                if (cut.End(o.Clock.GetElapsedTime(cut.EntryTimestamp), token.IsCancellationRequested) != CutEnd.None)
+                {
+                    Interlocked.Increment(ref unsubmitted);
+                    return false;
+                }
+                if (step != LateTrueAnswer) return false;
+                var waited = Stopwatch.StartNew();
+                while (!Waiting(Volatile.Read(ref lapsingCaller)) && waited.Elapsed < Watchdog) Thread.Sleep(1);
+                o.Lapse();
+                return true;
+            };
+            o.Host.OnTerminateContainment = (job, cut, token) => new NativeContainmentEnd(
+                Volatile.Read(ref exitHeld) == 1 ? ContainmentEndStatus.Expired : ContainmentEndStatus.Empty, null, 0, ScriptedProcessHost.StartOf);
+            o.Host.OnAwaitExit = (process, cut, token) => Volatile.Read(ref exitHeld) == 1 ? ScriptedProcessHost.StillRunning() : ScriptedProcessHost.Exited();
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                Thread observing = null;
+                Exception observeFault = null;
+                if (lent)
+                {
+                    o.Host.OnObserveMembers = (job, held, cut, token) =>
+                    {
+                        entered.Set();
+                        if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held round was never released");
+                        return ScriptedProcessHost.Membership(NativeMembershipStatus.Observed, held, ImmutableArray<PinnedProcess>.Empty, MembershipCoverage.Partial);
+                    };
+                    observing = new Thread(() =>
+                    {
+                        try { o.Unbounded.ObserveContainedMembers(o.Scope, new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.FromHours(1)), CancellationToken.None); }
+                        catch (Exception failure) { observeFault = failure; }
+                    }) { IsBackground = true };
+                    observing.Start();
+                    Assert.True(entered.Wait(Watchdog), "the round never started");
+                }
+                try
+                {
+                    Volatile.Write(ref armed, EndBeforeSubmission);
+                    RetireOwnedResult beforeSubmission = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire whose attempt cut ended before submission");
+                    Assert.Equal(RetireOwnedStatus.Owed, beforeSubmission.Status);
+                    Assert.False(beforeSubmission.StopAccepted, "a stop whose attempt cut ended before submission was accepted");
+                    Assert.Equal(1, Volatile.Read(ref unsubmitted));
+                    Assert.False(o.Composed.Registry.ReadRetirement(o.Scope).StopAccepted, "an unsubmitted stop latched a receipt");
+
+                    MonotonicCut lapsing = o.Cut();
+                    RetireOwnedResult lapsed = null;
+                    Exception lapsedFault = null;
+                    var caller = new Thread(() =>
+                    {
+                        try { lapsed = o.Unbounded.Retire(new RetireOwnedRequest(o.Scope, lapsing, true), CancellationToken.None); }
+                        catch (Exception failure) { lapsedFault = failure; }
+                    }) { IsBackground = true };
+                    Volatile.Write(ref lapsingCaller, caller);
+                    Volatile.Write(ref armed, LateTrueAnswer);
+                    caller.Start();
+                    Assert.True(caller.Join(Watchdog), "the ending Retire whose cut lapsed during the late stop never answered");
+                    Assert.Null(lapsedFault);
+                    Assert.Equal(RetireOwnedStatus.Expired, lapsed.Status);
+                    Assert.False(lapsed.StopAccepted, "the caller whose own cut lapsed received the late receipt");
+
+                    RetireOwnedResult later = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the later in-cut ending Retire");
+                    Assert.Equal(RetireOwnedStatus.Owed, later.Status);
+                    Assert.True(later.StopAccepted, "the true stop answer returned after the attempt cut was not kept");
+                    Assert.True(ControlledOwnedProcesses.Same(root.Process, later.StillOwned.Single()));
+                    Assert.False(o.Composed.Registry.ReadRetirement(new OwnedScope("exec-2", OwnedScopeKind.Execution)).StopAccepted);
+
+                    RetireOwnedResult full = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut()), CancellationToken.None), "the full Retire while the exit hold acts");
+                    Assert.Equal(RetireOwnedStatus.Owed, full.Status);
+                    Assert.True(ControlledOwnedProcesses.Same(root.Process, full.StillOwned.Single()));
+                    Assert.Empty(o.Host.ReleasedJobs);
+                    Assert.Empty(o.Host.Released);
+                }
+                finally
+                {
+                    release.Set();
+                    if (observing != null) Assert.True(observing.Join(Watchdog), "the round never answered");
+                }
+                Assert.Null(observeFault);
+            }
+            Volatile.Write(ref exitHeld, 0);
+            o.Host.OnRequestContainmentStop = null;
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Single(o.Host.ReleasedJobs);
+            Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        //◆ Invariant:    The caller thread is blocked, which in this case means parked in its settlement wait: the
+        //◆               cleanup activity holds no lock the caller needs while the scripted stop runs.
+        private static bool Waiting(Thread caller)
+        {
+            return caller != null && (caller.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0;
+        }
+
+        [Fact]
+        public void Retire_EndingCaller_APinOutsideTheJobSeenExited_IsReleasedBeforeTheJobEmptyWait_AndTheWaitEndsAtTheAcceptedStop()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult root = o.LaunchContainedNow();
+            LaunchResult driver = o.LaunchNow();
+            o.Host.OnObserveExit = (process, cut, token) => process.Pid == driver.Process.Pid ? ScriptedProcessHost.Exited() : ScriptedProcessHost.StillRunning();
+            using (var release = new ManualResetEventSlim(false))
+            {
+                o.Host.OnTerminateContainment = (job, cut, token) =>
+                {
+                    if (!release.Wait(Watchdog)) throw new InvalidOperationException("the held Job-empty wait was never released");
+                    return new NativeContainmentEnd(ContainmentEndStatus.Empty, null, 0, ScriptedProcessHost.StartOf);
+                };
+                RetireOwnedResult early;
+                PinnedProcess[] releasedDuringHold;
+                try
+                {
+                    early = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire during the held Job-empty wait", TimeSpan.FromSeconds(5));
+                    releasedDuringHold = o.Host.Released.ToArray();
+                }
+                finally
+                {
+                    release.Set();
+                }
+
+                Assert.Equal(RetireOwnedStatus.Owed, early.Status);
+                Assert.True(early.StopAccepted, "the exited outside pin's release did not leave only Job members");
+                Assert.True(ControlledOwnedProcesses.Same(root.Process, early.StillOwned.Single()));
+                Assert.Equal(driver.Process.Pid, releasedDuringHold.Single().Pid);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            }
+            string[] order = o.Host.Calls.Select(call => call.Name + ":" + call.Pid).ToArray();
+            Assert.True(Array.IndexOf(order, "Release:" + driver.Process.Pid) < Array.IndexOf(order, "TerminateContainment:0"), "the outside pin was released after the Job-empty wait");
+            Assert.Equal(0, o.Host.Count("AwaitExit", driver.Process.Pid));
+            Assert.Single(o.Host.ReleasedJobs);
+            Assert.Equal(2, o.Host.Released.Count);
+        }
+
+        [Fact]
+        public void Retire_EndingCaller_APinOutsideTheJobThatNeverSignals_GrantsNothing_AndTheJobDutyStillRunsInTheSameAttempt()
+        {
+            var o = new ControlledOwnedProcesses();
+            LaunchResult root = o.LaunchContainedNow();
+            LaunchResult driver = o.LaunchNow();
+            o.Host.OnAwaitExit = (process, cut, token) => process.Pid == driver.Process.Pid ? ScriptedProcessHost.StillRunning() : ScriptedProcessHost.Exited();
+
+            RetireOwnedResult owed = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire with an unsignalled outside pin");
+
+            Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
+            Assert.False(owed.StopAccepted);
+            Assert.True(ControlledOwnedProcesses.Same(driver.Process, owed.StillOwned.Single()));
+            Assert.Single(o.Host.ReleasedJobs);
+            Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
+            o.Host.OnAwaitExit = null;
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        [Fact]
+        public void NoteContainmentStop_LatchesOnlyTheClosedScopesExactOwnedJob_WithNothingPending()
+        {
+            var o = new ControlledOwnedProcesses();
+            ContainmentJob job = ScriptedProcessHost.NewJob();
+            o.Host.OnCreateContained = (spec, cut, token) => ScriptedProcessHost.Contained(job, o.Host.NewProcess());
+            o.LaunchContainedNow();
+            OwnedProcessRegistry registry = o.Composed.Registry;
+            var foreign = new OwnedScope("exec-foreign", OwnedScopeKind.Execution);
+            var pendingScope = new OwnedScope("exec-pending", OwnedScopeKind.Execution);
+            bool duplicate;
+            Assert.NotNull(registry.BeginContainedAcquisition(pendingScope, out duplicate));
+            registry.ClaimRetirement(pendingScope);
+
+            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a stop latched while admission was open");
+            registry.ClaimRetirement(o.Scope);
+            Assert.False(registry.NoteContainmentStop(foreign, job), "a foreign scope latched the Job's stop");
+            Assert.False(registry.NoteContainmentStop(o.Scope, ScriptedProcessHost.NewJob()), "another Job latched the scope's stop");
+            Assert.False(registry.NoteContainmentStop(pendingScope, job), "a pending containment latched a stop");
+            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted);
+            Assert.True(registry.NoteContainmentStop(o.Scope, job));
+            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a second note claimed to set the latch");
+            Assert.True(registry.ReadRetirement(o.Scope).StopAccepted);
+            Assert.False(registry.ReadRetirement(pendingScope).StopAccepted);
+            Assert.False(registry.ReadRetirement(foreign).StopAccepted);
+        }
+
+        [Fact]
+        public void ReadRetirement_AnAcceptedStop_IsStopAcceptedOnlyOnceEveryRemainingEntryIsAnUnpendingJobPin()
+        {
+            var o = new ControlledOwnedProcesses();
+            ContainmentJob job = ScriptedProcessHost.NewJob();
+            PinnedProcess rootPin = o.Host.NewProcess();
+            o.Host.OnCreateContained = (spec, cut, token) => ScriptedProcessHost.Contained(job, rootPin);
+            o.LaunchContainedNow();
+            LaunchResult outside = o.LaunchNow();
+            OwnedProcessRegistry registry = o.Composed.Registry;
+            Reservation pending = registry.BeginAcquisition(o.Scope);
+            ImmutableArray<PinnedProcess> claims = registry.ClaimRetirement(o.Scope);
+            PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
+            Assert.True(registry.OutsideOwnedJob(outsidePin));
+            Assert.False(registry.OutsideOwnedJob(rootPin));
+            Assert.True(registry.NoteContainmentStop(o.Scope, job));
+
+            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
+            registry.FinishRetirement(outsidePin, true);
+            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
+            registry.EndAcquisition(pending);
+            RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
+
+            Assert.Equal(RetireOwnedStatus.Owed, ledger.Status);
+            Assert.True(ledger.StopAccepted);
+            Assert.Equal(rootPin.Pid, ledger.StillOwned.Single().Pid);
+            registry.FinishRetirement(rootPin, true);
+            registry.FinishContainment(o.Scope, true);
+            RetireOwnedResult retired = registry.ReadRetirement(o.Scope);
+            Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
+            Assert.False(retired.StopAccepted);
+        }
+
+        [Fact]
         public void Retire_AJobNotYetReadEmpty_StaysOwedAndUnreleased_UntilALaterAttemptReadsItEmpty()
         {
             var o = new ControlledOwnedProcesses();
@@ -521,6 +819,51 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             foreach (SafeWaitHandle process in watched) Assert.Equal(LaunchedChild.WorkerExitCode, ExitCodeOf(process));
             Assert.Equal(1, recorder.Order.Count(name => name == "ReleaseContainment"));
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold Mega's own Job-emptiness answer on the real host after the real Job stop was accepted.
+        //◇   Because:    The hold stands for an old browser exit not yet observed. The exited outside worker stands
+        //◇               for the driver. The ending caller must leave with the accepted stop while the hold acts, and
+        //◇               a later caller still waits for the full join.
+        [Fact]
+        public void OwnedJob_RealAcceptedStop_EndsTheEndingCallersWaitWhileTheJobEmptyAnswerIsHeld_AndALaterRetireJoinsAll()
+        {
+            ChildRoot browser = Root("browser-"), driver = Root("driver-");
+            RecordingProcessHost recorder;
+            OwnedScope scope;
+            ComposedOwnedProcesses composed = Composed("exec-ownedjob-accepted", out recorder, out scope);
+            LaunchResult outside = composed.Processes.Launch(Request(scope, LaunchedChild.WorkerSpec(driver.Path), ProcessContainment.None), CancellationToken.None);
+            LaunchResult inside = composed.Processes.Launch(Request(scope, LaunchedChild.WorkerSpec(browser.Path), ProcessContainment.OwnedJob), CancellationToken.None);
+            Assert.Equal(LaunchStatus.Launched, outside.Status);
+            Assert.Equal(LaunchStatus.Launched, inside.Status);
+            SafeWaitHandle[] watched = Watch(outside.Process.Pid, inside.Process.Pid);
+            driver.Release();
+            Assert.Equal(LaunchedChild.WorkerExitCode, ExitCodeOf(watched[0]));
+
+            using (var held = new ManualResetEventSlim(false))
+            {
+                recorder.BeforeContainmentEnd = () => held.Wait(Watchdog);
+                try
+                {
+                    RetireOwnedResult early = BoundedCall.Within(() => composed.Processes.Retire(new RetireOwnedRequest(scope, Live(), true), CancellationToken.None), "the ending Retire during the held Job-empty answer", TimeSpan.FromSeconds(10));
+                    Assert.Equal(RetireOwnedStatus.Owed, early.Status);
+                    Assert.True(early.StopAccepted, "the real Job stop was not reported accepted");
+                    Assert.True(ControlledOwnedProcesses.Same(inside.Process, early.StillOwned.Single()));
+                    Assert.Equal(KillExitCode, ExitCodeOf(watched[1]));
+                    Assert.Equal(0, recorder.Order.Count(name => name == "ReleaseContainment"));
+                }
+                finally
+                {
+                    held.Set();
+                }
+                recorder.BeforeContainmentEnd = null;
+                Assert.Equal(RetireOwnedStatus.Retired, composed.Processes.Retire(new RetireOwnedRequest(scope, Live()), CancellationToken.None).Status);
+                Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
+            }
+            Assert.Equal(1, recorder.Order.Count(name => name == "ReleaseContainment"));
+            Assert.Equal(2, recorder.Released.Count);
+            Assert.True(recorder.Released.All(pin => pin.Handle.IsClosed));
         }
 
         //◆ Duty:

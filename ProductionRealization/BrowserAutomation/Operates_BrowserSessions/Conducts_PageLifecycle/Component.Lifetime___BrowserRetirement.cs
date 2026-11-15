@@ -40,6 +40,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private Thread _activity;
         private CancellationTokenSource _pause;
         private ImmutableArray<ProcessRef> _owned;
+        //◆ Invariant:    Latched once under the gate by a pass that saw every release prerequisite; never cleared.
+        private bool _releaseEligible;
         private int _outstanding;
         private long _attemptsStarted;
         private long _attemptsFinished;
@@ -120,33 +122,42 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         new BrowserRetirementObservation(BrowserRetirementPrerequisite.None), _lastFault);
             }
             long ticket = Request(binding, scope);
-            return Await(ticket, cut, cancellation);
+            return Await(ticket, cut, cancellation, false);
         }
 
-        public BrowserRetireAnswer Await(long ticket, MonotonicCut cut, CancellationToken cancellation)
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Check an actual join before lapse, and both before the latch.
+        //◇   Because:    An already joined retirement is Retired even for a lapsed caller, and a late or withdrawn
+        //◇               ending caller gains nothing from the latch.
+        public BrowserRetireAnswer Await(long ticket, MonotonicCut cut, CancellationToken cancellation, bool releaseEligibilityEndsWait)
         {
             OwnedScope scope;
-            lock (_gate) scope = _scope;
-            //◆ Invariant:    Activity cuts cannot replace the public caller’s exact B1 cut or token.
-            JoinOwnPagesBeforeOwnedProcesses(cut, cancellation);
-            try
+            bool latched;
+            lock (_gate) { scope = _scope; latched = _releaseEligible; }
+            if (!releaseEligibilityEndsWait || !latched)
             {
-                RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
-                if (owned != null) { lock (_gate) if (_terminal == null) _owned = owned.StillOwned; }
+                //◆ Invariant:    Activity cuts cannot replace the public caller’s exact B1 cut or token.
+                JoinOwnPagesBeforeOwnedProcesses(cut, cancellation);
+                try
+                {
+                    RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut, releaseEligibilityEndsWait), cancellation);
+                    if (owned != null) { lock (_gate) if (_terminal == null) _owned = owned.StillOwned; }
+                }
+                catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
+                try { Start(); }
+                catch (Exception) { }
             }
-            catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
-            try { Start(); }
-            catch (Exception) { }
             while (true)
             {
                 Thread activity;
-                bool finished, starting;
+                bool finished, starting, eligible;
                 long attempts;
-                lock (_gate) { activity = _activity; finished = _terminal != null; starting = _starting; attempts = _attemptsFinished; }
+                lock (_gate) { activity = _activity; finished = _terminal != null; starting = _starting; attempts = _attemptsFinished; eligible = _releaseEligible; }
                 if (finished && !starting && (activity == null || activity.Join(TimeSpan.Zero)))
                     return Answer(BrowserRetireStatus.Retired);
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (end != CutEnd.None) return Answer(end == CutEnd.Expired ? BrowserRetireStatus.Expired : BrowserRetireStatus.Cancelled);
+                if (releaseEligibilityEndsWait && eligible) return Answer(BrowserRetireStatus.Owed);
                 if (!finished && attempts >= ticket) return Answer(BrowserRetireStatus.Owed);
                 if (activity == null || starting) return Answer(BrowserRetireStatus.Owed);
                 TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
@@ -161,11 +172,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (terminal != null)
             {
                 lock (_gate) return new BrowserRetireAnswer(status, terminal.StillOwned, 0, 0, terminal.Profiles,
-                    new BrowserRetirementObservation(status == BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.None : BrowserRetirementPrerequisite.ActivityJoin), _lastFault);
+                    new BrowserRetirementObservation(status == BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.None : BrowserRetirementPrerequisite.ActivityJoin), _lastFault,
+                    status == BrowserRetireStatus.Owed && _releaseEligible);
             }
             ImmutableArray<BrowserProfileCleanup> profiles = _chrome.ReadProfiles();
             int uses = _pages.UsesActing();
-            lock (_gate) return new BrowserRetireAnswer(status, _owned, uses, _outstanding, profiles, _currentPrerequisite, _lastFault);
+            lock (_gate) return new BrowserRetireAnswer(status, _owned, uses, _outstanding, profiles, _currentPrerequisite, _lastFault,
+                status == BrowserRetireStatus.Owed && _releaseEligible);
         }
 
         private void Start()
@@ -242,7 +255,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             ExecutionBinding binding;
             OwnedScope scope;
-            lock (_gate) { binding = _binding; scope = _scope; _currentPrerequisite = null; }
+            bool latched;
+            lock (_gate) { binding = _binding; scope = _scope; _currentPrerequisite = null; latched = _releaseEligible; }
             RequestStops(binding);
             var cut = new MonotonicCut(_time.GetTimestamp(), AttemptBudget);
             RetireOwnedResult owned = null;
@@ -250,7 +264,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BrowserRetireStatus operations = BrowserRetireStatus.Owed;
             int outstanding = 1;
             JoinOwnPagesBeforeOwnedProcesses(cut, CancellationToken.None);
-            try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut), CancellationToken.None); }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let B1 end this pass's wait at an accepted stop only until release eligibility latches.
+            //◇   Because:    The latch needs the provider's driver witness without Chrome's exit. After it, the
+            //◇               full arm waits as before.
+            try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut, !latched), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Relay exact B1 retirement before the provider checks driver exit.
@@ -287,7 +305,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 : !clockQuiet ? BrowserRetirementPrerequisite.RetirementClock
                 : containment != BrowserLaunchContainment.None && containment != BrowserLaunchContainment.Contained ? BrowserRetirementPrerequisite.Membership
                 : BrowserRetirementPrerequisite.Profiles;
-            lock (_gate) _currentPrerequisite = new BrowserRetirementObservation(first);
+            //◆ Invariant:    Latch release eligibility only when this one pass saw the provider done and quiet with the
+            //◆               exact driver exit, an accepted stop of the scope's exact Job holding every remaining owned
+            //◆               resource, operations retired, no page use, a quiet clock and a contained launch.
+            bool eligible = provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0
+                && owned != null && owned.Status == RetireOwnedStatus.Owed && owned.StopAccepted
+                && operations == BrowserRetireStatus.Retired && uses == 0 && clockQuiet
+                && containment == BrowserLaunchContainment.Contained;
+            lock (_gate)
+            {
+                _currentPrerequisite = new BrowserRetirementObservation(first);
+                if (eligible) _releaseEligible = true;
+            }
             return first == BrowserRetirementPrerequisite.Profiles;
         }
 

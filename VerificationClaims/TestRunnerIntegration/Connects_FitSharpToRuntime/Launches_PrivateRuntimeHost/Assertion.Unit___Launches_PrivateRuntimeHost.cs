@@ -229,6 +229,41 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the published host's exit across three paces before any Retire, then let it exit.
+        //◇   Because:    After a confirmed release the fixture leaves this owner unjoined, so passive exact-pin
+        //◇               release must keep its pace and finish alone. A later Retire then finds nothing owed.
+        [Fact]
+        public void PublishedHost_WhoseExitIsHeld_KeepsReleasingItsExactPinUntilItExits_WithoutAnyRetire()
+        {
+            using (var test = new LaunchCase())
+            {
+                RuntimeLaunchAnswer answer = test.Start();
+                for (int held = 1; held <= 3; held++)
+                {
+                    LaunchCase.Until(() => test.Clock.Arms == held, "held-exit pace");
+                    Assert.Equal(held, test.Host.ReleaseCalls);
+                    Assert.Same(answer.Host, test.Host.ReleasedHost);
+                    Assert.Equal(0, test.Clock.Joined);
+                    test.Clock.Advance(TimeSpan.FromSeconds(1));
+                }
+                LaunchCase.Until(() => test.Clock.Arms == 4, "held-exit pace");
+                test.Host.Exited = true;
+                test.Clock.Advance(TimeSpan.FromSeconds(1));
+                LaunchCase.Until(() => test.Clock.Joined == 1, "passive exact-pin release after the held exit");
+                Assert.Equal(5, test.Host.ReleaseCalls);
+                Assert.Same(answer.Host, test.Host.ReleasedHost);
+                for (int at = 1; at < 5; at++)
+                {
+                    Assert.True(test.Host.ReleaseCuts[at].EntryTimestamp > test.Host.ReleaseCuts[at - 1].EntryTimestamp);
+                    Assert.Equal(TimeSpan.FromSeconds(2), test.Host.ReleaseCuts[at].Bound);
+                }
+                Assert.Equal(0, test.Host.RetireCalls);
+                Assert.Equal(0, test.Host.InterveneCalls);
+                Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
+            }
+        }
+
         [Fact]
         public void PublishedUnknownHost_StaysUnkilledWhileAnotherLaunchProgresses()
         {

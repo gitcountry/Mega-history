@@ -8,10 +8,11 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     //◆ Invariant:    One background activity per box owns requested scopes until their ledger is Retired. Each attempt
-    //◆               uses its own cut. Claim resources, request every Job and pin stop, then wait. A lent Job can be
-    //◆               stopped and read. Release requires the observation to return it and retirement to claim it. Keep
-    //◆               any throwing, stalled or unobserved resource owed. Pause on the supplied clock after a pass that
-    //◆               released nothing. Root retirement joins this activity without refusing a later request.
+    //◆               uses its own cut. Claim resources, request every Job and pin stop, note each accepted Job stop,
+    //◆               poll pins outside an owned Job once, then wait. A lent Job can be stopped and read. Release
+    //◆               requires the observation to return it and retirement to claim it. Keep any throwing, stalled or
+    //◆               unobserved resource owed. Pause on the supplied clock after a pass that released nothing. Root
+    //◆               retirement joins this activity without refusing a later request.
     internal sealed class ScopeCleanup : IScopeCleanup
     {
         private static readonly TimeSpan CleanupAttemptBudget = TimeSpan.FromSeconds(5);
@@ -89,7 +90,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read wake and attempt counters before the ledger and cut.
         //◇   Because:    A completed attempt between the observation and wait must not be lost.
-        public void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation)
+        public void AwaitSettled(OwnedScope scope, long ticket, bool stopAcceptedEndsWait, MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer = null;
             CancellationTokenRegistration withdrawal = default(CancellationTokenRegistration);
@@ -106,7 +107,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                         finished = _attemptsFinished;
                     }
                     if (Ended(cut, cancellation) != CutEnd.None) return;
-                    if (_registry.ReadRetirement(scope).Status == RetireOwnedStatus.Retired) return;
+                    RetireOwnedResult ledger = _registry.ReadRetirement(scope);
+                    if (ledger.Status == RetireOwnedStatus.Retired || (stopAcceptedEndsWait && ledger.StopAccepted)) return;
                     if (finished >= ticket) return;
                     timer.Change(MonotonicCut.ArmInterval(cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
                     lock (_gate)
@@ -189,13 +191,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         {
             int finished = 0;
             var cut = new MonotonicCut(_time.GetTimestamp(), CleanupAttemptBudget);
-            var lent = new List<ContainmentJob>();
+            var lent = new List<HeldJob>();
             foreach (OwnedScope scope in scopes)
             {
                 ImmutableArray<PinnedProcess> claims = _registry.ClaimRetirement(scope);
                 ContainmentJob lentJob;
                 ContainmentJob job = _registry.ClaimContainmentRetirement(scope, out lentJob);
-                if (lentJob != null) lent.Add(lentJob);
+                if (lentJob != null) lent.Add(new HeldJob(scope, lentJob));
                 lock (_gate)
                 {
                     foreach (PinnedProcess claim in claims) _held.Add(claim);
@@ -209,21 +211,29 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 held = _held.ToArray();
                 jobs = _heldJobs.ToArray();
             }
+            //◆ Invariant:    The attempt cut bounds this stop's submission and this attempt's observation. A true
+            //◆               answer for the closed scope's exact Job is a fact about that Job and is kept whenever it
+            //◆               returns, even after the cut. It claims no timely acceptance, empty Job, observed exit or
+            //◆               completed retirement. Each public caller's own cut decides what that caller receives.
             foreach (HeldJob job in jobs)
             {
                 try
                 {
-                    _host.RequestContainmentStop(job.Job, cut, CancellationToken.None);
+                    if (_host.RequestContainmentStop(job.Job, cut, CancellationToken.None) && _registry.NoteContainmentStop(job.Scope, job.Job)) Wake(null);
                 }
                 catch (Exception)
                 {
                 }
             }
-            foreach (ContainmentJob job in lent)
+            //◆ Invariant:    A Job lent to a membership round follows the same rule. The attempt cut bounds
+            //◆               submission and observation, and a true answer for the exact Job is kept whenever it
+            //◆               returns. It claims no timely acceptance, empty Job, observed exit or completed
+            //◆               retirement. Each public caller's own cut decides what that caller receives.
+            foreach (HeldJob job in lent)
             {
                 try
                 {
-                    _host.RequestContainmentStop(job, cut, CancellationToken.None);
+                    if (_host.RequestContainmentStop(job.Job, cut, CancellationToken.None) && _registry.NoteContainmentStop(job.Scope, job.Job)) Wake(null);
                 }
                 catch (Exception)
                 {
@@ -239,22 +249,55 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                 }
             }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Poll each pin outside an owned Job once, without waiting, before the Job-empty wait.
+            //◇   Because:    The exact driver witness need not wait for Chrome's exit. A driver that never signals
+            //◇               costs one poll, so the Job duty keeps the rest of the cut on every attempt.
+            var settledEarly = new bool[held.Length];
+            for (int at = 0; at < held.Length; at++)
+            {
+                PinnedProcess pin = held[at];
+                try
+                {
+                    if (!_registry.OutsideOwnedJob(pin) || _host.ObserveExit(pin, cut, CancellationToken.None).Status != NativeExitStatus.Exited) continue;
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                settledEarly[at] = true;
+                bool released = false;
+                try
+                {
+                    _host.Release(pin);
+                    released = true;
+                }
+                catch (Exception)
+                {
+                }
+                _registry.FinishRetirement(pin, released);
+                lock (_gate) Drop(pin);
+                Wake(null);
+                if (released) finished++;
+            }
             foreach (HeldJob job in jobs)
             {
                 if (EndJob(job, cut)) finished++;
             }
-            foreach (ContainmentJob job in lent)
+            foreach (HeldJob job in lent)
             {
                 try
                 {
-                    _host.TerminateContainment(job, cut, CancellationToken.None);
+                    _host.TerminateContainment(job.Job, cut, CancellationToken.None);
                 }
                 catch (Exception)
                 {
                 }
             }
-            foreach (PinnedProcess pin in held)
+            for (int at = 0; at < held.Length; at++)
             {
+                if (settledEarly[at]) continue;
+                PinnedProcess pin = held[at];
                 NativeExitOutcome observed;
                 try
                 {

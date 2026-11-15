@@ -36,9 +36,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               in the same decision; earlier callbacks stay counted and the first loss-only disconnect
         //◆               remains admissible. Dispose return, NoPin, NotPresent, disconnect, foreign scope or
         //◆               unestablished ownership are insufficient exit witnesses.
-        //◆ Precondition: For a registered driver require exact observed pin release or relayed Retired with present
-        //◆               empty StillOwned from that exact scope kind and identity. For an authenticated unadopted
-        //◆               driver require its pre-challenge retained pin to signal. An unidentified start stays owed.
+        //◆ Precondition: For a registered driver require exact observed pin release, or a relayed Retired or Owed from
+        //◆               that exact scope kind and identity whose present StillOwned lacks the driver's PID and start
+        //◆               time. For an authenticated unadopted driver require its pre-challenge retained pin to signal.
+        //◆               An unidentified start stays owed.
         //◆ Invariant:    Relay nothing at first stop fan-out or when the caller lacks a scope answer. A valid relay
         //◆               establishes driver exit only and cannot replace other joins. Latch established exit across
         //◆               retries.

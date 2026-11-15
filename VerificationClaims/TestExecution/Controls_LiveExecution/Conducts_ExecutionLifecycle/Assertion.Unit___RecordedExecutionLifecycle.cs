@@ -3897,6 +3897,155 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return reads;
         }
 
+        [Fact]
+        public void End_ReleasesAtAnEligibleBrowserAndAnAcceptedStop_AndEveryLaterAskRepeatsTheRelease()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                StopSucceeded(arranged);
+                EarlyArm(arranged);
+                ExecutionBinding binding = arranged.Activation.Binding;
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.False(ended.ReleaseOwed, "an eligible browser and an accepted stop kept the release owed: "
+                    + string.Join(",", ended.Blockers));
+                Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+                AssertEndingFlags(arranged, true);
+                Assert.Single(arranged.Record.Handoffs);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+
+                var ask = new AwaitReleaseRequest(binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound));
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Empty(released.Blockers);
+
+                arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Retired;
+                arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Retired;
+                int browserCalls = arranged.Cleanup.BrowserRetireCalls;
+                ReleaseAnswer repeated = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, repeated.Status);
+                Assert.Empty(repeated.Blockers);
+                Assert.Equal(browserCalls, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+            }
+        }
+
+        [Fact]
+        public void AwaitRelease_AnEligibleBrowserWithoutAnAcceptedStop_KeepsReleaseOwedOnUnobservedCleanup()
+        {
+            ReleaseOwedOn(true, false, ReleaseBlocker.CleanupNotObserved, ReleaseBlocker.BrowserOwed);
+        }
+
+        [Fact]
+        public void AwaitRelease_AnAcceptedStopWithoutAnEligibleBrowser_KeepsReleaseOwedOnTheBrowser()
+        {
+            ReleaseOwedOn(false, true, ReleaseBlocker.BrowserOwed, ReleaseBlocker.CleanupNotObserved);
+        }
+
+        [Fact]
+        public void AwaitRelease_AtAnEligibleBrowserAndAnAcceptedStop_AnUnclosedRecordStillKeepsReleaseOwed()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                StopSucceeded(arranged);
+                EarlyArm(arranged);
+                arranged.Record.CommandsClosed = false;
+                ExecutionBinding binding = arranged.Activation.Binding;
+                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                var ask = new AwaitReleaseRequest(binding, ended.Terminal.Identity, arranged.CallerCut(CallerBound));
+
+                ReleaseAnswer owed = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(owed.Blockers));
+                Assert.Single(arranged.Record.Handoffs);
+
+                arranged.Record.CommandsClosed = true;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(ask, CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+            }
+        }
+
+        [Fact]
+        public void Retire_AfterAnEarlyRelease_KeepsTheFullJoin_AndStaysOwedForAnEligibleBrowserAndAnAcceptedStop()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                StopSucceeded(arranged);
+                EarlyArm(arranged);
+                arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+                var browser = arranged.Cleanup.BrowserEndingFlags;
+                var processes = arranged.Cleanup.ProcessEndingFlags;
+                int browserAsks = browser.Count;
+                int processAsks = processes.Count;
+
+                RunRetireAnswer owed = arranged.Subject.Retire(
+                    new RunRetireRequest(arranged.CallerCut(CallerBound)), CancellationToken.None);
+
+                Assert.Equal(RunRetireStatus.Owed, owed.Status);
+                Assert.False(Assert.Single(browser.GetRange(browserAsks, browser.Count - browserAsks)));
+                Assert.False(Assert.Single(processes.GetRange(processAsks, processes.Count - processAsks)));
+            }
+        }
+
+        private static void ReleaseOwedOn(bool eligible, bool accepted, ReleaseBlocker kept, ReleaseBlocker cleared)
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                StopSucceeded(arranged);
+                arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
+                arranged.Cleanup.BrowserReleaseEligible = eligible;
+                arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Owed;
+                arranged.Cleanup.ProcessStopAccepted = accepted;
+                ExecutionBinding binding = arranged.Activation.Binding;
+                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                ReleaseAnswer owed = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    ended.Terminal.Identity, arranged.CallerCut(CallerBound)), CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Owed, owed.Status);
+                Assert.Contains(kept, owed.Blockers);
+                Assert.DoesNotContain(cleared, owed.Blockers);
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.NotEqual(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+            }
+        }
+
+        private static void StopSucceeded(LifecycleUnderTest arranged)
+        {
+            arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                LifecycleValues.Summary(0, false, 0),
+                LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 903, BasisKind.Lifecycle, "end"));
+        }
+
+        private static void EarlyArm(LifecycleUnderTest arranged)
+        {
+            arranged.Cleanup.BrowserRetirement = BrowserRetireStatus.Owed;
+            arranged.Cleanup.BrowserReleaseEligible = true;
+            arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Owed;
+            arranged.Cleanup.ProcessStopAccepted = true;
+        }
+
+        private static void AssertEndingFlags(LifecycleUnderTest arranged, bool ending)
+        {
+            Assert.NotEmpty(arranged.Cleanup.BrowserEndingFlags);
+            Assert.NotEmpty(arranged.Cleanup.ProcessEndingFlags);
+            Assert.All(arranged.Cleanup.BrowserEndingFlags, flag => Assert.Equal(ending, flag));
+            Assert.All(arranged.Cleanup.ProcessEndingFlags, flag => Assert.Equal(ending, flag));
+        }
+
         private static string[] CallsFrom(LifecycleUnderTest arranged, int from)
         {
             return arranged.Record.Calls.GetRange(from, arranged.Record.Calls.Count - from).ToArray();

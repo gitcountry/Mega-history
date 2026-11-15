@@ -116,7 +116,7 @@ namespace Mega.Tests.ProductGoals
             foreach (string label in CadenceArms)
             {
                 bool framesOn = label.StartsWith("on", StringComparison.Ordinal);
-                var campaign = new ConcurrentRunnerIsolationCase(ConcurrentRunners);
+                var campaign = ConcurrentRunnerIsolationCase.OwnStages(ConcurrentRunners, false);
                 var digests = new string[ConcurrentRunners];
                 for (int index = 0; index < ConcurrentRunners; index++)
                 {
@@ -1557,7 +1557,7 @@ namespace Mega.Tests.ProductGoals
 
         private static ArmResult RunCadenceArm(string label, bool framesOn)
         {
-            var runnerCase = new StockRunnerCase();
+            var runnerCase = StockRunnerCase.OwnStage();
             PrepareMotionPage(runnerCase);
             string digest = WriteCadenceSettings(runnerCase, framesOn);
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();

@@ -135,8 +135,9 @@ namespace Mega.Automation.RunnerIntegration
         //◆ Scope:
         //◆   Covers:     The public Begin, End and Dispose mapping to StartOwnedRuntime, Activate, EndExecution and
         //◆               Retire.
-        //◆   Excludes:   Relying on stock FitSharp to call Dispose after an ended path. The provider's Dispose behavior
-        //◆               remains unobserved.
+        //◆   Excludes:   Relying on stock FitSharp to call Dispose. Whether the pinned provider ever calls it is
+        //◆               unestablished. An authored Dispose is an explicit retirement that waits for host retirement
+        //◆               unless End confirmed this fixture's release.
         public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null));
@@ -301,7 +302,8 @@ namespace Mega.Automation.RunnerIntegration
                 if (attempted)
                 {
                     ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
-                    if (retired != ScriptRetireAnswer.Retired) owed = FailCode + RetirementOwed + retired;
+                    if (retired != ScriptRetireAnswer.Retired && retired != ScriptRetireAnswer.Released)
+                        owed = FailCode + RetirementOwed + retired;
                 }
             }
             return owed == null ? results : WithOwedRetirement(results, owed);
@@ -389,11 +391,13 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ BoundInference:
         //◆   From:       The typed Retire answer observed by Dispose.
-        //◆   Warrants:   Retired returns. Owed throws. A later Dispose observes retirement under a new budget.
+        //◆   Warrants:   Retired or Released returns. Owed throws. A later Dispose observes retirement under a new
+        //◆               budget.
         public void Dispose()
         {
             ScriptRetireAnswer retired = Execution.Retire(new ScriptRetireRequest(_budgets.Retire), CancellationToken.None);
-            if (retired != ScriptRetireAnswer.Retired) throw new ArgumentException(RetirementOwed + retired);
+            if (retired != ScriptRetireAnswer.Retired && retired != ScriptRetireAnswer.Released)
+                throw new ArgumentException(RetirementOwed + retired);
         }
 
         //◇ JustifyNonobviousChoice:

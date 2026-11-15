@@ -72,6 +72,25 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   Root is the physical selection; each returned binding preserves original
   logical source provenance. Runner and iteration CI context belongs to the actual per-run manifest;
   process identity remains in the recorded participant facts. A clean traversal is not a snapshot.
+  With an exact `executionId`, the selected scope is that one execution: no other
+  folder is read or listed, and conditions in other folders never appear in the
+  answer. `traversalComplete` then means the attempt to resolve that execution
+  finished, or `after` already passes it; it does not by itself mean a folder
+  exists. `Page` returns the match, or no item when no execution record has that
+  ID (including a folder that holds no Commands file) or when `after` already
+  passes the match. `Partial` means the selection could not be established: the
+  record was unreadable or foreign, the ID is not a valid execution name, or the
+  data root was unavailable (the canonical key is listed for a valid ID and the
+  requested text for an invalid one; neither is proof that a folder exists); or
+  the name did not fit the smaller of `maximumBytes` and the review source page
+  bound, in which case nothing is read; or `after` was not clean so far.
+  `Expired` or `Cancelled` means discovery of
+  that record was interrupted, keeping `after` as requested. An interruption
+  while deriving readiness leaves the item in place with its readiness
+  unavailable. The cursor is compared with the execution's canonical key. If the
+  execution's folder is displayed under another spelling, which Record itself
+  never creates, a continuation issued by a whole-root traversal that had
+  already passed it may repeat the match; the match is never skipped.
 - **overview:** request is `{binding}`. Answer is
   `{status,fault,reason,readiness,overview,failureItems,final}`.
   Overview is `{activation,terminal,completeness,counts,source,localPublication,configuredPublication}`.

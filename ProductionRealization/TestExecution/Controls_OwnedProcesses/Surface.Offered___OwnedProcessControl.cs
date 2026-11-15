@@ -51,7 +51,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆               regardless of the caller’s cut or token. Stop every exact process and the OwnedJob without
         //◆               another caller. Each native attempt uses the box’s own finite budget. Release a pin after
         //◆               observed exit and the Job after observed emptiness. Keep stalled work owned. A returned stop
-        //◆               request is no exit observation.
+        //◆               request is no exit observation. Only StopAcceptedEndsWait lets the wait end at StopAccepted.
+        //◆               Each attempt's budget bounds submission and observation. A true stop answer for the exact Job
+        //◆               is kept whenever it returns. It claims no timely acceptance, empty Job, observed exit or
+        //◆               completed retirement, and the caller's own cut decides what that caller receives.
         //◆ BoundInference:
         //◆   From:       Retired
         //◆   Warrants:   All scope resources were observed ended and released, and no acquisition or cleanup of the

@@ -294,11 +294,16 @@ namespace Mega.Tests.CooperationGuarantees
                 capture,
                 new VideoSpecification(1280, 720, 4, 1200000, 300000000L),
                 new AdmissionTerms(55, 85, "mega-video", TimeSpan.FromSeconds(30)));
+            return Activation(new FrozenPolicyResolution(FrozenPolicyKind.Resolved, policyDigest, terms,
+                InvalidSettingsReason.None));
+        }
+
+        //◆ Scope:        Freezes a policy the case already resolved, such as one read through the real settings box.
+        internal ActivationSnapshot Activation(FrozenPolicyResolution policy)
+        {
             return new ActivationSnapshot(Binding, "invocation-coop-1",
                 new ExternalReferences("run-coop-1", "SuiteCoop.ReadSelection", "attempt-1"),
-                new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.Resolved, policyDigest, terms,
-                    InvalidSettingsReason.None),
+                new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false), policy,
                 new DeadlineCoordinates(880000000L, "coop-clock-1", TimeSpan.FromMinutes(20)),
                 new ParticipantIdentity(4120, Moment(8), "runtime-host"),
                 new ParticipantIdentity(915, Moment(8), "runner"),

@@ -15,9 +15,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         long Request(OwnedScope scope, ImmutableArray<PinnedProcess> claims);
 
         //◆ Invariant:    AwaitSettled stops waiting on ledger Retired, completion of the ticket’s first attempt, lapse
-        //◆               or withdrawal. Finished attempts, the token and the supplied clock’s timer can wake it. It
-        //◆               does not stop or request cleanup.
-        void AwaitSettled(OwnedScope scope, long ticket, MonotonicCut cut, CancellationToken cancellation);
+        //◆               or withdrawal, and with stopAcceptedEndsWait on ledger StopAccepted. Finished attempts,
+        //◆               releases, accepted stops, the token and the supplied clock’s timer can wake it. It does not
+        //◆               stop or request cleanup.
+        void AwaitSettled(OwnedScope scope, long ticket, bool stopAcceptedEndsWait, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Invariant:    Root retirement wakes the activity. Retired needs an actual join within the cut and no held
         //◆               resource or requested scope. Owed otherwise. A later request needs its own later root

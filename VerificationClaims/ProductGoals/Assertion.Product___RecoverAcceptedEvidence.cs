@@ -247,10 +247,11 @@ namespace Mega.Tests.ProductGoals
                 new[] { vector[1], vector[2], vector[3], vector[4] });
             Assert.Equal(recovered.RecoveryPid, replacement.Parent);
             //◆ BoundInference:
-            //◆   From:       Worker exit 1 after this reached execution.
-            //◆   Warrants:   The worker disclosed retained record custody before ordinary retirement.
+            //◆   From:       Worker exit 0 after this reached execution.
+            //◆   Warrants:   Its course drained or coalesced and its retirement joined every constructed owner. A
+            //◆               confirmed shutdown failure would exit 3.
             //◆   LeavesOpen: Completion, which the durable result and output must establish.
-            Assert.True(replacement.ExitCode == 1, replacement.Describe());
+            Assert.True(replacement.ExitCode == 0, replacement.Describe());
             ProcessPin successor = new ProcessPin(replacement.Pid, replacement.Created.Value.Ticks);
             Assert.False(successor.Pid == killed.Pid && successor.CreatedTicks == killed.CreatedTicks,
                 "the recovery ran in the very process this case ended: " + replacement.Describe());

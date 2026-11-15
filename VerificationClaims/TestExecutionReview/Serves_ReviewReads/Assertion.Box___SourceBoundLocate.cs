@@ -174,6 +174,191 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     Exact execution lookup over real folders beside an unrelated torn header, an unrelated
+        //◆               folder the Record seam answers Absent, and a folder name that is no execution ID.
+        //◆   Excludes:   Real Record header decoding, owned by Record's own read cases.
+        [Fact]
+        public void LocateExecutions_AnswersExactExecutionAsAPage_WhenUnrelatedFoldersAreUnreadable()
+        {
+            new LocateWaitRoot("locate-exact-beside-unreadable").Run(root =>
+            {
+                root.Folder("bad folder");
+                root.Folder("exec-damaged");
+                root.Folder("exec-good");
+                root.Folder("exec-unregistered");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot good = Activation(root.Physical, "exec-good", "run-1", "test-1", "attempt-1");
+                record.SetDiscovered("exec-good", new ActivationRead(RecordReadStatus.Read, RecordFault.None, good, null));
+                record.SetDiscovered("exec-damaged",
+                    new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
+
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                LocateAnswer answer = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-good", null), 10, 65536, null, Cut()), CancellationToken.None);
+
+                Assert.Equal(LocateStatus.Page, answer.Status);
+                Assert.Equal(1, answer.Items.Length);
+                Assert.Same(good.Binding, answer.Items[0].Binding);
+                Assert.True(answer.UnreadableFolders.IsDefaultOrEmpty);
+                Assert.True(answer.TraversalComplete);
+                Assert.Null(answer.After);
+                Assert.Equal(1, record.DiscoverCalls);
+            });
+        }
+
+        //◆ Scope:        Exact execution lookup whose target name exceeds, then exactly fits, the caller's byte
+        //◆               allowance.
+        [Fact]
+        public void LocateExecutions_ReadsAnExactTargetOnlyWhenItsNameFitsTheByteAllowance()
+        {
+            new LocateWaitRoot("locate-exact-bytes").Run(root =>
+            {
+                root.Folder("exec-good");
+                BoxRecordSource record = new BoxRecordSource();
+                record.SetDiscovered("exec-good", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-good", "run-1", "test-1", "attempt-1"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+                ExecutionSelector exact = new ExecutionSelector("exec-good", null);
+
+                LocateAnswer tooSmall = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, exact, 10, 8, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Partial, tooSmall.Status);
+                Assert.Equal(0, tooSmall.Items.Length);
+                Assert.False(tooSmall.TraversalComplete);
+                Assert.Null(tooSmall.After);
+                Assert.Equal(0, record.DiscoverCalls);
+
+                LocateAnswer fits = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, exact, 10, 9, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, fits.Status);
+                Assert.Equal(1, fits.Items.Length);
+                Assert.Equal("exec-good", fits.Items[0].Binding.ExecutionId);
+                Assert.True(fits.TraversalComplete);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A continuation a real traversal emits for a folder displayed in uppercase, replayed to an
+        //◆               exact selector spelled in lowercase.
+        //◆   Excludes:   Real Record name folding, owned by Record's own read cases; the seam answers both spellings.
+        [Fact]
+        public void LocateExecutions_ReturnsNoExactItemAgain_WhenATraversalCursorNamesTheTargetInAnotherCase()
+        {
+            new LocateWaitRoot("locate-exact-displayed-case").Run(root =>
+            {
+                root.Folder("EXEC-B");
+                root.Folder("exec-c");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot target = Activation(root.Physical, "exec-b", "run-1", "test-1", "attempt-1");
+                ActivationRead targetRead = new ActivationRead(RecordReadStatus.Read, RecordFault.None, target, null);
+                record.SetDiscovered("EXEC-B", targetRead);
+                record.SetDiscovered("exec-b", targetRead);
+                record.SetDiscovered("exec-c", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-c", "run-1", "test-1", "attempt-2"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                ExecutionSelector byRun = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+                LocateAnswer traversed = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, byRun, 1, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(1, traversed.Items.Length);
+                Assert.Same(target.Binding, traversed.Items[0].Binding);
+                Assert.NotNull(traversed.After);
+                Assert.Equal("EXEC-B", traversed.After.AfterFolder);
+                Assert.True(traversed.After.CleanSoFar);
+                int asked = record.DiscoverCalls;
+
+                LocateAnswer replayed = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-b", null), 10, 65536, traversed.After, Cut()), CancellationToken.None);
+                Assert.True(replayed.Items.Length == 0, "after EXEC-B returned exec-b again");
+                Assert.Equal(LocateStatus.Page, replayed.Status);
+                Assert.True(replayed.TraversalComplete);
+                Assert.Null(replayed.After);
+                Assert.Equal(asked, record.DiscoverCalls);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The documented limit: a whole-root walk's continuation at a later uppercase folder, past a
+        //◆               target displayed in uppercase, replayed to that target's exact selector.
+        //◆   Excludes:   Record's own folders, which it never displays in uppercase; the seam answers both spellings.
+        [Fact]
+        public void LocateExecutions_RepeatsTheExactMatch_AsItsDocumentedLimit_ForAWalkCursorPastAnUppercaseTarget()
+        {
+            new LocateWaitRoot("locate-exact-documented-repeat").Run(root =>
+            {
+                root.Folder("EXEC-B");
+                root.Folder("EXEC-C");
+                root.Folder("exec-d");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot target = Activation(root.Physical, "exec-b", "run-1", "test-1", "attempt-1");
+                ActivationRead targetRead = new ActivationRead(RecordReadStatus.Read, RecordFault.None, target, null);
+                record.SetDiscovered("EXEC-B", targetRead);
+                record.SetDiscovered("exec-b", targetRead);
+                record.SetDiscovered("EXEC-C", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-c", "run-1", "test-1", "attempt-2"), null));
+                record.SetDiscovered("exec-d", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-d", "run-1", "test-1", "attempt-3"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                ExecutionSelector byRun = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+                LocateAnswer walked = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, byRun, 2, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(2, walked.Items.Length);
+                Assert.Same(target.Binding, walked.Items[0].Binding);
+                Assert.Equal("EXEC-C", walked.After.AfterFolder);
+
+                LocateAnswer replayed = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-b", null), 10, 65536, walked.After, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, replayed.Status);
+                Assert.Equal(1, replayed.Items.Length);
+                Assert.Same(target.Binding, replayed.Items[0].Binding);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The limit's safe side: a lowercase target, as Record creates it, that a whole-root walk has
+        //◆               not reached because an uppercase folder sorts before it, replayed to its exact selector.
+        //◆   Excludes:   The repeat on the other side, covered by the documented-limit case.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare the key with the raw cursor, not with the cursor's own key.
+        //◇   Because:    The cursor EXEC-C folds to exec-c, past exec-b, so a key-to-key order would skip a target
+        //◇               the walk has not yet returned.
+        [Fact]
+        public void LocateExecutions_NeverSkipsTheExactMatch_WhenItSortsAfterAnUppercaseWalkCursor()
+        {
+            new LocateWaitRoot("locate-exact-never-skipped").Run(root =>
+            {
+                root.Folder("EXEC-C");
+                root.Folder("exec-b");
+                BoxRecordSource record = new BoxRecordSource();
+                ActivationSnapshot target = Activation(root.Physical, "exec-b", "run-1", "test-1", "attempt-1");
+                ActivationRead targetRead = new ActivationRead(RecordReadStatus.Read, RecordFault.None, target, null);
+                record.SetDiscovered("exec-b", targetRead);
+                record.SetDiscovered("EXEC-C", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-c", "run-1", "test-1", "attempt-2"), null));
+                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
+
+                ExecutionSelector byRun = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+                LocateAnswer walked = offer.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, byRun, 1, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(1, walked.Items.Length);
+                Assert.Equal("exec-c", walked.Items[0].Binding.ExecutionId);
+                Assert.Equal("EXEC-C", walked.After.AfterFolder);
+
+                LocateAnswer replayed = offer.Locate.LocateExecutions(new LocateRequest(root.Physical,
+                    new ExecutionSelector("exec-b", null), 10, 65536, walked.After, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, replayed.Status);
+                Assert.Equal(1, replayed.Items.Length);
+                Assert.Same(target.Binding, replayed.Items[0].Binding);
+            });
+        }
+
         //◆ Scope:        Distinguish a valid never-activated execution from an unreadable header and a matching test
         //◆               name.
         [Fact]

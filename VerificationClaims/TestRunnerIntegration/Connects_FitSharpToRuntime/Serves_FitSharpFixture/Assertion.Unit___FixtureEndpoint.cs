@@ -1322,8 +1322,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             for (int at = 2; at < 5; at++) Assert.Equal("t-1", c.Codec.DecodeAwaitRelease(c.Channel.Sent[at].Payload, c.Channel.SendCuts[at]).TerminalIdentity);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             Assert.Equal(5, c.Channel.SentBeforeFirstClose);
-            Assert.Equal(1, c.Launch.RetireCalls);
-            Assert.Equal(ScriptRetireAnswer.Retired, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(0, c.Launch.RetireCalls);
+            Assert.Equal(ScriptRetireAnswer.Released, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(0, c.Launch.RetireCalls);
             Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
         }
 
@@ -1345,7 +1346,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(entry, c.Channel.SendCuts[2].EntryTimestamp);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             Assert.Equal(c.Channel.Sent.Count, c.Channel.SentBeforeFirstClose);
-            Assert.Equal(1, c.Launch.RetireCalls);
+            Assert.Equal(0, c.Launch.RetireCalls);
         }
 
         [Fact]
@@ -1362,7 +1363,133 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(c.Codec.DecodeAwaitRelease(c.Channel.Sent[2].Payload, c.Channel.SendCuts[2]).TerminalIdentity);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             Assert.Equal(c.Channel.Sent.Count, c.Channel.SentBeforeFirstClose);
+            Assert.Equal(0, c.Launch.RetireCalls);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the scripted host exit across End, the successor's activation and one explicit
+        //◇               Retire, and never let it exit here.
+        //◇   Because:    A join of the held exit would show as a held Retire and an Owed answer. Its drain is
+        //◇               asserted at the launch owner.
+        [Fact]
+        public void EndExecution_ReturnsReleasedWithoutJoiningAHeldHostExit_TheNextTestActivates_AndRetireAnswersReleased()
+        {
+            var shared = (NextTestGate)FixtureFactory.CreateGate();
+            var c = new Case(shared);
+            c.Activated();
+            c.ReleasedEnd();
+            using (var exit = new ManualResetEventSlim(false))
+            {
+                c.Launch.ExitHold = exit;
+                ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                Assert.Equal(ScriptEndStatus.Released, answer.Status);
+                Assert.Equal(0, c.Launch.HeldRetires);
+                Assert.Equal(0, c.Launch.RetireCalls);
+                Assert.Equal(1, c.Channel.CloseCalls);
+                Assert.Equal(PredecessorStanding.None, shared.Read().Standing);
+
+                var next = new Case(shared);
+                next.Start();
+                next.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E2, null, RefusalExplanation.None));
+                Assert.Equal(ScriptActivateStatus.Activated, next.Activate("inv-2").Status);
+                RunActivationRequest named = next.Codec.DecodeActivate(next.Channel.Sent[0].Payload,
+                    next.Channel.SendCuts[0]);
+                Assert.Equal(PredecessorStanding.None, named.Predecessor.Standing);
+                Assert.Equal(0, c.Launch.RetireCalls);
+
+                Assert.Equal(ScriptRetireAnswer.Released,
+                    c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                Assert.Equal(0, c.Launch.HeldRetires);
+                Assert.Equal(0, c.Launch.RetireCalls);
+                Assert.Equal(2, c.Channel.CloseCalls);
+                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
+            }
+        }
+
+        [Fact]
+        public void Retire_AfterConfirmedRelease_WhoseOwnChannelCloseIsOwed_AnswersOwed_WithoutJoiningTheHeldHostExit()
+        {
+            var c = new Case();
+            c.Activated();
+            c.ReleasedEnd();
+            Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+            using (var exit = new ManualResetEventSlim(false))
+            {
+                c.Launch.ExitHold = exit;
+                c.Channel.CloseAnswer = ChannelCloseAnswer.Owed;
+                Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                Assert.Equal(0, c.Launch.RetireCalls);
+                Assert.Equal(2, c.Channel.CloseCalls);
+                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the host exit only after each unreleased End, then Retire.
+        //◇   Because:    HeldRetires then counts Retire's own join and not End's.
+        [Fact]
+        public void Retire_AfterAnUnconfirmedLostOrMalformedRelease_StillJoinsTheHeldHostExit_AndAnswersOwed()
+        {
+            var shapes = new Action<Case>[]
+            {
+                c =>
+                {
+                    c.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                    c.Answer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null));
+                    c.Pause.OnPause = () => c.Clock.Advance(Budget);
+                },
+                c =>
+                {
+                    c.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                    c.Status(ChannelReplyStatus.Disconnected);
+                },
+                c =>
+                {
+                    c.Answer(new EndAnswer(EndStatus.Owed, Terminal(), true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                    c.Channel.Queue(frame => Reply(frame, c.Codec.Malformed));
+                },
+            };
+            foreach (Action<Case> shape in shapes)
+            {
+                var c = new Case();
+                c.Activated();
+                shape(c);
+                Assert.NotEqual(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+                Assert.Equal(1, c.Launch.RetireCalls);
+                using (var exit = new ManualResetEventSlim(false))
+                {
+                    c.Launch.ExitHold = exit;
+                    Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                    Assert.Equal(1, c.Launch.HeldRetires);
+                    Assert.Equal(2, c.Launch.RetireCalls);
+                }
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the host exit after a refused named activation whose startup cleanup was Released.
+        //◇   Because:    That release opens the gate without an acknowledged activation, so a Retire that
+        //◇               answered from release alone would skip the held join.
+        [Fact]
+        public void Retire_AfterAFailedNamedActivationWhoseCleanupWasReleased_StillJoinsTheHeldHostExit()
+        {
+            var c = new Case();
+            c.Start();
+            c.Answer(new RunActivationAnswer(RunActivationStatus.Refused, E1, null, RefusalExplanation.Conflict));
+            c.Answer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null));
+            Assert.Equal(ScriptActivateStatus.Refused, c.Activate().Status);
+            Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             Assert.Equal(1, c.Launch.RetireCalls);
+            using (var exit = new ManualResetEventSlim(false))
+            {
+                c.Launch.ExitHold = exit;
+                Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                Assert.Equal(1, c.Launch.HeldRetires);
+                Assert.Equal(2, c.Launch.RetireCalls);
+                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
+            }
         }
 
         [Fact]

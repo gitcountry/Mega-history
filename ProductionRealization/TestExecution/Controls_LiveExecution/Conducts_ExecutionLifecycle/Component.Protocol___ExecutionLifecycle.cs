@@ -429,9 +429,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             if (activation != null)
             {
-                BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
+                BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation, false);
                 if (browser == null || browser.Status != BrowserRetireStatus.Retired) owed = true;
-                RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation);
+                RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation, false);
                 if (processes == null || processes.Status != RetireOwnedStatus.Retired) owed = true;
             }
             RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
@@ -1500,10 +1500,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!finishingTail)
             {
                 if (configuredTail && captureOwed) StopCaptureSourcesQuietly(frameDecisionObserved ?? cutoff);
-                BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation);
-                browserOwed |= browser == null || browser.Status != BrowserRetireStatus.Retired;
-                RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation);
-                cleanupNotObserved = processes == null || processes.Status != RetireOwnedStatus.Retired;
+                //◆ Invariant:    Only this ending call takes the early arm: an eligible browser and an accepted stop
+                //◆               of the scope's exact Job clear their blockers. Release then leaves Chrome's exit,
+                //◆               browser profile disposition and launch retirement unestablished.
+                BrowserRetireAnswer browser = RetireBrowserQuietly(activation, cut, cancellation, true);
+                browserOwed |= browser == null || !(browser.Status == BrowserRetireStatus.Retired || browser.ReleaseEligible);
+                RetireOwnedResult processes = RetireProcessesQuietly(activation, cut, cancellation, true);
+                cleanupNotObserved = processes == null
+                    || !(processes.Status == RetireOwnedStatus.Retired || processes.StopAccepted);
 
                 //◆ Duty:
                 //◆   Actor:      Lifecycle ending.
@@ -1679,7 +1683,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   From:       The bound handoff.
         //◆   Warrants:   It records observed foreground joins, original host and capture closure. It discloses an
         //◆               unestablished capture end, or else leaves the Evidence selection to Record.
-        //◆   LeavesOpen: Background completion and publication.
+        //◆   LeavesOpen: Background completion and publication. After the ending call's early arm, also Chrome's exit,
+        //◆               browser profile disposition and launch retirement.
         private HandoffFact BoundHandoff(ActivationSnapshot activation, TerminalSnapshot terminal,
             CaptureAnswer captured, bool evidenceEndUnestablished)
         {
@@ -2208,12 +2213,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         private BrowserRetireAnswer RetireBrowserQuietly(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, bool ending)
         {
             try
             {
                 return _sessions.RetireBrowser(new RetireBrowserRequest(activation.Binding,
-                    ScopeOf(activation.Binding), cut), cancellation);
+                    ScopeOf(activation.Binding), cut, ending), cancellation);
             }
             catch (Exception error)
             {
@@ -2223,11 +2228,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         private RetireOwnedResult RetireProcessesQuietly(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, bool ending)
         {
             try
             {
-                return _processes.Retire(new RetireOwnedRequest(ScopeOf(activation.Binding), cut), cancellation);
+                return _processes.Retire(new RetireOwnedRequest(ScopeOf(activation.Binding), cut, ending), cancellation);
             }
             catch (Exception error)
             {

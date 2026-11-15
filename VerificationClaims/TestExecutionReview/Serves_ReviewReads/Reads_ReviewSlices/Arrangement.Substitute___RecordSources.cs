@@ -73,6 +73,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal long LargestBytesAsked { get; private set; }
         internal int LargestFactsAsked { get; private set; }
 
+        public string ExecutionFolderKey(string executionId)
+        { throw new NotSupportedException("a rows read never names an execution folder"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut, CancellationToken cancellation)
         { throw new NotSupportedException("a rows read never discovers an activation"); }
 

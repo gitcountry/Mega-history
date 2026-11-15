@@ -57,12 +57,13 @@ Previously owed and accepted evidence keeps its custody.
 - **ClassOrRun:** `run` for the whole run, or a trigger class: `ContinuedFailure`, `BlockingFailure`, `ContinuationThreshold`, `ExecutionTimeout`, `InterruptionOrBoundaryLoss`, `EvidenceDegradation`.
 - `ResourceSeries` must be `Required,run`; every run records the series anyway.
 - `FailureVideo` is chosen per trigger class, each class with its own requirement: `FailureVideo` with `run` is refused, and so is `FailureVideo` for `EvidenceDegradation`. A class that asks only for diagnostics or lifecycle evidence gets no footage.
+- `FailureVideo` for `InterruptionOrBoundaryLoss` covers a command that ended with an observed browser, page or driver-transport loss, and an execution-level browser, page, driver-transport or runner loss that Mega's own closure did not begin. It takes no failure tail. An execution-level window ends where the loss was observed; a command's window ends where the command's ending was observed, which can follow the loss observation, within the protection cap. Neither point establishes the moment the process died. A runtime-host death opens no new window; footage already accepted before it stays recoverable.
 - `run` is meaningful for `BrowserDiagnostics`, `LifecycleObservations`, `VerificationStills` and `ResourceSeries`.
 - Two lines for the same source and the same class (or both `run`) are refused, whatever their requirements.
 
 ## Example
 
-This complete file is checked by the unit tests: it must resolve.
+This complete file is the shipped `evidence.settings.default`, byte for byte, and is checked by the unit tests: it must resolve.
 
 ```text
 MEGA-EVIDENCE-SETTINGS-V1
@@ -94,6 +95,7 @@ obligation=BrowserDiagnostics,Required,run
 obligation=LifecycleObservations,Required,run
 obligation=VerificationStills,Optional,run
 obligation=FailureVideo,Required,BlockingFailure
+obligation=FailureVideo,Required,InterruptionOrBoundaryLoss
 end
 ```
 

@@ -70,6 +70,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Actor:      Fixture execution.
         //◆   Do:         Disconnect and retire the fixture side. Leave runner-gate standing unchanged and never target
         //◆               a runtime by process name.
+        //◆ BoundInference:
+        //◆   From:       Retired.
+        //◆   Warrants:   The fixture's channel close and its private host's launch retirement were both observed.
+        //◆ BoundInference:
+        //◆   From:       Released.
+        //◆   Warrants:   This fixture's acknowledged activation was confirmed released and its channel closed.
+        //◆   LeavesOpen: Host exit and launch retirement, which stay in the launch owner's passive custody.
         ScriptRetireAnswer Retire(ScriptRetireRequest request, CancellationToken cancellation);
     }
 }

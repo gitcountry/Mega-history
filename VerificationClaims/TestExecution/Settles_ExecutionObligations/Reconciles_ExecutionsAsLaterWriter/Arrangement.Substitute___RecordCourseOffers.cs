@@ -227,6 +227,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return RecordReadStatus.Read;
         }
 
+        public string ExecutionFolderKey(string executionId) { throw Unreached("ExecutionFolderKey"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { throw Unreached("DiscoverActivation"); }

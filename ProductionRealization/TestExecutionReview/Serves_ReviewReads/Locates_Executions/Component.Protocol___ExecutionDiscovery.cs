@@ -30,8 +30,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             if (this.review == null) throw new ArgumentNullException("review");
             if (this.limits == null) throw new ArgumentNullException("limits");
         }
-        //◆ Scope:        Match observed folder names using their own validated headers under separately bounded source
-        //◆               and output pages.
+        //◆ Scope:        Match observed folder names, or the one folder an exact execution ID names, using their own
+        //◆               validated headers under separately bounded source and output pages.
         //◆ Invariant:    Unreadable folders are disclosed and skipped.
         public LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation)
         {
@@ -44,6 +44,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
             string afterFolder = request.After == null ? null : request.After.AfterFolder;
             bool cleanSoFar = request.After == null || request.After.CleanSoFar;
+            if (!string.IsNullOrEmpty(request.Selector.ExecutionId))
+                return LocateExact(request, afterFolder, cleanSoFar, cancellation);
             List<LocatedExecution> matched = new List<LocatedExecution>();
             List<string> unreadable = new List<string>();
             long remainingBytes = request.MaximumBytes;
@@ -86,25 +88,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     { stop = LocateStatus.Cancelled; full = true; consumedWhole = false; break; }
                     afterFolder = name;
                     if (discovered == null) { unreadable.Add(name); cleanSoFar = false; continue; }
-                    if (discovered.Status == RecordReadStatus.NoActivation)
-                    {
-                        if (MatchesExactId(request.Selector, name))
-                        {
-                            ExecutionBinding binding = new ExecutionBinding(request.Root, name, null);
-                            matched.Add(new LocatedExecution(binding, null, ReadinessOf(binding, request.Cut, cancellation)));
-                            if (matched.Count >= request.MaximumItems) full = true;
-                        }
-                        if (full && i < page.Names.Length - 1) consumedWhole = false;
-                        if (full) break;
-                        continue;
-                    }
+                    if (discovered.Status == RecordReadStatus.NoActivation) continue;
                     if (discovered.Status != RecordReadStatus.Read || discovered.Activation == null)
                     {
                         unreadable.Add(name);
                         cleanSoFar = false;
                         continue;
                     }
-                    if (Matches(request.Selector, name, discovered.Activation))
+                    if (Matches(request.Selector, discovered.Activation))
                     {
                         ExecutionBinding binding = discovered.Activation.Binding;
                         matched.Add(new LocatedExecution(binding, discovered.Activation, ReadinessOf(binding, request.Cut, cancellation)));
@@ -118,10 +109,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
 
             if (stop == LocateStatus.Page && !cleanSoFar) stop = LocateStatus.Partial;
-            //◆ Invariant:    No committed name means no continuation. An empty AfterFolder can never form a valid
-            //◆               wire token, so the honest restart is the original request repeated, not a broken cursor.
-            LocateContinuation after = reachedEnd || string.IsNullOrEmpty(afterFolder)
-                ? null : new LocateContinuation(afterFolder, cleanSoFar);
+            LocateContinuation after = reachedEnd ? null : Continuation(afterFolder, cleanSoFar);
             return new LocateAnswer(stop, ImmutableArray.Create(matched.ToArray()), reachedEnd, after,
                 ImmutableArray.Create(unreadable.ToArray()));
         }
@@ -140,21 +128,93 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 default(ImmutableArray<string>));
         }
 
+        //◆ Scope:
+        //◆   Covers:     An exact execution ID, which takes precedence over any external reference. The traversal is
+        //◆               that one folder, read through Record discovery under the request's cut, so no other folder
+        //◆               is read or disclosed.
+        //◆   Excludes:   Directory enumeration.
+        //◆ Invariant:    The folder is examined only when Record gives the ID a folder key, After is not excluding
+        //◆               it and the key fits the request's first byte ask. Otherwise it is not read: an ID with no
+        //◆               key stops Partial listing the requested text; an excluded target completes the traversal
+        //◆               with no item; an unfitting key stops Partial with no item and the request's continuation.
+        //◆ BoundInference:
+        //◆   From:       Record giving the ID no folder key.
+        //◆   Warrants:   The ID is not a valid execution ID. The listed text is the request's, not an observed folder.
+        //◆ BoundInference:
+        //◆   From:       Record discovery answering Absent.
+        //◆   Warrants:   No execution record is under that key. It is not found, not unreadable.
+        //◆   LeavesOpen: Whether the folder exists with no Commands stream.
         //◆ BoundInference:
         //◆   From:       A header that established no activation.
-        //◆   Warrants:   Only exact execution ID can match. Record's ASCII case aliasing still applies.
-        private static bool MatchesExactId(ExecutionSelector selector, string folderName)
+        //◆   Warrants:   The folder matches with no activation under the physical root, bound by its key.
+        private LocateAnswer LocateExact(LocateRequest request, string afterFolder, bool cleanSoFar,
+            CancellationToken cancellation)
         {
-            return !string.IsNullOrEmpty(selector.ExecutionId)
-                && string.Equals(folderName, selector.ExecutionId, StringComparison.OrdinalIgnoreCase);
+            string requested = request.Selector.ExecutionId;
+            string key = this.record.ExecutionFolderKey(requested);
+            if (key == null)
+                return new LocateAnswer(LocateStatus.Partial, ImmutableArray<LocatedExecution>.Empty, true, null,
+                    ImmutableArray.Create(requested));
+            List<LocatedExecution> matched = new List<LocatedExecution>();
+            List<string> unreadable = new List<string>();
+            //◆ Invariant:    After excludes the target when it orders at or beyond the key, or when Record gives an
+            //◆               ASCII After the same key: a folder walk keeps the spelling the directory displays, so a
+            //◆               cursor at the same folder in another ASCII case has already passed it. A non-ASCII After
+            //◆               keeps only its ordinal meaning, and order against any other name is unchanged.
+            //◆ BoundInference:
+            //◆   From:       A walk's After past a target displayed in another spelling, ordering before its key.
+            //◆   Warrants:   The target is read again and its match repeated, never skipped.
+            bool passed = afterFolder != null
+                && (string.Compare(key, afterFolder, StringComparison.Ordinal) <= 0
+                    || ExecutionIdentity.IsAsciiExecutionId(afterFolder)
+                        && string.Equals(this.record.ExecutionFolderKey(afterFolder), key, StringComparison.Ordinal));
+            if (!passed)
+            {
+                //◆ Invariant:    A key is ASCII, so its UTF-8 size is its length.
+                long askBytes = Math.Min(request.MaximumBytes, this.limits.SourcePageBytes);
+                if (key.Length > askBytes)
+                    return new LocateAnswer(LocateStatus.Partial, ImmutableArray<LocatedExecution>.Empty, false,
+                        Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
+                ActivationRead discovered = this.record.DiscoverActivation(request.Root, requested, request.Cut,
+                    cancellation);
+                if (discovered != null && discovered.Status == RecordReadStatus.Expired)
+                    return new LocateAnswer(LocateStatus.Expired, ImmutableArray<LocatedExecution>.Empty, false,
+                        Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
+                if (discovered != null && discovered.Status == RecordReadStatus.Cancelled)
+                    return new LocateAnswer(LocateStatus.Cancelled, ImmutableArray<LocatedExecution>.Empty, false,
+                        Continuation(afterFolder, cleanSoFar), ImmutableArray<string>.Empty);
+                if (discovered != null && discovered.Status == RecordReadStatus.NoActivation)
+                {
+                    ExecutionBinding binding = new ExecutionBinding(request.Root, key, null);
+                    matched.Add(new LocatedExecution(binding, null, ReadinessOf(binding, request.Cut, cancellation)));
+                }
+                else if (discovered != null && discovered.Status == RecordReadStatus.Read && discovered.Activation != null)
+                {
+                    ExecutionBinding binding = discovered.Activation.Binding;
+                    matched.Add(new LocatedExecution(binding, discovered.Activation,
+                        ReadinessOf(binding, request.Cut, cancellation)));
+                }
+                else if (discovered == null || discovered.Status != RecordReadStatus.Absent)
+                {
+                    unreadable.Add(key);
+                    cleanSoFar = false;
+                }
+            }
+            return new LocateAnswer(cleanSoFar ? LocateStatus.Page : LocateStatus.Partial,
+                ImmutableArray.Create(matched.ToArray()), true, null, ImmutableArray.Create(unreadable.ToArray()));
         }
 
-        //◆ Invariant:    An exact execution ID takes precedence. Otherwise each named external reference must match
-        //◆               exactly, and a selector with no dimension matches nothing.
-        private static bool Matches(ExecutionSelector selector, string folderName, ActivationSnapshot activation)
+        //◆ Invariant:    No committed name means no continuation. An empty AfterFolder can never form a valid wire
+        //◆               token, so the honest restart is the original request repeated, not a broken cursor.
+        private static LocateContinuation Continuation(string afterFolder, bool cleanSoFar)
         {
-            if (!string.IsNullOrEmpty(selector.ExecutionId))
-                return string.Equals(folderName, selector.ExecutionId, StringComparison.OrdinalIgnoreCase);
+            return string.IsNullOrEmpty(afterFolder) ? null : new LocateContinuation(afterFolder, cleanSoFar);
+        }
+
+        //◆ Invariant:    Each named external reference must match exactly, and a selector with no dimension matches
+        //◆               nothing.
+        private static bool Matches(ExecutionSelector selector, ActivationSnapshot activation)
+        {
             ExternalReferences want = selector.ExternalReferences;
             if (want == null) return false;
             ExternalReferences have = activation.ExternalReferences;

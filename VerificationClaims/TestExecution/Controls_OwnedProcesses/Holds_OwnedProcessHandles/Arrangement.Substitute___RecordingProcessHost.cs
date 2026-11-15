@@ -122,9 +122,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return _inner.ObserveMembers(containment, held, cut, cancellation);
         }
 
+        //◆ Invariant:    When a case sets it, run before the real Job-emptiness answer is asked for. It holds only
+        //◆               Mega's own observation and touches no handle.
+        internal Action BeforeContainmentEnd { get; set; }
+
         public NativeContainmentEnd TerminateContainment(ContainmentJob containment, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate) _order.Add("TerminateContainment");
+            Action hold = BeforeContainmentEnd;
+            if (hold != null) hold();
             return _inner.TerminateContainment(containment, cut, cancellation);
         }
 
