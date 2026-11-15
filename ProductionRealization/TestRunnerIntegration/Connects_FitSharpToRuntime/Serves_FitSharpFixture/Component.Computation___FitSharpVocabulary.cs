@@ -17,6 +17,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     internal static class FitSharpVocabulary
     {
         private const string RequireVisibleCommand = "RequireVisibleWithin";
+        private const string DisabledStateProperty = "disabledState/v1";
+        private const string DisabledStateCondition = "disabled_state_equals/v1";
+        private const string MatchCountProperty = "matchCount/v1";
+        private const string MatchCountCondition = "match_count_equals/v1";
+        private const string KeyElementCommand = "VerifyCollectionByKeyElement";
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
 
         internal static string Refusal(ScriptRowRequest row)
@@ -61,6 +66,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     if (ProbeKind(cells[2]).HasValue)
                         return ScriptRowFields.XmlBlank(cells[3]) || ScriptRowFields.XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
+                    //◆ Invariant:    The state alias admits Equals or NotEquals with exactly true or false. Its wait
+                    //◆               admits exactly true or false, and ObserveValue refuses the alias.
+                    if (ScriptRowFields.Is(cells[2], DisabledStateProperty))
+                        return !ScriptRowFields.Is(cells[3], "Equals") && !ScriptRowFields.Is(cells[3], "NotEquals")
+                            ? "unsupported Rule field for " + DisabledStateProperty : State(cells[4], command);
+                    //◆ Invariant:    The count alias admits Equals or NotEquals with one canonical decimal count. Its
+                    //◆               wait admits the same count, and ObserveValue refuses the alias.
+                    if (ScriptRowFields.Is(cells[2], MatchCountProperty))
+                        return !ScriptRowFields.Is(cells[3], "Equals") && !ScriptRowFields.Is(cells[3], "NotEquals")
+                            ? "unsupported Rule field for " + MatchCountProperty : Count(cells[4], command);
                     if (PatternRule(cells[3]))
                     {
                         if (ScriptRowFields.Is(cells[2], "childElementCount")) return "unsupported Property field for a pattern Rule";
@@ -76,14 +91,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             {
                 string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
+                if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], MatchCountProperty))
+                    return "unsupported Property field for ObserveValue";
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
-            if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches"))
+            if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches")
+                || ScriptRowFields.Is(command, KeyElementCommand))
             {
                 string shape = ScriptRowFields.Required(target, command);
                 if (shape != null) return shape;
-                if (cells.Length < 6 || (cells.Length - 4) % 2 != 0) return command + " needs KeyColumn, RowKey and Column/Expected pairs";
+                if (cells.Length < 6 || (cells.Length - 4) % 2 != 0)
+                    return command + " needs KeyColumn, " + (ScriptRowFields.Is(command, KeyElementCommand) ? "KeyElement" : "RowKey")
+                        + " and Column/Expected pairs";
                 if (string.IsNullOrEmpty(cells[2])) return "missing KeyColumn field";
+                if (ScriptRowFields.Is(command, KeyElementCommand) && string.IsNullOrEmpty(cells[3]))
+                    return "missing KeyElement field";
                 for (int at = 4; at < cells.Length; at += 2)
                 {
                     if (string.IsNullOrEmpty(cells[at])) return "missing Column field";
@@ -106,6 +128,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (!ScriptRowFields.Is(cells[2], "Neutral") && !ScriptRowFields.Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
                 if (ScriptRowFields.Is(cells[3], "visible/v1")) return ScriptRowFields.Exactly(cells, 4, command);
                 if (ScriptRowFields.Is(cells[3], "text_equals/v1")) return ScriptRowFields.Exactly(cells, 5, command);
+                if (ScriptRowFields.Is(cells[3], DisabledStateCondition))
+                    return ScriptRowFields.Exactly(cells, 5, command) ?? State(cells[4], command);
+                if (ScriptRowFields.Is(cells[3], MatchCountCondition))
+                    return ScriptRowFields.Exactly(cells, 5, command) ?? Count(cells[4], command);
                 if (ScriptRowFields.Is(cells[3], "text_matches/v1"))
                 {
                     string waitShape = ScriptRowFields.Exactly(cells, 5, command);
@@ -138,7 +164,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "WaitCondition"))
             {
                 WaitIntent wait = ScriptRowFields.Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
-                BrowserReadKind kind = ScriptRowFields.Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
+                BrowserReadKind kind = ScriptRowFields.Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility
+                    : ScriptRowFields.Is(cells[3], DisabledStateCondition) ? BrowserReadKind.DisabledState
+                    : ScriptRowFields.Is(cells[3], MatchCountCondition) ? BrowserReadKind.SelectorMatchCount
+                    : BrowserReadKind.TextContent;
                 ImmutableArray<bool> waitFlags = ScriptRowFields.Is(cells[3], "text_matches/v1") ? ImmutableArray.Create(true) : default(ImmutableArray<bool>);
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, ScriptRowFields.Selection(kind), waitFlags);
             }
@@ -152,7 +181,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "VerifyProperty") && cells.Length == 5)
                 return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
-                    null, ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
+                    null, ScriptRowFields.Is(cells[2], DisabledStateProperty)
+                        ? ScriptRowFields.Selection(BrowserReadKind.DisabledState)
+                        : ScriptRowFields.Is(cells[2], MatchCountProperty)
+                        ? ScriptRowFields.Selection(BrowserReadKind.SelectorMatchCount)
+                        : ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
                     match: RuleOf(cells[3]).Value, negated: NegatedBy(cells[3]),
                     expectedPatternFlags: PatternRule(cells[3]) ? ImmutableArray.Create(true) : default(ImmutableArray<bool>));
             if (ScriptRowFields.Is(command, "VerifyProperty"))
@@ -163,6 +196,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                     ScriptRowFields.ObservedProperty(cells[2]));
             if (ScriptRowFields.Is(command, "SetVerificationPoint"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.SetVerificationPoint, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+            //◆ Invariant:    The key-element command carries its selector cell as the key element and as the value,
+            //◆               with no row key. Its expected cells are literal.
+            if (ScriptRowFields.Is(command, KeyElementCommand))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null,
+                    target, cells[3], Alternating(cells, 5), null,
+                    new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], null, Alternating(cells, 4),
+                        keyElement: cells[3]));
             if (ScriptRowFields.Is(command, "VerifyCollection") || ScriptRowFields.Is(command, "VerifyCollectionMatches"))
             {
                 //◆ Invariant:    Only VerifyCollectionMatches decodes pattern cells and supplies flags. The literal
@@ -307,6 +347,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             string[] tail = new string[cells.Length - from];
             for (int at = from; at < cells.Length; at++) tail[at - from] = cells[at];
             return ImmutableArray.Create(tail);
+        }
+
+        private static string State(string field, string command)
+        {
+            return ScriptRowFields.Is(field, "true") || ScriptRowFields.Is(field, "false")
+                ? null : "malformed state field for " + command;
+        }
+
+        private static string Count(string field, string command)
+        {
+            return ScriptRowFields.Digits(field, int.MaxValue) < 0 || field.Length > 1 && field[0] == '0'
+                ? "malformed count field for " + command : null;
         }
 
         private static string Unused(string target, string command)

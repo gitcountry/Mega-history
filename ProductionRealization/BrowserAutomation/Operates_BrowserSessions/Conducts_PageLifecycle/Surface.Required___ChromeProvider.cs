@@ -159,6 +159,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   From:       Visibility
         //◆   Warrants:   One visibility cell with observed true/false; absent or unknown is separate.
         //◆ BoundInference:
+        //◆   From:       DisabledState
+        //◆   Warrants:   One disabledState cell with observed true/false for the one target; absent, refused or
+        //◆               unknown is separate.
+        //◆ BoundInference:
+        //◆   From:       Table row keyed by element
+        //◆   Warrants:   The requested cells of the one data row of the one target table whose key-column cell holds
+        //◆               exactly one visible key element. Two such keys in that cell or two such rows refuse; a
+        //◆               detached table, a key outside it or a table that is no longer the one authored target is
+        //◆               unknown.
+        //◆ BoundInference:
         //◆   From:       Text probe
         //◆   Warrants:   One boolean cell for descendant-or-self normalized value or text, with full equality or
         //◆               partial containment. Both probe sides are required. Only completed evaluation establishes

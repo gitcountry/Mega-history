@@ -461,6 +461,177 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("WaitCondition", "#t", "Verification", "selfOrChildValueOrTextFull/v1", "a");
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pair the suffixed state alias and wait condition with the bare disabled attribute.
+        //◇   Because:    Only the /v1 spellings select the live state, under equality polarity with an exact true or
+        //◇               false. The bare name stays an attribute read, and ObserveValue never reads the state.
+        [Fact]
+        public void DisabledState_SelectsTheLiveStateFromItsSuffixedSpellings_UnderEqualityOnly_AndLeavesTheAttributeAlone()
+        {
+            AuthoredLine disabled = Crosses("VerifyProperty", "#submit", "disabledState/v1", "Equals", "true");
+            Assert.Equal(CommandIntent.VerifyProperty, disabled.Intent);
+            Assert.Equal("DisabledState", disabled.ReadSelection.Kind.ToString());
+            Assert.Null(disabled.ReadSelection.AttributeName);
+            Assert.Equal("disabledState/v1", disabled.ProtectedValue);
+            Assert.Equal("true", Assert.Single(disabled.ExpectedValues));
+            Assert.True(disabled.SingleObservationRequested);
+            Assert.Equal(MatchRule.OrdinalEquals, disabled.Match);
+            Assert.False(disabled.Negated);
+            Assert.True(disabled.ExpectedPatternFlags.IsDefault);
+            Assert.Null(disabled.CollectionRowKey);
+            Assert.Null(disabled.OperationTimeout);
+
+            AuthoredLine enabled = Crosses("VerifyProperty", "#submit", "disabledState/v1", "NotEquals", "false");
+            Assert.Equal("DisabledState", enabled.ReadSelection.Kind.ToString());
+            Assert.Equal(MatchRule.OrdinalEquals, enabled.Match);
+            Assert.True(enabled.Negated);
+            Assert.Equal("false", Assert.Single(enabled.ExpectedValues));
+
+            AuthoredLine wait = Crosses("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", "false");
+            Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
+            Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
+            Assert.Equal("DisabledState", wait.ReadSelection.Kind.ToString());
+            Assert.Null(wait.ReadSelection.AttributeName);
+            Assert.Equal("disabled_state_equals/v1", wait.ProtectedValue);
+            Assert.Equal(new[] { "false" }, wait.ExpectedValues.ToArray());
+            Assert.Null(wait.OperationTimeout);
+            Assert.False(wait.Negated);
+            Assert.True(wait.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(WaitIntent.Neutral,
+                Crosses("WaitCondition", "#submit", "Neutral", "disabled_state_equals/v1", "true").WaitIntent);
+
+            AuthoredLine attribute = Crosses("VerifyProperty", "#submit", "disabled", "Equals", "");
+            Assert.Equal(BrowserReadKind.Attribute, attribute.ReadSelection.Kind);
+            Assert.Equal("disabled", attribute.ReadSelection.AttributeName);
+            Assert.Equal(BrowserReadKind.Attribute,
+                Crosses("VerifyProperty", "#submit", "disabledState/V1", "Equals", "true").ReadSelection.Kind);
+            Assert.Equal(BrowserReadKind.Attribute, Crosses("ObserveValue", "#submit", "disabled").ReadSelection.Kind);
+
+            foreach (string rule in new[] { "Contains", "NotContains", "StartsWith", "EqualsIgnoreCase", "Matches",
+                "NotMatches", "equals" })
+                Refused("VerifyProperty", "#submit", "disabledState/v1", rule, "true");
+            foreach (string state in new[] { "TRUE", "True", "FALSE", "1", "0", "", " true", "true ", "disabled" })
+            {
+                Refused("VerifyProperty", "#submit", "disabledState/v1", "Equals", state);
+                Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", state);
+            }
+            Refused("VerifyProperty", "#submit", "disabledState/v1", "true");
+            Refused("VerifyProperty", "#submit", "disabledState/v1", "Equals", "true", "extra");
+            Refused("VerifyProperty", "", "disabledState/v1", "Equals", "true");
+            Refused("ObserveValue", "#submit", "disabledState/v1");
+            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1");
+            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/v1", "true", "extra");
+            Refused("WaitCondition", "#submit", "Verification", "disabled_state_equals/V1", "true");
+            Refused("WaitCondition", "", "Verification", "disabled_state_equals/v1", "true");
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give the keyed command a quoted selector and a pattern-shaped expectation.
+        //◇   Because:    Its key cell is the author's selector text with no row key, and only VerifyCollectionMatches
+        //◇               decodes REGEX(p), so both must cross unchanged.
+        [Fact]
+        public void KeyElementCollection_CarriesTheSelectorInsteadOfARowKey_AndRefusesTheWholeCellCommandsTwins()
+        {
+            AuthoredLine keyed = Crosses("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada Lovelace\"",
+                "Result", "Approved", "Hours", "REGEX(4.)");
+            Assert.Equal(CommandIntent.VerifyCollection, keyed.Intent);
+            Assert.Equal(WaitIntent.NotAWait, keyed.WaitIntent);
+            Assert.Equal("text=\"Ada Lovelace\"", keyed.ProtectedValue);
+            Assert.Null(keyed.CollectionRowKey);
+            Assert.Equal(new[] { "Approved", "REGEX(4.)" }, keyed.ExpectedValues.ToArray());
+            Assert.True(keyed.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(MatchRule.OrdinalEquals, keyed.Match);
+            Assert.False(keyed.Negated);
+            Assert.False(keyed.SingleObservationRequested);
+            Assert.Null(keyed.OperationTimeout);
+            Assert.Equal(BrowserReadKind.TableRow, keyed.ReadSelection.Kind);
+            Assert.Equal("Employee", keyed.ReadSelection.KeyColumn);
+            Assert.Null(keyed.ReadSelection.RowKey);
+            Assert.Equal(new[] { "Result", "Hours" }, keyed.ReadSelection.Columns.ToArray());
+            Assert.Null(keyed.ReadSelection.AttributeName);
+            Assert.Equal("text=\"Ada Lovelace\"", keyed.ReadSelection.KeyElement);
+            Assert.Null(Crosses("VerifyCollection", "#pay", "Employee", "text=\"Ada Lovelace\"", "Result", "Approved")
+                .ReadSelection.KeyElement);
+            Assert.Null(Crosses("VerifyCollectionMatches", "#pay", "Employee", "Ada", "Result", "REGEX(A.)")
+                .ReadSelection.KeyElement);
+
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "", "Result", "Approved");
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"");
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"", "Result");
+            Refused("VerifyCollectionByKeyElement", "", "Employee", "text=\"Ada\"", "Result", "Approved");
+            Refused("VerifyCollectionByKeyElement", "#pay", "", "text=\"Ada\"", "Result", "Approved");
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"", "", "Approved");
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"", "Result", "a", "orphan");
+            Refused("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"", "Result", "a", "Result", "b");
+            Refused("verifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"", "Result", "Approved");
+            Assert.Equal("VerifyCollectionByKeyElement needs KeyColumn, KeyElement and Column/Expected pairs",
+                FitSharpVocabulary.Refusal(Row("VerifyCollectionByKeyElement", "#pay", "Employee", "text=\"Ada\"")));
+            Assert.Equal("missing KeyElement field", FitSharpVocabulary.Refusal(
+                Row("VerifyCollectionByKeyElement", "#pay", "Employee", "", "Result", "Approved")));
+            Assert.Equal("VerifyCollection needs KeyColumn, RowKey and Column/Expected pairs",
+                FitSharpVocabulary.Refusal(Row("VerifyCollection", "#pay", "Employee", "Ada")));
+            Assert.Equal("VerifyCollectionMatches needs KeyColumn, RowKey and Column/Expected pairs",
+                FitSharpVocabulary.Refusal(Row("VerifyCollectionMatches", "#pay", "Employee", "Ada", "Result")));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pair the suffixed count alias and wait condition with the bare child count and a case twin.
+        //◇   Because:    Only the /v1 spellings select the selector match count, under equality polarity with a
+        //◇               canonical decimal count. Any other spelling stays an attribute read or is refused.
+        [Fact]
+        public void MatchCount_SelectsTheSelectorMatchCountFromItsSuffixedSpellings_AndRefusesPatternsAndNoncanonicalCounts()
+        {
+            AuthoredLine none = Crosses("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", "0");
+            Assert.Equal(CommandIntent.VerifyProperty, none.Intent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, none.ReadSelection.Kind);
+            Assert.Null(none.ReadSelection.AttributeName);
+            Assert.Equal("matchCount/v1", none.ProtectedValue);
+            Assert.Equal("0", Assert.Single(none.ExpectedValues));
+            Assert.True(none.SingleObservationRequested);
+            Assert.Equal(MatchRule.OrdinalEquals, none.Match);
+            Assert.False(none.Negated);
+            Assert.True(none.ExpectedPatternFlags.IsDefault);
+
+            AuthoredLine other = Crosses("VerifyProperty", "#rows tr", "matchCount/v1", "NotEquals", "2147483647");
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, other.ReadSelection.Kind);
+            Assert.Equal(MatchRule.OrdinalEquals, other.Match);
+            Assert.True(other.Negated);
+
+            AuthoredLine wait = Crosses("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", "2");
+            Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
+            Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
+            Assert.Equal(BrowserReadKind.SelectorMatchCount, wait.ReadSelection.Kind);
+            Assert.Equal("match_count_equals/v1", wait.ProtectedValue);
+            Assert.Equal(new[] { "2" }, wait.ExpectedValues.ToArray());
+            Assert.Null(wait.OperationTimeout);
+            Assert.False(wait.Negated);
+            Assert.True(wait.ExpectedPatternFlags.IsDefault);
+            Assert.Equal(WaitIntent.Neutral,
+                Crosses("WaitCondition", "#rows tr", "Neutral", "match_count_equals/v1", "0").WaitIntent);
+
+            Assert.Equal(BrowserReadKind.ChildElementCount,
+                Crosses("VerifyProperty", "#rows", "childElementCount", "Equals", "2").ReadSelection.Kind);
+            Assert.Equal(BrowserReadKind.Attribute,
+                Crosses("VerifyProperty", "#rows", "matchCount/V1", "Equals", "2").ReadSelection.Kind);
+
+            foreach (string rule in new[] { "Contains", "NotContains", "StartsWith", "EqualsIgnoreCase", "Matches",
+                "NotMatches", "equals" })
+                Refused("VerifyProperty", "#rows tr", "matchCount/v1", rule, "2");
+            foreach (string count in new[] { "", " 2", "2 ", "02", "00", "+2", "-2", "2.0", "two", "2147483648" })
+            {
+                Refused("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", count);
+                Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", count);
+            }
+            Refused("VerifyProperty", "#rows tr", "matchCount/v1", "2");
+            Refused("VerifyProperty", "#rows tr", "matchCount/v1", "Equals", "2", "extra");
+            Refused("VerifyProperty", "", "matchCount/v1", "Equals", "2");
+            Refused("ObserveValue", "#rows tr", "matchCount/v1");
+            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1");
+            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/v1", "2", "extra");
+            Refused("WaitCondition", "#rows tr", "Verification", "match_count_equals/V1", "2");
+            Refused("WaitCondition", "", "Verification", "match_count_equals/v1", "2");
+        }
+
         [Fact]
         public void SetVerificationPoint_CrossesAsATwoCellSettingWithNoTargetValueOrRead()
         {

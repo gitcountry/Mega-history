@@ -640,14 +640,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (request.Intent != CommandIntent.VerifyProperty && !partialCollection
                 && (request.Match != MatchRule.OrdinalEquals
                     || request.Negated && !countingComparison)) return false;
-            if (Counting(request.ReadSelection) && request.Match != MatchRule.OrdinalEquals) return false;
+            if ((Counting(request.ReadSelection) || Stated(request.ReadSelection))
+                && request.Match != MatchRule.OrdinalEquals) return false;
             //◆ Invariant:    A pattern replaces the base matcher only for text. Use the default rule except unflagged
             //◆               cells in a partial collection, which retain Contains.
             if (Patterned(request))
             {
                 if (!partialCollection && request.Match != MatchRule.OrdinalEquals) return false;
                 BrowserReadSelection read = request.ReadSelection;
-                if (read == null || Counting(read) || Probe(read)
+                if (read == null || Counting(read) || Probe(read) || Stated(read)
                     || read.Kind == BrowserReadKind.Visibility || read.Kind == BrowserReadKind.None) return false;
                 if (request.Intent != CommandIntent.VerifyProperty
                     && request.Intent != CommandIntent.VerifyCollection
@@ -667,8 +668,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read == null || read.Columns.IsDefault) return false;
             if (read.Kind == BrowserReadKind.TableRow)
             {
+                //◆ Invariant:    A row is keyed by exactly one of a whole-cell RowKey or a nonempty key element.
                 if (request.Intent != CommandIntent.VerifyCollection || string.IsNullOrEmpty(read.KeyColumn)
-                    || read.RowKey == null || read.Columns.Length == 0 || read.Columns.Length != request.ExpectedValues.Length) return false;
+                    || (read.RowKey == null) == (read.KeyElement == null) || read.KeyElement == ""
+                    || read.Columns.Length == 0 || read.Columns.Length != request.ExpectedValues.Length) return false;
                 for (int at = 0; at < read.Columns.Length; at++)
                 {
                     if (string.IsNullOrEmpty(read.Columns[at])) return false;
@@ -678,7 +681,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             else
             {
-                if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                if (read.KeyColumn != null || read.RowKey != null || read.KeyElement != null
+                    || read.Columns.Length != 0) return false;
                 //◆ Invariant:    A text probe has the owner’s fixed true expectation. A supplied expected value is
                 //◆               refused.
                 if (request.Intent == CommandIntent.VerifyProperty && Probe(read))
@@ -689,14 +693,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
-                        && read.Kind != BrowserReadKind.SelectorMatchCount
+                        && read.Kind != BrowserReadKind.SelectorMatchCount && read.Kind != BrowserReadKind.DisabledState
                         || request.ExpectedValues.Length != 1) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitCondition)
                 {
                     if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
                         || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1
-                        || read.Kind == BrowserReadKind.SelectorMatchCount
+                        || (read.Kind == BrowserReadKind.SelectorMatchCount || read.Kind == BrowserReadKind.DisabledState)
                             && request.ExpectedValues.Length == 1)) return false;
                 }
                 else if (request.Intent == CommandIntent.ObserveValue)
@@ -720,6 +724,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read.Kind == BrowserReadKind.SelectorMatchCount)
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (!CanonicalCount(request.ExpectedValues[at])) return false;
+            //◆ Invariant:    An expected disabled state is exactly true or false; anything else is refused before
+            //◆               dispatch.
+            if (Stated(read))
+                for (int at = 0; at < request.ExpectedValues.Length; at++)
+                    if (request.ExpectedValues[at] != "true" && request.ExpectedValues[at] != "false") return false;
             //◆ Invariant:    A present pattern vector aligns one-to-one with expected values and flags at least one
             //◆               nonempty textual value.
             if (!request.ExpectedPatternFlags.IsDefault)
@@ -743,6 +752,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static bool Counting(BrowserReadSelection read)
         {
             return read != null && read.Kind == BrowserReadKind.SelectorMatchCount;
+        }
+
+        private static bool Stated(BrowserReadSelection read)
+        {
+            return read != null && read.Kind == BrowserReadKind.DisabledState;
         }
 
         //◆ BoundInference:

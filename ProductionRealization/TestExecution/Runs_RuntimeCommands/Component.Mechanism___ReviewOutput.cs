@@ -878,6 +878,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit("{\"kind\":"); JStr(value.Kind.ToString());
             Emit(",\"keyColumn\":"); JStr(value.KeyColumn);
             Emit(",\"rowKey\":"); JStr(value.RowKey);
+            Emit(",\"keyElement\":"); JStr(value.KeyElement);
             Emit(",\"columns\":"); JStringArray(value.Columns);
             Emit(",\"attributeName\":"); JStr(value.AttributeName);
             Emit(",\"probeValue\":"); JStr(value.ProbeValue);

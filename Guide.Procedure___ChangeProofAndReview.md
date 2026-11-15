@@ -169,7 +169,7 @@ An observed launcher console is required for a passing stage configuration proof
 
 Use the actual csproj/AssemblyName, not the illustrative placeholders. The test project's ProjectReference closure includes the reached production. A product-only build cannot run its tests. Omit `-Project` for the whole-root checkpoint. A scoped build is explicitly a closure, not whole-foundation acceptance. Fresh output/run names are mandatory.
 
-For a rollback to a build that predates `RunnerLost`, use a separate data root. That build can report a V7 record containing the new lifecycle fact as damaged. Keep the newer reader available for those retained records.
+For a rollback to a build that predates `RunnerLost`, use a separate data root. That build can report a V7 record containing the new lifecycle fact as damaged. Keep the newer reader available for those retained records. A build that predates record format V8 refuses a V8 record, so a rollback past it also needs a separate data root.
 
 If explicitly launching Windows PowerShell as a child, use its exercised per-process `-NoProfile -ExecutionPolicy Bypass -File` invocation; do not change machine policy. Managed receiving uses the [showcase instructions](Guide.Orientation___Mega.md#run-the-gigajenkins-showcase) under the host policy. Run in one-writer roots with stable sources and outputs. Current provenance is deliberately coarse over the workspace: editing an unrelated file during collection can invalidate a scoped run. Independent roots can overlap; one root is not a general shared build cache.
 

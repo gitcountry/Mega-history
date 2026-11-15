@@ -3809,6 +3809,23 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 ImmutableArray.Create(WithPatternVector(beyondCoded, 1)), 1L,
                 RecordFactPayloads.WriteFormat).Valid);
 
+            //◆ Invariant:    DisabledState is admitted only from V8, the first format whose kind range includes it.
+            byte[] stateCoded = (byte[])RetainedV5AdmissionPayload.Clone();
+            stateCoded[RetainedV5SelectionKindOffset] = (byte)BrowserReadKind.DisabledState;
+            byte[] stateCurrent = WithPatternVector(stateCoded, 1);
+            Assert.Equal(RecordFormat.V8, RecordFactPayloads.WriteFormat);
+            Assert.Equal(BrowserReadKind.DisabledState, RecordFactPayloads.DecodeCommand(
+                ImmutableArray.Create(stateCurrent), 1L, RecordFormat.V8).Fact.Command.Admission.Meaning
+                .ReadSelection.Kind);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(stateCurrent), 1L,
+                RecordFormat.V7).Valid);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(stateCoded), 1L,
+                RecordFormat.V6).Valid);
+            byte[] pastState = (byte[])stateCurrent.Clone();
+            pastState[RetainedV5SelectionKindOffset] = (byte)(BrowserReadKind.DisabledState + 1);
+            Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(pastState), 1L,
+                RecordFormat.V8).Valid);
+
             //◆ Invariant:    The ReplaceText intent is admitted beginning in V6.
             byte[] replacingCoded = (byte[])RetainedV5AdmissionPayload.Clone();
             replacingCoded[RetainedV5IntentOffset] = (byte)CommandIntent.ReplaceText;
@@ -3964,6 +3981,44 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         reader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 }
             }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Round-trip a keyed and a whole-cell table row through the current builder and V8 decoder.
+        //◇   Because:    Only a table row carries the key element, and a keyed row carries no RowKey.
+        [Fact]
+        public void KeyElement_RoundTripsForATableRowAtV8_AndTheWriterRefusesItOnAnyOtherKind()
+        {
+            using (var arrangement = new RecordCourseArrangement("format-key-element"))
+            {
+                foreach (string rowKey in new[] { null, "row-3" })
+                {
+                    string keyElement = rowKey == null ? "text=\"Ada\"" : null;
+                    CommandAdmission admission = arrangement.CollectingAdmission("adm-key", 1L, "#grid",
+                        new BrowserReadSelection(BrowserReadKind.TableRow, "Id", rowKey, ImmutableArray.Create("Name"),
+                            keyElement: keyElement));
+                    RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(Built(admission), 1L,
+                        RecordFormat.V8);
+                    Assert.True(decoded.Valid);
+                    BrowserReadSelection back = decoded.Fact.Command.Admission.Meaning.ReadSelection;
+                    Assert.Equal(BrowserReadKind.TableRow, back.Kind);
+                    Assert.Equal("Id", back.KeyColumn);
+                    Assert.Equal(rowKey, back.RowKey);
+                    Assert.Equal(keyElement, back.KeyElement);
+                    Assert.Equal(new[] { "Name" }, back.Columns);
+                }
+                CommandAdmission misplaced = arrangement.CollectingAdmission("adm-bad", 1L, "#grid",
+                    new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "id",
+                        keyElement: "text=\"Ada\""));
+                Assert.Throws<InvalidDataException>(() => Built(misplaced));
+            }
+        }
+
+        private static ImmutableArray<byte> Built(CommandAdmission admission)
+        {
+            var fact = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null,
+                ContinuationKind.Continue, 0, admission.Revision);
+            return RecordFactPayloads.BuildCommand(CommandFactKind.Admission, fact, null);
         }
 
         private static byte[] RetainedStreamWithPayload(RecordCourseArrangement arrangement,
@@ -4176,7 +4231,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 for (int i = 0; i < current.Length; i++) older[i] = current[i];
                 Assert.Equal((byte)RecordFactPayloads.FormatId[RecordFactPayloads.FormatId.Length - 1],
                     older[lastCharAt]);
-                foreach (string retained in new[] { RecordFactPayloads.RetainedFormatId,
+                foreach (string retained in new[] { RecordFactPayloads.LatestRetainedFormatId,
+                    RecordFactPayloads.RetainedFormatId,
                     RecordFactPayloads.PriorRetainedFormatId, RecordFactPayloads.EarlierRetainedFormatId,
                     RecordFactPayloads.EarliestFormatId })
                 {
@@ -4770,6 +4826,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordedCommandDecode current = RecordFactPayloads.DecodeCommand(loss, 1L, RecordFormat.V7);
                 Assert.True(current.Valid);
                 Assert.Equal(LifecycleFactKind.RunnerLost, current.Fact.Lifecycle.Kind);
+                Assert.True(RecordFactPayloads.DecodeCommand(loss, 1L, RecordFormat.V8).Valid);
 
                 foreach (RecordFormat retained in new[] { RecordFormat.V3, RecordFormat.V4, RecordFormat.V5, RecordFormat.V6 })
                 {

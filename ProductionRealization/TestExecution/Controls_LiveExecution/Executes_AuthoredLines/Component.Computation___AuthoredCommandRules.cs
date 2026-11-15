@@ -231,6 +231,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return accepted.Kind == proposed.Kind
                 && accepted.KeyColumn == proposed.KeyColumn
                 && accepted.RowKey == proposed.RowKey
+                && accepted.KeyElement == proposed.KeyElement
                 && accepted.AttributeName == proposed.AttributeName
                 //◆ Invariant:    Freeze both predicate sides as meaning. Equal digests of consumed values cannot
                 //◆               establish equal predicates.

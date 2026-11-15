@@ -559,6 +559,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "Row1",
                     ImmutableArray.Create("C2", "C1")))));
+            ProtectedCommandMeaning keyed = Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow,
+                "Key", null, ImmutableArray.Create("C1", "C2"), keyElement: "text=\"Ada\""));
+            Assert.True(AuthoredCommandRules.SameRequest(keyed,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null,
+                    ImmutableArray.Create("C1", "C2"), keyElement: "text=\"Ada\""))));
+            Assert.False(AuthoredCommandRules.SameRequest(keyed,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null,
+                    ImmutableArray.Create("C1", "C2"), keyElement: "text=\"Grace\""))));
+            Assert.False(AuthoredCommandRules.SameRequest(keyed,
+                Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null,
+                    ImmutableArray.Create("C1", "C2")))));
             Assert.False(AuthoredCommandRules.SameRequest(accepted, Meaning(singleObservation: true)));
             Assert.False(AuthoredCommandRules.SameRequest(accepted,
                 Meaning(readSelection: new BrowserReadSelection(BrowserReadKind.Attribute, null, null,

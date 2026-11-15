@@ -7,7 +7,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
@@ -268,6 +270,53 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Mix native, fieldset, legend, ARIA-chain and shadow-host markup, an unrelated aria-disabled
+        //◇               value and a spaced token, then enable the native control.
+        //◇   Because:    Native :disabled decides first. Otherwise the nearest true or false decides with only A–Z
+        //◇               folded, any other value lets the walk continue, and no role gate applies.
+        [Fact]
+        public void ChromeProvider_DisabledStateReadsNativeThenTheNearestAriaDisabled_LiveAndWithoutARoleGate()
+        {
+            WithReadPage("<button id=native disabled aria-disabled=false>n</button>"
+                + "<button id=enable onclick=\"document.getElementById('native').disabled=false\">e</button>"
+                + "<fieldset disabled><legend><button id=inLegend>l</button></legend><button id=inSet>s</button>"
+                + "</fieldset><div aria-disabled=TRUE><span id=plainChild>p</span>"
+                + "<button id=reEnabled aria-disabled=false>r</button>"
+                + "<div aria-disabled=maybe><button id=throughOther>o</button></div></div>"
+                + "<button id=enabled>e</button><button id=spaced aria-disabled=' true'>s</button>"
+                + "<div id=host aria-disabled=true></div><p class=twin></p><p class=twin></p>"
+                + "<script>document.getElementById('host').attachShadow({mode:'open'}).innerHTML="
+                + "'<button id=shadowed>x</button>';</script>", page =>
+            {
+                ProviderObservation native = Read(page, BrowserReadKind.DisabledState, "#native");
+                Assert.Equal("true", Actual(native));
+                Assert.Equal("disabledState", native.Details[0].Cells[0].Column);
+                Assert.Equal("read:observed", native.ProviderCode);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#inSet")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#inLegend")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#plainChild")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#reEnabled")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#throughOther")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#enabled")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#spaced")));
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.DisabledState, "#shadowed")));
+
+                ProviderObservation missing = Read(page, BrowserReadKind.DisabledState, "#absent");
+                Assert.Equal(ProviderOperationStatus.Completed, missing.Status);
+                Assert.Equal("read:target-missing", missing.ProviderCode);
+                Assert.Equal(Disposition.Absent, Assert.Single(missing.Details).Observation);
+                Assert.Empty(missing.Details[0].Cells);
+                ProviderObservation ambiguous = Read(page, BrowserReadKind.DisabledState, ".twin");
+                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                Assert.Equal("read:target-duplicate", ambiguous.ProviderCode);
+
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#enable",
+                    null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.DisabledState, "#native")));
+            });
+        }
+
         [Fact]
         public void ChromeProvider_ReadSelectionKeepsRawTextValueAndFalseVisibility_AndNeverManufacturesEmptyOnGetterFailure()
         {
@@ -340,6 +389,318 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("read:row-duplicate", duplicate.ProviderCode);
                 Assert.Empty(Assert.Single(duplicate.Details).Cells);
                 Assert.Equal("1", Actual(Read(page, BrowserReadKind.TextContent, "#counter")));
+            });
+        }
+
+        private static ProviderObservation Keyed(IProviderPage page, string target, string keyColumn, string keyElement,
+            params string[] columns)
+        {
+            return page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, keyColumn, null,
+                ImmutableArray.Create(columns), keyElement: keyElement), target, Cut(Budget), CancellationToken.None);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give each lookalike key its own row with its own result, and rerender one table continuously.
+        //◇   Because:    A first-match, substring, wrong-column, nested, hidden or page-wide key would read that row's
+        //◇               result. A read across a rerender must answer unknown or the current row, never another.
+        [Fact]
+        public void ChromeProvider_KeysARowByOneVisibleKeyElementInItsOwnKeyCell_AndNeverByALookalike()
+        {
+            const string html = "<table id=t><tr><th>Result</th><th>Name</th><th>Note</th></tr>"
+                + "<tr><td>Rejected</td><td><span>Ada Lovelace Jr</span> <span>EMP-2</span></td><td>a</td></tr>"
+                + "<tr><td>Approved</td><td><span>Ada Lovelace</span> <span>EMP-1</span></td><td>b</td></tr>"
+                + "<tr><td>Column</td><td>Other</td><td><span>Wrong Column</span></td></tr>"
+                + "<tr><td>Nested</td><td><table><tr><th>Name</th></tr><tr><td><span>Nested Name</span></td></tr>"
+                + "</table></td><td>c</td></tr>"
+                + "<tr><td>Hidden</td><td><span style=display:none>Hidden Name</span></td><td>d</td></tr>"
+                + "<tr><td>Shown</td><td><span style=display:none>Pair</span><span>Pair</span></td><td>e</td></tr>"
+                + "<tr><td>Twice</td><td><span>Twin</span><span>Twin</span></td><td>f</td></tr>"
+                + "<tr><td>First</td><td><span>Grace</span></td><td>g</td></tr>"
+                + "<tr><td>Second</td><td><span>Grace</span></td><td>h</td></tr>"
+                + "<tr><td>Shadowed</td><td><span id=host></span></td><td>i</td></tr>"
+                + "<tr><td>Captioned</td><td><table><caption><span>Caption Name</span></caption><tr><td>j</td></tr>"
+                + "</table></td><td>k</td></tr>"
+                + "<tr><td>Aria</td><td><div role=table><span>Aria Name</span></div></td><td>l</td></tr></table>"
+                + "<table id=other><tr><th>Name</th><th>Result</th></tr><tr><td><span>Elsewhere</span></td>"
+                + "<td>Other</td></tr></table>"
+                + "<table class=pair><tr><th>Name</th></tr></table><table class=pair><tr><th>Name</th></tr></table>"
+                + "<table id=live><tr><th>Name</th><th>Result</th></tr><tr><td><span>Bob</span></td><td>Other</td></tr>"
+                + "<tr><td><span>Ada</span></td><td>Current</td></tr></table>"
+                + "<script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML ="
+                + " '<span>Shadow Name</span>';</script>"
+                + "<script>setInterval(() => { const live = document.getElementById('live');"
+                + " live.replaceWith(live.cloneNode(true)); }, 0);</script>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation named = Keyed(page, "#t", "Name", "text=\"Ada Lovelace\"", "Result", "Note");
+                Assert.Equal(ProviderOperationStatus.Completed, named.Status);
+                Assert.Equal("read:observed", named.ProviderCode);
+                CommandDetail detail = Assert.Single(named.Details);
+                Assert.Equal("text=\"Ada Lovelace\"", detail.Identity);
+                Assert.Equal("#t", detail.ParentIdentity);
+                Assert.Equal(new[] { "Result", "Note" }, detail.Cells.Select(cell => cell.Column).ToArray());
+                Assert.Equal(new[] { "Approved", "b" }, detail.Cells.Select(cell => cell.ProtectedObserved).ToArray());
+                Assert.All(detail.Cells, cell => Assert.Equal(1, cell.Row));
+                Assert.Equal("Shown", Actual(Keyed(page, "#t", "Name", "text=\"Pair\"", "Result")));
+                Assert.Equal("Approved", Actual(Row(page, "#t", "Name", "Ada Lovelace EMP-1", "Result")));
+
+                foreach (string lookalike in new[] { "text=\"Wrong Column\"", "text=\"Nested Name\"",
+                    "text=\"Hidden Name\"", "text=\"Elsewhere\"", "text=\"Ada\"", "text=\"Nobody\"" })
+                {
+                    ProviderObservation none = Keyed(page, "#t", "Name", lookalike, "Result");
+                    Assert.Equal(ProviderOperationStatus.Completed, none.Status);
+                    Assert.Equal("read:row-missing", none.ProviderCode);
+                    Assert.Equal(Disposition.Absent, Assert.Single(none.Details).Observation);
+                    Assert.Empty(none.Details[0].Cells);
+                }
+                ProviderObservation captioned = Keyed(page, "#t", "Name", "text=\"Caption Name\"", "Result");
+                ProviderObservation aria = Keyed(page, "#t", "Name", "text=\"Aria Name\"", "Result");
+                Assert.Equal(new[] { "read:row-missing", "read:row-missing" }, new[] { captioned.ProviderCode, aria.ProviderCode });
+                Assert.All(new[] { captioned, aria }, nested => Assert.Equal(ProviderOperationStatus.Completed, nested.Status));
+                foreach (KeyValuePair<string, string> refused in new[]
+                {
+                    new KeyValuePair<string, string>("text=\"Twin\"", "read:key-duplicate"),
+                    new KeyValuePair<string, string>("text=\"Grace\"", "read:row-duplicate")
+                })
+                {
+                    ProviderObservation ambiguous = Keyed(page, "#t", "Name", refused.Key, "Result");
+                    Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                    Assert.Equal(refused.Value, ambiguous.ProviderCode);
+                    Assert.Empty(Assert.Single(ambiguous.Details).Cells);
+                }
+                ProviderObservation absent = Keyed(page, "#absent", "Name", "text=\"Ada\"", "Result");
+                Assert.Equal(ProviderOperationStatus.Completed, absent.Status);
+                Assert.Equal("read:target-missing", absent.ProviderCode);
+                Assert.Equal(Disposition.Absent, Assert.Single(absent.Details).Observation);
+                ProviderObservation twoTables = Keyed(page, ".pair", "Name", "text=\"Ada\"", "Name");
+                Assert.Equal(ProviderOperationStatus.Failed, twoTables.Status);
+                Assert.Equal("read:target-duplicate", twoTables.ProviderCode);
+                ProviderObservation shadowed = Keyed(page, "#t", "Name", "text=\"Shadow Name\"", "Result");
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, shadowed.Status);
+                Assert.Equal("read:snapshot-unstable", shadowed.ProviderCode);
+                Assert.Empty(Assert.Single(shadowed.Details).Cells);
+
+                int unstable = 0;
+                for (int attempt = 0; attempt < 20; attempt++)
+                {
+                    ProviderObservation live = Keyed(page, "#live", "Name", "text=\"Ada\"", "Result");
+                    if (live.Status == ProviderOperationStatus.CompletionUnknown)
+                    {
+                        Assert.Equal("read:snapshot-unstable", live.ProviderCode);
+                        unstable++;
+                    }
+                    else Assert.Equal("Current", Actual(live));
+                }
+                _output.WriteLine("snapshot-unstable answers across a continuous rerender: " + unstable + " of 20");
+            });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Retarget from the page's own getter on the held table's key header, which the provider's
+        //◇               read script calls while it evaluates the keys.
+        //◇   Because:    The held table then stops being the authored target between the first and third operations,
+        //◇               deterministically and with no seam in the provider.
+        [Fact]
+        public void ChromeProvider_KeyedRowAnswersUnknown_WhenTheHeldTableStopsBeingTheAuthoredTargetDuringTheRead()
+        {
+            const string html = "<table id=t><tr><th id=keyHeader>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<script>let moved = false;"
+                + " const own = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get;"
+                + " Object.defineProperty(document.getElementById('keyHeader'), 'textContent', { get() {"
+                + " if (!moved) { moved = true; const held = document.getElementById('t'); held.id = 'held';"
+                + " const wrapper = document.createElement('table'); wrapper.id = 't'; held.replaceWith(wrapper);"
+                + " wrapper.insertRow().insertCell().appendChild(held); }"
+                + " return own.call(this); } });</script>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation retargeted = Keyed(page, "#t", "Name", "text=\"Ada\"", "Result");
+                Assert.Equal("read:snapshot-unstable", retargeted.ProviderCode);
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, retargeted.Status);
+                Assert.Empty(Assert.Single(retargeted.Details).Cells);
+                Assert.Equal("Held", Actual(Keyed(page, "#held", "Name", "text=\"Ada\"", "Result")));
+                Assert.Equal("read:header-missing", Keyed(page, "#t", "Name", "text=\"Ada\"", "Result").ProviderCode);
+            });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spend the cut on the substitute clock inside the second operation's await, and let the
+        //◇               page's own getter hold its main thread just after that operation answers.
+        //◇   Because:    Await reports the completed second operation before it reads the clock, so only admission
+        //◇               keeps a third from being submitted. A third submitted anyway would wait on the held page, and
+        //◇               the next call would answer previous-call-acting rather than its own unresolved target.
+        [Fact]
+        public void ChromeProvider_SubmitsNoThirdKeyedOperation_WhenTheCutLapsedWhileTheSecondWasAwaited()
+        {
+            const string html = "<table id=t><tr><th id=keyHeader>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<script>let held = false;"
+                + " const own = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').get;"
+                + " Object.defineProperty(document.getElementById('keyHeader'), 'textContent', { get() {"
+                + " if (!held) { held = true; setTimeout(() => { const end = Date.now() + 4000;"
+                + " while (Date.now() < end) {} }, 0); }"
+                + " return own.call(this); } });</script>";
+            var selection = new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null, ImmutableArray.Create("Result"),
+                keyElement: "text=\"Ada\"");
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var clock = new HookedSystemClock();
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, "data:text/html;charset=utf-8," + Uri.EscapeDataString(html), null, clock.Cut(Budget), CancellationToken.None).Status);
+                int timers = 0;
+                bool jumped = false;
+                clock.AtNextTimer(() =>
+                {
+                    timers++;
+                    clock.AtNextTimer(() =>
+                    {
+                        timers++;
+                        jumped = true;
+                        clock.Jump(TimeSpan.FromHours(1));
+                    });
+                });
+                ProviderObservation lapsed = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                Assert.True(jumped, "the clock jumped at none of the " + timers + " timers armed inside the read");
+                Assert.Equal(ProviderOperationStatus.Expired, lapsed.Status);
+                Assert.Empty(lapsed.Details);
+                ProviderOperationOutcome next = page.Execute(CommandIntent.ActivateTarget, "#nothing", null, clock.Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                Assert.Equal("target-unresolved", next.ProviderCode);
+                Assert.Equal(ProviderOperationStatus.Expired, next.Status);
+                Assert.False(next.DeliveryObserved);
+                ProviderObservation after = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                Assert.Equal("Held", Actual(after));
+                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
+            }
+        }
+
+        private const string ControlFault = "control fault no caller reads";
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void DropControlFault()
+        {
+            new TaskCompletionSource<bool>().SetException(new InvalidOperationException(ControlFault));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Watch the process's unobserved task faults for the faulted read's selector, beside a
+        //◇               control fault dropped after the page retired.
+        //◇   Because:    No caller holds the release's joined task, so only its finalizer can show its fault was never
+        //◇               read; the control shows the finalizer ran. Handle disposal itself is not visible from here.
+        [Fact]
+        public void ChromeProvider_KeyedReadReleasesWithNoUnobservedFault_WhenItsReadFaultsOrItsFirstAnswerIsLate()
+        {
+            const string html = "<table id=t><tr><th>Name</th><th>Result</th></tr>"
+                + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
+                + "<button id=busy onclick=\"setTimeout(() => { const end = Date.now() + 4000;"
+                + " while (Date.now() < end) {} }, 0)\">busy</button>";
+            var unobserved = new List<string>();
+            EventHandler<UnobservedTaskExceptionEventArgs> seen = (sender, fault) =>
+            {
+                lock (unobserved) unobserved.Add(fault.Exception.ToString());
+            };
+            TaskScheduler.UnobservedTaskException += seen;
+            try
+            {
+                WithReadPage(html, page =>
+                {
+                    Stopwatch wall = Stopwatch.StartNew();
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#busy", null, Cut(Budget), CancellationToken.None).Status);
+                    _output.WriteLine("busy click returned after " + wall.ElapsedMilliseconds + " ms");
+                    ProviderObservation late = page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null,
+                        ImmutableArray.Create("Result"), keyElement: "text=\"Ada\""), "#t", Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    _output.WriteLine("late read answered " + late.Status + " after " + wall.ElapsedMilliseconds + " ms");
+                    Assert.Equal(ProviderOperationStatus.Expired, late.Status);
+                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                    _output.WriteLine("next read answered after " + wall.ElapsedMilliseconds + " ms");
+                    ProviderObservation faulted = Keyed(page, "#t", "Name", "[data-release-fault", "Result");
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, faulted.Status);
+                    Assert.Equal("read:query-unreadable", faulted.ProviderCode);
+                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                });
+                DropControlFault();
+                string[] faults = new string[0];
+                for (int pass = 0; pass < 50 && !faults.Any(fault => fault.Contains(ControlFault)); pass++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    lock (unobserved) faults = unobserved.ToArray();
+                    if (!faults.Any(fault => fault.Contains(ControlFault))) Thread.Sleep(100);
+                }
+                foreach (string fault in faults) _output.WriteLine("unobserved: " + fault);
+                Assert.Contains(faults, fault => fault.Contains(ControlFault));
+                Assert.DoesNotContain(faults, fault => fault.Contains("data-release-fault"));
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= seen;
+            }
+        }
+
+        private static string Named(string name, string tail)
+        {
+            return "role=table[name=\"" + name + "\" s] >> " + tail;
+        }
+
+        private static void Missing(ProviderObservation observation)
+        {
+            Assert.Equal(ProviderOperationStatus.Completed, observation.Status);
+            Assert.Equal("read:target-missing", observation.ProviderCode);
+            Assert.Empty(Assert.Single(observation.Details).Cells);
+        }
+
+        //◆ Scope:        The count diagnosis: both authored forms over a plain named table with one body row, then
+        //◆               each lookalike shape in its own named table, with what each form matched.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Count the matches of each form beside its child count.
+        //◇   Because:    The diagnosis must name what a selector resolved to, not only whether the read passed.
+        [Fact]
+        public void ChromeProvider_CountDiagnosis_ReadsBothAuthoredFormsOnAPlainTable_AndNamesWhatEachLookalikeMatched()
+        {
+            const string head = "<thead><tr><th>Pay run</th></tr></thead>";
+            const string row = "<tr><td>Run 1</td></tr>";
+            const string html = "<table aria-label='Overview Grid'>" + head + "<tbody>" + row + "</tbody></table>"
+                + "<table aria-label='Two Bodies'>" + head + "<tbody>" + row + "</tbody><tbody>" + row + "</tbody></table>"
+                + "<table aria-label='Header Body'><tbody><tr><th>Pay run</th></tr></tbody><tbody>" + row
+                + "</tbody></table>"
+                + "<table aria-label='Shared Body'><tbody><tr><th>Pay run</th></tr>" + row + "</tbody></table>"
+                + "<table aria-label='Nested'>" + head + "<tbody><tr><td><table><tbody>" + row
+                + "</tbody></table></td></tr></tbody></table>"
+                + "<table aria-label='Spacer'>" + head + "<tbody>" + row + "<tr style='display:none'><td></td></tr>"
+                + "</tbody></table>"
+                + "<table aria-label='Late'>" + head + "<tbody id=late></tbody></table>"
+                + "<button id=fill onclick=\"document.getElementById('late').insertAdjacentHTML('beforeend','" + row
+                + "')\">fill</button>"
+                + "<table role=grid aria-label='Role Grid'>" + head + "<tbody>" + row + "</tbody></table>";
+            const string body = "tbody", second = "role=rowgroup >> nth=1";
+            WithReadPage(html, page =>
+            {
+                Assert.Equal("1", Actual(Count(page, Named("Overview Grid", body))));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Overview Grid", body))));
+                Assert.Equal("2", Actual(Count(page, Named("Overview Grid", "role=rowgroup"))));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Overview Grid", second))));
+
+                foreach (string ambiguous in new[] { "Two Bodies", "Header Body", "Nested" })
+                {
+                    Assert.Equal("2", Actual(Count(page, Named(ambiguous, body))));
+                    ProviderObservation twice = Read(page, BrowserReadKind.ChildElementCount, Named(ambiguous, body));
+                    Assert.Equal(ProviderOperationStatus.Failed, twice.Status);
+                    Assert.Equal("read:target-duplicate", twice.ProviderCode);
+                    Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named(ambiguous, second))));
+                }
+                Assert.Equal("2", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Shared Body", body))));
+                Missing(Read(page, BrowserReadKind.ChildElementCount, Named("Shared Body", second)));
+                Assert.Equal("2", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Spacer", body))));
+                Assert.Equal("1", Actual(Count(page, Named("Spacer", "tbody >> tr >> visible=true"))));
+
+                Assert.Equal("0", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Late", body))));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#fill", null,
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount, Named("Late", body))));
+
+                Missing(Read(page, BrowserReadKind.ChildElementCount, Named("Role Grid", body)));
+                Assert.Equal("1", Actual(Read(page, BrowserReadKind.ChildElementCount,
+                    "role=grid[name=\"Role Grid\" s] >> tbody")));
             });
         }
 
