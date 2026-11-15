@@ -19,6 +19,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //◆               instead.
     public enum ProcessContainment { None, OwnedJob }
 
+    //◆ Invariant:    Which console a launched process starts on. Ordinary keeps the creation's own rule: a console
+    //◆               image shares the launcher's console, or gets a new one when the launcher has none. Detached
+    //◆               starts it on no console; a console process it then starts by an Ordinary launch gets a new
+    //◆               console of its own, and one it starts Detached gets none. Containment and stdio are the same
+    //◆               under either. Any other value refuses Invalid before native acquisition.
+    public enum ConsoleAttachment { Ordinary, Detached }
+
     public sealed class EnvironmentEntry
     {
         public EnvironmentEntry(string name, string value) { Name = name; Value = value; }
@@ -33,7 +40,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public sealed class LaunchRequest
     {
         public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ProcessContainment containment, MonotonicCut cut)
-        { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Containment = containment; Cut = cut; }
+            : this(scope, image, arguments, environment, stdio, containment, ConsoleAttachment.Ordinary, cut) { }
+        public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ProcessContainment containment, ConsoleAttachment console, MonotonicCut cut)
+        { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Containment = containment; Console = console; Cut = cut; }
         public OwnedScope Scope { get; }
         //◆ Precondition: Supply a full local or UNC image path. Otherwise Launch refuses InvalidImage before native
         //◆               submission.
@@ -42,6 +51,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public ImmutableArray<EnvironmentEntry> Environment { get; }
         public StdioInheritance Stdio { get; }
         public ProcessContainment Containment { get; }
+        public ConsoleAttachment Console { get; }
         public MonotonicCut Cut { get; }
     }
 

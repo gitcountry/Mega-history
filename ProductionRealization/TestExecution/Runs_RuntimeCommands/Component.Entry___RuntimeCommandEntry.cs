@@ -338,8 +338,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Duty:
         //◆   Actor:      Exact review and FinalWait.
         //◆   Do:         Resolve the requested execution and activation from their header at the physical DataRoot. Use
-        //◆               the original binding, including for a copied source, and refuse a foreign match. Locate scans
-        //◆               folders without resolving a binding.
+        //◆               the original binding, including for a copied source, and refuse a foreign match. Locate reads
+        //◆               an exact execution ID's one folder through the same Record discovery.
         private static bool TryResolveBinding(ReviewRoot root, RuntimeDeployment deployment, string executionId,
             string activationId, MonotonicCut cut, out ExecutionBinding binding, out ActivationRead discovery)
         {

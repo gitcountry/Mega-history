@@ -6,12 +6,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
     internal sealed class NativeLaunchSpec
     {
-        internal NativeLaunchSpec(string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio)
-        { Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; }
+        internal NativeLaunchSpec(string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ConsoleAttachment console)
+        { Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Console = console; }
         internal string Image { get; }
         internal ImmutableArray<string> Arguments { get; }
         internal ImmutableArray<EnvironmentEntry> Environment { get; }
         internal StdioInheritance Stdio { get; }
+        internal ConsoleAttachment Console { get; }
     }
 
     //◆ Invariant:    Exited carries the process's exit code; Failed carries the Win32 error in ExitCode; StillRunning,

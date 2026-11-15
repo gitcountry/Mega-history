@@ -8,6 +8,7 @@ using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -100,10 +101,13 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(SecondCadenceMs, PublishedCadence(runnerCase));
 
                 Assert.Equal(2, run.Observations.Length);
+                string runnerPid = run.RunnerPid.ToString(CultureInfo.InvariantCulture);
+                string runnerBirth = run.RunnerCreatedTicks.ToString(CultureInfo.InvariantCulture);
                 var hosts = new List<SlimMember>();
                 foreach (SlimObservation observed in run.Observations)
                     hosts.Add(Assert.Single(observed.Members.Where(
-                        m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase))));
+                        m => string.Equals(m.Image, derived, StringComparison.OrdinalIgnoreCase) &&
+                            IsPrivateHostOf(JobLaunch.Arguments(m.CommandLine), runnerPid, runnerBirth))));
                 Assert.All(hosts, host => Assert.True(host.CreatedTicks > 0, run.Describe()));
                 //◆ BoundInference:
                 //◆   From:       Distinct native process identities with the expected image (REQ-034).
@@ -200,6 +204,17 @@ namespace Mega.Tests.ProductGoals
                     return int.Parse(line.Substring(CadenceKey.Length), NumberStyles.None,
                         CultureInfo.InvariantCulture);
             throw new InvalidDataException("the stage tuning file declares no " + CadenceKey);
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Contract.Interface___RuntimeCommandLine.md, the private live host and the shared worker.
+        //◇   Fact:       The host takes four positions: endpoint, runner PID, runner birth UTC ticks and digest. The
+        //◇               shared worker that the first execution kicks runs the same staged image with its own vector.
+        private static bool IsPrivateHostOf(string[] arguments, string runnerPid, string runnerBirth)
+        {
+            return arguments != null && arguments.Length == 5 &&
+                string.Equals(arguments[2], runnerPid, StringComparison.Ordinal) &&
+                string.Equals(arguments[3], runnerBirth, StringComparison.Ordinal);
         }
 
         private static void AssertSlimRan(SlimRun run, int answers)

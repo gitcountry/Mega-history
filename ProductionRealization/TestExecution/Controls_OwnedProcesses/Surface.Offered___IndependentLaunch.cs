@@ -8,11 +8,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆ LaunchIndependentProcess [REQ-017, REQ-028, REQ-014]
         //◆ Duty:
         //◆   Actor:      The owned-process box
-        //◆   Do:         Start only the configured independent image, with no inherited handle or stdio pipes, through
-        //◆               the owned launches’ native owner. Pin only to read its exact start identity. Return that pin
-        //◆               before answering if Create returned, or settle it on the acquisition activity after an earlier
-        //◆               bounded answer. Never admit, intervene against or retire the process in any scope. This offer
-        //◆               never detaches an owned or adopted process.
+        //◆   Do:         Start only the configured independent image on no console, with no inherited handle or stdio
+        //◆               pipes, through the owned launches’ native owner. Pin only to read its exact start identity.
+        //◆               Return that pin before answering if Create returned, or settle it on the acquisition activity
+        //◆               after an earlier bounded answer. Never admit, intervene against or retire the process in any
+        //◆               scope. This offer never detaches an owned or adopted process.
         //◆ BoundInference:
         //◆   From:       The disposition and observed creation fields
         //◆   Warrants:   Apply elapsed first, then cancellation. Launched means creation and exact identity were

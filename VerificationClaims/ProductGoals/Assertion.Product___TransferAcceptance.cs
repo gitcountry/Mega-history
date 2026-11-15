@@ -421,9 +421,9 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◇ CiteReliedOnFact:
-        //◇   Source:     The frozen window rule.
-        //◇   Fact:       From is the start minus lead-in. To clamps the observed ending by lead-in plus the smaller of
-        //◇               the frozen budget and protection maximum.
+        //◇   Source:     The frozen window rule in Contract.Behavior___Product.md.
+        //◇   Fact:       From is the start minus lead-in. To clamps the observed ending by lead-in plus the protection
+        //◇               maximum. The frozen budget bounds the operation, not its window.
         private static long WindowFrom(AuthoredOperation operation)
         {
             return operation.StartedTick - LeadInTicks;
@@ -431,9 +431,7 @@ namespace Mega.Tests.ProductGoals
 
         private static long WindowTo(AuthoredOperation operation)
         {
-            long active = operation.BudgetTicks < ActiveMaximumTicks ? operation.BudgetTicks
-                : ActiveMaximumTicks;
-            long capped = WindowFrom(operation) + LeadInTicks + active;
+            long capped = WindowFrom(operation) + LeadInTicks + ActiveMaximumTicks;
             return capped < operation.EndedTick ? capped : operation.EndedTick;
         }
 

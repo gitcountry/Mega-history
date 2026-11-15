@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Collections.Immutable;
 using Xunit;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -44,9 +43,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             return new ActivationRead(RecordReadStatus.Read, RecordFault.None, activation, null);
         }
-        //◆ Invariant:    A lookup that does not wait on the held read returns well inside this bound, and the bound
-        //◆               stays below CannedActivationRecord.HoldBound so a waiting lookup is observed still held.
-        private static readonly TimeSpan ProgressBound = TimeSpan.FromSeconds(10);
 
         //◆ Scope:        Count the folder and header asks through controlled ports, including a refusal before any ask.
         [Fact]
@@ -270,58 +266,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
         //◆ Scope:
-        //◆   Covers:     Two exact requests, one after the other, while an unrelated folder's header read sorts
-        //◆               before the target and stays held.
-        //◆   Excludes:   A held read of the target itself, which spends the target's own cut.
-        //◆ Invariant:    The hold is released in finally, so a lookup that waits on it still ends.
-        [Fact]
-        public void LocateExecutions_ReturnsExactSelectors_WhileAnUnrelatedHeaderReadIsHeld()
-        {
-            CountedExecutionFolders folders = new CountedExecutionFolders(Whole("exec-a", "exec-b"), Whole("exec-a", "exec-b"));
-            CannedActivationRecord record = new CannedActivationRecord();
-            record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
-            record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-2")));
-            CannedReadiness review = new CannedReadiness();
-            review.Set("exec-b", Ready());
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
-            LocateRequest request = new LocateRequest(Root(), new ExecutionSelector("exec-b", null), 10, 65536, null,
-                Cut());
-
-            Task<LocateAnswer> first;
-            Task<LocateAnswer> second = null;
-            bool firstReturned;
-            bool secondReturned = false;
-            using (ManualResetEventSlim release = new ManualResetEventSlim(false))
-            {
-                record.Hold("exec-a", release);
-                first = Task.Run(() => discovery.LocateExecutions(request, CancellationToken.None));
-                try
-                {
-                    firstReturned = first.Wait(ProgressBound);
-                    if (firstReturned)
-                    {
-                        second = Task.Run(() => discovery.LocateExecutions(request, CancellationToken.None));
-                        secondReturned = second.Wait(ProgressBound);
-                    }
-                }
-                finally { release.Set(); }
-                first.Wait(CannedActivationRecord.HoldBound);
-                if (second != null) second.Wait(CannedActivationRecord.HoldBound);
-            }
-
-            Assert.True(firstReturned, "the exact lookup did not return while an unrelated header read was held");
-            Assert.True(secondReturned, "a later exact lookup did not return while an unrelated header read was held");
-            foreach (LocateAnswer answer in new[] { first.Result, second.Result })
-            {
-                Assert.Equal(LocateStatus.Page, answer.Status);
-                Assert.Equal(1, answer.Items.Length);
-                Assert.Equal("exec-b", answer.Items[0].Binding.ExecutionId);
-                Assert.True(answer.TraversalComplete);
-            }
-            Assert.DoesNotContain("exec-a", record.Asked());
-        }
-
-        //◆ Scope:
         //◆   Covers:     The exact target's own torn, foreign, damaged and missing header answers, and the scripted
         //◆               refusal and unreachable data root Record can answer, for a target selected in uppercase.
         //◆   Excludes:   The real missing-root path; a root removed after startup admission has no arrangement.
@@ -341,7 +285,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             {
                 CountedExecutionFolders folders = new CountedExecutionFolders(Whole("exec-b"));
                 CannedActivationRecord record = new CannedActivationRecord();
-                record.Set("exec-b", targetAnswer);
+                record.Set("EXEC-B", targetAnswer);
                 CannedReadiness review = new CannedReadiness();
                 ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
 
@@ -394,7 +338,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             StorageRoot root = Root();
             CannedActivationRecord record = new CannedActivationRecord();
-            record.Set("exec-never", new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, null));
+            record.Set("EXEC-NEVER", new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, null));
             record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
             CannedReadiness review = new CannedReadiness();
             Readiness ready = Ready();
@@ -459,7 +403,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
 
             CannedActivationRecord later = new CannedActivationRecord();
-            later.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
+            later.Set("EXEC-C", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
             ExecutionDiscovery afterCursor = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-c")),
                 later, new CannedReadiness(), Limits());
             LocateAnswer stillAhead = afterCursor.LocateExecutions(new LocateRequest(Root(),

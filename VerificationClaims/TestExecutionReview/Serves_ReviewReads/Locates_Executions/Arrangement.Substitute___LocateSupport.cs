@@ -1,4 +1,4 @@
-//◆ Scope: Control folder, record and review answers, count the Locate protocol's asks and hold one header read.
+//◆ Scope: Control folder, record and review answers and count the Locate protocol's asks.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -44,16 +44,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
     }
 
-    //◆ Scope:        Supply a predetermined activation answer for each folder key, record each asked ID exactly as
-    //◆               passed, and optionally hold one ID's header read until released.
-    //◆ Invariant:    A held read ends at its release or after HoldBound, so a case that never releases still ends.
+    //◆ Scope:        Supply a predetermined activation answer for each folder key and record each asked ID exactly as
+    //◆               passed.
     //◆ Invariant:    Folder keys are scripted only for the selector and continuation spellings these cases pass;
-    //◆               any other input fails the case. An asked ID with no canned answer of its own is answered by
-    //◆               its scripted key's, as Record opens a folder by its key. The script is not evidence of
+    //◆               any other input fails the case. An asked ID is answered only by its own canned answer, so a
+    //◆               case that asks in another spelling scripts that spelling. The script is not evidence of
     //◆               Record's key, proved at Record.
     internal sealed class CannedActivationRecord : IRecordRead
     {
-        internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(30);
         private static readonly Dictionary<string, string> ScriptedKeys = new Dictionary<string, string>
         {
             { "exec-a", "exec-a" }, { "EXEC-A", "exec-a" },
@@ -63,10 +61,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             { "Bad Id", null },
         };
         private readonly Dictionary<string, ActivationRead> byName = new Dictionary<string, ActivationRead>();
-        private readonly object gate = new object();
         private readonly List<string> asked = new List<string>();
-        private string heldName;
-        private ManualResetEventSlim heldRelease;
         internal int DiscoverCalls;
 
         internal void Set(string executionId, ActivationRead answer) { byName[executionId] = answer; }
@@ -78,28 +73,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 throw new InvalidOperationException("no folder key is scripted for " + (executionId ?? "null"));
             return key;
         }
-        internal void Hold(string executionId, ManualResetEventSlim release)
-        {
-            heldName = executionId;
-            heldRelease = release;
-        }
-        internal string[] Asked() { lock (gate) { return asked.ToArray(); } }
+        internal string[] Asked() { return asked.ToArray(); }
 
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            lock (gate)
-            {
-                DiscoverCalls = DiscoverCalls + 1;
-                asked.Add(executionId);
-            }
-            if (heldRelease != null && string.Equals(executionId, heldName, StringComparison.Ordinal))
-                heldRelease.Wait(HoldBound);
+            DiscoverCalls = DiscoverCalls + 1;
+            asked.Add(executionId);
             ActivationRead found;
-            string key;
             if (byName.TryGetValue(executionId, out found)) return found;
-            if (ScriptedKeys.TryGetValue(executionId, out key) && key != null && byName.TryGetValue(key, out found))
-                return found;
             return new ActivationRead(RecordReadStatus.Absent, RecordFault.Missing, null, null);
         }
         public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,

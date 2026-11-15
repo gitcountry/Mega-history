@@ -13,6 +13,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆               case-insensitive name without deleting inherited entries. A default overlay, null entry, empty
         //◆               or equals-bearing name, NUL in name or value, null value, or duplicate name fails
         //◆               ERROR_INVALID_PARAMETER before submission.
+        //◆ Invariant:    Create and CreateContained add DETACHED_PROCESS for a Detached console and no console flag
+        //◆               for Ordinary; any other console value fails ERROR_INVALID_PARAMETER before submission.
         //◆ Invariant:    Normal return closes temporary resources. After creation, an unreadable start time still
         //◆               yields Created with its exact retained handle. A fault before issuance is rethrown with the
         //◆               handle kept unclaimed for SettleUnissued. It does not kill or close that process.
