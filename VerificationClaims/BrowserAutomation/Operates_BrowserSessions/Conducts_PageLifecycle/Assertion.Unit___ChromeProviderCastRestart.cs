@@ -4,6 +4,8 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -36,11 +38,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const string LoadFired = "Page.loadEventFired";
         private const string Committed = "Page.frameNavigated";
         //◆ Invariant:    The cut of a Navigate whose document commits and then waits on a withheld image. It only
-        //◆               needs to outlast the commit and the image request, which the case checks.
+        //◆               needs to outlast the commit and the image's connection, which the case checks.
         private static readonly TimeSpan CommitBound = TimeSpan.FromSeconds(3);
-        //◆ Invariant:    Longer than any case. The case ends the hold itself by closing the image's server; the image
-        //◆               then fails, so its document's Load can fire.
-        private static readonly TimeSpan ImageHold = TimeSpan.FromMinutes(5);
 
         //◆ Scope:
         //◆   Covers:     A navigation refused by the server does not reach Load: no restart stop or start is sent,
@@ -142,70 +141,87 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Covers:     A Navigate whose document commits and then waits on one image the test withholds ends
-        //◆               without completing at its cut, and no Load has reached the driver. A Navigate to a fragment
-        //◆               of that document then starts: its Page.navigate passes the relay while no Load has, and it
-        //◆               has not returned. Only then does the test end the image's hold. The document's held Load
-        //◆               reaches the driver, the fragment Navigate completes, and the cast restarts exactly once:
-        //◆               one stop, one start and a frame of the restarted cast. The fragment requests no document of
-        //◆               its own.
+        //◆   Covers:     A Navigate whose document commits and then waits on one image ends without completing at
+        //◆               its cut, and no Load has reached the driver. The image's connection waits on a port that
+        //◆               never answers. A Navigate to a fragment of that document then starts: its Page.navigate
+        //◆               passes the relay while no Load has, and it has not returned. Only then does the test close
+        //◆               the image's port. The document's held Load reaches the driver, the fragment Navigate
+        //◆               completes, and the cast restarts exactly once: one stop, one start and a frame of the
+        //◆               restarted cast. The fragment requests no document of its own.
         //◆   Excludes:   Which navigation a Load belongs to. The provider counts the page's Loads; it does not
         //◆               attribute them.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the image on a listening port that never accepts, and end the hold by closing it.
+        //◇   Because:    Closing the port resets the waiting connection, so the image fails and its document's Load
+        //◇               can fire, with no server thread to join while the browser still holds the connection.
         [Fact]
         public void ChromeProvider_RestartsTheCastOnce_WhenAFragmentNavigateCompletesOnTheHeldLoadOfTheDocumentBeforeIt()
         {
             using (var server = new LoopbackHttpServer())
-            using (var images = new LoopbackHttpServer())
             {
-                images.Answer("/late.png", new LoopbackHttpAnswer(200, "late", "image/png", ImageHold));
-                server.Answer("/slow", new LoopbackHttpAnswer(200, SlowPageBody(images.Origin + "/late.png"),
-                    "text/html; charset=utf-8"));
-                RelayedCase((provider, clock, ingress, page, relay) =>
+                var unanswered = new TcpListener(IPAddress.Loopback, 0);
+                unanswered.Start();
+                try
                 {
-                    int navigations = relay.Sent(NavigateRequest);
-                    int commits = relay.Received(Committed);
-                    int loads = relay.Received(LoadFired);
-                    int starts = relay.Sent(StartCast);
-                    ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, server.Origin + "/slow",
-                        null, clock.Cut(CommitBound), CancellationToken.None);
-                    _output.WriteLine("the Navigate held by its image answered " + loading.Status + " "
-                        + loading.ProviderCode);
-                    Assert.NotEqual(ProviderOperationStatus.Completed, loading.Status);
-                    Assert.True(relay.Received(Committed) > commits, "the document did not commit within its"
-                        + " Navigate's cut: " + relay.Describe());
-                    commits = relay.Received(Committed);
-                    Assert.True(Requested(images, "/late.png") == 1, "the committed document asked for its image "
-                        + Requested(images, "/late.png") + " time(s) within its Navigate's cut, so its Load is not"
-                        + " held by that image: " + relay.Describe());
-                    Assert.Equal(loads, relay.Received(LoadFired));
-
-                    var fragment = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate,
-                        server.Origin + "/slow#settled", null, clock.Cut(Budget), CancellationToken.None));
-                    Assert.True(Within(() => relay.Sent(NavigateRequest) == navigations + 2), "the fragment"
-                        + " Navigate's Page.navigate never passed the relay: " + relay.Describe());
-                    Assert.Equal(loads, relay.Received(LoadFired));
-                    Assert.False(fragment.Finished, "the fragment Navigate returned before the document's Load");
-                    Assert.Equal(0, relay.Sent(StopCast));
-                    int released = ingress.Events().Length;
-                    images.Dispose();
-
-                    Assert.Equal(ProviderOperationStatus.Completed, fragment.Result().Status);
-                    Assert.True(Within(() => relay.Received(LoadFired) > loads), "no Load reached the driver after"
-                        + " the image's hold ended: " + relay.Describe());
-                    Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the"
-                        + " held Load: " + relay.Describe() + "; " + ingress.Describe());
-                    Assert.True(Within(() => ingress.Events().Skip(released).Any(each =>
-                        each.Kind == FrameEventKind.Frame && each.Restart > 0)), "no frame of the restarted cast"
-                        + " followed the held Load: " + ingress.Describe());
-                    Thread.Sleep(RepaintHold);
-                    Assert.Equal(1, relay.Sent(StopCast));
-                    Assert.Equal(starts + 1, relay.Sent(StartCast));
-                    Assert.Equal(commits, relay.Received(Committed));
-                    Assert.Equal(1, Requested(server, "/slow"));
-                    Assert.Equal(1, Requested(images, "/late.png"));
-                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
-                });
+                    string image = "http://127.0.0.1:" + ((IPEndPoint)unanswered.LocalEndpoint).Port.ToString(
+                        CultureInfo.InvariantCulture) + "/late.png";
+                    server.Answer("/slow", new LoopbackHttpAnswer(200, SlowPageBody(image),
+                        "text/html; charset=utf-8"));
+                    RelayedCase((provider, clock, ingress, page, relay) =>
+                        FragmentOnTheHeldLoad(server, unanswered, clock, ingress, page, relay));
+                }
+                finally
+                {
+                    unanswered.Stop();
+                }
             }
+        }
+
+        //◆ Invariant:    Each step of the order is seen on the wire before the next is taken: the commit and the
+        //◆               image's waiting connection, then the fragment's Page.navigate with no Load, then the port's
+        //◆               close.
+        private void FragmentOnTheHeldLoad(LoopbackHttpServer server, TcpListener unanswered, HookedSystemClock clock,
+            RecordingIngress ingress, IProviderPage page, DevToolsRelay relay)
+        {
+            int navigations = relay.Sent(NavigateRequest);
+            int commits = relay.Received(Committed);
+            int loads = relay.Received(LoadFired);
+            int starts = relay.Sent(StartCast);
+            ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, server.Origin + "/slow", null,
+                clock.Cut(CommitBound), CancellationToken.None);
+            _output.WriteLine("the Navigate held by its image answered " + loading.Status + " " + loading.ProviderCode);
+            Assert.NotEqual(ProviderOperationStatus.Completed, loading.Status);
+            Assert.True(relay.Received(Committed) > commits, "the document did not commit within its Navigate's cut: "
+                + relay.Describe());
+            commits = relay.Received(Committed);
+            Assert.True(unanswered.Pending(), "no connection for the committed document's image waited at its"
+                + " Navigate's cut, so its Load is not held by that image: " + relay.Describe());
+            Assert.Equal(loads, relay.Received(LoadFired));
+
+            var fragment = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate,
+                server.Origin + "/slow#settled", null, clock.Cut(Budget), CancellationToken.None));
+            Assert.True(Within(() => relay.Sent(NavigateRequest) == navigations + 2), "the fragment Navigate's"
+                + " Page.navigate never passed the relay: " + relay.Describe());
+            Assert.Equal(loads, relay.Received(LoadFired));
+            Assert.False(fragment.Finished, "the fragment Navigate returned before the document's Load");
+            Assert.Equal(0, relay.Sent(StopCast));
+            int released = ingress.Events().Length;
+            unanswered.Stop();
+
+            Assert.Equal(ProviderOperationStatus.Completed, fragment.Result().Status);
+            Assert.True(Within(() => relay.Received(LoadFired) > loads), "no Load reached the driver after the image's"
+                + " port closed: " + relay.Describe());
+            Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the held Load: "
+                + relay.Describe() + "; " + ingress.Describe());
+            Assert.True(Within(() => ingress.Events().Skip(released).Any(each =>
+                each.Kind == FrameEventKind.Frame && each.Restart > 0)), "no frame of the restarted cast followed the"
+                + " held Load: " + ingress.Describe());
+            Thread.Sleep(RepaintHold);
+            Assert.Equal(1, relay.Sent(StopCast));
+            Assert.Equal(starts + 1, relay.Sent(StartCast));
+            Assert.Equal(commits, relay.Received(Committed));
+            Assert.Equal(1, Requested(server, "/slow"));
+            Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
         }
 
         //◆ Scope:
