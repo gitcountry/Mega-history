@@ -1,5 +1,6 @@
 //◆ Scope: Checks the provider's one cast restart after a navigation settles with Load.
 using System;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -8,6 +9,7 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
 using Xunit;
@@ -28,6 +30,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const string StartCast = "Page.startScreencast";
         private static readonly int[] PageFill = { 0, 160, 0 };
         private static readonly int[] LoadingFill = { 200, 0, 0 };
+        private static readonly ExecutionBinding LifecycleBinding = new ExecutionBinding(new StorageRoot("root-1"),
+            "exec-1", "activation-1");
 
         //◆ Scope:
         //◆   Covers:     A navigation refused by the server does not reach Load: no restart stop or start is sent,
@@ -124,6 +128,49 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     navigation.Cancel();
                     ReleasedIntoOneRestart(ingress, relay, starts);
                 }
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The real lifecycle over the relayed provider. The relay withholds the stop reply of the
+        //◆               restart that follows the establishment's own Navigate, and EstablishSession returns
+        //◆               Established. The lifecycle's own Intervene then answers NothingOutstanding, and a later
+        //◆               authored command is refused as SessionClosed, so authored admission is closed. The late
+        //◆               successful reply still sends exactly one start to the open cast, a frame of the restarted
+        //◆               cast follows, nothing is reported, and the provider's ordinary retirement then drains it.
+        //◆   Excludes:   A close or retirement that lands while the restart is still in flight.
+        [Fact]
+        public void PageLifecycle_RestartsTheOpenCastOnce_WhenItsStopReplyArrivesAfterIntervene_AndRetirementDrains()
+        {
+            Relayed(relay => relay.HoldNextReply(StopCast), (provider, launcher, relayed, clock, ingress) =>
+            {
+                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                PageLifecycle pages = Lifecycle(provider, relayed, clock);
+                SessionAnswer established = pages.EstablishSession(new EstablishSessionRequest(LifecycleBinding, Scope,
+                    RepaintingPage(PageFill), Attempt("establish"), clock.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(SessionStatus.Established, established.Status);
+                DevToolsRelay relay = RelayOf(relayed);
+                Assert.True(Within(() => relay.Holding), "no restart stop was answered after the establishment's"
+                    + " Navigate: " + relay.Describe() + "; " + ingress.Describe());
+                int starts = relay.Sent(StartCast);
+
+                BrowserInterveneAnswer intervened = pages.Intervene(new BrowserInterveneRequest(LifecycleBinding,
+                    clock.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(BrowserInterveneStatus.NothingOutstanding, intervened.Status);
+                EffectFacts refused = pages.Perform(new PerformRequest(established.Session,
+                    CommandIntent.ActivateTarget, "#next", null, ImmutableArray<string>.Empty, Attempt("next"),
+                    TimeSpan.FromMilliseconds(100), clock.Cut(Budget), BrowserReadSelection.None),
+                    CancellationToken.None);
+                Assert.Equal(EffectStatus.Refused, refused.Status);
+                Assert.Equal(BrowserRefusal.SessionClosed, refused.Refusal);
+                Assert.True(relay.Holding, "the stop reply reached the driver before Intervene closed authored"
+                    + " admission: " + relay.Describe());
+
+                ReleasedIntoOneRestart(ingress, relay, starts);
+            }, (ingress, relay) =>
+            {
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
             });
         }
 
@@ -261,30 +308,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 || method == "Target.detachFromTarget" || method == "Browser.close";
         }
 
-        //◆ Invariant:    Retain the case's own failure if cleanup also fails. The retired check runs only after a
-        //◆               clean retirement.
+        //◆ Invariant:    Open the provider's page through the relay and subscribe it before the case runs.
         private void RelayedCase(Action<ChromeProvider, HookedSystemClock, RecordingIngress, IProviderPage,
             DevToolsRelay> body, Action<RecordingIngress, DevToolsRelay> retired = null)
         {
+            Relayed(null, (provider, launcher, relayed, clock, ingress) =>
+            {
+                IProviderPage page = Opened(provider, launcher);
+                DevToolsRelay relay = RelayOf(relayed);
+                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, clock.Cut(Budget),
+                    CancellationToken.None).Status);
+                AssertFrameForSession(ingress.AwaitFrame());
+                body(provider, clock, ingress, page, relay);
+            }, retired);
+        }
+
+        //◆ Invariant:    Retain the case's own failure if cleanup also fails. The retired check runs only after a
+        //◆               clean retirement.
+        private void Relayed(Action<DevToolsRelay> prepared, Action<ChromeProvider, JobLaunchedChrome, RelayedChrome,
+            HookedSystemClock, RecordingIngress> body, Action<RecordingIngress, DevToolsRelay> retired)
+        {
             Exception failure = null;
             var ingress = new RecordingIngress();
-            DevToolsRelay relay = null;
             using (var launcher = new JobLaunchedChrome())
-            using (var relayed = new RelayedChrome(launcher))
+            using (var relayed = new RelayedChrome(launcher, prepared))
             {
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(relayed, new ScriptedHostObservation(TimeProvider.System), ingress,
                     clock);
-                try
-                {
-                    IProviderPage page = Opened(provider, launcher);
-                    relay = relayed.Relay;
-                    Assert.True(relay != null, "Chrome wrote no DevTools port file, so the provider is not relayed");
-                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, clock.Cut(Budget),
-                        CancellationToken.None).Status);
-                    AssertFrameForSession(ingress.AwaitFrame());
-                    body(provider, clock, ingress, page, relay);
-                }
+                try { body(provider, launcher, relayed, clock, ingress); }
                 catch (Exception primary) { failure = primary; }
                 finally
                 {
@@ -293,11 +345,44 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
                 if (failure == null && retired != null)
                 {
-                    try { retired(ingress, relay); }
+                    try { retired(ingress, relayed.Relay); }
                     catch (Exception after) { failure = after; }
                 }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        private static DevToolsRelay RelayOf(RelayedChrome relayed)
+        {
+            DevToolsRelay relay = relayed.Relay;
+            Assert.True(relay != null, "Chrome wrote no DevTools port file, so the provider is not relayed");
+            return relay;
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compose the lifecycle's own owners around the relayed provider, as the lifecycle world
+        //◇               composes them around a scripted one, and retire through the provider's own owned path.
+        //◇   Because:    Intervene and authored admission belong to the lifecycle. The late reply and the drain
+        //◇               belong to the provider, whose retirement every relayed case already joins.
+        private static PageLifecycle Lifecycle(ChromeProvider provider, RelayedChrome relayed, HookedSystemClock clock)
+        {
+            var host = new ScriptedHostObservation(clock);
+            var operations = new OutstandingOperations(clock);
+            var table = new PageTable();
+            var losses = new BoundaryLosses();
+            var frames = new ScriptedFrameStream
+            {
+                Reading = new FrameSubscriptionReading(FrameSubscriptionStatus.Active, Bounds)
+            };
+            var cleanup = new BrowserRetirement(relayed, provider, operations, table, losses, host, clock);
+            return new PageLifecycle(host, frames, provider, new TextPatternMatch(), new ScriptedEffectAuthorization(),
+                operations, cleanup, table, losses, Terms(), clock);
+        }
+
+        private static EffectAttempt Attempt(string id)
+        {
+            return new EffectAttempt(new CommandReference(LifecycleBinding.ExecutionId, "adm-" + id, 1), id,
+                EffectReason.First, null);
         }
 
         private static Exception Joined(Exception first, Exception next)
