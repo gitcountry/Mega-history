@@ -843,8 +843,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Actor:      Provider
             //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
             //◆               main-document Load count advanced between this Navigate's snapshot before submission and
-            //◆               this admission after the SDK call completed, so the first frame after that Load comes
-            //◆               from a cast start of its own. The navigation's cut and token, an open cast and an open
+            //◆               this admission after the SDK call completed, so the restarted cast's first qualifying
+            //◆               frame gets the cadence point. The navigation's cut and token, an open cast and an open
             //◆               owner are checked before the stop. RequestStop closes authored browser operations, but a
             //◆               stop that succeeded, however late, still reserves the one restorative start while the
             //◆               cast is open, even after that authored gate closed; the navigation's token alone never
@@ -855,9 +855,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Invariant:    The navigation's outcome is settled before this runs, and nothing here waits. The stop,
             //◆               the start and their continuations stay owned in the provider's ledger until they settle,
             //◆               never in _unsettled, so no later Execute waits for them. The restart counts as acting
-            //◆               until its start settles, and retirement, Unsubscribe and Close all read that, so an
-            //◆               authored EndSession can wait for a restart in flight. A restart still in flight when the
-            //◆               next Navigate settles means that navigation gets no restart.
+            //◆               until its start settles, or until its stop fails or its start is withheld. Retirement,
+            //◆               Unsubscribe and Close all read that, so an authored EndSession can wait for a restart in
+            //◆               flight. A restart still in flight when the next Navigate settles means that navigation
+            //◆               gets no restart.
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Let a confirmed stop reserve its start after authored browser operations closed.
             //◇   Because:    The execution's closing pass calls Intervene before it stops capture sources, and it can
@@ -868,9 +869,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇               startScreencast. Playwright dispatches one connection's events and replies in arrival
             //◇               order, so every frame of the stopped cast has entered its callback before the stop
             //◇               reply completes the call. This is supported by the pinned driver's source and the
-            //◇               held-callback cases, not proven exhaustively. If it is false, a frame of the stopped
-            //◇               cast can take the restarted cast's first cadence point and the real first frame waits
-            //◇               for the next one; nothing worse follows.
+            //◇               held-callback cases, not proven exhaustively. If it is false, a delayed callback of the
+            //◇               stopped cast can read the new ordinal, even after a real new frame was buffered, and
+            //◇               replace that frame. Stale footage can then be selected, a usable new frame discarded, or
+            //◇               later usable footage delayed, with no one-point bound; a static page need not supply
+            //◇               another frame. It cannot replay an authored effect or bypass custody.
             private void RestartCast(int loadsBefore, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_owner.Admitted(cut, cancellation) != Ended.Completed) return;
