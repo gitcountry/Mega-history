@@ -210,6 +210,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ Invariant:    Retain the original assertion if owned cleanup also fails.
         private void WholeViewportCourse(bool changeFirst)
         {
+            if (Environment.GetEnvironmentVariable("MEGA_CT_TRACE_ORIGINAL") == "1")
+            {
+                string dir = CastTraceFiles.Root("original-" + (changeFirst ? "changed" : "default"));
+                Exception traced = TracedCourse(dir, "original", 1, changeFirst, true);
+                if (traced != null) ExceptionDispatchInfo.Capture(traced).Throw();
+                return;
+            }
             Exception failure = null;
             using (var launcher = new JobLaunchedChrome())
             {
@@ -230,27 +237,55 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
+        private CastTraceMarks _marks;
+
+        private const string PaintProbe = "JSON.stringify({timeOrigin:performance.timeOrigin,now:performance.now(),"
+            + "paint:performance.getEntriesByType('paint').map(function(e){return [e.name,e.startTime];}),"
+            + "nav:(function(){var n=performance.getEntriesByType('navigation')[0];return n?{start:n.startTime,"
+            + "responseEnd:n.responseEnd,domInteractive:n.domInteractive,dcl:n.domContentLoadedEventEnd,"
+            + "loadStart:n.loadEventStart,loadEnd:n.loadEventEnd,type:n.type}:null;})(),"
+            + "vis:document.visibilityState,hidden:document.hidden,inner:innerWidth+'x'+innerHeight,"
+            + "outer:outerWidth+'x'+outerHeight,dpr:devicePixelRatio,"
+            + "outerText:(document.getElementById('outer')||{}).textContent,"
+            + "state:(document.getElementById('state')||{}).textContent,urlLength:location.href.length})";
+
         private void WholeViewport(ChromeProvider provider, JobLaunchedChrome launcher, RecordingIngress ingress,
             bool changeFirst)
         {
+            CastTraceMarks marks = _marks;
+            if (marks != null) marks.Mark("open-begin");
             IProviderPage page = Opened(provider, launcher);
+            if (marks != null) marks.Mark("open-done");
             if (changeFirst) Assert.Equal(ProviderOperationStatus.Completed, page.Execute(
                 CommandIntent.ConfigureViewport, null, "800x500", Cut(Budget), CancellationToken.None).Status);
+            if (marks != null && changeFirst) marks.Mark("viewport-done");
             int height = changeFirst ? 500 : 600;
             Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget),
                 CancellationToken.None).Status);
+            if (marks != null) { marks.Mark("subscribe-done"); marks.Note("job-before-navigate", launcher.ProcessSnapshot()); marks.Mark("navigate-begin"); }
             Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
                 FiveMarkerPage(), null, Cut(Budget), CancellationToken.None).Status);
-            Painted(page, ingress, "white");
-            FrameEvent[] opening = Painted(page, ingress, "cyan");
+            if (marks != null) marks.Mark("navigate-done");
+            Painted(page, ingress, "white", marks);
+            if (marks != null)
+            {
+                marks.Note("job-after-white", launcher.ProcessSnapshot());
+                marks.Mark("probe-begin");
+                marks.Note("paint-probe", provider.TraceEvaluate(page, PaintProbe));
+                marks.Mark("probe-done");
+            }
+            FrameEvent[] opening = Painted(page, ingress, "cyan", marks);
             FrameEvent repaint = opening.Last();
             FrameEvent changed = null;
             if (!changeFirst)
             {
+                if (marks != null) marks.Mark("viewport2-begin");
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ConfigureViewport,
                     null, "800x500", Cut(Budget), CancellationToken.None).Status);
-                changed = Painted(page, ingress, "magenta").Last();
+                if (marks != null) marks.Mark("viewport2-done");
+                changed = Painted(page, ingress, "magenta", marks).Last();
             }
+            if (marks != null) marks.Mark("readers-begin");
             AssertWholeView(FirstPageFrame(page, opening), "W", 800, height, "first page frame, 800x"
                 + height.ToString(CultureInfo.InvariantCulture) + ", paint white");
             AssertWholeView(ReadMarkers(page, repaint), "C", 800, height, "last frame after the repaint, 800x"
@@ -384,13 +419,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◆ Invariant:    Paint the named state (a click on the fill after the first), witness it, wait until
         //◆               the cast settles and return every frame handed over so far.
-        private static FrameEvent[] Painted(IProviderPage page, RecordingIngress ingress, string state)
+        private static FrameEvent[] Painted(IProviderPage page, RecordingIngress ingress, string state,
+            CastTraceMarks marks = null)
         {
+            if (marks != null && state != "white") marks.Mark(state + "-click-begin");
             if (state != "white") Assert.Equal(ProviderOperationStatus.Completed, page.Execute(
                 CommandIntent.ActivateTarget, "#fill", null, Cut(Budget), CancellationToken.None).Status);
+            if (marks != null && state != "white") marks.Mark(state + "-click-done");
             Assert.True(Within(() => Actual(Read(page, BrowserReadKind.TextContent, "#state")) == state),
                 ingress.Describe());
+            if (marks != null) marks.Mark(state + "-witnessed");
             SettledCount(ingress);
+            if (marks != null) marks.Mark(state + "-settled");
             return ingress.Events().Where(each => each.Kind == FrameEventKind.Frame).ToArray();
         }
 
@@ -400,6 +440,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 MarkedView view = ReadMarkers(page, frames[at].Encoded);
                 _output.WriteLine("frame #" + (at + 1).ToString(CultureInfo.InvariantCulture) + ": " + view.Text);
+                if (_marks != null) _marks.Note("first-page-frame-read", "#" + (at + 1).ToString(CultureInfo.InvariantCulture) + " " + view.Text);
                 if (view.Background == "W" && view.Boxes[0][2] >= 0) return view;
             }
             Assert.True(false, "none of the first frames shows the page");

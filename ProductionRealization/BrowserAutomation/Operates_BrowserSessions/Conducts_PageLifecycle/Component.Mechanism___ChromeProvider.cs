@@ -770,6 +770,91 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
+        //◆ Scope:        Diagnostic cast trace for branch w/cast-trace-1115 only. Off unless TraceCast(true) is
+        //◆               called before Open. Entries append to memory; formatting happens only on read.
+        private volatile bool _castTraceOn;
+        private readonly object _castTraceGate = new object();
+        private readonly List<CastTraceEntry> _castTrace = new List<CastTraceEntry>();
+
+        private sealed class CastTraceEntry
+        {
+            internal string Kind;
+            internal long Tick;
+            internal string Text;
+            internal string Image;
+        }
+
+        internal void TraceCast(bool on)
+        {
+            _castTraceOn = on;
+        }
+
+        private bool CastTracing
+        {
+            get { return _castTraceOn; }
+        }
+
+        private long TraceTick()
+        {
+            return _time.GetTimestamp();
+        }
+
+        private void TraceAdd(string kind, long tick, string text, string image)
+        {
+            var entry = new CastTraceEntry { Kind = kind, Tick = tick, Text = text, Image = image };
+            lock (_castTraceGate) _castTrace.Add(entry);
+        }
+
+        private void TraceSettled(string kind, Task task)
+        {
+            if (task == null) return;
+            task.ContinueWith(done =>
+            {
+                long tick = _time.GetTimestamp();
+                string text = done.Status.ToString();
+                if (done.Exception != null)
+                {
+                    Exception inner = done.Exception.GetBaseException();
+                    text += " " + Describe(done.Exception) + ": " + inner.Message;
+                }
+                TraceAdd(kind, tick, text, null);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        internal string ReadCastTrace()
+        {
+            var text = new System.Text.StringBuilder();
+            lock (_castTraceGate)
+            {
+                int image = 0;
+                foreach (CastTraceEntry entry in _castTrace)
+                {
+                    text.Append(entry.Kind).Append('\t').Append(entry.Tick.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                        .Append(entry.Image == null ? "-" : "img" + (++image).ToString(CultureInfo.InvariantCulture)).Append('\t')
+                        .Append(entry.Text ?? "").Append('\n');
+                }
+            }
+            return text.ToString();
+        }
+
+        internal ImmutableArray<string> ReadCastTraceImages()
+        {
+            var images = ImmutableArray.CreateBuilder<string>();
+            lock (_castTraceGate)
+            {
+                foreach (CastTraceEntry entry in _castTrace)
+                    if (entry.Image != null) images.Add(entry.Image);
+            }
+            return images.ToImmutable();
+        }
+
+        internal string TraceEvaluate(IProviderPage page, string script)
+        {
+            var sdk = page as SdkPage;
+            if (sdk == null) return "no-sdk-page";
+            return sdk.TraceEvaluate(script);
+        }
+
         private static string Standing(Task task)
         {
             return task == null ? "none" : task.Status.ToString();

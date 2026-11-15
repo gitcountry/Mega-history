@@ -268,6 +268,44 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◆ Scope:        Diagnostic Job snapshot for branch w/cast-trace-1115: process totals and ids.
+        internal string ProcessSnapshot()
+        {
+            lock (_gate)
+            {
+                if (_job == IntPtr.Zero) return "no-job";
+                JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting;
+                if (!QueryInformationJobObject(_job, BasicAccountingInformation, out accounting, Marshal.SizeOf(typeof(JOBOBJECT_BASIC_ACCOUNTING_INFORMATION)), IntPtr.Zero)) return "accounting-failed";
+                const int slots = 256;
+                int size = 8 + slots * IntPtr.Size;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    var ids = new StringBuilder();
+                    if (QueryInformationJobObject(_job, BasicProcessIdList, buffer, size, IntPtr.Zero))
+                    {
+                        int listed = Marshal.ReadInt32(buffer, 4);
+                        for (int at = 0; at < listed && at < slots; at++)
+                        {
+                            if (at > 0) ids.Append(',');
+                            ids.Append(Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64().ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                    }
+                    else ids.Append("list-failed");
+                    return "total=" + accounting.TotalProcesses.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + " active=" + accounting.ActiveProcesses.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + " pids=" + ids.ToString();
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+        }
+
+        private const int BasicProcessIdList = 3;
+        [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "QueryInformationJobObject")] private static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, int length, IntPtr returnLength);
+
         //◆ Invariant:    Dispose’s kill-on-close is a safety net, not a successful test join. Closing an unreleased
         //◆               driver pin does not stop the SDK driver.
         public void Dispose()
