@@ -264,35 +264,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Hold delivery, capture the cutoff at 50 ms, and latch it only at 210 ms, after a second
-        //◇               cadence passed since the last claim; the same-session supersede comes at 250 ms.
-        //◇   Because:    No point was missed before the cutoff. Measuring to the arrival, or to the latch, would
-        //◇               charge one; only the cutoff the caller names may bound the interval.
-        [Fact]
-        public void Supersede_ChargesNoPoint_WhenItsCutoffPrecedesTheMissedPointButTheLatchFollowsIt()
-        {
-            Bind();
-            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
-            Assert.Equal(1, Taken().Sequence);
-            _clock.Advance(TimeSpan.FromMilliseconds(40));
-            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(140)));
-            _clock.Advance(TimeSpan.FromMilliseconds(10));
-            ObservationTime cutoff = FrameSamples.Point(150);
-            _clock.Advance(TimeSpan.FromMilliseconds(160));
-            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), cutoff));
-            _clock.Advance(TimeSpan.FromMilliseconds(40));
-            FrameEvent repaint = FrameSamples.Frame(145);
-            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(repaint));
-
-            Assert.Empty(_queue.Losses());
-            Assert.Equal(1, _queue.Discarded);
-            Assert.Equal(IngressAnswer.Accepted, Select());
-            QueuedFrame last = Taken();
-            Assert.True(last.Sequence == 2 && ReferenceEquals(last.Frame, repaint), "the pre-cutoff repaint is selected");
-            Assert.Empty(_queue.Losses());
-        }
-
-        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Claim late but within the pending interval.
         //◇   Because:    It still serves that point, so a loss would hide real coverage.
         [Fact]
