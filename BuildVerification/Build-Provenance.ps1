@@ -1,33 +1,46 @@
 # Small scratch-route binding helpers; source/evaluated compile facts are generated, never a maintained test map.
 $ErrorActionPreference = 'Stop'
-function Get-MegaHash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+function Get-MegaHash([string]$Path, [Collections.Generic.Dictionary[string,string]]$Hashes) {
+  $file = [IO.Path]::GetFullPath($Path)
+  [string]$digest = ''
+  if ($null -ne $Hashes -and $Hashes.TryGetValue($file, [ref]$digest)) { return $digest }
+  $stream = [IO.File]::OpenRead($file)
+  try {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+  }
+  finally { $stream.Dispose() }
+  if ($null -ne $Hashes) { $Hashes.Add($file, $digest) }
+  return $digest
+}
 # Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, is the one tool root every provenance
 # helper below reads; unset, the route is unchanged (the existing user-profile install).
 function Get-MegaDotnetRoot() { if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' } }
-function Get-MegaWorkspaceSnapshot([string]$Root) {
+function Get-MegaWorkspaceSnapshot([string]$Root, [Collections.Generic.Dictionary[string,string]]$Hashes) {
   $paths = @(Get-ChildItem -LiteralPath $Root -File | Where-Object { $_.Extension -in '.ps1','.psm1','.proj','.props','.targets','.json','.config' })
   foreach ($folder in 'ProductionRealization','VerificationClaims','ArchitectureChecks','BuildVerification') {
     $paths += @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File | Where-Object { $_.Extension -in '.cs','.csproj','.props','.targets','.json','.config','.ps1','.psm1' })
   }
   $map = [ordered]@{}
-  foreach ($path in @($paths | Sort-Object FullName -Unique)) { $map[$path.FullName] = Get-MegaHash $path.FullName }
+  foreach ($path in @($paths | Sort-Object FullName -Unique)) { $map[$path.FullName] = Get-MegaHash $path.FullName $Hashes }
   return $map
 }
-function Get-MegaRunArtifacts([string]$Root,[string]$Out) {
+function Get-MegaRunArtifacts([string]$Root, [string]$Out, [Collections.Generic.Dictionary[string,string]]$Hashes) {
   $map = [ordered]@{}
   foreach ($folder in 'bin','ArchitectureChecks','manifest') {
-    foreach ($path in @(Get-ChildItem -LiteralPath (Join-Path $Out $folder) -Recurse -File | Sort-Object FullName)) { $map[$path.FullName] = Get-MegaHash $path.FullName }
+    foreach ($path in @(Get-ChildItem -LiteralPath (Join-Path $Out $folder) -Recurse -File | Sort-Object FullName)) { $map[$path.FullName] = Get-MegaHash $path.FullName $Hashes }
   }
-  foreach ($name in 'inventory.json','links.json','edges.json','owed.json') { $path=Join-Path $Out $name; $map[$path]=Get-MegaHash $path }
+  foreach ($name in 'inventory.json','links.json','edges.json','owed.json') { $path=Join-Path $Out $name; $map[$path]=Get-MegaHash $path $Hashes }
   # These are the actual pinned route's executable roots, not permissions for arbitrary third-party code.
   $dotnet = Get-MegaDotnetRoot
-  $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe')
+  $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe') $Hashes
   $sdk = Join-Path $dotnet 'sdk\10.0.302'
-  foreach ($path in @(Get-ChildItem -LiteralPath $sdk -File | Where-Object { $_.Name -like '*test*' -or $_.Name -like 'Microsoft.TestPlatform*' })) { $map[$path.FullName]=Get-MegaHash $path.FullName }
+  foreach ($path in @(Get-ChildItem -LiteralPath $sdk -File | Where-Object { $_.Name -like '*test*' -or $_.Name -like 'Microsoft.TestPlatform*' })) { $map[$path.FullName]=Get-MegaHash $path.FullName $Hashes }
   # SDK route: the pinned SDK's own MSBuild and compiler, whose Roslyn the guard is compiled against and loads into.
-  foreach ($name in 'MSBuild.dll','Roslyn\bincore\csc.dll','Roslyn\bincore\Microsoft.CodeAnalysis.dll','Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll','Sdks\Microsoft.NET.Sdk\tools\net472\NuGet.Versioning.dll') { $path=Join-Path $sdk $name; $map[$path]=Get-MegaHash $path }
+  foreach ($name in 'MSBuild.dll','Roslyn\bincore\csc.dll','Roslyn\bincore\Microsoft.CodeAnalysis.dll','Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll','Sdks\Microsoft.NET.Sdk\tools\net472\NuGet.Versioning.dll') { $path=Join-Path $sdk $name; $map[$path]=Get-MegaHash $path $Hashes }
   foreach ($folder in @((Join-Path $sdk 'TestHostNetFramework'),(Join-Path $env:USERPROFILE '.nuget\packages\xunit.runner.visualstudio\2.8.2\build\net462'))) {
-    foreach ($path in @(Get-ChildItem -LiteralPath $folder -Recurse -File)) { $map[$path.FullName]=Get-MegaHash $path.FullName }
+    foreach ($path in @(Get-ChildItem -LiteralPath $folder -Recurse -File)) { $map[$path.FullName]=Get-MegaHash $path.FullName $Hashes }
   }
   return $map
 }
@@ -44,23 +57,28 @@ function Compare-MegaSnapshot($Expected,$Actual,[string]$Kind) {
   foreach($path in $seen) { if(-not $expectedMap.ContainsKey($path)) { $bad.Add("$Kind added: $path") } }
   return $bad.ToArray()
 }
-function Test-MegaCompileFacts([string]$Out) {
+function Test-MegaCompileFacts([string]$Out, [Collections.Generic.Dictionary[string,string]]$Hashes) {
   $bad=New-Object System.Collections.Generic.List[string]
-  # A fresh cache per invocation; never reuse across build/run boundaries or skip the post-run observation.
-  $hashes=New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+  # Share only one observation of each exact path. The before and after passes use different maps.
+  if ($null -eq $Hashes) { $Hashes = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal) }
   $facts=@(Get-ChildItem -LiteralPath (Join-Path $Out 'manifest') -Filter '*.inputs')
   $projects=@(Get-ChildItem -LiteralPath (Join-Path $Out 'manifest') -Filter '*.txt')
   if($facts.Count -ne $projects.Count -or -not $facts.Count) { $bad.Add('missing compiler-input provenance'); return $bad.ToArray() }
   foreach($fact in $facts) {
     foreach($line in @(Get-Content -LiteralPath $fact.FullName -Encoding UTF8 | Where-Object {$_})) {
       $parts=$line -split '\|',2
-      if($parts.Count -ne 2 -or -not(Test-Path -LiteralPath $parts[0])){$bad.Add("compile input missing: $($parts[0])");continue}
-      if(-not $hashes.ContainsKey($parts[0])){$hashes.Add($parts[0],(Get-MegaHash $parts[0]))}
-      if($hashes[$parts[0]] -ne $parts[1].ToLowerInvariant()) { $bad.Add("compile input no longer matches its build: $($parts[0])") }
+      if($parts.Count -ne 2 -or -not $parts[0]){$bad.Add("compile input missing: $($parts[0])");continue}
+      $path = [IO.Path]::GetFullPath($parts[0])
+      [string]$digest = ''
+      if (-not $Hashes.TryGetValue($path, [ref]$digest)) {
+        if(-not(Test-Path -LiteralPath $path)){$bad.Add("compile input missing: $($parts[0])");continue}
+        $digest = Get-MegaHash $path $Hashes
+      }
+      if($digest -ne $parts[1].ToLowerInvariant()) { $bad.Add("compile input no longer matches its build: $($parts[0])") }
     }
   }
   foreach($project in $projects) {
-    try { $null=Get-MegaPackageContext $project.FullName }
+    try { $null=Get-MegaPackageContext $project.FullName -Hashes $Hashes }
     catch { $bad.Add("package provenance: $($_.Exception.Message)") }
   }
   return $bad.ToArray()
@@ -71,9 +89,16 @@ function Test-MegaCompileFacts([string]$Out) {
 # references instead require an explicit evaluated pin and the actual restored compile/runtime asset provenance.
 # Package bytes are recorded at compilation and rechecked here for build consistency; that is not authenticity or proof
 # of a third-party package's effects. Dependency adoption, runtime loading and shipping remain owed by their owners.
-function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=$null) {
-  $lines=Get-Content -LiteralPath $Manifest -Encoding UTF8
-  $values={param($key) @($lines | Where-Object {$_.StartsWith($key+'=')} | ForEach-Object {$_.Substring($key.Length+1)})}
+function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=$null, [Collections.Generic.Dictionary[string,string]]$Hashes) {
+  $fields = [Collections.Generic.Dictionary[string,Collections.Generic.List[string]]]::new([StringComparer]::Ordinal)
+  foreach ($line in [IO.File]::ReadLines($Manifest, [Text.Encoding]::UTF8)) {
+    $separator = $line.IndexOf('=')
+    if ($separator -lt 1) { continue }
+    $key = $line.Substring(0, $separator)
+    if (-not $fields.ContainsKey($key)) { $fields[$key] = [Collections.Generic.List[string]]::new() }
+    $fields[$key].Add($line.Substring($separator + 1))
+  }
+  $values = { param($key) if ($fields.ContainsKey($key)) { $fields[$key] } }
   $single={param($key) $found=@(& $values $key); if($found.Count -ne 1){throw "missing or repeated $key in $Manifest"}; $found[0]}
   $project=& $single 'project'
   $output=& $single 'output'
@@ -97,7 +122,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   }
   $bound={param($path)
     $full=[IO.Path]::GetFullPath($path)
-    if(-not $inputHashes.ContainsKey($full) -or -not(Test-Path -LiteralPath $full) -or $inputHashes[$full] -ne (Get-MegaHash $full)){throw "restore/package input not bound to compilation: $full"}
+    if(-not $inputHashes.ContainsKey($full) -or -not(Test-Path -LiteralPath $full) -or $inputHashes[$full] -ne (Get-MegaHash $full $Hashes)){throw "restore/package input not bound to compilation: $full"}
     $inputHashes[$full]
   }
   $null=& $bound $project
@@ -225,7 +250,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
     $relative=if($parts[5]){$parts[5]}else{$parts[6]+[IO.Path]::GetFileName($parts[0])}
     $directory=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($output))
     $destination=[IO.Path]::GetFullPath((Join-Path $directory $relative))
-    if(-not $destination.StartsWith($directory+'\','OrdinalIgnoreCase') -or -not(Test-Path -LiteralPath $destination) -or (Get-MegaHash $destination) -ne $hash){throw "package runtime copy differs from its selected source: $destination"}
+    if(-not $destination.StartsWith($directory+'\','OrdinalIgnoreCase') -or -not(Test-Path -LiteralPath $destination) -or (Get-MegaHash $destination $Hashes) -ne $hash){throw "package runtime copy differs from its selected source: $destination"}
   }
   return [pscustomobject]@{Compile=$compile}
 }
