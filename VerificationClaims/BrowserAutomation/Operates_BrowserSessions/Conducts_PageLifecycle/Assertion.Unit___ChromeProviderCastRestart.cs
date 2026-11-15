@@ -372,6 +372,43 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     The restart's stop reply is withheld after Navigate returned Completed, and the page is
+        //◆               then unsubscribed. Unsubscribe's own detach ends the cast's session with that reply still
+        //◆               withheld, so the restart's stop is never answered. When Unsubscribe answers Done, with
+        //◆               nothing running, the restart has already reported the cast unconfirmed exactly once, and
+        //◆               the subscription has ended once. No start is sent.
+        //◆   Excludes:   A successful stop reply that reaches the driver before that detach, and a close that lands
+        //◆               while the restart's start is being submitted.
+        [Fact]
+        public void ChromeProvider_UnsubscribeJoinsARestartInFlight_AndItsUnansweredStopIsReportedOnce()
+        {
+            RelayedCase((provider, clock, ingress, page, relay) =>
+            {
+                int starts = relay.Sent(StartCast);
+                relay.HoldNextReply(StopCast);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                    RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
+                Assert.True(Within(() => relay.Holding), "no restart stop was answered: " + relay.Describe() + "; "
+                    + ingress.Describe());
+                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+
+                ProviderCloseOutcome unsubscribed = page.Unsubscribe(clock.Cut(Budget), CancellationToken.None);
+                Assert.Equal(ProviderStatus.Done, unsubscribed.Status);
+                Assert.Equal(0, unsubscribed.CallbacksStillRunning);
+                Assert.Equal("restart-stop-unconfirmed", AssertSingleUnconfirmedCast(ingress).DegradationStage);
+                Assert.Equal(1, ingress.Ends);
+                Assert.True(relay.Holding, "the restart's stop reply reached the driver: " + relay.Describe());
+                Thread.Sleep(RepaintHold);
+                Assert.Equal(starts, relay.Sent(StartCast));
+            }, (ingress, relay) =>
+            {
+                Assert.Equal("restart-stop-unconfirmed", AssertSingleUnconfirmedCast(ingress).DegradationStage);
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+            });
+        }
+
         //◆ Invariant:    Navigate, under the given token, returns Completed while its restart's stop reply is
         //◆               withheld, then the navigation's cut lapses and the next command completes, and the reply is
         //◆               still withheld after it.
