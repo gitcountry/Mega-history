@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private FactWriteAnswer[] _artifactAnswers;
         private FactWriteAnswer[] _closureAnswers;
         private bool _recordingAlreadyClosed;
+        private FactWriteAnswer _captureClosureAnswer;
         private TerminalBasis _acceptedTerminal;
         private FactWriteAnswer[] _progressAnswers;
         private ParticipantIdentity _activationHost;
@@ -48,6 +49,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal void ScriptArtifactAnswers(params FactWriteAnswer[] answers) { _artifactAnswers = answers; }
         internal void ScriptClosureAnswers(params FactWriteAnswer[] answers) { _closureAnswers = answers; }
         internal void ScriptRecordingAlreadyClosed() { _recordingAlreadyClosed = true; }
+
+        internal void ScriptCaptureClosureAnswer(FactWriteAnswer answer) { _captureClosureAnswer = answer; }
         internal void ScriptAcceptedTerminal(TerminalBasis basis) { _acceptedTerminal = basis; }
 
         internal void ScriptProgressAnswers(params FactWriteAnswer[] answers) { _progressAnswers = answers; }
@@ -74,6 +77,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             if (_artifactAnswers != null) course.ScriptArtifactAnswers(_artifactAnswers);
             if (_closureAnswers != null) course.ScriptClosureAnswers(_closureAnswers);
             if (_recordingAlreadyClosed) course.ScriptRecordingAlreadyClosed();
+            if (_captureClosureAnswer != null) course.ScriptCaptureClosureAnswer(_captureClosureAnswer);
             if (_acceptedTerminal != null) course.ScriptAcceptedTerminal(_acceptedTerminal);
             if (_progressAnswers != null) course.ScriptProgressAnswers(_progressAnswers);
             if (_activationHost != null) course.ScriptActivationHost(_activationHost);
@@ -499,6 +503,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal void ScriptRecordingAlreadyClosed() { _alreadyClosed = true; }
 
+        private FactWriteAnswer _captureClosureAnswer;
+
+        //◆ Scope:
+        //◆   Covers:     Answer a recovered capture closure with the one arranged answer, for a case that states
+        //◆               what the real Record answers it.
+        //◆   Excludes:   Judging the closure, which every other case leaves unreached.
+        internal void ScriptCaptureClosureAnswer(FactWriteAnswer answer) { _captureClosureAnswer = answer; }
+
         internal void ScriptAcceptedTerminal(TerminalBasis basis) { _acceptedTerminal = basis; }
 
         internal void ScriptProgressAnswers(params FactWriteAnswer[] answers)
@@ -741,7 +753,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         public FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
-        { throw Unreached("CloseRecoveredCapture"); }
+        {
+            if (_captureClosureAnswer == null) throw Unreached("CloseRecoveredCapture");
+            _appends.Add("capture-closed:" + (closure == null ? "none" : closure.Identity));
+            return _captureClosureAnswer;
+        }
 
         public FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
         {

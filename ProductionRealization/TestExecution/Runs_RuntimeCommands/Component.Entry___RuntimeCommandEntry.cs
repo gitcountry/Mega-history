@@ -97,6 +97,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 && string.Equals(publicationRoot, dataRootPath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(RuntimeDeployment.PublicationRootSetting + " must be distinct from "
                     + RuntimeDeployment.DataRootSetting);
+            if (producing) RequireProducingLength(RuntimeDeployment.DataRootSetting, dataRootPath,
+                RuntimeDeployment.MaximumProducingDataRootLength, "local video work");
+            if (producing) RequireProducingLength(RuntimeDeployment.PublicationRootSetting, publicationRoot,
+                RuntimeDeployment.MaximumProducingPublicationRootLength, "staged video publication");
             //◆ Invariant:    Admit standard process TEMP for every mode. The review stage and live browser profiles use
             //◆               it. Read modes leave the optional PublicationRoot read-only.
             string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true);
@@ -142,6 +146,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return null;
             }
             return answer.CanonicalPath;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Startup entry.
+        //◆   Do:         Refuse an admitted canonical root longer than its producing limit, counted without a
+        //◆               trailing separator. Name the setting, the limit and the observed length, never the path.
+        private static void RequireProducingLength(string settingName, string canonicalPath, int maximum,
+            string purpose)
+        {
+            int length = canonicalPath.TrimEnd('\\').Length;
+            if (length > maximum)
+                throw new ArgumentException(settingName + " must be at most "
+                    + maximum.ToString(CultureInfo.InvariantCulture) + " characters after normalization for "
+                    + purpose + " (got " + length.ToString(CultureInfo.InvariantCulture) + ")");
         }
 
         //◆ Invariant:    Derive the worker image from this program's admitted deployment directory. Refuse an
@@ -294,8 +312,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ Invariant:    Start a fresh OutputBudget cut immediately before Begin. It bounds rendering, readback and
-        //◆               publication independently of the read cut and is never reused for a second attempt.
+        //◆ Invariant:    Start a fresh OutputBudget cut immediately before Begin, once the branch's source work has
+        //◆               finished. It bounds rendering, readback and publication independently of the read cut and is
+        //◆               never reused for a second attempt.
         internal static MonotonicCut OutputCut(RuntimeDeployment deployment, TimeProvider time)
         {
             return new MonotonicCut(time.GetTimestamp(), deployment.OutputBudget);
@@ -377,18 +396,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionBinding binding;
             bool resolved = TryResolveBinding(root, deployment, selection.ExecutionId, selection.ActivationId,
                 readCut, out binding, out ActivationRead discovery);
-            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             if (!resolved)
             {
                 ExecutionBinding requested = new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
                 ReviewAnswer unavailable = new ReviewAnswer(ReviewStatusFor(discovery.Status), DiscoveryFault(discovery),
                     DiscoveryReason(discovery, "the execution's original binding could not be discovered at the physical data root"), null,
                     null, null, false);
+                root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time),
+                    CancellationToken.None);
                 root.Output.Overview(new OpenReviewRequest(requested, readCut), unavailable, 2);
                 return FinishOutput(root, 2);
             }
             OpenReviewRequest request = new OpenReviewRequest(binding, readCut);
             ReviewAnswer answer = root.Read.OpenReview(request, CancellationToken.None);
+            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             int exit = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial ? 0 : 2;
             root.Output.Overview(request, answer, exit);
             return FinishOutput(root, exit);
@@ -400,13 +421,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionBinding binding;
             bool resolved = TryResolveBinding(root, deployment, selection.ExecutionId, selection.ActivationId,
                 readCut, out binding, out ActivationRead discovery);
-            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             if (!resolved)
             {
                 ExecutionBinding requested = new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
                 ReviewSlice unavailable = new ReviewSlice(ReviewStatusFor(discovery.Status), DiscoveryFault(discovery),
                     DiscoveryReason(discovery, "the execution's original binding could not be discovered at the physical data root"), null,
                     selection.Filter, default, default, default, default, default, 0, null);
+                root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time),
+                    CancellationToken.None);
                 root.Output.Rows(new ReadReviewRequest(requested, selection.Filter, selection.MaximumItems,
                     selection.MaximumBytes, selection.After, readCut), unavailable, 2);
                 return FinishOutput(root, 2);
@@ -414,6 +436,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ReadReviewRequest request = new ReadReviewRequest(binding, selection.Filter, selection.MaximumItems,
                 selection.MaximumBytes, selection.After, readCut);
             ReviewSlice answer = root.Read.ReadReview(request, CancellationToken.None);
+            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             int exit = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial ? 0 : 2;
             root.Output.Rows(request, answer, exit);
             return FinishOutput(root, exit);
@@ -428,7 +451,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionBinding binding;
             bool resolved = TryResolveBinding(root, deployment, selection.ExecutionId, selection.ActivationId,
                 readCut, out binding, out ActivationRead discovery);
-            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             ExecutionBinding requested = resolved ? binding
                 : new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
             ReviewAnswer overview = resolved
@@ -442,6 +464,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     overview?.Fault ?? DiscoveryFault(discovery),
                     overview == null ? DiscoveryReason(discovery, "the execution's source could not be established") : overview.Reason,
                     null, default, default, null);
+                root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time),
+                    CancellationToken.None);
                 root.Output.Series(new ReadSeriesRequest(requested, null, selection.MaximumItems, selection.MaximumBytes,
                     selection.After, readCut), unavailable, 2);
                 return FinishOutput(root, 2);
@@ -449,6 +473,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ReadSeriesRequest request = new ReadSeriesRequest(binding, source, selection.MaximumItems,
                 selection.MaximumBytes, selection.After, readCut);
             SeriesAnswer answer = root.Read.ReadSeries(request, CancellationToken.None);
+            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             int exit = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial ? 0 : 2;
             root.Output.Series(request, answer, exit);
             return FinishOutput(root, exit);
@@ -460,7 +485,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ExecutionBinding binding;
             bool resolved = TryResolveBinding(root, deployment, selection.ExecutionId, selection.ActivationId,
                 readCut, out binding, out ActivationRead discovery);
-            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             ExecutionBinding requested = resolved ? binding
                 : new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
             ReviewAnswer overview = resolved
@@ -474,6 +498,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     overview?.Fault ?? DiscoveryFault(discovery),
                     overview == null ? DiscoveryReason(discovery, "the execution's source could not be established") : overview.Reason,
                     null, null, default, null);
+                root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time),
+                    CancellationToken.None);
                 root.Output.Failures(new ReadReviewFailureItemsRequest(requested, null, selection.MaximumItems,
                     selection.MaximumBytes, selection.After, readCut), unavailable, 2);
                 return FinishOutput(root, 2);
@@ -481,6 +507,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ReadReviewFailureItemsRequest request = new ReadReviewFailureItemsRequest(binding, source,
                 selection.MaximumItems, selection.MaximumBytes, selection.After, readCut);
             ReviewFailureItemsPage answer = root.Read.ReadFailureItems(request, CancellationToken.None);
+            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             int exit = answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial ? 0 : 2;
             root.Output.Failures(request, answer, exit);
             return FinishOutput(root, exit);
@@ -489,11 +516,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static int RunEvidence(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
             OperatorSelection selection, MonotonicCut readCut)
         {
-            MonotonicCut outputCut = OutputCut(deployment, time);
             ExecutionBinding binding;
             bool resolved = TryResolveBinding(root, deployment, selection.ExecutionId, selection.ActivationId,
                 readCut, out binding, out ActivationRead discovery);
-            root.Output.Begin(ViewName(selection.View), selection.Format, outputCut, CancellationToken.None);
             if (!resolved)
             {
                 ExecutionBinding requested = new ExecutionBinding(deployment.DataRoot, selection.ExecutionId, selection.ActivationId);
@@ -502,6 +527,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 ReviewEvidenceAnswer unavailable = new ReviewEvidenceAnswer(PayloadStatusFor(discovery.Status),
                     DiscoveryFault(discovery), default, null, selection.Offset, null,
                     DiscoveryReason(discovery, "the execution's original binding could not be discovered at the physical data root"));
+                root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time),
+                    CancellationToken.None);
                 root.Output.Evidence(new ReviewEvidenceRequest(requestedArtifact, selection.Offset,
                     selection.MaximumBytes, readCut), unavailable, selection.OutputPath, null, 2);
                 return FinishOutput(root, 2);
@@ -511,6 +538,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 selection.Representation, selection.QualificationRule, content);
             ReviewEvidenceRequest request = new ReviewEvidenceRequest(artifact, selection.Offset, selection.MaximumBytes, readCut);
             ReviewEvidenceAnswer answer = root.Read.ReadEvidence(request, CancellationToken.None);
+            MonotonicCut outputCut = OutputCut(deployment, time);
+            root.Output.Begin(ViewName(selection.View), selection.Format, outputCut, CancellationToken.None);
             int exit = answer.Status == PayloadReadStatus.Read ? 0 : 2;
             OutputWriteStatus? written = null;
             if (exit == 0 && selection.OutputPath != null)
@@ -582,7 +611,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     RequestedExecution requested = invocation.WaitSelection[at];
                     ExecutionBinding resolved;
                     bool found = TryResolveBinding(root, deployment, requested.ExecutionId, requested.ActivationId,
-                        OutputCut(deployment, time), out resolved, out _);
+                        new MonotonicCut(time.GetTimestamp(), deployment.ReadBudget), out resolved, out _);
                     selectionArray[at] = found ? resolved
                         : new ExecutionBinding(deployment.DataRoot, requested.ExecutionId, requested.ActivationId);
                 }

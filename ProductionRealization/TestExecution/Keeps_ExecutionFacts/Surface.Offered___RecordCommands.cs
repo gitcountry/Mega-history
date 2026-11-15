@@ -38,6 +38,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation);
         FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut, CancellationToken cancellation);
+        //◆ Precondition: A live handoff supplies no Evidence extent. Fault None asks Record to select the Evidence it
+        //◆               holds. Unestablished discloses an unestablished capture end and claims no capture closure.
+        //◆               Any other input is Refused with Invalid.
+        //◆ Invariant:    A new selection binds the held Evidence prefix only when its end is known and its flush
+        //◆               settled, and otherwise null with Unestablished. A busy Evidence slot writes nothing.
+        //◆ Invariant:    A retry answers from the accepted row, never from current Evidence. Caller-owned fields must
+        //◆               match, and a disclosure matches only a stored null with Unestablished.
         FactWriteAnswer BindHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation);
     }
 }

@@ -13,6 +13,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         internal const string DataRootSetting = "MEGA_DATA_ROOT";
         internal const string PublicationRootSetting = "MEGA_PUBLICATION_ROOT";
+        //◆ Precondition:
+        //◆   Requires:   In a producing mode the canonical DataRoot and PublicationRoot, counted without a trailing
+        //◆               separator, are at most these lengths. Read modes are not bound by them.
+        //◆   By:         Startup admission, which refuses a longer root before any producer work.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     WorkFiles path composition under the ordinary 259-character Windows file path limit.
+        //◇   Fact:       Local video scratch and output add 141 characters to DataRoot. Staged video publication adds
+        //◇               215 to PublicationRoot.
+        internal const int MaximumProducingDataRootLength = 118;
+        internal const int MaximumProducingPublicationRootLength = 44;
         //◆ Invariant:    TEMP parents report stages and live browser profiles. Owners delete only their own children.
         //◆               Encoder scratch stays on DataRoot's volume for no-replace publication. Read modes leave
         //◆               PublicationRoot optional and read-only.

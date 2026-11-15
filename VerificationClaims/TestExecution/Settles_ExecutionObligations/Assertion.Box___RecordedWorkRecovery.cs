@@ -28,8 +28,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆   Covers:     Observe independent recovery progress beside a held course, and exact sibling admission after a
     //◆               session-ended answer. Observe too the recovered handoff and the pass-boundary release of the
     //◆               origin's Commands writer, a retained media attempt crossing that reopen, and publication,
-    //◆               settlement and discharge of a record finalized before its first publication row. The torn
-    //◆               Evidence case checks repair against the exact accepted prefix and later release.
+    //◆               settlement and discharge of a record finalized before its first publication row, including
+    //◆               one whose retained video is published without a re-encode. The torn Evidence case checks
+    //◆               repair against the exact accepted prefix and later release.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
@@ -51,6 +52,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan ProgressBound = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(120);
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Windows MAX_PATH, Microsoft file-path limits.
+        //◇   Fact:       A full path has at most 259 characters without the long-path opt-in.
+        private const int MaximumPathCharacters = 259;
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Run A and B on separate threads and hold A's real recovery Open under a Windows oplock.
@@ -716,6 +721,123 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Removed(owned, Cleanup(null, new Task[0], null, producers));
         }
 
+        //◆ Scope:
+        //◆   Covers:     A recovery with no configured destination encodes, completes and finalizes one video job,
+        //◆               then a fresh recovery with a destination publishes that finalized pair and its retained
+        //◆               video payload byte for byte, settles, and settles again on a repeat pass, with no encode
+        //◆               or output verification requested of its media port. The repeat pass opens no Evidence
+        //◆               cursor, asks no assessment and adds no publication.
+        //◆   Excludes:   A real encode and a killed owner. The media answers are scripted known bytes.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Reach the finalized-but-unpublished state through the real recovery itself.
+        //◇   Because:    Only recovery finalizes, so a record finalized by its own passes is the state a later
+        //◇               worker meets; and its retained artifact, unlike a resource sample, is what publication
+        //◇               must stage from the Evidence fold.
+        //◆ Precondition: The staged payload path, the destination plus its stage, execution and video names,
+        //◆               fits the platform path limit the stage admits. The owned root is therefore a short name
+        //◆               directly under the temporary directory.
+        [Fact]
+        public void Recovery_PublishesTheRetainedVideoOfAFinalizedRecordWithoutReencoding_AndSettlesAgainOnARepeatPass()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "w" + Token().Substring(0, 6));
+            string rootPath = Path.Combine(owned, "o");
+            string destination = Path.Combine(owned, "p");
+            Directory.CreateDirectory(rootPath);
+            Directory.CreateDirectory(destination);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-payload-" + Token());
+            var producers = new List<IRecordControl>();
+            IRecovery finalizing = null;
+            IRecovery publishing = null;
+            bool finalizingRetired = false;
+            bool publishingRetired = false;
+            try
+            {
+                ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers);
+                var encoding = new EndsOneAttemptThenEncodes();
+                finalizing = Worker(root, rootPath, null, encoding);
+                ReconcileAnswer encoded = finalizing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(encoded.Status == ReconcileStatus.Pending,
+                    "the encoding pass answered " + encoded.Status + ": " + encoded.Reason);
+                Assert.Single(encoding.Asked);
+                ReconcileAnswer sealedOnly = finalizing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(sealedOnly.Status == ReconcileStatus.Pending
+                    && sealedOnly.Pending.Contains(ReconcilePending.PublicationOwed),
+                    "the finalizing pass answered " + sealedOnly.Status + ": " + sealedOnly.Reason);
+                Assert.Equal(ReconcileStatus.Settled, finalizing.Retire(Cut(), CancellationToken.None).Status);
+                finalizingRetired = true;
+
+                //◆ Invariant:    The arranged record is finalized over its retained video and holds no publication.
+                SourceRead before = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.NotNull(before.Finalized);
+                Assert.NotNull(before.FinalizedCommands);
+                Assert.Empty(PublicationsOf(record, root, binding));
+                QualifiedArtifact artifact = Assert.Single(ArtifactsOf(record, root, binding));
+                Assert.Equal(Bound(KnownBytes).Sha256, artifact.Content.Sha256);
+                string execution = binding.ExecutionId.ToLowerInvariant();
+                string staged = Path.Combine(destination, ".staging-" + execution, execution,
+                    artifact.RelativePath.Replace('/', '\\'));
+                Assert.True(staged.Length <= MaximumPathCharacters, "this host's temporary directory makes the"
+                    + " staged payload path " + staged.Length + " characters, beyond the platform limit");
+
+                var media = new EndsOneAttemptThenEncodes();
+                var assessor = new AssessedCompleteness();
+                CountedEvidenceOpens read;
+                publishing = Worker(root, rootPath, destination, media, assessor, out read);
+                ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(published.Status == ReconcileStatus.Settled,
+                    "the publishing pass answered " + published.Status + ": " + published.Reason);
+                string payload = Path.Combine(destination, binding.ExecutionId.ToLowerInvariant(),
+                    artifact.RelativePath.Replace('/', '\\'));
+                Assert.True(File.Exists(payload), "the retained video was not published at " + payload);
+                Assert.Equal<byte>(KnownBytes, File.ReadAllBytes(payload));
+                PublicationFact[] facts = PublicationsOf(record, root, binding);
+                Assert.Equal(2, facts.Length);
+                foreach (PublicationFact pair in facts)
+                {
+                    Assert.Equal(PublicationStanding.Verified, pair.Standing);
+                    Assert.Equal(before.FinalizedCommands.End, pair.Commands.End);
+                    Assert.Equal(before.Finalized.Evidence.End, pair.Evidence.End);
+                    Assert.Equal(before.Finalized.Evidence.ChainDigest, pair.Evidence.ChainDigest);
+                }
+                //◆ Invariant:    The publishing pass itself folded Evidence and was assessed, so both counts are live.
+                int opened = read.Opened;
+                int assessed = assessor.Asked;
+                Assert.True(opened > 0 && assessed > 0, "the publishing pass opened " + opened
+                    + " Evidence cursors and asked " + assessed + " assessments");
+
+                ReconcileAnswer again = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(again.Status == ReconcileStatus.Settled,
+                    "the repeat pass answered " + again.Status + ": " + again.Reason);
+                Assert.True(again.NativeCustodyOwed);
+                Assert.Equal(opened, read.Opened);
+                Assert.Equal(assessed, assessor.Asked);
+                Assert.Equal(2, PublicationsOf(record, root, binding).Length);
+                Assert.Empty(media.Asked);
+                Assert.Equal(0, media.Verifications);
+                SourceRead after = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(before.Finalized.Identity, after.Finalized.Identity);
+                Assert.Equal(before.Finalized.Evidence.End, after.Evidence.End);
+                Assert.Equal(before.Finalized.Evidence.ChainDigest, after.Evidence.ChainDigest);
+                Assert.Equal(ReconcileStatus.Settled, publishing.Retire(Cut(), CancellationToken.None).Status);
+                publishingRetired = true;
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], publishingRetired ? null : publishing,
+                    new List<IRecordControl>());
+                owed.AddRange(Cleanup(null, new Task[0], finalizingRetired ? null : finalizing, producers));
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Release the held open, join both passes, then retire recovery and close each producer course.
@@ -796,14 +918,102 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return worker.Recovery;
         }
 
+        //◆ Scope:
+        //◆   Covers:     The established-assessment composition with the supplied media port and this worker's
+        //◆               own fixed identity, which a pass needs to name a media attempt. A null destination
+        //◆               leaves publication unconfigured.
+        //◆   Excludes:   Real encoding beyond what the supplied media port answers, qualification, native video and
+        //◆               qualification retirement, and host readings, which stay unstarted or unestablished.
+        private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
+            IVideoProcessing media)
+        {
+            CountedEvidenceOpens read;
+            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), out read);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The supplied-media composition with the supplied assessor, over the real Record read
+        //◆               counted at its Evidence opens, so a case can observe the cursors and assessments its
+        //◆               passes ask for.
+        //◆   Excludes:   Everything the supplied-media overload already excludes. No production hook is added.
+        private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
+            IVideoProcessing media, AssessedCompleteness assessor, out CountedEvidenceOpens read)
+        {
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            read = new CountedEvidenceOpens(facts.Read);
+            var options = new WorkerOptions(root, rootPath, 16, destination, TimeProvider.System);
+            WorkerObligationsOffer worker = ExecutionObligationsBox.CreateWorker(options, facts.Courses, read,
+                facts.Outcome, CaptureBox.CreateWindowUnion(),
+                CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
+                new UnstartedVideoRetirement(), new UnstartedQualification(),
+                new UnstartedQualificationRetirement(), assessor,
+                new OwnedSelf(), new NoHostReading());
+            Assert.NotNull(worker.Recovery);
+            return worker.Recovery;
+        }
+
+        //◆ Invariant:    Forward every call to the real Record read unchanged. Only count each Evidence open asked.
+        private sealed class CountedEvidenceOpens : IRecordRead
+        {
+            private readonly IRecordRead _inner;
+
+            internal CountedEvidenceOpens(IRecordRead inner)
+            {
+                _inner = inner;
+            }
+
+            internal int Opened { get; private set; }
+
+            public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.DiscoverActivation(root, executionId, cut, cancellation);
+            }
+
+            public ActivationRead ReadActivation(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.ReadActivation(readRoot, binding, cut, cancellation);
+            }
+
+            public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
+                CancellationToken cancellation)
+            {
+                return _inner.ReadSources(readRoot, binding, cut, cancellation);
+            }
+
+            public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
+                MonotonicCut cut, CancellationToken cancellation)
+            {
+                return _inner.ReadReleasedHandoff(binding, commands, cut, cancellation);
+            }
+
+            public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix,
+                out ICommandFactReader reader, MonotonicCut cut, CancellationToken cancellation)
+            {
+                return _inner.OpenCommands(readRoot, prefix, out reader, cut, cancellation);
+            }
+
+            public RecordReadStatus OpenEvidence(StorageRoot readRoot, RecordPrefix prefix,
+                out IEvidenceFactReader reader, out RecordFault fault, out ReaderCloseAnswer close,
+                MonotonicCut cut, CancellationToken cancellation)
+            {
+                Opened++;
+                return _inner.OpenEvidence(readRoot, prefix, out reader, out fault, out close, cut, cancellation);
+            }
+        }
+
         //◆ BoundInference:
         //◆   From:       Established with Owed completeness.
         //◆   Warrants:   The assessor’s own scan and probe facts were established, so a pass may reach its
         //◆               materialization gate. Materialization remains owed.
         private sealed class AssessedCompleteness : IEvidenceCompleteness
         {
+            internal int Asked { get; private set; }
+
             public CompletenessAssessment Assess(CompletenessFacts facts)
             {
+                Asked++;
                 return new CompletenessAssessment(EvidenceCompleteness.Owed,
                     ImmutableArray<CoverageItem>.Empty, true);
             }
@@ -993,6 +1203,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Committed("finalize", producer.Work.Finalize(new FinalizedFact("final-crash-window", basis,
                 sources.Evidence, EvidenceCompleteness.Owed, ObservedEffect.Unknown, Observed(90000000L)),
                 Cut(), CancellationToken.None));
+            RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
+            Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                "the producer did not release both streams: " + closed.Fault);
+            return producer;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Build, through the public Record offers alone, an owner that latched its own terminal,
+        //◆               accepted one window, closed its capture over it and departed before any job.
+        //◆   Excludes:   Recording closure, handoff, jobs and fault injection.
+        private static ExecutionFactsOffer DepartedAfterTerminal(StorageRoot root, ExecutionBinding binding,
+            List<IRecordControl> producers)
+        {
+            ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+            producers.Add(producer.Control);
+            RecordOpenAnswer opened = producer.Control.Open(binding, RecordOpenPurpose.Live, Cut(),
+                CancellationToken.None);
+            Assert.True(opened.Status == RecordOpenStatus.Opened, "the producer's open answered " + opened.Status);
+            Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
+            Committed("lifecycle", producer.Commands.RecordLifecycle(BoundaryCause(),
+                new TerminalProposal(TerminalOutcome.Failed, 1L, Observed(70000000L),
+                    new TerminalBasis(BasisKind.Lifecycle, Cause)), Cut(), CancellationToken.None));
+            Committed("window", producer.Capture.RecordWindow(Window(WindowId, 100L, 600L), Cut(),
+                CancellationToken.None));
+            Committed("close capture", producer.Capture.CloseCapture(new CaptureClosure("cc-payload", 1L,
+                Observed(700L), CaptureClosureReason.Deadline, ImmutableArray.Create(WindowId),
+                ImmutableArray<string>.Empty, ImmutableArray<string>.Empty), Cut(), CancellationToken.None));
             RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
             Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
                 "the producer did not release both streams: " + closed.Fault);

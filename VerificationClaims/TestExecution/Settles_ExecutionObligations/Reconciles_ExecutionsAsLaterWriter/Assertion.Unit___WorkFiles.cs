@@ -1,5 +1,6 @@
 //◆ Scope: Checks native payload staging, output verification, no-replace publication and selective cleanup.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
@@ -607,6 +608,78 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     The shipping video paths at the producing root limits. A 64-character execution ID under a
+        //◆               118-character root gets a real scratch and published output, and under a distinct
+        //◆               44-character destination a real staged video and published namespace. One more character
+        //◆               on either root establishes no locator, directory or payload.
+        //◆   Excludes:   The encoder. A direct write at the issued locator stands in for its output.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Expect the scratch, local output and staged video at exactly 259 characters.
+        //◇   Because:    They add 141, 141 and 215 characters to their roots, so 118 and 44 are the longest roots
+        //◇               whose files stay inside the platform bound. A shorter specimen ID would test another bound.
+        [Fact]
+        public void WorkFiles_CreatesTheShippingVideoPaths_AtRootsOf118And44_AndNothingOneCharacterBeyond()
+        {
+            using (var root = new OwnedWorkRoot())
+            {
+                string data = AtLength(root.CreateRootOfLength(118), 118);
+                string beyond = AtLength(root.CreateRootOfLength(119), 119);
+                string destination = AtLength(root.CreateDestinationOfLength(44), 44);
+                string far = AtLength(root.CreateDestinationOfLength(45), 45);
+                string execution = ExecutionIdentity.BindInvocation(new StorageRoot(data), "invocation-limits")
+                    .ExecutionId.ToLowerInvariant();
+                Assert.Equal(64, execution.Length);
+                ActivationSnapshot activation = root.ActivationFor(data, execution);
+                var files = new WorkFiles(new StorageRoot(data), TimeProvider.System);
+                string leaf = Leaf("job-7", "attempt-3");
+
+                string scratch = files.VideoScratch(activation, Job("job-7"), "attempt-3", Healthy(),
+                    CancellationToken.None);
+                Assert.Equal(Path.Combine(data, execution, ".video", leaf), scratch);
+                Assert.Equal(259, scratch.Length);
+                byte[] bytes = Pattern(4096);
+                File.WriteAllBytes(scratch, bytes);
+                var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
+                OutputPublicationAnswer output = files.PublishNoReplace(activation, Job("job-7"), "attempt-3",
+                    new VerifiedVideoCandidate(scratch, accepted), Healthy(), CancellationToken.None);
+                Assert.Equal(OutputPublicationStanding.Published, output.Standing);
+                Assert.Equal(Relative("job-7", "attempt-3"), output.RelativePath);
+                string local = Path.Combine(data, execution, "videos", leaf);
+                Assert.Equal(259, local.Length);
+                Assert.Equal(bytes, File.ReadAllBytes(local));
+
+                QualifiedArtifact video = Payload(output.RelativePath, accepted, VideoRules.Mp4V1RuleId);
+                StorageRoot stage = files.PublicationStage(activation, destination);
+                Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(activation, video, stage,
+                    Healthy(), CancellationToken.None).Standing);
+                string staged = Path.Combine(stage.Identity, execution, "videos", leaf);
+                Assert.Equal(259, staged.Length);
+                Assert.Equal(bytes, File.ReadAllBytes(staged));
+                Assert.Equal(OutputPublicationStanding.Published, files.PublishStagedNamespace(activation, stage,
+                    destination, Healthy(), CancellationToken.None).Standing);
+                Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(destination, execution, "videos", leaf)));
+
+                Assert.Null(new WorkFiles(new StorageRoot(beyond), TimeProvider.System).VideoScratch(
+                    root.ActivationFor(beyond, execution), Job("job-7"), "attempt-3", Healthy(),
+                    CancellationToken.None));
+                Assert.False(Directory.Exists(Path.Combine(beyond, execution)));
+                StorageRoot farStage = files.PublicationStage(activation, far);
+                OutputPublicationAnswer refused = files.CopyRetainedArtifact(activation, video, farStage, Healthy(),
+                    CancellationToken.None);
+                Assert.Equal(OutputPublicationStanding.Refused, refused.Standing);
+                Assert.False(Directory.Exists(farStage.Identity), "a 45-character destination established a stage");
+                Assert.Equal(bytes, File.ReadAllBytes(local));
+            }
+        }
+
+        //◆ Invariant:    The decisive root length is asserted on the canonical text, not taken from the arrangement.
+        private static string AtLength(string rootPath, int length)
+        {
+            Assert.Equal(length, Path.GetFullPath(rootPath).TrimEnd('\\').Length);
+            return rootPath;
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Discard the partial copied file before retry.
         //◇   Because:    A stale file would make a healthy retry appear to collide with itself.
@@ -1020,8 +1093,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private sealed class OwnedWorkRoot : IDisposable
         {
             private const string Prefix = "workfiles-";
+            private const string DestinationPrefix = "wf";
             private const string ExecutionId = "exec-01";
             private readonly string _output;
+            private readonly List<string> _destinations = new List<string>();
             private bool _disposed;
 
             internal OwnedWorkRoot()
@@ -1136,6 +1211,33 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 return Snapshot(new StorageRoot(rootPath));
             }
 
+            internal ActivationSnapshot ActivationFor(string rootPath, string executionId)
+            {
+                return Snapshot(new StorageRoot(rootPath), executionId);
+            }
+
+            //◆ Precondition:
+            //◆   Requires:   Process TEMP leaves room for a fresh leaf at the requested full length.
+            //◆   By:         Fail the arrangement instead of shortening the destination.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Create a destination directly under process TEMP, owned and removed by this case.
+            //◇   Because:    This case tree is too deep for a 44-character destination under an ordinary profile TEMP.
+            internal string CreateDestinationOfLength(int length)
+            {
+                string temp = TempParent();
+                int pad = length - temp.Length - 1 - DestinationPrefix.Length;
+                if (pad < 1)
+                    throw new InvalidOperationException("process TEMP leaves no " + length + "-character destination: "
+                        + temp);
+                string leaf = (Guid.NewGuid().ToString("N") + new string('p', pad)).Substring(0, pad);
+                string destination = System.IO.Path.Combine(temp, DestinationPrefix + leaf);
+                if (Directory.Exists(destination) || File.Exists(destination))
+                    throw new InvalidOperationException("the fresh destination already exists: " + destination);
+                Directory.CreateDirectory(destination);
+                _destinations.Add(destination);
+                return destination;
+            }
+
             private static string Write(string file, byte[] bytes)
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
@@ -1145,7 +1247,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             private static ActivationSnapshot Snapshot(StorageRoot root)
             {
-                return new ActivationSnapshot(new ExecutionBinding(root, ExecutionId, "activation-01"),
+                return Snapshot(root, ExecutionId);
+            }
+
+            private static ActivationSnapshot Snapshot(StorageRoot root, string executionId)
+            {
+                return new ActivationSnapshot(new ExecutionBinding(root, executionId, "activation-01"),
                     "invocation-01", null, null, null, null, null, null, null, 1, "meaning-digest");
             }
 
@@ -1156,6 +1263,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             public void Dispose()
             {
                 if (_disposed) return;
+                foreach (string destination in _destinations)
+                    Remove(destination, TempParent(), DestinationPrefix);
                 Remove(Sibling);
                 Remove(MissingPath);
                 Remove(Path);
@@ -1164,9 +1273,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             private void Remove(string directory)
             {
-                if (!string.Equals(System.IO.Path.GetDirectoryName(directory), _output,
+                Remove(directory, _output, Prefix);
+            }
+
+            private static void Remove(string directory, string parent, string prefix)
+            {
+                if (!string.Equals(System.IO.Path.GetDirectoryName(directory), parent,
                         StringComparison.OrdinalIgnoreCase)
-                    || !System.IO.Path.GetFileName(directory).StartsWith(Prefix, StringComparison.Ordinal))
+                    || !System.IO.Path.GetFileName(directory).StartsWith(prefix, StringComparison.Ordinal))
                     throw new InvalidOperationException("refusing to remove a directory outside the owned boundary: "
                         + directory);
                 if (!Directory.Exists(directory)) return;
@@ -1192,10 +1306,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◇               deleting the shared TEMP parent would race another case.
             private static string IsolatedOutput()
             {
-                string temp = System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()).TrimEnd('\\');
-                string owned = System.IO.Path.Combine(temp, Prefix + "cases");
+                string owned = System.IO.Path.Combine(TempParent(), Prefix + "cases");
                 Directory.CreateDirectory(owned);
                 return owned;
+            }
+
+            private static string TempParent()
+            {
+                return System.IO.Path.GetFullPath(System.IO.Path.GetTempPath()).TrimEnd('\\');
             }
         }
     }

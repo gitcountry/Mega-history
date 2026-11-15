@@ -33,10 +33,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private int _evidenceAppends;
         private int _flushes;
         private int _evidenceFlushes;
+        private int _evidenceOpens;
         private IRecordControl _closeDuringAppend;
         private RecordStream _closeDuringAppendStream;
         private RecordCloseAnswer _closeDuringAppendAnswer;
         private Action _duringNextClose;
+        private Action _duringNextAppend;
+        private RecordStream _duringNextAppendStream;
+        private bool _openReadFaultOwed;
+        private RecordStream _openReadFaultStream;
         private bool _expireAfterAppendOwed;
         private RecordStream _expireAfterAppendStream;
         private bool _expireNextSubmission;
@@ -86,6 +91,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal int EvidenceFlushes { get { return _evidenceFlushes; } }
 
+        //◆ Invariant:    Count every Evidence open request, writer or read-only, before it is forwarded or refused.
+        internal int EvidenceOpens { get { return _evidenceOpens; } }
+
         //◆ Invariant:    The reentrant close runs inside the next named stream append, while the protocol still owns
         //◆               the slot.
         internal void CloseDuringNextAppend(IRecordControl control, RecordStream stream)
@@ -99,6 +107,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         public FileOpenAnswer Open(ExecutionBinding binding, RecordStream stream, RecordOpenPurpose purpose,
             bool createMissing, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
+            if (stream == RecordStream.Evidence) _evidenceOpens++;
             IRecordFile inner;
             FileOpenAnswer answer = _actual.Open(binding, stream, purpose, createMissing, cut, cancellation,
                 out inner);
@@ -106,9 +115,34 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return answer;
         }
 
+        //◆ Invariant:    Refuse the next read-only open of the named stream with IoFailure without forwarding it. The
+        //◆               other stream and every writer handle stay real.
+        internal void FaultNextOpenRead(RecordStream stream)
+        {
+            _openReadFaultOwed = true;
+            _openReadFaultStream = stream;
+        }
+
+        internal bool OpenReadFaultOwed { get { return _openReadFaultOwed; } }
+
+        //◆ Invariant:    The overlap runs inside the next named stream append, while the protocol still owns that
+        //◆               stream's slot.
+        internal void RunDuringNextAppend(RecordStream stream, Action overlap)
+        {
+            _duringNextAppend = overlap;
+            _duringNextAppendStream = stream;
+        }
+
         public FileOpenAnswer OpenRead(StorageRoot readRoot, ExecutionBinding binding, RecordStream stream,
             bool excludeWriters, MonotonicCut cut, CancellationToken cancellation, out IRecordFile file)
         {
+            if (stream == RecordStream.Evidence) _evidenceOpens++;
+            if (_openReadFaultOwed && stream == _openReadFaultStream)
+            {
+                _openReadFaultOwed = false;
+                file = null;
+                return new FileOpenAnswer(FileIoStanding.Failed, RecordFault.IoFailure, -1);
+            }
             IRecordFile inner;
             FileOpenAnswer answer = _actual.OpenRead(readRoot, binding, stream, excludeWriters, cut, cancellation,
                 out inner);
@@ -206,6 +240,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return true;
         }
 
+        private void RunOverlapDuringAppend(RecordStream stream)
+        {
+            Action overlap = _duringNextAppend;
+            if (overlap == null || stream != _duringNextAppendStream) return;
+            _duringNextAppend = null;
+            overlap();
+        }
+
         private void RunCloseDuringAppend(RecordStream stream, MonotonicCut cut, CancellationToken cancellation)
         {
             IRecordControl control = _closeDuringAppend;
@@ -244,6 +286,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 CancellationToken cancellation)
             {
                 _owner.RunCloseDuringAppend(_stream, cut, cancellation);
+                _owner.RunOverlapDuringAppend(_stream);
                 if (_owner.TakeExpiry(_stream))
                     return new FileWriteAnswer(FileIoStanding.Expired, RecordFault.None, -1, false);
                 _owner.CountAppend(_stream);

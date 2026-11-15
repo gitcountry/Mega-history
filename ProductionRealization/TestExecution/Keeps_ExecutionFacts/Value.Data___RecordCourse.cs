@@ -66,15 +66,23 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public FactWriteAnswer(
             FactWriteStatus status,
             RecordFault fault,
-            RecordPrefix prefix)
+            RecordPrefix prefix,
+            TerminalSnapshot terminal = null)
         {
             Status = status;
             Fault = fault;
             Prefix = prefix;
+            Terminal = terminal;
         }
         public FactWriteStatus Status { get; }
         public RecordFault Fault { get; }
         public RecordPrefix Prefix { get; }
+        //◆ BoundInference:
+        //◆   From:       Terminal on a Committed or Existing lifecycle write, live or recovered.
+        //◆   Warrants:   The course's first latched terminal, durable at this answer and possibly proposed by an
+        //◆               earlier write rather than this one. Null there means none is latched.
+        //◆   LeavesOpen: The latch behind any other answer or write kind. Those carry none.
+        public TerminalSnapshot Terminal { get; }
     }
 
     public sealed class RecordOpenAnswer

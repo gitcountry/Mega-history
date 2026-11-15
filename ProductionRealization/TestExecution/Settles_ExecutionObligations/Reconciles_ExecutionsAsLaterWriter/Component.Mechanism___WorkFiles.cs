@@ -60,7 +60,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _time = time;
         }
 
-        //◆ Precondition: The owned root may be at most 118 characters for the production scratch shape.
+        //◆ Precondition:
+        //◆   Requires:   The owned root may be at most 118 characters for the production scratch shape.
+        //◆   By:         The runtime's startup admission of a producing deployment.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Check the composed locator and parent before submitting.
         //◇   Because:    The scratch name adds 141 characters to the root. Refuse an overlong path here before it
