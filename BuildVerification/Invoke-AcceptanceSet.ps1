@@ -5,6 +5,8 @@
 #   -BuildName out-X -Set <set> -Plan            every invocation the set would make, from its own listing only; runs nothing.
 #                                                For release it also reconciles the whole schedule against the whole listing
 #   -BuildName out-X -Set <set> -TempRoot <short existing folder> [-RunPrefix <fresh>] [-Unit Mega.Tests.<path>]
+# Exit: 0 every claim of the set stands (or list or a plan printed); 1 a stopped claim, a refusal or a coverage gap;
+#       2 release only: the local part stands and the campaign Facts are pending, so release is not green.
 # Coordination with other work on the same machine (a shared browser slot, a quiet window) stays with whoever calls this.
 param(
   [ValidateSet('list', 'unit', 'managed', 'browser', 'product', 'timing', 'long-capture', 'campaigns', 'release')]
@@ -58,16 +60,22 @@ $Rows = @(
   @{ Set = 'product'; Tag = 'P6-recover'; Assembly = $PG; Timeout = 1800; Console = '437'; Classes = @('RecoverAcceptedEvidenceProductTest') }
   @{ Set = 'product'; Tag = 'P7-concurrent'; Assembly = $PG; Timeout = 1800; Console = '437'; Classes = @('ConcurrentRunnerIsolationProductTest') }
   @{ Set = 'product'; Tag = 'P8-runnerconsole'; Assembly = $PG; Timeout = 1200; Console = '437'; Classes = @('RunnerConsoleProductTest') }
-  # Timing evidence: real encodes beside a successor (P5b), and the cost and deadline Facts, each alone. Q3, the four-runner
-  # Fact, keeps its longer estate budget. The class's one long Fact is named apart in long-capture.
+  # Timing evidence: real encodes beside a successor (P5b); the four-runner Fact apart for its longer estate budget (Q3); the
+  # rest of EvidenceCostComparisonProductTest in one invocation (the estate's Q1, Q2 and the Q4 deadline pair; each of those
+  # runs had 900 s, their runner time sums to 181.2 s), so a Fact added to the class later joins it. The class's one long
+  # Fact is named apart in long-capture.
   @{ Set = 'timing'; Tag = 'P5b-successor'; Assembly = $PG; Timeout = 1500; Console = '437'; Classes = @('LiveSuccessorEncodingCompletionProductTest') }
-  @{ Set = 'timing'; Tag = 'cost'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('EvidenceCostComparisonProductTest'); Each = $true
-     LongerFor = @{ 'FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention' = 1800 } }
+  @{ Set = 'timing'; Tag = 'Q3-fourrunners'; Assembly = $PG; Timeout = 1800; Console = '437'
+     Fact = 'EvidenceCostComparisonProductTest.FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention' }
+  @{ Set = 'timing'; Tag = 'cost'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('EvidenceCostComparisonProductTest') }
   @{ Set = 'long-capture'; Tag = 'Q7-longcapture'; Assembly = $PG; Timeout = 3600; Console = '437'
      Fact = 'EvidenceCostComparisonProductTest.LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows' }
-  # Driven by the Jenkins campaign route against a stage, not by this script: their Facts stay pending until those receipts exist.
-  @{ Set = 'campaigns'; Tag = 'jenkins'; Assembly = $PG; Classes = @('JenkinsCourseProductTest'); Print = $true }
-  @{ Set = 'campaigns'; Tag = 'giga'; Assembly = $PG; Classes = @('GigaWalkingCourseProductTest'); Print = $true }
+  # Driven by the Jenkins campaign route, not by this script: their Facts stay pending until those receipts exist. Route is
+  # printed as is, with {0} the build and {1} the P5b receipt.
+  @{ Set = 'campaigns'; Tag = 'jenkins'; Assembly = $PG; Classes = @('JenkinsCourseProductTest'); Print = $true
+     Route = 'LocalHttp course, on a stage: Stage-ShippingFolders.ps1 -BuildName {0} -StageRoot <short fresh> -EncoderEvidence {1}, with the unrelated-failure control, which its owner keeps outside this repository' }
+  @{ Set = 'campaigns'; Tag = 'giga'; Assembly = $PG; Classes = @('GigaWalkingCourseProductTest'); Print = $true
+     Route = 'Giga course, no stage: the verified whole build {0} and the external GIGA checkout at its pinned commit (-GigaRoot)' }
 )
 $NoRest = @($PG)
 # Managed assemblies with no process, console, file, clock or priority use (the estate's parallel-safe list): one invocation
@@ -96,9 +104,10 @@ $NotRun = @(
   @{ Assembly = $PG; Fact = 'NextTestReleaseProductTest.NextTestRelease_LatchesChannelLossAndKeepsGateClosed_WhenRunnerChannelLostWhileStoreCallHoldsLifecycleSlot'
      Reason = 'owed: its body is still the NotImplementedException sentinel, as the build''s owed.json TestFacts shows' })
 $Order = @('managed', 'browser', 'product', 'timing', 'long-capture', 'campaigns')
-# Measured times: receipts of estate-b36e90ca and staged-gates-b36e90ca (build out-w3c-b36e90ca, 2026-11-15), old binding
-# cost included (each invocation then re-hashed the whole build twice). Wall and runner (vstest) seconds are each receipt's own.
-$Basis = 'receipts of build out-w3c-b36e90ca, 2026-11-15, old binding cost included'
+# Measured times, the one source for them: a baseline from receipts of estate-b36e90ca and staged-gates-b36e90ca on the old
+# build out-w3c-b36e90ca (2026-11-15), old binding cost included (each invocation then re-hashed the whole build twice). Wall
+# and runner (vstest) seconds are each receipt's own. Replace them from the next candidate's receipts.
+$Basis = 'baseline from receipts of the old build out-w3c-b36e90ca, 2026-11-15, old binding cost included; to be replaced from the next candidate''s receipts'
 $SetInfo = [ordered]@{
   'unit'         = @{ Covers = 'the test assembly you name (-Unit Mega.Tests.<path of the edited unit>), split and set up as in the full schedule'
                       Measured = 'one assembly alone: wall 66.9 to 95.1 s, of it runner 1.2 to 29.1 s (28 receipts)'
@@ -112,16 +121,16 @@ $SetInfo = [ordered]@{
   'product'      = @{ Covers = 'the ProductGoals groups P3, P1, P2, P4a, P4b, P5a, P6, P7, P8 through the shipping entries, one invocation each, console 437'
                       Measured = '9 receipts: wall 1654.8 s, runner 1051.2 s; longest P3 475.0 s (its longest Facts are fixture-entry cases through a real live host)'
                       When = 'a shipping entry or what crosses units through it: runtime commands, fixture entry and table rows, runner integration, next-test release, recovery, Review reads, evidence obligations and footage, Invoke-JenkinsEvidence.ps1' }
-  'timing'       = @{ Covers = 'P5b (real encodes beside a successor execution) and each cost and deadline Fact of EvidenceCostComparisonProductTest but Q7, each alone with a 15 s machine sample; quiet machine'
-                      Measured = 'P5b 436.2 s (runner 369.5 s); the cost and deadline Facts 568.0 s in 4 receipts (runner 300.0 s), now 5 invocations, one per Fact'
+  'timing'       = @{ Covers = 'P5b (real encodes beside a successor execution), the four-runner Fact, and the other cost and deadline Facts of EvidenceCostComparisonProductTest but Q7 together; each invocation alone after a 15 s machine sample; quiet machine'
+                      Measured = 'P5b 436.2 s (runner 369.5 s); the cost and deadline Facts 568.0 s in 4 receipts (runner 300.0 s), now 2 invocations: the four-runner Fact 185.9 s, the rest not yet measured together'
                       When = 'encoding, encode admission or priority, Record hand-over to a successor, capture and frame buffering cost, execution deadlines, concurrent runners' }
   'long-capture' = @{ Covers = 'Q7, the one long physical capture Fact, alone with a 15 s machine sample; quiet machine'
                       Measured = 'one receipt: wall 1302.0 s, runner 1234.6 s; its subject is a capture of that length'
                       When = 'the frame buffer, eviction or spool, the capture lifecycle, Record growth over a long execution; and every release' }
-  'campaigns'    = @{ Covers = 'JenkinsCourseProductTest and GigaWalkingCourseProductTest through the Jenkins campaign route on a stage, with the unrelated-failure control; not run here: it names their pending Facts and the route'
+  'campaigns'    = @{ Covers = 'JenkinsCourseProductTest (LocalHttp course on a stage, with the unrelated-failure control) and GigaWalkingCourseProductTest (Giga course on the verified whole build and the external GIGA checkout); not run here: it names their pending Facts and each route'
                       Measured = 'stage write 14.8 s, verify 3.2 s, prove 2.9 s; controllers LocalHttp 390.7 s, control 156.9 s, GIGA 366.2 s, each configured with ServeSeconds 120 (staged-gates-b36e90ca logs)'
                       When = 'the Jenkins scripts, Stage-ShippingFolders.ps1, Initialize-GigaJenkinsDemo.ps1, the shipping layout or the GIGA course; and every release' }
-  'release'      = @{ Covers = 'all of the above in this order, after reconciling the whole listing; never green on its own: it ends naming the campaign Facts still pending'
+  'release'      = @{ Covers = 'all of the above in this order, after reconciling the whole listing; never green on its own: it ends naming the campaign Facts still pending (exit 2)'
                       Measured = 'the sum of the sets above'
                       When = 'a release candidate only' }
 }
@@ -131,22 +140,26 @@ $root = Split-Path $PSScriptRoot -Parent
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $acceptance = Join-Path $PSScriptRoot 'Invoke-Acceptance.ps1'
 . (Join-Path $PSScriptRoot 'Compare-CaseIdentity.ps1')
-$script:Listing = @{}
+# Assembly, class and Fact identities are ordinal, as authored C# and Compare-CaseIdentity.ps1 have them: every map keyed by
+# one is an ordinal dictionary and every comparison of one is case-sensitive (-ceq, -ccontains), in a plan and a run alike.
+# Set names, tags and run names are labels and stay as PowerShell compares them.
+function OrdinalMap { return ,(New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)) }
+$script:Listing = OrdinalMap
 $script:ExitOf = @{}
 
 # Refusals go to the host, not the output stream, so they show even from inside a function whose output is collected.
 function Stop-Set([string]$Message) { Write-Host "REFUSED $Message"; exit 1 }
 function ClassOf([string]$Assembly, [string]$FactId) { $c = $FactId.Substring(0, $FactId.LastIndexOf('.')); $c.Substring($Assembly.Length + 1) }
-function RowsOf([string]$Assembly) { @($Rows | Where-Object { $_.Assembly -eq $Assembly }) }
+function RowsOf([string]$Assembly) { @($Rows | Where-Object { $_.Assembly -ceq $Assembly }) }
 function NamedClasses([string]$Assembly) { @(RowsOf $Assembly | ForEach-Object { @($_.Classes) } | Where-Object { $_ }) }
 function CarvedFacts([string]$Assembly) {
-  @(@(RowsOf $Assembly | Where-Object { $_.Fact }) + @($NotRun | Where-Object { $_.Assembly -eq $Assembly }) | ForEach-Object { "$Assembly.$($_.Fact)" })
+  @(@(RowsOf $Assembly | Where-Object { $_.Fact }) + @($NotRun | Where-Object { $_.Assembly -ceq $Assembly }) | ForEach-Object { "$Assembly.$($_.Fact)" })
 }
 # The row that takes the rest of an assembly: its own explicit one, else managed whole; none for ProductGoals.
 function RestRow([string]$Assembly) {
   $own = @(RowsOf $Assembly | Where-Object { -not $_.Classes -and -not $_.Fact })
   if ($own.Count) { return $own[0] }
-  if ($NoRest -contains $Assembly) { return $null }
+  if ($NoRest -ccontains $Assembly) { return $null }
   $t = if ($ManagedLonger.ContainsKey($Assembly)) { $ManagedLonger[$Assembly] } else { $ManagedTimeout }
   return @{ Set = 'managed'; Assembly = $Assembly; Timeout = $t; Console = 'asis'; Implicit = $true }
 }
@@ -158,9 +171,9 @@ foreach ($r in $Rows) {
   if ($tags.ContainsKey($r.Tag)) { Stop-Set "table tag $($r.Tag) is used twice" }
   $tags[$r.Tag] = 1
 }
-foreach ($a in @($Rows | ForEach-Object { $_.Assembly } | Sort-Object -Unique)) {
+foreach ($a in @($Rows | ForEach-Object { $_.Assembly } | Sort-Object -Unique -CaseSensitive)) {
   if (@(RowsOf $a | Where-Object { -not $_.Classes -and -not $_.Fact }).Count -gt 1) { Stop-Set "$a has two rest rows" }
-  foreach ($f in @(CarvedFacts $a)) { if ((NamedClasses $a) -notcontains (ClassOf $a $f)) { Stop-Set "$f is carved out of a class no row names" } }
+  foreach ($f in @(CarvedFacts $a)) { if ((NamedClasses $a) -cnotcontains (ClassOf $a $f)) { Stop-Set "$f is carved out of a class no row names" } }
 }
 
 if ($Set -eq 'list') {
@@ -182,7 +195,7 @@ $out = Join-Path $root $BuildName
 $bin = [IO.Path]::GetFullPath((Join-Path $out 'bin')) + '\'
 if (-not (Test-Path -LiteralPath (Join-Path $out 'inventory.json'))) { Stop-Set "no build inventory in $out" }
 $TestAssemblies = @((Get-Content -LiteralPath (Join-Path $out 'inventory.json') -Raw -Encoding UTF8 | ConvertFrom-Json).Projects |
-  Where-Object { $_.Role -like 'Test.*' } | ForEach-Object { $_.Assembly } | Sort-Object -Unique)
+  Where-Object { $_.Role -like 'Test.*' } | ForEach-Object { $_.Assembly } | Sort-Object -Unique -CaseSensitive)
 # The exact output each compiled assembly's manifest names, as Invoke-Acceptance.ps1 resolves it.
 $OutputOf = @{}
 foreach ($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt')) {
@@ -218,10 +231,10 @@ function FactsOf([string]$Assembly) {
   try { $l = Get-Content -LiteralPath "$stem.json" -Raw | ConvertFrom-Json } catch { Stop-Set "listing of $Assembly is not JSON: $stem.json" }
   if ($null -eq $l -or $l.facts -isnot [array] -or $l.theories -isnot [array]) { Stop-Set "listing of $Assembly is not a facts and theories object: $stem.json" }
   if ($l.theories.Count) { Stop-Set "theories are not supported by Invoke-Acceptance.ps1: $($l.theories -join ', ')" }
-  $seen = @{}
+  $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
   foreach ($f in $l.facts) {
     if ($f -isnot [string] -or -not $f.StartsWith("$Assembly.", [StringComparison]::Ordinal)) { Stop-Set "listed Fact is outside ${Assembly}: $f" }
-    if ($seen.ContainsKey($f)) { Stop-Set "listed Fact twice: $f" }; $seen[$f] = 1
+    if (-not $seen.Add($f)) { Stop-Set "listed Fact twice: $f" }
   }
   $script:Listing[$Assembly] = @($l.facts)
   return $script:Listing[$Assembly]
@@ -231,7 +244,7 @@ function FactsOf([string]$Assembly) {
 function NewInvocation($Row, [string]$Tag, [string[]]$Assemblies) {
   [ordered]@{ Set = $Row.Set; Run = "$RunPrefix-$Tag"; Assemblies = $Assemblies; ExcludeClasses = @(); Cases = @(); Parallel = $false
               Timeout = $Row.Timeout; Console = $Row.Console; Sample = ($Row.Set -eq 'timing' -or $Row.Set -eq 'long-capture')
-              Print = [bool]$Row.Print; Facts = $null }
+              Print = [bool]$Row.Print; Route = $Row.Route; Facts = $null }
 }
 function Expand($Row, [string]$Tag) {
   $a = $Row.Assembly
@@ -239,28 +252,23 @@ function Expand($Row, [string]$Tag) {
   if (-not $Row.Classes) {
     $i = NewInvocation $Row $Tag @($a)
     $i.ExcludeClasses = @(NamedClasses $a | ForEach-Object { "$a.$_" })
-    if ($script:Listing.ContainsKey($a)) { $i.Facts = @(FactsOf $a | Where-Object { $i.ExcludeClasses -notcontains ("$a." + (ClassOf $a $_)) }) }
+    if ($script:Listing.ContainsKey($a)) { $i.Facts = @(FactsOf $a | Where-Object { $i.ExcludeClasses -cnotcontains ("$a." + (ClassOf $a $_)) }) }
     return $i
   }
   $all = @(FactsOf $a); $carved = @(CarvedFacts $a)
-  $inClasses = @($all | Where-Object { $Row.Classes -contains (ClassOf $a $_) })
+  $inClasses = @($all | Where-Object { $Row.Classes -ccontains (ClassOf $a $_) })
   foreach ($c in $Row.Classes) {
-    if (-not @($inClasses | Where-Object { (ClassOf $a $_) -eq $c }).Count) { Stop-Set "row $($Row.Tag) names $a.$c, which this build does not list" }
+    if (-not @($inClasses | Where-Object { (ClassOf $a $_) -ceq $c }).Count) { Stop-Set "row $($Row.Tag) names $a.$c, which this build does not list" }
   }
-  $mine = @($inClasses | Where-Object { $carved -notcontains $_ })
+  $mine = @($inClasses | Where-Object { $carved -cnotcontains $_ })
   if ($Row.Each) {
     $k = 0
-    foreach ($f in @($mine | Sort-Object)) {
-      $k++; $i = NewInvocation $Row "$Tag$k" @($a); $i.Cases = @($f); $i.Facts = @($f)
-      $method = $f.Substring($f.LastIndexOf('.') + 1)
-      if ($Row.LongerFor -and $Row.LongerFor.ContainsKey($method)) { $i.Timeout = $Row.LongerFor[$method] }
-      $i
-    }
+    foreach ($f in @($mine | Sort-Object -CaseSensitive)) { $k++; $i = NewInvocation $Row "$Tag$k" @($a); $i.Cases = @($f); $i.Facts = @($f); $i }
     return
   }
   $i = NewInvocation $Row $Tag @($a); $i.Facts = $mine
   if ($Row.ByExclusion -and $mine.Count -eq $inClasses.Count) {
-    $i.ExcludeClasses = @($all | ForEach-Object { ClassOf $a $_ } | Sort-Object -Unique | Where-Object { $Row.Classes -notcontains $_ } | ForEach-Object { "$a.$_" })
+    $i.ExcludeClasses = @($all | ForEach-Object { ClassOf $a $_ } | Sort-Object -Unique -CaseSensitive | Where-Object { $Row.Classes -cnotcontains $_ } | ForEach-Object { "$a.$_" })
   } else { $i.Cases = $mine }
   return $i
 }
@@ -271,7 +279,7 @@ function Invocations([string]$Name) {
     foreach ($a in $TestAssemblies) {
       $rest = RestRow $a
       if (-not $rest -or $rest.Set -ne 'managed') { continue }
-      if ($Pure -contains $a -and -not @(NamedClasses $a).Count) { $batch += $a } else { $alone += $a }
+      if ($Pure -ccontains $a -and -not @(NamedClasses $a).Count) { $batch += $a } else { $alone += $a }
     }
     if ($batch.Count) {
       $i = NewInvocation @{ Set = 'managed'; Timeout = $ManagedTimeout; Console = 'asis' } 'pure' $batch; $i.Parallel = $true
@@ -291,17 +299,17 @@ function Invocations([string]$Name) {
 # them or is on the not-run list; a Fact in none, or in two, is named.
 function Test-Coverage($All) {
   $bad = New-Object System.Collections.Generic.List[string]
-  $by = @{}
+  $by = OrdinalMap
   foreach ($i in $All) { foreach ($f in @($i.Facts)) { if (-not $by.ContainsKey($f)) { $by[$f] = @() }; $by[$f] += $i.Run } }
   foreach ($n in $NotRun) { $f = "$($n.Assembly).$($n.Fact)"; if (-not $by.ContainsKey($f)) { $by[$f] = @() }; $by[$f] += 'not-run' }
-  $listed = @{}; $total = 0
+  $listed = OrdinalMap; $total = 0
   foreach ($a in $TestAssemblies) { foreach ($f in @(FactsOf $a)) { $listed[$f] = 1; $total++ } }
-  foreach ($f in @($listed.Keys | Sort-Object)) {
+  foreach ($f in @($listed.Keys | Sort-Object -CaseSensitive)) {
     if (-not $by.ContainsKey($f)) { $bad.Add("unassigned: $f") }
     elseif ($by[$f].Count -gt 1) { $bad.Add("assigned twice ($($by[$f] -join ', ')): $f") }
   }
-  foreach ($f in @($by.Keys | Sort-Object)) { if (-not $listed.ContainsKey($f)) { $bad.Add("named by $($by[$f] -join ', ') but not listed by this build: $f") } }
-  foreach ($r in $Rows) { if ($TestAssemblies -notcontains $r.Assembly) { $bad.Add("row $($r.Tag) names $($r.Assembly), which this build does not list") } }
+  foreach ($f in @($by.Keys | Sort-Object -CaseSensitive)) { if (-not $listed.ContainsKey($f)) { $bad.Add("named by $($by[$f] -join ', ') but not listed by this build: $f") } }
+  foreach ($r in $Rows) { if ($TestAssemblies -cnotcontains $r.Assembly) { $bad.Add("row $($r.Tag) names $($r.Assembly), which this build does not list") } }
   $owed = @((Get-Content -LiteralPath (Join-Path $out 'owed.json') -Raw -Encoding UTF8 | ConvertFrom-Json).TestFacts | ForEach-Object { [string]$_.owed })
   foreach ($n in $NotRun) {
     $f = "$($n.Assembly).$($n.Fact)"
@@ -318,16 +326,17 @@ function Format-Invocation($i) {
   return $text
 }
 
-# The campaign Facts are pending, never passed, until their own campaign receipts exist; the route is documented once, in the
-# guide's Jenkins section.
+# The campaign Facts are pending, never passed, until their own campaign receipts exist. Each row's course is named; the
+# procedure is documented once, in the guide's Jenkins section.
 function Write-Pending($Printed, [string]$EncoderReceipt) {
   if (-not $EncoderReceipt) { $EncoderReceipt = '<the receipt of timing''s P5b run>' }
   Write-Output 'campaigns: not run by this script. Pending until their own campaign receipts exist:'
-  foreach ($i in $Printed) { foreach ($f in @($i.Facts)) { Write-Output "  PENDING $f" } }
-  Write-Output "  route: Guide.Procedure___ChangeProofAndReview.md, 'Jenkins course: LocalHttp vs Giga', on a stage written by"
-  Write-Output "  Stage-ShippingFolders.ps1 -BuildName $BuildName -StageRoot <short fresh> -EncoderEvidence $EncoderReceipt."
-  Write-Output '  Needs Java, the pinned Jenkins war, the pinned GIGA checkout, port 127.0.0.1:4179, console 437, and the'
-  Write-Output '  unrelated-failure control, which its owner keeps outside this repository.'
+  foreach ($i in $Printed) {
+    foreach ($f in @($i.Facts)) { Write-Output "  PENDING $f" }
+    Write-Output ('    by the ' + ($i.Route -f $BuildName, $EncoderReceipt))
+  }
+  Write-Output "  route: Guide.Procedure___ChangeProofAndReview.md, 'Jenkins course: LocalHttp vs Giga': New-JenkinsCampaignConfig.ps1"
+  Write-Output '  -Course LocalHttp or Giga, then Invoke-JenkinsCampaignController.ps1; needs Java, the pinned Jenkins war and port 127.0.0.1:4179.'
 }
 
 # Custody, not a gate: timing and long-capture receipts are the timing evidence, so whoever reads their numbers needs the
@@ -390,8 +399,8 @@ if ($Set -eq 'release') {
   $cover = Test-Coverage $schedule
 } elseif ($Set -eq 'unit') {
   if (-not $Unit) { Stop-Set '-Unit Mega.Tests.<path of the edited unit> is required for -Set unit' }
-  if ($TestAssemblies -notcontains $Unit) { Stop-Set "$Unit is not a test assembly of $BuildName" }
-  if ($NoRest -contains $Unit) { Stop-Set "$Unit is not a unit: use -Set product, timing, long-capture or campaigns" }
+  if ($TestAssemblies -cnotcontains $Unit) { Stop-Set "$Unit is not a test assembly of $BuildName" }
+  if ($NoRest -ccontains $Unit) { Stop-Set "$Unit is not a unit: use -Set product, timing, long-capture or campaigns" }
   # Every invocation the full schedule makes for this one assembly; a pure assembly runs alone instead of in the batch.
   $rest = RestRow $Unit
   $schedule = @(
@@ -433,7 +442,7 @@ foreach ($i in $runs) { Write-Output "[$($i.Set)] $($i.Run)"; Invoke-One $i }
 # Each claim stands only on its own receipt, whose verdict Invoke-Acceptance.ps1 alone decides: PASS, its process exit 0, and
 # its expected identities equal to the planned ones. Every time printed here is the receipt's own.
 $stopped = 0
-$byExpected = @{}; $byExecuted = @{}
+$byExpected = OrdinalMap; $byExecuted = OrdinalMap
 foreach ($i in $runs) {
   $f = Join-Path $root "runs\$($i.Run)\receipt.json"
   if (-not (Test-Path -LiteralPath $f)) { $stopped++; Write-Output "STOPPED $($i.Run): no receipt (process exit $($script:ExitOf[$i.Run]))"; continue }
@@ -454,12 +463,14 @@ foreach ($i in $runs) {
 if ($Set -eq 'release') {
   # Coverage from the receipts themselves, not only from the plan: each listed Fact outside the not-run list and the campaigns
   # is expected and executed by exactly one receipt.
-  $offRun = @{}
+  $offRun = OrdinalMap
   foreach ($n in $NotRun) { $offRun["$($n.Assembly).$($n.Fact)"] = 1 }
   foreach ($i in $printed) { foreach ($f in @($i.Facts)) { $offRun[$f] = 1 } }
-  $gaps = @(foreach ($f in @($cover.Listed.Keys | Sort-Object)) {
+  $gaps = @(foreach ($f in @($cover.Listed.Keys | Sort-Object -CaseSensitive)) {
     $want = if ($offRun.ContainsKey($f)) { 0 } else { 1 }
     if ([int]$byExpected[$f] -ne $want -or [int]$byExecuted[$f] -ne $want) { "receipts expected $([int]$byExpected[$f]) and executed $([int]$byExecuted[$f]) times, planned ${want}: $f" }
+  }) + @(foreach ($f in @(@($byExpected.Keys) + @($byExecuted.Keys) | Sort-Object -Unique -CaseSensitive)) {
+    if (-not $cover.Listed.ContainsKey($f)) { "in a receipt but not listed by this build: $f" }
   })
   Write-Output "receipt coverage: $($cover.Total) listed Facts; $(@($byExecuted.Keys).Count) executed in $($runs.Count) receipts; $($gaps.Count) gaps"
   foreach ($g in $gaps) { Write-Output "  $g" }
