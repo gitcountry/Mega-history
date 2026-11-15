@@ -102,6 +102,47 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        [Fact]
+        public void StockRunner_ActionRowStatesTheWrongHttpStatus_AndStopsBeforeTheNextAction()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                server.Answer("/form", new LoopbackHttpAnswer(200, Page, "text/html; charset=utf-8"));
+                server.Answer("/api/save", new LoopbackHttpAnswer(500, "{}"));
+                server.Answer("/api/other", new LoopbackHttpAnswer(201, "{}"));
+                var runnerCase = new StockRunnerCase();
+                const string coursePage = "ExpectedRequestFailure";
+                const string courseGroup = "Session";
+
+                SlimRun run = runnerCase.Run(
+                    StockRunnerCase.Step("make"),
+                    StockRunnerCase.Step("call", "BeginExecution", "er-attempt-2", "", "er-invocation-2",
+                        "er-runner-2", "er-script-2", "", "", ""),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
+                        "EstablishSession", server.Origin + "/form"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
+                        "ActivateTarget", "#save\texpectRequest\tPOST\t" + server.Origin + "/api/save\t201\t1500"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
+                        "Navigate", server.Origin + "/after"),
+                    StockRunnerCase.Step("call", "EndExecution"),
+                    StockRunnerCase.Step("call", "Dispose"));
+
+                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+                Assert.Equal(7, run.Answers.Length);
+                Assert.Equal(PassedRow, run.Answers[2]);
+                Assert.StartsWith("__EXCEPTION__:", run.Answers[3]);
+                string firstLine = run.Answers[3].Split('\n')[0];
+                Assert.Contains("FailedStop: expected HTTP status 201, observed 500", firstLine);
+                Assert.DoesNotContain(server.Origin, firstLine);
+                Assert.Equal("Released: Failed", run.Answers[5]);
+                Assert.True(run.Drained, run.Describe());
+                IReadOnlyList<LoopbackHttpRequest> requests = server.Requests();
+                Assert.Single(requests.Where(r => r.Path == "/api/save" && r.Method == "POST"));
+                Assert.DoesNotContain(requests, r => r.Path == "/after");
+            }
+        }
+
         //◇ CiteReliedOnFact:
         //◇   Source:     The served form page.
         //◇   Fact:       One click sends GET /api/save, POST /api/other and POST /api/save with a query and a body,

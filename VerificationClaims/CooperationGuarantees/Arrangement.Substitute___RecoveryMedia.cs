@@ -19,8 +19,10 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Covers:     One competing publication and the first native verification's held file open.
-    //◆   Excludes:   Substituting an encode or verification answer, or observing an IMF reader at lapse.
+    //◆   Covers:     One competing publication, the first native verification's held file open, and a count of the
+    //◆               Verified encode answers delivered through this seam.
+    //◆   Excludes:   Substituting an encode or verification answer, observing an IMF reader at lapse, or observing a
+    //◆               native encode start: an encode whose Verified answer was never delivered is not counted.
     internal sealed class HoldsPublishedVerification : IVideoProcessing
     {
         private static readonly TimeSpan CleanupBound = TimeSpan.FromSeconds(10);
@@ -32,7 +34,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal HoldsPublishedVerification(ReadSelectionRecordCourse course, IVideoProcessing real)
         { _course = course; _real = real; }
 
-        internal int EncodeCalls { get; private set; }
+        internal int VerifiedEncodes { get; private set; }
         internal int VerifyCalls { get; private set; }
         internal VideoVerificationRequest First { get; private set; }
         internal VideoVerificationRequest Resumed { get; private set; }
@@ -42,10 +44,9 @@ namespace Mega.Tests.CooperationGuarantees
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
-            EncodeCalls++;
             VideoProcessingAnswer answer = _real.ProcessVideo(request, cancellation);
-            if (EncodeCalls != 1) return answer;
-            Assert.Equal(VideoProcessingStatus.Verified, answer.Status);
+            if (answer.Status == VideoProcessingStatus.Verified) VerifiedEncodes++;
+            if (Expected != null || answer.Status != VideoProcessingStatus.Verified) return answer;
             Expected = answer.VerifiedOutput.Content;
             _relativePath = "videos/" + Path.GetFileName(request.ScratchLocator);
             _published = Path.Combine(_course.RootPath, request.Binding.ExecutionId.ToLowerInvariant(),
@@ -82,6 +83,11 @@ namespace Mega.Tests.CooperationGuarantees
                     HeldAnswer = verifying.GetAwaiter().GetResult();
                     Assert.Equal(VideoProcessingStatus.Pending, HeldAnswer.Status);
                     Assert.Equal(VideoPendingReason.NativeTail, HeldAnswer.Pending);
+                    //◆ Precondition: Keep the native open held until the request's cut has ended, as it was while
+                    //◆               the verifier waited out that cut.
+                    while ((left = request.Cut.Remaining(_course.Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
+                        > TimeSpan.Zero)
+                        Thread.Sleep(left);
                 }
                 finally
                 {
@@ -242,6 +248,33 @@ namespace Mega.Tests.CooperationGuarantees
         {
             this.Requests++;
             return new QualificationResult(QualificationStatus.Unavailable, QualificationRefusal.None);
+        }
+    }
+
+    //◆ Scope:
+    //◆   Covers:     The real qualifier, asked again with recovery's own request while it answers Unavailable
+    //◆               without a refusal, so an ask returns only once no other candidate's decode still acts.
+    //◆   Excludes:   Every other answer, which reaches recovery unchanged.
+    internal sealed class AsksAgainWhileBusy : IRepresentationQualification
+    {
+        private static readonly TimeSpan Ceiling = TimeSpan.FromMinutes(1);
+        private readonly IRepresentationQualification _real;
+
+        internal AsksAgainWhileBusy(IRepresentationQualification real) { _real = real; }
+
+        public QualificationResult QualifyRepresentation(QualificationRequest request,
+            CancellationToken cancellation)
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                QualificationResult answer = _real.QualifyRepresentation(request, cancellation);
+                if (answer == null || answer.Status != QualificationStatus.Unavailable
+                    || answer.Refusal != QualificationRefusal.None) return answer;
+                if (waited.Elapsed > Ceiling)
+                    throw new TimeoutException("the real qualifier answered Unavailable for longer than " + Ceiling);
+                Thread.Sleep(2);
+            }
         }
     }
 

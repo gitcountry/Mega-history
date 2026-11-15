@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
@@ -22,12 +24,17 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         internal int Decodes { get; private set; }
         internal byte[] LastBytes { get; private set; }
         internal MonotonicCut LastCut { get; private set; }
+        internal ContentBinding LastBinding { get; private set; }
+        internal QualificationReceipt LastReceipt { get; private set; }
         internal int Retirements { get; private set; }
         internal MonotonicCut LastRetireCut { get; private set; }
 
-        public ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
+        public ImageDecodeFacts Decode(byte[] bytes, ContentBinding verified, QualificationReceipt presented, MonotonicCut cut,
+            CancellationToken cancellation)
         {
             Decodes++;
+            LastBinding = verified;
+            LastReceipt = presented;
             LastBytes = bytes;
             LastCut = cut;
             if (AfterDecode != null) AfterDecode();

@@ -21,7 +21,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 
         //◆ BoundInference:
         //◆   From:       Decoder facts after admission.
-        //◆   Warrants:   Undecodable establishes Malformed. An unavailable or unfinished decode establishes no
+        //◆   Warrants:   Undecodable establishes Malformed. An unavailable, pending or expired decode establishes no
         //◆               representation defect.
         internal static QualificationResult Decide(CandidateRead read, ImageDecodeFacts decoded, QualificationRequest request, JpegFrameCheck framing)
         {
@@ -29,7 +29,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (before != null) return before;
             if (decoded == null || decoded.Status == ImageDecodeStatus.Unavailable || decoded.Status == ImageDecodeStatus.Busy)
                 return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
-            if (decoded.Status == ImageDecodeStatus.Expired || decoded.Status == ImageDecodeStatus.Unfinished)
+            if (decoded.Status == ImageDecodeStatus.Unfinished)
+                return QualificationAnswer.Unestablished(QualificationStatus.Pending, QualificationRefusal.None);
+            if (decoded.Status == ImageDecodeStatus.Expired)
                 return QualificationAnswer.Unestablished(QualificationStatus.Expired, QualificationRefusal.None);
             if (decoded.Status == ImageDecodeStatus.Undecodable) return QualificationAnswer.Refused(QualificationRefusal.Malformed);
             if (!string.Equals(decoded.Format, DecodedFormat)) return QualificationAnswer.Refused(QualificationRefusal.UnsupportedLayout);
