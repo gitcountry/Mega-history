@@ -101,21 +101,29 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             RelayedCase((provider, clock, ingress, page, relay) =>
             {
                 int starts = relay.Sent(StartCast);
-                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay);
-                int released = ingress.Events().Length;
-                relay.Release();
-                FrameEvent restarted = null;
-                Assert.True(Within(() =>
+                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay, CancellationToken.None);
+                ReleasedIntoOneRestart(ingress, relay, starts);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The restart's stop reply is withheld after Navigate returned Completed, the navigation's cut
+        //◆               lapses and the next command completes, and then the navigation's own token is cancelled
+        //◆               while the page stays open. The late successful reply still sends exactly one start, a frame
+        //◆               of the restarted cast follows, and nothing is reported: the caller's token alone never
+        //◆               leaves a confirmed stopped cast that the provider still owns as open.
+        [Fact]
+        public void ChromeProvider_RestartsTheCastOnce_WhenItsStopReplyArrivesAfterTheNavigationsTokenIsCancelled_WhileThePageStaysOpen()
+        {
+            RelayedCase((provider, clock, ingress, page, relay) =>
+            {
+                int starts = relay.Sent(StartCast);
+                using (var navigation = new CancellationTokenSource())
                 {
-                    restarted = ingress.Events().Skip(released).FirstOrDefault(each => each.Kind == FrameEventKind.Frame);
-                    return restarted != null;
-                }), "no frame followed the late stop reply: " + relay.Describe() + "; " + ingress.Describe());
-                Assert.True(restarted.Restart > 0, "the first frame after the late stop reply came from the cast as"
-                    + " first started");
-                Thread.Sleep(RepaintHold);
-                Assert.Equal(1, relay.Sent(StopCast));
-                Assert.Equal(starts + 1, relay.Sent(StartCast));
-                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                    NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay, navigation.Token);
+                    navigation.Cancel();
+                    ReleasedIntoOneRestart(ingress, relay, starts);
+                }
             });
         }
 
@@ -131,7 +139,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             RelayedCase((provider, clock, ingress, page, relay) =>
             {
                 starts = relay.Sent(StartCast);
-                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay);
+                NavigatedWhileTheStopReplyIsHeld(clock, page, ingress, relay, CancellationToken.None);
                 Thread.Sleep(RepaintHold);
                 Assert.True(relay.Holding, "the stop reply reached the driver: " + relay.Describe());
                 Assert.Equal(starts, relay.Sent(StartCast));
@@ -203,14 +211,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        //◆ Invariant:    Navigate returns Completed while its restart's stop reply is withheld, then the navigation's
-        //◆               cut lapses and the next command completes, and the reply is still withheld after it.
+        //◆ Invariant:    Navigate, under the given token, returns Completed while its restart's stop reply is
+        //◆               withheld, then the navigation's cut lapses and the next command completes, and the reply is
+        //◆               still withheld after it.
         private void NavigatedWhileTheStopReplyIsHeld(HookedSystemClock clock, IProviderPage page,
-            RecordingIngress ingress, DevToolsRelay relay)
+            RecordingIngress ingress, DevToolsRelay relay, CancellationToken navigation)
         {
             relay.HoldNextReply(StopCast);
             Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                RepaintingPage(PageFill), null, clock.Cut(Budget), CancellationToken.None).Status);
+                RepaintingPage(PageFill), null, clock.Cut(Budget), navigation).Status);
             Assert.True(Within(() => relay.Holding), "no restart stop was answered: " + relay.Describe() + "; "
                 + ingress.Describe());
             clock.Jump(TimeSpan.FromHours(1));
@@ -218,6 +227,28 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 clock.Cut(Budget), CancellationToken.None).Status);
             Assert.True(relay.Holding, "the stop reply reached the driver before the next command ended: "
                 + relay.Describe());
+        }
+
+        //◆ Invariant:    Give the withheld successful stop reply to the driver, then require one restart start on the
+        //◆               wire, a frame of the restarted cast, exactly one stop and one start in all, and no report.
+        private void ReleasedIntoOneRestart(RecordingIngress ingress, DevToolsRelay relay, int starts)
+        {
+            int released = ingress.Events().Length;
+            relay.Release();
+            Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the late"
+                + " successful stop reply: " + relay.Describe() + "; " + ingress.Describe());
+            FrameEvent restarted = null;
+            Assert.True(Within(() =>
+            {
+                restarted = ingress.Events().Skip(released).FirstOrDefault(each => each.Kind == FrameEventKind.Frame);
+                return restarted != null;
+            }), "no frame followed the late stop reply: " + relay.Describe() + "; " + ingress.Describe());
+            Assert.True(restarted.Restart > 0, "the first frame after the late stop reply came from the cast as"
+                + " first started");
+            Thread.Sleep(RepaintHold);
+            Assert.Equal(1, relay.Sent(StopCast));
+            Assert.Equal(starts + 1, relay.Sent(StartCast));
+            Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
         }
 
         //◇ JustifyNonobviousChoice:
