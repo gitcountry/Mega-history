@@ -1,5 +1,6 @@
 //◆ Scope: Checks the provider's one cast restart after a navigation settles with Load.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
@@ -7,6 +8,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -142,46 +144,47 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◆ Scope:
         //◆   Covers:     A Navigate whose document commits and then waits on one image ends without completing at
-        //◆               its cut, and no Load has reached the driver. The image's connection waits on a port that
-        //◆               never answers. A Navigate to a fragment of that document then starts: its Page.navigate
-        //◆               passes the relay while no Load has, and it has not returned. Only then does the test close
-        //◆               the image's port. The document's held Load reaches the driver, the fragment Navigate
-        //◆               completes, and the cast restarts exactly once: one stop, one start and a frame of the
-        //◆               restarted cast. The fragment requests no document of its own.
+        //◆               its cut, and no Load has reached the driver. The case holds the image's request on a port it
+        //◆               serves itself. A Navigate to a fragment of that document then starts: its Page.navigate
+        //◆               passes the relay while no Load has, and it has not returned. Only then does the case answer
+        //◆               the image request with a 404. The document's held Load reaches the driver, the fragment
+        //◆               Navigate completes, and the cast restarts exactly once: one stop, one start and a frame of
+        //◆               the restarted cast. The fragment requests no document of its own.
         //◆   Excludes:   Which navigation a Load belongs to. The provider counts the page's Loads; it does not
         //◆               attribute them.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Hold the image on a listening port that never accepts, and end the hold by closing it.
-        //◇   Because:    Closing the port resets the waiting connection, so the image fails and its document's Load
-        //◇               can fire, with no server thread to join while the browser still holds the connection.
+        //◇   Choice:     Take the image's connection on the case's own thread and end the hold by answering it.
+        //◇   Because:    The hold must end at one moment the case chooses while the browser stays open. An answered
+        //◇               request ends the image without a retry. Disposing a loopback server, or closing a listening
+        //◇               port, with the browser's connection still waiting did not end the hold in this lane's runs.
         [Fact]
         public void ChromeProvider_RestartsTheCastOnce_WhenAFragmentNavigateCompletesOnTheHeldLoadOfTheDocumentBeforeIt()
         {
             using (var server = new LoopbackHttpServer())
             {
-                var unanswered = new TcpListener(IPAddress.Loopback, 0);
-                unanswered.Start();
+                var images = new TcpListener(IPAddress.Loopback, 0);
+                var held = new List<TcpClient>();
+                images.Start();
                 try
                 {
-                    string image = "http://127.0.0.1:" + ((IPEndPoint)unanswered.LocalEndpoint).Port.ToString(
+                    string image = "http://127.0.0.1:" + ((IPEndPoint)images.LocalEndpoint).Port.ToString(
                         CultureInfo.InvariantCulture) + "/late.png";
                     server.Answer("/slow", new LoopbackHttpAnswer(200, SlowPageBody(image),
                         "text/html; charset=utf-8"));
                     RelayedCase((provider, clock, ingress, page, relay) =>
-                        FragmentOnTheHeldLoad(server, unanswered, clock, ingress, page, relay));
+                        FragmentOnTheHeldLoad(server, images, held, clock, ingress, page, relay));
                 }
                 finally
                 {
-                    unanswered.Stop();
+                    Closed(images, held);
                 }
             }
         }
 
-        //◆ Invariant:    Each step of the order is seen on the wire before the next is taken: the commit and the
-        //◆               image's waiting connection, then the fragment's Page.navigate with no Load, then the port's
-        //◆               close.
-        private void FragmentOnTheHeldLoad(LoopbackHttpServer server, TcpListener unanswered, HookedSystemClock clock,
-            RecordingIngress ingress, IProviderPage page, DevToolsRelay relay)
+        //◆ Invariant:    Each step of the order is seen before the next is taken: the commit and the held image
+        //◆               request, then the fragment's Page.navigate with no Load, then the image's answer.
+        private void FragmentOnTheHeldLoad(LoopbackHttpServer server, TcpListener images, List<TcpClient> held,
+            HookedSystemClock clock, RecordingIngress ingress, IProviderPage page, DevToolsRelay relay)
         {
             int navigations = relay.Sent(NavigateRequest);
             int commits = relay.Received(Committed);
@@ -194,8 +197,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(relay.Received(Committed) > commits, "the document did not commit within its Navigate's cut: "
                 + relay.Describe());
             commits = relay.Received(Committed);
-            Assert.True(unanswered.Pending(), "no connection for the committed document's image waited at its"
-                + " Navigate's cut, so its Load is not held by that image: " + relay.Describe());
+            TcpClient request = Held(images, held);
+            Assert.True(request != null, "no connection on the image's port carried the document's image request at"
+                + " its Navigate's cut, so its Load is not held by that image: " + held.Count + " connection(s) taken; "
+                + relay.Describe());
             Assert.Equal(loads, relay.Received(LoadFired));
 
             var fragment = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate,
@@ -206,11 +211,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(fragment.Finished, "the fragment Navigate returned before the document's Load");
             Assert.Equal(0, relay.Sent(StopCast));
             int released = ingress.Events().Length;
-            unanswered.Stop();
+            NotFound(request);
+            Closed(images, held);
 
+            Assert.True(Within(() => relay.Received(LoadFired) > loads), "no Load reached the driver after the image"
+                + " request was answered: " + relay.Describe());
             Assert.Equal(ProviderOperationStatus.Completed, fragment.Result().Status);
-            Assert.True(Within(() => relay.Received(LoadFired) > loads), "no Load reached the driver after the image's"
-                + " port closed: " + relay.Describe());
             Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the held Load: "
                 + relay.Describe() + "; " + ingress.Describe());
             Assert.True(Within(() => ingress.Events().Skip(released).Any(each =>
@@ -617,6 +623,43 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static int Requested(LoopbackHttpServer server, string path)
         {
             return server.Requests().Count(each => each.Path == path);
+        }
+
+        //◆ Invariant:    Take every connection waiting on the image's port, answer none, and return the one whose
+        //◆               received bytes start with the image request, or null. Nothing here waits.
+        private static TcpClient Held(TcpListener images, List<TcpClient> held)
+        {
+            TcpClient request = null;
+            while (images.Pending())
+            {
+                TcpClient taken = images.AcceptTcpClient();
+                held.Add(taken);
+                int available = taken.Available;
+                if (request != null || available == 0) continue;
+                var bytes = new byte[available];
+                int read = taken.GetStream().Read(bytes, 0, available);
+                if (Encoding.ASCII.GetString(bytes, 0, read).StartsWith("GET /late.png ", StringComparison.Ordinal))
+                    request = taken;
+            }
+            return request;
+        }
+
+        //◆ Invariant:    A complete empty 404 that closes its connection, so the image fails without a retry.
+        private static void NotFound(TcpClient request)
+        {
+            byte[] answer = Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close"
+                + "\r\n\r\n");
+            NetworkStream stream = request.GetStream();
+            stream.Write(answer, 0, answer.Length);
+            stream.Flush();
+        }
+
+        //◆ Invariant:    Stop the image's port and close every held connection. Repeat calls are harmless.
+        private static void Closed(TcpListener images, List<TcpClient> held)
+        {
+            images.Stop();
+            foreach (TcpClient taken in held) taken.Close();
+            held.Clear();
         }
     }
 }
