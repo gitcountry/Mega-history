@@ -203,6 +203,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, false, "call:Cancelled");
                 if (call.Status == TaskStatus.RanToCompletion)
                 {
+                    if (intent == CommandIntent.Navigate && _owner.CastCure != 0) CureAfterLoad();
                     if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut);
                     if (intent == CommandIntent.ConfigureViewport)
                     {
@@ -842,6 +843,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!stopped)
                 {
                     var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
+                    _cureStart = start;
+                    if (_owner.CastCure == 3) QuietBeforeStart(_owner.CastCureParameter);
+                    if (_owner.CastCure == 2)
+                    {
+                        _cureLate = true;
+                        _owner.TraceAdd("late-start-deferred", _owner.TraceTick(), "", null);
+                        started = Task.FromResult(0);
+                    }
+                }
+                if (!stopped && !_cureLate)
+                {
+                    Dictionary<string, object> start = _cureStart;
                     long startTick = _owner.CastTracing ? _owner.TraceTick() : 0;
                     started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
                     if (_owner.CastTracing)
@@ -1217,6 +1230,53 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Invariant:    The callback still pays SDK message handling, text extraction/copy and ack. Decode refusal
             //◆               belongs to the later ingress selection.
             private int _traceFrames;
+            private Dictionary<string, object> _cureStart;
+            private bool _cureLate;
+
+            private void QuietBeforeStart(int frames)
+            {
+                long tick = _owner.TraceTick();
+                int count = frames < 1 ? 1 : frames;
+                Task<int> quiet = _owner.Run(() => _page.EvaluateAsync<int>("n => new Promise(function (r) { var k = 0;"
+                    + " function f() { k++; if (k >= n) r(k); else requestAnimationFrame(f); } requestAnimationFrame(f); })", count));
+                _owner.TraceAdd("quiet-sent", tick, "frames=" + count.ToString(CultureInfo.InvariantCulture), null);
+                _owner.TraceSettled("quiet-settled", quiet);
+                quiet.Wait(2000);
+            }
+
+            private void CureAfterLoad()
+            {
+                ICDPSession cast;
+                Dictionary<string, object> start;
+                lock (_owner._gate)
+                {
+                    cast = _castClosed ? null : _cast;
+                    start = _cureStart;
+                }
+                if (cast == null || start == null) return;
+                if (_owner.CastCure == 1)
+                {
+                    long stopTick = _owner.TraceTick();
+                    Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
+                    _owner.TraceAdd("restart-stop-sent", stopTick, "", null);
+                    _owner.TraceSettled("restart-stop-settled", stop);
+                    stop.Wait(5000);
+                    long startTick = _owner.TraceTick();
+                    Task again = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
+                    _owner.TraceAdd("restart-start-sent", startTick, "", null);
+                    _owner.TraceSettled("restart-start-settled", again);
+                    again.Wait(5000);
+                }
+                else if (_owner.CastCure == 2 && _cureLate)
+                {
+                    _cureLate = false;
+                    long startTick = _owner.TraceTick();
+                    Task late = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
+                    _owner.TraceAdd("late-start-sent", startTick, "", null);
+                    _owner.TraceSettled("late-start-settled", late);
+                    late.Wait(5000);
+                }
+            }
 
             private void OnCastFrame(object sender, JsonElement? message)
             {

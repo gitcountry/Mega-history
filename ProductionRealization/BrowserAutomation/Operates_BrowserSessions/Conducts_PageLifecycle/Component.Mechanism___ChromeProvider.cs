@@ -789,6 +789,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _castTraceOn = on;
         }
 
+        //◆ Scope:        Diagnostic cast cures, round 2: 0 none, 1 restart after Load, 2 start after Load, 3 start
+        //◆               after the page has drawn the given number of animation frames.
+        private volatile int _castCure;
+        private volatile int _castCureParameter;
+
+        internal void CureCast(int cure, int parameter)
+        {
+            _castCureParameter = parameter;
+            _castCure = cure;
+        }
+
+        private int CastCure
+        {
+            get { return _castCure; }
+        }
+
+        private int CastCureParameter
+        {
+            get { return _castCureParameter; }
+        }
+
         private bool CastTracing
         {
             get { return _castTraceOn; }
