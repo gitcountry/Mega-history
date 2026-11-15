@@ -2205,16 +2205,27 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             if (still.Frame.Content == null || string.IsNullOrEmpty(still.Frame.Content.Sha256)) return null;
             string artifactId = MediaIdentity.StillArtifact(binding, still.Frame);
             if (artifactId == null) return null;
-            //◆ Invariant:    When a pass reaches this still, an artifact or gap it authored whose write the record has
-            //◆               not settled is written again exactly, before any shortcut or new ask. Only the record's
-            //◆               acceptance or definitive rejection releases its attempt to an ordinary pass.
+            //◆ Invariant:    Replay an unsettled write exactly before any shortcut or new ask. Its artifact is
+            //◆               shared by the frame. Its gap belongs to one still, and other aliases leave it held.
             QualifiedArtifact heldArtifact;
             GapFact heldGap;
             if (_custody.TryReadStill(binding, artifactId, out heldArtifact, out heldGap))
+            {
+                if (heldGap != null && !string.Equals(heldGap.Identity, StillGap + still.StillId,
+                    StringComparison.Ordinal))
+                {
+                    owed = "this execution's retained gap belongs to another still of this frame";
+                    return null;
+                }
                 return Recorded(binding, control, tenure, work, artifactId, heldArtifact, heldGap, out appended, cut,
                     cancellation);
+            }
             //◆ Invariant:    An accepted artifact settles every still of that exact frame. The fold or this pass's
             //◆               accepted write establishes it, and any remaining attempt for that artifact can end.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Release a matching attempt at this shortcut.
+            //◇   Because:    No traced path reaches this shortcut with one held. If one ever does, the next
+            //◇               frame is not stranded behind it.
             if (AlreadyQualified(evidence, artifactId)
                 || string.Equals(tenure.AcceptedStillArtifactId, artifactId, StringComparison.Ordinal))
             {
@@ -2222,6 +2233,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 return null;
             }
             //◆ Invariant:    An accepted gap settles only its own still. Do not re-author that fixed key.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Skip an accepted still gap.
+            //◇   Because:    A new observation conflicts under its fixed key. Even an exact Existing answer
+            //◇               marks this pass as having appended and defers sealing.
             if (Gapped(evidence, still.StillId)) return null;
             CaptureTerms frozen = Capture(activation);
             if (frozen == null)
