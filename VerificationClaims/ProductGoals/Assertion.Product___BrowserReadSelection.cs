@@ -628,8 +628,11 @@ namespace Mega.Tests.ProductGoals
                     "VerifyCollectionByKeyElement", "#pay\tEmployee\t" + ada + "\tResult\tApproved\tHours\t40"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                     "VerifyCollection", "#pay\tEmployee\tAda Lovelace EMP-1\tResult\tApproved"),
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Give the rows that stay mismatched until expiry two seconds.
+                //◇   Because:    Their claim needs one completed keyed read before the cut, not speed.
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
-                    "SetOperationTimeout", "\t300"),
+                    "SetOperationTimeout", "\t2000"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
                     "VerifyCollectionByKeyElement", "#pay\tEmployee\t" + ada + "\tResult\tRejected"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", courseGroup,
