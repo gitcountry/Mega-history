@@ -66,6 +66,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ObservationTime Represented { get; }
         public FrameRepresentation Representation { get; }
         public long Sequence { get; }
+
+        public static string VerificationImageIdentity(CommandReference command) =>
+            "frame-still-" + command.AdmissionId;
+
+        public bool IsVerificationImageOf(CommandReference command) =>
+            command != null && Sequence < 0 && Sequence == ~command.Sequence
+            && Identity == VerificationImageIdentity(command) && RelativePath == "frames/" + Identity + ".jpg";
     }
 
     public sealed class MissingExtent

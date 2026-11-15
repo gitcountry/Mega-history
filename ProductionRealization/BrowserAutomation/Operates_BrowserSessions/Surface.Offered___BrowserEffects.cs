@@ -1,5 +1,6 @@
 //◆ Scope: Perform browser operations and report their observations.
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
@@ -25,6 +26,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Covers:     Objective operation facts.
         //◆   Excludes:   Execution outcome or continuation decision.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
+
+        //◆ Duty:
+        //◆   Actor:      Browser
+        //◆   Do:         Ask the exact live page for one viewport image under the caller's cut. Keep late SDK work
+        //◆               in browser custody and return no late image. This observation issues no authored effect.
+        VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation);
 
         //◆ Intervene [REQ-021]
         //◆ Precondition: The request names the exact current-host execution binding.

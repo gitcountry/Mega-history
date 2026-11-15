@@ -1,4 +1,5 @@
 //◆ Scope: Scripts objective provider facts and records the authored line's exact dispatch request.
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -31,6 +32,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    Withdraw the caller's own token during Perform so later steps face a real in-call withdrawal.
         internal void CancelOnPerform(CancellationTokenSource source) { _withdraw = source; }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+        }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {

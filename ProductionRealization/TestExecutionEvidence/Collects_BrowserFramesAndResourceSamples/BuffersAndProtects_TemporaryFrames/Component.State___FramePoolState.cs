@@ -117,17 +117,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               retrying a reservation.
         internal bool TryReserve(FrameOffer frame)
         {
-            if (frame == null || frame.Jpeg.IsDefault) return false;
-            long bytes = frame.Jpeg.Length;
+            return frame != null && frame.Sequence >= 0 && !frame.Jpeg.IsDefault
+                && TryReserve(frame.Sequence, frame.Jpeg.Length);
+        }
+
+        internal bool TryReserve(long sequence, long bytes)
+        {
             lock (_gate)
             {
                 if (!_started || _closed || _terms == null) return false;
                 int maxFrames = _terms.MaxExecutionFrames;
                 long maxBytes = _terms.EvidenceByteBound;
                 if (maxFrames < 1 || bytes > maxBytes) return false;
-                if (Retaining(frame.Sequence)) return false;
+                if (Retaining(sequence)) return false;
                 if (ChargedCount() >= maxFrames || _byteCharge + bytes > maxBytes) return false;
-                _reservations.Add(new Reservation(frame.Sequence, bytes));
+                _reservations.Add(new Reservation(sequence, bytes));
                 _byteCharge += bytes;
                 return true;
             }
@@ -396,7 +400,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     if (_pendingRemovals.Contains(frame.Identity)) continue;
                     ObservationTime represented = frame.Represented;
                     if (represented == null || represented.ClockDomain != clockDomain) continue;
-                    if (frame.Sequence > admissionMark) continue;
+                    if (frame.Sequence < 0 || frame.Sequence > admissionMark) continue;
                     long tick = represented.ReceiptTick;
                     if (tick < fromTick || tick > toTick) continue;
                     if (!stable && !WithinProtection(frame)) continue;
@@ -481,7 +485,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         private bool Evictable(FrameReference frame)
         {
-            if (Pinned(frame)) return false;
+            if (frame.Sequence < 0 || Pinned(frame)) return false;
             if (_pendingRemovals.Contains(frame.Identity)) return false;
             return !WithinProtection(frame);
         }

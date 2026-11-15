@@ -522,8 +522,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             CoverageStanding standing = CoverageStanding.Complete;
             foreach (StillFact still in stills)
             {
-                CoverageStanding placed = PlacedAgainst(extent,
-                    still.Frame == null ? null : still.Frame.Represented, StillEnding(still, commands), true);
+                ObservationTime ending = StillEnding(still, commands);
+                ObservationTime represented = still.Frame?.Represented;
+                if (still.Frame != null && still.Frame.IsVerificationImageOf(still.Command)
+                    && still.Frame.Session != null && ending != null && represented != null
+                    && represented.ClockDomain == ending.ClockDomain && represented.ReceiptTick >= ending.ReceiptTick)
+                    continue;
+                CoverageStanding placed = PlacedAgainst(extent, represented, ending, true);
                 if (Severity(placed) > Severity(standing)) standing = placed;
             }
             return standing;

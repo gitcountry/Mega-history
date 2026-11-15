@@ -112,6 +112,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return new CaptureAnswer(BoundaryStanding, null, RecordFault.None, null);
         }
 
+        public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation) { }
+
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
@@ -198,6 +201,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 default(ImmutableArray<BrowserProfileCleanup>), new BrowserRetirementObservation(BrowserRetirement == BrowserRetireStatus.Retired
                     ? BrowserRetirementPrerequisite.None : BrowserRetirementPrerequisite.ActivityJoin), null,
                 BrowserRetirement == BrowserRetireStatus.Owed && BrowserReleaseEligible);
+        }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return new VerificationImageAnswer(VerificationImageStanding.Unavailable);
         }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)

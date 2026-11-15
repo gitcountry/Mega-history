@@ -17,6 +17,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public int JpegQuality { get; }
     }
 
+    public enum VerificationImageStanding { Captured, Expired, Unavailable, Unknown }
+
+    public sealed class VerificationImageAnswer
+    {
+        public VerificationImageAnswer(VerificationImageStanding standing, SessionRef session = null,
+            ObservationTime observed = null, ImmutableArray<byte> jpeg = default)
+        { Standing = standing; Session = session; Observed = observed; Jpeg = jpeg; }
+        public VerificationImageStanding Standing { get; }
+        public SessionRef Session { get; }
+        public ObservationTime Observed { get; }
+        public ImmutableArray<byte> Jpeg { get; }
+    }
+
     public sealed class StartFramesRequest
     {
         public StartFramesRequest(ExecutionBinding binding, FrameBounds bounds, MonotonicCut cut) { Binding = binding; Bounds = bounds; Cut = cut; }

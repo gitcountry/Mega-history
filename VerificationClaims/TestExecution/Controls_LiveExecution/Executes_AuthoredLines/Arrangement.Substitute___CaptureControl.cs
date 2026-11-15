@@ -37,6 +37,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆   Warrants:   Only eligible requests whose cut was still live. Other attempts remain visible in Boundaries.
         internal RecordedBoundary[] PromisedFailureWindows() { return _promised.ToArray(); }
 
+        public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation) { }
+
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)

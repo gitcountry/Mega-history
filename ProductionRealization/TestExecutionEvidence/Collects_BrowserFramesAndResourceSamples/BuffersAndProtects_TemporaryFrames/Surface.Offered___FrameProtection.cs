@@ -28,6 +28,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Covers:     Retention of exactly the accepted physical frames.
         //◆   Excludes:   Window and still identities belong to the source record.
         ProtectionAnswer MarkPromised(ImmutableArray<FrameReference> acceptedFrames);
+        //◆ Invariant:    A verification image spends capture capacity but is never a member of a window.
+        FrameReference RetainVerificationImage(CommandReference command, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    One optional submission claims all borrowed frames or none. Shared pins cost once.
         ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames);
         //◆ Duty:

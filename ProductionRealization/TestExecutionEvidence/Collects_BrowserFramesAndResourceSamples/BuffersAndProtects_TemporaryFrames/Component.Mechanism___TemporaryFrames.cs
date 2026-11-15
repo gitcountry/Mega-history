@@ -15,8 +15,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal sealed class TemporaryFrames : ITemporaryFrames, ITemporaryFrameCleanup
     {
-        //◆ Invariant:    Each execution owns one frame folder. The stream's unique admission mark is the only frame
-        //◆               file identity.
+        //◆ Invariant:    Each execution owns one JPEG folder. Stream samples use the admission mark and point
+        //◆               captures use the verification row's identity. The same selective cleanup handles both.
         private const string FolderName = "frames";
         private const string NamePrefix = "frame-";
         private const string NameSuffix = ".jpg";
@@ -51,9 +51,38 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             MonotonicCut cut,
             CancellationToken cancellation)
         {
-            if (binding == null || binding.Root == null || frame == null || validatedWriteBuffer == null
-                || frame.Sequence < 0 || !ContainedName(binding.ExecutionId)
-                || _root == null || string.IsNullOrEmpty(_root.Identity))
+            if (frame == null || frame.Sequence < 0)
+                return Unwritten(FrameWriteStanding.Failed, "this is not an admitted stream sample");
+            string stem = NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture);
+            var written = WriteBytes(binding, stem, validatedWriteBuffer, cut, cancellation);
+            if (written.Standing != FrameWriteStanding.Written) return written;
+            return new FrameWriteAnswer(FrameWriteStanding.Written,
+                Reference(frame, representedObservation, validatedWriteBuffer, stem), null);
+        }
+
+        public FrameWriteAnswer WriteVerificationImage(ExecutionBinding binding, CommandReference command,
+            VerificationStillImage image, byte[] validatedWriteBuffer, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (binding == null || command == null || command.Sequence < 0 || !ContainedName(command.AdmissionId)
+                || image?.Session == null || image.Observed == null
+                || binding.ExecutionId != command.ExecutionId)
+                return Unwritten(FrameWriteStanding.Failed, "the verification image names no exact admitted row");
+            string stem = FrameReference.VerificationImageIdentity(command);
+            var written = WriteBytes(binding, stem, validatedWriteBuffer, cut, cancellation);
+            if (written.Standing != FrameWriteStanding.Written) return written;
+            var frame = new FrameReference(stem, FolderName + "/" + stem + NameSuffix,
+                new ContentBinding(validatedWriteBuffer.Length, Digest(validatedWriteBuffer)),
+                image.Session, image.Observed,
+                image.Observed, FrameRepresentation.Observed, ~command.Sequence);
+            return new FrameWriteAnswer(FrameWriteStanding.Written, frame, null);
+        }
+
+        private FrameWriteAnswer WriteBytes(ExecutionBinding binding, string stem, byte[] validatedWriteBuffer,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (binding == null || binding.Root == null || validatedWriteBuffer == null
+                || !ContainedName(binding.ExecutionId) || _root == null || string.IsNullOrEmpty(_root.Identity))
                 return Unwritten(FrameWriteStanding.Failed, "this is not a complete frame request of one execution");
             if (!string.Equals(binding.Root.Identity, _root.Identity, StringComparison.OrdinalIgnoreCase))
                 return Unwritten(FrameWriteStanding.Failed, "the request names another storage root than the owned one");
@@ -61,7 +90,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (before != CutEnd.None)
                 return Unwritten(FrameWriteStanding.Failed, "nothing was submitted: the cut ended first, " + before);
             string folder = Path.Combine(_root.Identity, binding.ExecutionId.ToLowerInvariant(), FolderName);
-            string stem = NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture);
             string path = Path.Combine(folder, stem + NameSuffix);
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Raise custody before reading the retirement latch.
@@ -86,8 +114,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (unfinished != null)
                     return Unwritten(FrameWriteStanding.Unfinished,
                         "the frame's bytes were submitted and their durability is unestablished: " + unfinished);
-                return new FrameWriteAnswer(FrameWriteStanding.Written,
-                    Reference(frame, representedObservation, validatedWriteBuffer, stem), null);
+                return new FrameWriteAnswer(FrameWriteStanding.Written, null, null);
             }
             finally { Interlocked.Decrement(ref _acting); }
         }

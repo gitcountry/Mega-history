@@ -243,9 +243,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             //◆ Invariant:    Use the original storage cut for the end evidence boundary. The line can request owed
             //◆               failure footage after its provider cut lapses without extending either cut.
-            RecordBoundary(reference, Phase(work, prepared.Classification),
+            CaptureAnswer evidence = RecordBoundary(reference, Phase(work, prepared.Classification),
                 executionExpired ? null : Trigger(work, prepared.Classification), verification,
                 work.Observed ?? arrival.Observed, storageCut, cancellation);
+            if (evidence?.StillNeed != null)
+                CompleteVerificationStill(evidence.StillNeed, work.Observations?.Session, storageCut, cancellation);
 
             //◆ Invariant:    Retain the provider's positively named exact loss sequence even when the boundary details
             //◆               cannot be read.
@@ -919,13 +921,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆   Do:         Contain a capture boundary fault to the reached call and notify the original sink. REQ-047
         //◆               keeps evidence degradation from blocking the admitted provider operation or discarding its
         //◆               original settlement or attribution.
-        private void RecordBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? trigger,
+        private CaptureAnswer RecordBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? trigger,
             bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation)
         {
             try
             {
-                _capture.RecordCommandBoundary(command, phase, trigger, verification, observed, cut,
+                return _capture.RecordCommandBoundary(command, phase, trigger, verification, observed, cut,
                     cancellation);
             }
             //◆ Invariant:    Only the capture call is guarded. Capture cancellation is contained. Exhausted-memory
@@ -935,6 +937,40 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 //◆ Invariant:    Notify the pending request's original sink without classifying the error here.
                 ILineFactRecording facts = _state.Recording;
                 if (facts != null) facts.RememberFault(error, LifecycleFaultStep.CaptureBoundary);
+                return null;
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The row owner
+        //◆   Do:         Request the image only after the verified row's outcome. Return no image after the short cut;
+        //◆               keep subsequent still storage on the original execution cut.
+        private void CompleteVerificationStill(VerificationStillNeed need, ObservedSession session,
+            MonotonicCut executionCut, CancellationToken cancellation)
+        {
+            try
+            {
+                long now = _time.GetTimestamp();
+                TimeSpan remaining = executionCut.Remaining(_time.GetElapsedTime(executionCut.EntryTimestamp, now));
+                TimeSpan imageBudget = TimeSpan.FromMilliseconds(500);
+                var cut = new MonotonicCut(now, remaining < imageBudget ? remaining : imageBudget);
+                VerificationImageAnswer image = session == null || remaining <= TimeSpan.Zero
+                    ? null : _effects.CaptureVerificationImage(
+                        new SessionRef(need.Command.ExecutionId, session.SessionId, session.Occurrence), cut,
+                        cancellation);
+                bool exact = image?.Standing == VerificationImageStanding.Captured && image.Session != null
+                    && image.Session.ExecutionId == need.Command.ExecutionId
+                    && image.Session.SessionId == session.SessionId && image.Session.Occurrence == session.Occurrence;
+                GapKind reason = image?.Standing == VerificationImageStanding.Expired ? GapKind.Missing
+                    : image == null || image.Standing == VerificationImageStanding.Unavailable
+                        ? GapKind.Unavailable : GapKind.Unknown;
+                var still = exact ? new VerificationStillImage(session, image.Observed, image.Jpeg)
+                    : new VerificationStillImage(null, null, default, reason);
+                _capture.CompleteVerificationStill(need, still, executionCut, cancellation);
+            }
+            catch (Exception error) when (!(error is OutOfMemoryException))
+            {
+                _state.Recording?.RememberFault(error, LifecycleFaultStep.CaptureBoundary);
             }
         }
 

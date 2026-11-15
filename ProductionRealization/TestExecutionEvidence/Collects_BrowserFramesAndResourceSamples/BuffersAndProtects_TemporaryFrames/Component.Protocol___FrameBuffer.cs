@@ -57,7 +57,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             ExecutionBinding binding = _state.Binding;
             CaptureTerms terms = _state.Terms;
-            if (binding == null || terms == null || offer.Jpeg.IsDefault) return SinkAnswer.Closed;
+            if (binding == null || terms == null || offer.Sequence < 0 || offer.Jpeg.IsDefault) return SinkAnswer.Closed;
             if (!string.Equals(binding.ExecutionId, offer.ExecutionId, StringComparison.OrdinalIgnoreCase))
                 return SinkAnswer.Closed;
             //◆ Invariant:    Use one derived sample point for the reference and any refusal summary for this frame.
@@ -160,6 +160,39 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!_state.Promise(acceptedFrames))
                 return Refused("the accepted membership names a frame this pool does not retain");
             return new ProtectionAnswer(ProtectionStanding.Protected, null);
+        }
+
+        public FrameReference RetainVerificationImage(CommandReference command, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (command == null || command.Sequence < 0 || image == null || image.Jpeg.IsDefaultOrEmpty
+                || !_state.EnterOffer()) return null;
+            try
+            {
+                CaptureTerms terms = _state.Terms;
+                long sequence = ~command.Sequence;
+                if (terms == null || image.Jpeg.Length > terms.MaxJpegBytes
+                    || !_state.TryReserve(sequence, image.Jpeg.Length)) return null;
+                var bytes = new byte[image.Jpeg.Length];
+                for (int at = 0; at < bytes.Length; at++) bytes[at] = image.Jpeg[at];
+                JpegFrameCheck check = _jpeg.Inspect(bytes,
+                    new RepresentationBounds(terms.MaxJpegBytes, terms.FrameWidth, terms.FrameHeight));
+                if (check == null || check.Refusal != QualificationRefusal.None)
+                {
+                    _state.ReleaseReservation(sequence);
+                    return null;
+                }
+                FrameWriteAnswer written = _files.WriteVerificationImage(_state.Binding, command, image, bytes,
+                    cut, cancellation);
+                if (written.Standing == FrameWriteStanding.Written)
+                {
+                    _state.Retain(written.Frame);
+                    return written.Frame;
+                }
+                if (written.Standing != FrameWriteStanding.Unfinished) _state.ReleaseReservation(sequence);
+                return null;
+            }
+            finally { _state.LeaveOffer(); }
         }
 
         public ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames)

@@ -1,5 +1,7 @@
 //◆ Scope: Capture protection, source-stop request and actual retirement standings.
 using System;
+using System.Collections.Immutable;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
@@ -53,6 +55,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public bool Clamped { get; }
     }
 
+    public sealed class VerificationStillImage
+    {
+        public VerificationStillImage(ObservedSession session, ObservationTime observed,
+            ImmutableArray<byte> jpeg, GapKind? absence = null)
+        { Session = session; Observed = observed; Jpeg = jpeg; Absence = absence; }
+        public ObservedSession Session { get; }
+        public ObservationTime Observed { get; }
+        public ImmutableArray<byte> Jpeg { get; }
+        public GapKind? Absence { get; }
+    }
+
+    public sealed class VerificationStillNeed
+    {
+        public VerificationStillNeed(CommandReference command, EvidenceObligation obligation,
+            BoundaryPhase phase, ObservationTime ending)
+        { Command = command; Obligation = obligation; Phase = phase; Ending = ending; }
+        public CommandReference Command { get; }
+        public EvidenceObligation Obligation { get; }
+        public BoundaryPhase Phase { get; }
+        public ObservationTime Ending { get; }
+    }
+
     public sealed class CaptureAnswer
     {
         public CaptureAnswer(
@@ -60,7 +84,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             CaptureClosure closure,
             RecordFault fault,
             string reason)
+            : this(standing, closure, fault, reason, null) { }
+
+        public CaptureAnswer(CaptureStanding standing, CaptureClosure closure, RecordFault fault, string reason,
+            VerificationStillNeed stillNeed)
         {
+            StillNeed = stillNeed;
             Standing = standing;
             Closure = closure;
             Fault = fault;
@@ -70,5 +99,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public CaptureClosure Closure { get; }
         public RecordFault Fault { get; }
         public string Reason { get; }
+        public VerificationStillNeed StillNeed { get; }
     }
 }

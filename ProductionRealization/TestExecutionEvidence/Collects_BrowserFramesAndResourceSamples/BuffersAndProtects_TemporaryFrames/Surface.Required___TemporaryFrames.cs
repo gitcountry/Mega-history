@@ -23,6 +23,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             byte[] validatedWriteBuffer,
             MonotonicCut cut,
             CancellationToken cancellation);
+        FrameWriteAnswer WriteVerificationImage(ExecutionBinding binding, CommandReference command,
+            VerificationStillImage image, byte[] validatedWriteBuffer, MonotonicCut cut,
+            CancellationToken cancellation);
         //◆ Precondition:
         //◆   Requires:   Exclude the frame from selection and protection before asking for removal. Supply no promised,
         //◆               uncertain, protected or separately retained still frame.

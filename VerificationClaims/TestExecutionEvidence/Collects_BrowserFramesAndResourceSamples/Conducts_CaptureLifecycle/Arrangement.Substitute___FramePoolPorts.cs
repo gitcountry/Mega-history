@@ -135,6 +135,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal ImmutableArray<FrameReference> LastOptionalClaim { get; private set; }
         internal ImmutableArray<FrameReference> LastOptionalRelease { get; private set; }
 
+        public FrameReference RetainVerificationImage(CommandReference command, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            return null;
+        }
+
         public ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames)
         {
             LastOptionalClaim = frames;
