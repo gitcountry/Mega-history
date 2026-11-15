@@ -841,25 +841,36 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ Duty:
             //◆   Actor:      Provider
-            //◆   Do:         After a navigation that loaded a new document settles Completed, restart the page's
-            //◆               live cast once, so the new document's first frame comes from a cast start of its own.
-            //◆               The navigation's cut and token, and an open owner, are checked before the stop. Once the
-            //◆               stop has succeeded, however late, the one restorative start belongs to the cast's owner,
-            //◆               not to the navigation: it is sent with the cast's own terms unless the owner is closing
-            //◆               or retired, and the navigation's token alone never withholds it. A stop that failed or
-            //◆               was never answered by the owned close, and a start that was not confirmed, are each
-            //◆               reported once, and nothing more is sent.
+            //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
+            //◆               main-document Load count advanced between this Navigate's snapshot before submission and
+            //◆               this admission after the SDK call completed, so the first frame after that Load comes
+            //◆               from a cast start of its own. The navigation's cut and token, an open cast and an open
+            //◆               owner are checked before the stop. RequestStop closes authored browser operations, but a
+            //◆               stop that succeeded, however late, still reserves the one restorative start while the
+            //◆               cast is open, even after that authored gate closed; the navigation's token alone never
+            //◆               withholds it. A close or retirement published before the reservation prevents the start.
+            //◆               A close published after it can meet the start's submission, and EndCast and the quiet
+            //◆               join then end the cast. A stop that failed or was never answered by the owned close, and
+            //◆               a start that was not confirmed, are each reported once, and nothing more is sent.
             //◆ Invariant:    The navigation's outcome is settled before this runs, and nothing here waits. The stop,
             //◆               the start and their continuations stay owned in the provider's ledger until they settle,
-            //◆               never in _unsettled, so no later command waits for them; retirement counts them as
-            //◆               acting. A restart still in flight when the next Navigate settles means that navigation
-            //◆               gets no restart.
+            //◆               never in _unsettled, so no later Execute waits for them. The restart counts as acting
+            //◆               until its start settles, and retirement, Unsubscribe and Close all read that, so an
+            //◆               authored EndSession can wait for a restart in flight. A restart still in flight when the
+            //◆               next Navigate settles means that navigation gets no restart.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let a confirmed stop reserve its start after authored browser operations closed.
+            //◇   Because:    The execution's closing pass calls Intervene before it stops capture sources, and it can
+            //◇               still authorize a failure tail (Product REQ-027), which needs the live cast.
             //◇ CiteReliedOnFact:
             //◇   Source:     Chrome DevTools Protocol and pinned Playwright SDK
             //◇   Fact:       Chrome sends no screencast frame between its stopScreencast reply and the next
             //◇               startScreencast. Playwright dispatches one connection's events and replies in arrival
             //◇               order, so every frame of the stopped cast has entered its callback before the stop
-            //◇               reply completes the call.
+            //◇               reply completes the call. This is supported by the pinned driver's source and the
+            //◇               held-callback cases, not proven exhaustively. If it is false, a frame of the stopped
+            //◇               cast can take the restarted cast's first cadence point and the real first frame waits
+            //◇               for the next one; nothing worse follows.
             private void RestartCast(int loadsBefore, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_owner.Admitted(cut, cancellation) != Ended.Completed) return;
@@ -877,8 +888,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     TaskContinuationOptions.None, TaskScheduler.Default));
             }
 
-            //◆ Invariant:    The open check, the ordinal advance and the start's submission follow Subscribing: a close
-            //◆               that lands while the start is being submitted ends the cast right after it.
+            //◆ Invariant:    Admission is ordered under the owner's gate, as in Subscribing. A close or retirement
+            //◆               published before the open check withholds the start. The check, the ordinal advance and
+            //◆               the start's reservation are one step under the gate. A close published after that
+            //◆               reservation lets the start be submitted and then ends the cast through EndCast, and the
+            //◆               quiet join waits for both.
             private void Restarted(ICDPSession cast, Task stop)
             {
                 Task start = null;
@@ -1635,9 +1649,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◇ CiteReliedOnFact:
-            //◇   Source:     Pinned Playwright SDK
-            //◇   Fact:       Load is raised for the main frame's load event only, so a same-document navigation raises
-            //◇               none, and the driver delivers it before the answer of a GotoAsync that waits for Load.
+            //◇   Source:     Pinned Playwright SDK and driver
+            //◇   Fact:       Load is raised for each load event of the main frame's document, and the driver delivers
+            //◇               it before the answer of a GotoAsync that waits for Load. The count is not tied to one
+            //◇               navigation: a same-document GotoAsync issued while an earlier document still loads
+            //◇               completes on that document's Load.
             private void OnLoad(object sender, IPage args)
             {
                 if (!_owner.EnterEvidenceCallback()) return;
