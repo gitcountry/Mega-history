@@ -127,7 +127,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     //◆               answers in Chrome's place and never changes a DevTools message.
     //◆ Scope:
     //◆   Covers:     The driver's loopback connections to Chrome's DevTools port. Requests are read for their
-    //◆               method and id, replies for their id, from the first bytes of each unfragmented text frame.
+    //◆               method and id, replies for their id and Chrome's events for their method, from the first
+    //◆               bytes of each unfragmented text frame.
     //◆   Excludes:   Fragmented messages; Chrome and the driver send none on this route.
     internal sealed class DevToolsRelay : IDisposable
     {
@@ -140,6 +141,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly TcpListener _listener;
         private readonly int _chrome;
         private readonly List<string> _sent = new List<string>();
+        private readonly Dictionary<string, int> _received = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly List<TcpClient> _sockets = new List<TcpClient>();
         private string _holdMethod;
         private Func<string, bool> _releaseBefore;
@@ -173,6 +175,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     if (each == method) count++;
                 }
                 return count;
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Received
+        //◆   Warrants:   How many events with that method Chrome sent through this relay, each counted before it
+        //◆               is passed on: an event not yet counted has not reached the driver. Replies are not counted.
+        internal int Received(string method)
+        {
+            lock (_gate)
+            {
+                int count;
+                return _received.TryGetValue(method, out count) ? count : 0;
             }
         }
 
@@ -341,6 +356,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (frame == null) return;
                 string id = frame.Text == null ? null : Captured(RequestId, frame.Text);
                 bool hold = false;
+                string evented = frame.Text == null || id != null ? null : Captured(Method, frame.Text);
+                if (evented != null)
+                {
+                    lock (_gate)
+                    {
+                        int count;
+                        _received.TryGetValue(evented, out count);
+                        _received[evented] = count + 1;
+                    }
+                }
                 if (id != null)
                 {
                     long answered = long.Parse(id, CultureInfo.InvariantCulture);
