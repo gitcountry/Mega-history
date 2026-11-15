@@ -155,6 +155,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var header = new List<string> { "name\t" + name, "arm\tchanged", "cure\t" + cure.ToString(CultureInfo.InvariantCulture),
                 "quietFrames\t" + quiet.ToString(CultureInfo.InvariantCulture) };
+            bool chromeTraced = Environment.GetEnvironmentVariable("MEGA_CT_CHROME_TRACE") == "1";
+            header.Add("chromeTraced\t" + (chromeTraced ? "True" : "False"));
+            string chromeEvents = null;
             string pairing = CastTraceClock.Pairing();
             header.Add("pairing-start\t" + pairing);
             var marks = new CastTraceMarks();
@@ -175,6 +178,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         marks.Mark("open-begin");
                         IProviderPage page = Opened(provider, launcher);
                         marks.Mark("open-done");
+                        if (chromeTraced)
+                        {
+                            marks.Note("chrome-trace-start", provider.ChromeTraceStart(ChromeTraceCategories));
+                            marks.Mark("chrome-trace-started");
+                        }
                         ProviderOperationStatus sized = page.Execute(CommandIntent.ConfigureViewport, null, "800x500", Cut(Budget), CancellationToken.None).Status;
                         marks.Mark("viewport-done");
                         if (sized != ProviderOperationStatus.Completed) throw new InvalidOperationException("viewport answered " + sized.ToString());
@@ -186,6 +194,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         if (navigated != ProviderOperationStatus.Completed) throw new InvalidOperationException("navigate answered " + navigated.ToString());
                         Thread.Sleep(1700);
                         marks.Mark("static-done");
+                        if (chromeTraced)
+                        {
+                            marks.Note("chrome-trace-stop", provider.ChromeTraceStop(out chromeEvents));
+                            marks.Mark("chrome-trace-stopped");
+                        }
                     }
                     catch (Exception failure) { error = failure.Message.Replace('\n', ' ').Replace('\r', ' '); }
                     finally
@@ -201,6 +214,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
             }
             catch (Exception outer) { error = (error == null ? "" : error + "; ") + outer.Message.Replace('\n', ' ').Replace('\r', ' '); }
+            if (chromeEvents != null)
+            {
+                try { System.IO.File.WriteAllText(System.IO.Path.Combine(dir, name + "-chrome-trace.json"), chromeEvents); }
+                catch (Exception written) { error = (error == null ? "" : error + "; ") + "chrome trace write failed: " + written.Message; }
+            }
             return Round2Written(dir, name, header, marks, trace, images, events, pairing, error, out verdict);
         }
 
