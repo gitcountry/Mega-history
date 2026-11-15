@@ -843,11 +843,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Actor:      Provider
             //◆   Do:         After a navigation that loaded a new document settles Completed, restart the page's
             //◆               live cast once, so the new document's first frame comes from a cast start of its own.
-            //◆               The navigation's cut, withdrawal and an open owner are checked before the stop. A
-            //◆               successful stop reply, however late, sends exactly one start with the cast's own terms
-            //◆               while the session is open; after withdrawal, close or retirement it sends none. A stop
-            //◆               that failed or was never answered by the owned close, and a start that was not
-            //◆               confirmed, are each reported once, and nothing more is sent.
+            //◆               The navigation's cut and token, and an open owner, are checked before the stop. Once the
+            //◆               stop has succeeded, however late, the one restorative start belongs to the cast's owner,
+            //◆               not to the navigation: it is sent with the cast's own terms unless the owner is closing
+            //◆               or retired, and the navigation's token alone never withholds it. A stop that failed or
+            //◆               was never answered by the owned close, and a start that was not confirmed, are each
+            //◆               reported once, and nothing more is sent.
             //◆ Invariant:    The navigation's outcome is settled before this runs, and nothing here waits. The stop,
             //◆               the start and their continuations stay owned in the provider's ledger until they settle,
             //◆               never in _unsettled, so no later command waits for them; retirement counts them as
@@ -872,13 +873,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
                 ReadFault(stop);
-                _owner.Own(stop.ContinueWith(stopped => Restarted(cast, stopped, cancellation), CancellationToken.None,
+                _owner.Own(stop.ContinueWith(stopped => Restarted(cast, stopped), CancellationToken.None,
                     TaskContinuationOptions.None, TaskScheduler.Default));
             }
 
             //◆ Invariant:    The open check, the ordinal advance and the start's submission follow Subscribing: a close
             //◆               that lands while the start is being submitted ends the cast right after it.
-            private void Restarted(ICDPSession cast, Task stop, CancellationToken cancellation)
+            private void Restarted(ICDPSession cast, Task stop)
             {
                 Task start = null;
                 try
@@ -897,7 +898,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     }
                     lock (_owner._gate)
                     {
-                        if (cancellation.IsCancellationRequested || _castClosed || _closing || _owner._retired) return;
+                        if (_castClosed || _closing || _owner._retired) return;
                         _castRestart = ++_owner._restarts;
                         _starting = true;
                     }
