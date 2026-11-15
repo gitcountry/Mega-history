@@ -10,6 +10,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
@@ -48,13 +49,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 FrameReference shared = StillFrame(root, target, "frame-shared.jpg", KnownBytes, 1);
                 FrameReference distinct = StillFrame(root, target, "frame-distinct.jpg", otherBytes, 2);
                 ExecutionFactsOffer record = HandedOffStills(target, producers, shared, distinct);
-                var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 16, destination,
-                    TimeProvider.System);
-                worker = ExecutionObligationsBox.CreateWorker(options, record.Courses, record.Read,
-                    record.Outcome, CaptureBox.CreateWindowUnion(),
-                    CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), new UnstartedEncoder(),
-                    new UnstartedVideoRetirement(), media, new UnstartedQualificationRetirement(),
-                    new AssessedCompleteness(), new OwnedSelf(), new NoHostReading());
+                worker = StillWorker(root, owned, destination, record, record.Courses, media);
                 DispatchSummary pass = worker.Dispatch.RunDispatch(new RunDispatchRequest(target, Cut()),
                     CancellationToken.None);
                 Assert.Equal(DispatchStanding.Pending, pass.Standing);
@@ -100,6 +95,118 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             List<string> retirement = Retired(worker);
             retirement.AddRange(Closed(producers));
             Removed(owned, retirement);
+        }
+
+        //◆ Scope: Checks separate gaps for two qualification refusals of one frame, followed by a distinct still.
+        [Fact]
+        public void Recovery_PublishesTheDistinctStill_AfterRecordingBothSharedFrameRefusals()
+        {
+            RefusedStillAliases(false);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Real Record rejects the second gap at its spent write cut. The same worker retries that
+        //◆               exact gap, then qualifies and publishes the distinct still.
+        //◆   Excludes:   Native JPEG decoding and process exit.
+        [Fact]
+        public void Recovery_PublishesTheDistinctStill_AfterRetryingAnExpiredGapForTheLastAlias()
+        {
+            RefusedStillAliases(true);
+        }
+
+        private static void RefusedStillAliases(bool expireGap)
+        {
+            const string firstGap = "recovered-still-still-one";
+            const string lastGap = "recovered-still-still-two";
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "still-gap-" + Token());
+            string origin = Path.Combine(owned, "origin");
+            string destination = Path.Combine(owned, "published");
+            Directory.CreateDirectory(origin);
+            var root = new StorageRoot(origin);
+            ExecutionBinding target = ExecutionIdentity.BindInvocation(root, "invocation-still-gap-" + Token());
+            var producers = new List<IRecordControl>();
+            WorkerObligationsOffer worker = null;
+            try
+            {
+                byte[] otherBytes = { 4, 8, 15, 16, 23, 42 };
+                FrameReference shared = StillFrame(root, target, "frame-shared.jpg", KnownBytes, 1);
+                FrameReference distinct = StillFrame(root, target, "frame-distinct.jpg", otherBytes, 2);
+                ExecutionFactsOffer record = HandedOffStills(target, producers, shared, distinct);
+                var replies = new RecordReplies(record.Courses) { ExpiringGap = expireGap ? lastGap : null };
+                var media = new ExactStillQualification(shared.Content.Sha256);
+                long stamps = 0;
+                var host = new NoHostReading(() =>
+                {
+                    long tick = ++stamps;
+                    return new ClockReading(tick, Observed(tick));
+                });
+                worker = StillWorker(root, owned, destination, record, replies, media, host);
+                bool observedExpiry = false;
+                DispatchSummary pass = null;
+                for (int sweep = 0; sweep < 8; sweep++)
+                {
+                    pass = worker.Dispatch.RunDispatch(new RunDispatchRequest(target, Cut()), CancellationToken.None);
+                    if (!observedExpiry && replies.ExpiredGap != null)
+                    {
+                        Assert.Equal(DispatchStanding.Expired, pass.Standing);
+                        Assert.Equal(firstGap, Assert.Single(StillGaps(record, root, target)).Identity);
+                        Assert.Equal(new[] { shared.Content.Sha256, shared.Content.Sha256 }, media.Asked);
+                        observedExpiry = true;
+                    }
+                    if (pass.TraversalComplete && pass.Settled == 1) break;
+                }
+                Assert.Equal(expireGap, observedExpiry);
+                List<GapFact> recorded = StillGaps(record, root, target);
+                Assert.Collection(recorded, gap => Assert.Equal(firstGap, gap.Identity),
+                    gap => Assert.Equal(lastGap, gap.Identity));
+                Assert.All(recorded, gap => Assert.Equal(GapKind.Truncated, gap.Kind));
+                if (observedExpiry)
+                {
+                    Assert.Equal(replies.ExpiredGap.Observed.ReceiptTick, recorded[1].Observed.ReceiptTick);
+                    Assert.Equal(replies.ExpiredGap.Observed.ClockDomain, recorded[1].Observed.ClockDomain);
+                }
+                QualifiedArtifact[] artifacts = ArtifactsOf(record, root, target);
+                Assert.True(artifacts.Length == 1 && artifacts[0].RelativePath == distinct.RelativePath,
+                    "both shared-frame gaps were accepted, but the distinct still was not the sole artifact");
+                Assert.Equal(new[] { shared.Content.Sha256, shared.Content.Sha256, distinct.Content.Sha256 },
+                    media.Asked);
+                Assert.NotNull(record.Read.ReadSources(root, target, Cut(), CancellationToken.None).Finalized);
+                Assert.Equal(PublicationStanding.Verified,
+                    Scoped(PublicationsOf(record, root, target), PublicationScope.Configured).Standing);
+                string published = Path.Combine(destination, target.ExecutionId, "frames", "frame-distinct.jpg");
+                Assert.Equal<byte>(otherBytes, File.ReadAllBytes(published));
+                Assert.True(pass.TraversalComplete);
+                Assert.Equal(DispatchStanding.Idle, pass.Standing);
+            }
+            catch (Exception primary)
+            {
+                List<string> owed = worker == null ? new List<string>() : Retired(worker);
+                owed.AddRange(Closed(producers));
+                if (owed.Count > 0)
+                    throw new AggregateException("recovery custody remains owed at " + owned, primary,
+                        new InvalidOperationException(string.Join("; ", owed)));
+                throw;
+            }
+            List<string> retirement = Retired(worker);
+            retirement.AddRange(Closed(producers));
+            Removed(owned, retirement);
+        }
+
+        private static List<GapFact> StillGaps(ExecutionFactsOffer record, StorageRoot root, ExecutionBinding target)
+        {
+            return EvidenceRows(record, root, target).FindAll(row => row.Gap?.Origin == EvidenceSourceKind.VerificationStills)
+                .ConvertAll(row => row.Gap);
+        }
+
+        private static WorkerObligationsOffer StillWorker(StorageRoot root, string owned, string destination,
+            ExecutionFactsOffer record, IRecordCourseFactory courses, IRepresentationQualification media,
+            IHostObservation host = null)
+        {
+            var options = new WorkerOptions(root, Path.Combine(owned, "exclusion"), 16, destination, TimeProvider.System);
+            return ExecutionObligationsBox.CreateWorker(options, courses, record.Read, record.Outcome,
+                CaptureBox.CreateWindowUnion(), CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)),
+                new UnstartedEncoder(), new UnstartedVideoRetirement(), media, new UnstartedQualificationRetirement(),
+                new AssessedCompleteness(), new OwnedSelf(), host ?? new NoHostReading());
         }
 
         private static FrameReference StillFrame(StorageRoot root, ExecutionBinding binding, string name,
@@ -157,6 +264,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         private sealed class ExactStillQualification : IRepresentationQualification
         {
+            private readonly string _refusedDigest;
+
+            internal ExactStillQualification(string refusedDigest = null) { _refusedDigest = refusedDigest; }
+
             internal List<string> Asked { get; } = new List<string>();
 
             public QualificationResult QualifyRepresentation(QualificationRequest request,
@@ -166,7 +277,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(content.Length, request.Binding.Length);
                 Assert.Equal(content.Sha256, request.Binding.Sha256);
                 Asked.Add(content.Sha256);
-                return new QualificationResult(QualificationStatus.Qualified, QualificationRefusal.None);
+                return string.Equals(content.Sha256, _refusedDigest, StringComparison.Ordinal)
+                    ? new QualificationResult(QualificationStatus.Refused, QualificationRefusal.Truncated)
+                    : new QualificationResult(QualificationStatus.Qualified, QualificationRefusal.None);
             }
         }
         //◇ JustifyNonobviousChoice:

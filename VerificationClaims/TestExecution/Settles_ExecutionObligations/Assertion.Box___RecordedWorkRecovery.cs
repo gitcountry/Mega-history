@@ -1934,7 +1934,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         private sealed class NoHostReading : IHostObservation
         {
-            public ClockReading ReadClock() { return null; }
+            private readonly Func<ClockReading> _clock;
+
+            internal NoHostReading(Func<ClockReading> clock = null) { _clock = clock; }
+
+            public ClockReading ReadClock() { return _clock?.Invoke(); }
 
             public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request,
                 CancellationToken cancellation)
