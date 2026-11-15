@@ -75,6 +75,12 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(CompleteProcessObservation(kicked), kicked.Describe());
 
                 WatchedMember worker = SharedWorkerMember(kicked);
+                //◆ BoundInference:
+                //◆   From:       The root on its launcher's console and a complete count whose one watched member is
+                //◆               the worker.
+                //◆   Warrants:   The Job held the root, the recovery and this worker only, and no console host.
+                Assert.True(kicked.RootConsoleAttached, kicked.Describe());
+                Assert.True(kicked.Members.Length == 1 && kicked.Members[0].Pid == worker.Pid, kicked.Describe());
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Compare the entire actual worker argument vector position by position.
                 //◇   Because:    An extra idle argument or mismatched root or execution identity would otherwise pass.
@@ -109,7 +115,8 @@ namespace Mega.Tests.ProductGoals
         //◆ Precondition: Verify the killed member's image, worker mode, subject root, PID and birth through its
         //◆               termination handle, and bind the held file to this job's recorded input.
         //◆ BoundInference:
-        //◆   From:       The real oplock break and the pre-recovery rows with no progress or output.
+        //◆   From:       The real oplock break and the pre-recovery rows with no output and no progress beyond a
+        //◆               first pass's CPU hold.
         //◆   Warrants:   A native open was held on a promised source while no encoded outcome stood.
         //◆   LeavesOpen: Identity of the opener or the worker's native encode phase.
         //◇ JustifyNonobviousChoice:
@@ -200,9 +207,16 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(1, jobs.GetArrayLength());
                 JsonElement entry = jobs[0];
                 //◆ BoundInference:
-                //◆   From:       No recorded progress row or indexed output at death.
-                //◆   Warrants:   No encoded result was established before replacement.
-                Assert.Equal(JsonValueKind.Null, entry.GetProperty("progress").ValueKind);
+                //◆   From:       No indexed output at death, and no progress row or only the outputless Pending row a
+                //◆               first pass deferred for processor capacity records.
+                //◆   Warrants:   No encoded result was established before replacement. A CPU hold can already stand.
+                JsonElement beforeRecovery = entry.GetProperty("progress");
+                if (beforeRecovery.ValueKind != JsonValueKind.Null)
+                {
+                    Assert.Equal("Pending", beforeRecovery.GetProperty("standing").GetString());
+                    Assert.Equal("Held for processor capacity", beforeRecovery.GetProperty("reason").GetString());
+                    Assert.Equal(JsonValueKind.Null, beforeRecovery.GetProperty("output").ValueKind);
+                }
                 jobId = entry.GetProperty("job").GetProperty("jobId").GetString();
                 Assert.False(string.IsNullOrEmpty(jobId));
                 Assert.Equal(0, Roles(answer, "VideoOutput").Count);
@@ -256,10 +270,14 @@ namespace Mega.Tests.ProductGoals
             Assert.False(successor.Pid == killed.Pid && successor.CreatedTicks == killed.CreatedTicks,
                 "the recovery ran in the very process this case ended: " + replacement.Describe());
             //◆ BoundInference:
-            //◆   From:       Complete recovery-cohort accounting with the replacement as its sole runtime member.
-            //◆   Warrants:   No pinned browser or second runtime member. Incomplete sightings cannot establish absence.
-            Assert.DoesNotContain(recovered.Members, member => NamesBrowser(member));
-            Assert.Single(recovered.Members.Where(member => member.StartedImage));
+            //◆   From:       The root on its launcher's console and complete recovery-cohort accounting with the
+            //◆               replacement as its one watched member.
+            //◆   Warrants:   No pinned browser, second runtime member or console host. Incomplete sightings cannot
+            //◆               establish absence.
+            Assert.True(recovered.RootConsoleAttached, recovered.Describe());
+            Assert.True(recovered.Members.Length == 1 && recovered.Members[0].Pid == replacement.Pid,
+                recovered.Describe());
+            Assert.False(NamesBrowser(replacement), replacement.Describe());
 
             string relativePath;
             string recordedLength;

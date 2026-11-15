@@ -2025,6 +2025,60 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Withhold the acknowledgement of a live Evidence handle's close during course Close. Check
+        //◆               that Commands exclusion still refuses a real competing course until that close is observed.
+        //◆   Excludes:   A held native close. The port forwards the physical close and withholds only its
+        //◆               acknowledgement.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Observe Commands through a second real course's Open, not through the Close answer.
+        //◇   Because:    Releasing Commands before Evidence would still answer neither stream closed. Only the
+        //◇               physical Commands handle shows the order.
+        [Fact]
+        public void Close_KeepsCommandsExclusionWhileItsLiveEvidenceCloseIsUnacknowledged()
+        {
+            using (var arrangement = new RecordCourseArrangement("evidence-before-commands"))
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordCapture capture, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, commands.Activate(arrangement.Activation("meaning-EC"),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-EC", 12.5),
+                    arrangement.Cut(), CancellationToken.None).Status);
+
+                arrangement.Course(out IRecordControl contender, out IRecordCommands contenderCommands,
+                    out IRecordRead contenderRead);
+                ports.HoldNextCloseOwed();
+                try
+                {
+                    RecordCloseAnswer owed = control.Close(arrangement.Cut(), CancellationToken.None);
+                    Assert.False(owed.CommandsClosed);
+                    Assert.False(owed.EvidenceClosed);
+                    Assert.Equal(RecordFault.IoFailure, owed.Fault);
+
+                    RecordOpenAnswer excluded = contender.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                        arrangement.Cut(), CancellationToken.None);
+                    Assert.True(excluded.Status == RecordOpenStatus.Busy, "Commands was released before its"
+                        + " Evidence retirement was acknowledged; the competing open answered " + excluded.Status);
+                    Assert.Equal(RecordFault.Busy, excluded.Fault);
+                }
+                finally
+                {
+                    ports.ReleaseHeldClose();
+                }
+
+                RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);
+                Assert.True(retired.CommandsClosed);
+                Assert.True(retired.EvidenceClosed);
+                Assert.Equal(RecordFault.None, retired.Fault);
+                Assert.Equal(RecordOpenStatus.Opened, contender.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
         [Fact]
         public void RecordWindow_RoundTripsEveryPromisedFrameFieldAndConvergesOnItsOwnKey()
         {

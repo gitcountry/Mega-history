@@ -13,9 +13,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             out IRecordWork work)
         {
             var files = new RecordFiles(_time);
-            var retirement = new RecordRetirement();
             var state = new RecordCourseState();
-            var course = new ExecutionFactRecord(files, retirement, state, _time, _maximumRowBytes);
+            var course = new ExecutionFactRecord(files, state, _time, _maximumRowBytes);
             control = course; commands = course; capture = course; work = course;
         }
     }

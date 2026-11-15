@@ -693,16 +693,22 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         }
 
         //◆ Scope:        Bind the actual origin handoff prefix with a real deny-writer probe before and after writer
-        //◆               close.
+        //◆               close. Both the shared activation read and the exclusive reread name the first accepted
+        //◆               terminal, apart from the handoff.
         [Fact]
         public void ReadReleasedHandoff_WitnessesExactCommandsExclusionAndBoundHandoff()
         {
             using (var arrangement = new BoxArrangement("released-handoff"))
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
+                ExecutionFactsOffer prober = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 offer.Commands.Activate(arrangement.Snapshot(), arrangement.Cut(), CancellationToken.None);
+                ActivationRead unproposed = prober.Read.ReadActivation(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, unproposed.Status);
+                Assert.Null(unproposed.AcceptedTerminal);
 
                 CommandAdmission admission = arrangement.Admission("adm-1", 1L);
                 Assert.Equal(FactWriteStatus.Committed,
@@ -720,6 +726,29 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, completed.Write.Status);
                 TerminalBasis basis = completed.Terminal.Basis;
 
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Commit a later row that proposes its own terminal before any handoff exists.
+                //◇   Because:    Only the first terminal row is the accepted one, and the open read must name it
+                //◇               while the handoff is still absent.
+                CommandAdmission later = arrangement.Admission("adm-2", 2L);
+                Assert.Equal(FactWriteStatus.Committed,
+                    offer.Commands.Admit(later, arrangement.Cut(), CancellationToken.None).Write.Status);
+                ExecutionDecision laterDecision = offer.Outcome.Propose(
+                    new OutcomeFacts(new CommandOutcomeSummary(0, false, 0), null, null, null,
+                        later.Reference.Sequence, 4),
+                    new OutcomeCommand(later.Reference, later.Meaning.Intent, later.Classification,
+                        CommandStage.Completed, ObjectiveResultKind.Failed, UncertaintyKind.None, null,
+                        arrangement.Observed(55500000L)),
+                    null);
+                Assert.Equal("adm-2", laterDecision.Terminal.Basis.FactId);
+                Assert.Equal(FactWriteStatus.Committed, offer.Commands.RecordResult(later.Reference, null,
+                    arrangement.LocallyFailed("later probe failure"), laterDecision.Continuation, 0,
+                    laterDecision.Terminal, arrangement.Cut(), CancellationToken.None).Write.Status);
+                ActivationRead proposed = prober.Read.ReadActivation(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, proposed.Status);
+                AssertAcceptedTerminal(completed.Terminal, proposed.AcceptedTerminal);
+
                 Assert.Equal(FactWriteStatus.Committed, offer.Commands.CloseRecording(
                     new RecordingClosure("closure-1", basis, arrangement.Observed(55500001L)), arrangement.Cut(),
                     CancellationToken.None).Status);
@@ -736,6 +765,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReleaseReadStatus.Busy, busy.Status);
                 Assert.Equal(RecordFault.Busy, busy.Fault);
                 Assert.Null(busy.Handoff);
+                Assert.Null(busy.AcceptedTerminal);
 
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
@@ -746,6 +776,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordFault.None, released.Fault);
                 Assert.Equal("handoff-1", released.Handoff.Identity);
                 Assert.Equal(TerminalDeliveryStanding.Delivered, released.Handoff.Delivery);
+                AssertAcceptedTerminal(completed.Terminal, released.AcceptedTerminal);
 
                 var shifted = new RecordPrefix(boundPrefix.Binding, RecordStream.Commands, boundPrefix.SourceId,
                     boundPrefix.End, boundPrefix.LastSequence - 1L, boundPrefix.ChainDigest);
@@ -1021,6 +1052,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             Assert.Equal(expected.UtcAfter, actual.UtcAfter);
             Assert.Equal(expected.Shape, actual.Shape);
             Assert.Equal(expected.Precision, actual.Precision);
+        }
+
+        private static void AssertAcceptedTerminal(TerminalSnapshot expected, TerminalSnapshot actual)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(expected.Identity, actual.Identity);
+            Assert.Equal(expected.Outcome, actual.Outcome);
+            Assert.Equal(expected.AdmittedThroughSequence, actual.AdmittedThroughSequence);
+            Assert.Equal(expected.Basis.Kind, actual.Basis.Kind);
+            Assert.Equal(expected.Basis.FactId, actual.Basis.FactId);
+            AssertObservationTime(expected.Observed, actual.Observed);
         }
 
         private static void AssertFrozenSnapshot(ActivationSnapshot expected, ActivationSnapshot actual)

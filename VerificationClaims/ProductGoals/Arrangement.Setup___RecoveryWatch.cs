@@ -13,8 +13,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Covers:     An explicit child environment, one Job and exact native identity pins, observed process properties
-    //◆               and exit.
+    //◆   Covers:     An explicit child environment, the launcher's console when it has one, one Job and exact native
+    //◆               identity pins, observed process properties and exit.
     //◆   Excludes:   Treating absence as exit or observed members as total creation accounting.
     //◆ Duty:
     //◆   Actor:      Recovery watch.
@@ -36,15 +36,23 @@ namespace Mega.Tests.ProductGoals
             for (int i = 2; i < request.Length; i++) line.Append(i == 2 ? "" : " ").Append(JobLaunch.Quote(ChildText.Decode(request[i])));
             int self;
             using (Process current = Process.GetCurrentProcess()) self = current.Id;
+            var report = new List<string>();
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Attach this windowless root to its launcher's console and start the recovery on it.
+            //◇               Without that console, start the recovery on a windowless console of its own.
+            //◇   Because:    A console of its own puts a console host in the Job, which a cohort count would have
+            //◇               to name. On the launcher's console the Job holds only this root, the recovery and what
+            //◇               it starts, and no console or window is made. The report names which one it was.
+            bool attached = AttachConsole(AttachParentProcess);
+            report.Add("console " + (attached ? "attached" : "none-" + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture)));
             var info = new ProcessStartInfo(image, line.ToString())
             {
                 UseShellExecute = false,
-                CreateNoWindow = true,
+                CreateNoWindow = !attached,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(requestPath)),
             };
-            var report = new List<string>();
             var members = new Dictionary<int, Member>();
             bool settled;
             try
@@ -244,6 +252,8 @@ namespace Mega.Tests.ProductGoals
             public UIntPtr InheritedFromUniqueProcessId;
         }
 
+        private const uint AttachParentProcess = 0xFFFFFFFF;
+        [DllImport("kernel32", SetLastError = true)] private static extern bool AttachConsole(uint processId);
         [DllImport("kernel32", SetLastError = true)] private static extern bool QueryInformationJobObject(IntPtr job, int cls, IntPtr info, uint size, IntPtr ret);
         [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
         [DllImport("kernel32", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
@@ -303,7 +313,8 @@ namespace Mega.Tests.ProductGoals
             foreach (string line in report)
             {
                 string[] parts = line.Split(' ');
-                if (parts[0] == "started")
+                if (parts[0] == "console") RootConsoleAttached = parts[1] == "attached";
+                else if (parts[0] == "started")
                 {
                     RecoveryPid = int.Parse(parts[1], CultureInfo.InvariantCulture);
                     if (parts[2] != "~") RecoveryExitCode = int.Parse(parts[2], CultureInfo.InvariantCulture);
@@ -317,6 +328,9 @@ namespace Mega.Tests.ProductGoals
 
         internal JobLaunchResult Launch { get; }
         internal string RootError { get; }
+        //◆ Invariant:    True only when the watch root reported that it attached to its launcher's console before
+        //◆               starting the recovery there.
+        internal bool RootConsoleAttached { get; }
         internal int RecoveryPid { get; }
         internal int? RecoveryExitCode { get; }
         internal string Output { get; }
@@ -326,6 +340,7 @@ namespace Mega.Tests.ProductGoals
         internal string Describe()
         {
             var text = new StringBuilder(Launch.Describe());
+            text.Append(" rootConsole=").Append(RootConsoleAttached ? "attached" : "none");
             text.Append(" recovery=").Append(RecoveryPid).Append(" exit=").Append(RecoveryExitCode.HasValue ? RecoveryExitCode.Value.ToString(CultureInfo.InvariantCulture) : "unknown");
             text.Append(" stdout=[").Append(Output).Append("] stderr=[").Append(Error).Append("] watched=[");
             for (int i = 0; i < Members.Length; i++) text.Append(i == 0 ? "" : "; ").Append(Members[i].Describe());

@@ -19,8 +19,14 @@ namespace Mega.Tests.ProductGoals
                 Console.Error.WriteLine("missed-child calibration: " + watched.Describe());
                 Assert.True(watched.Launch.NormalCompletion && watched.Launch.ExitCode == RecoveryWatch.Settled && watched.RecoveryExitCode == 0, watched.Describe());
                 Assert.Contains("mega-recovery-missed-child", watched.Output);
-                Assert.DoesNotContain(watched.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
-                Assert.True(watched.Launch.TotalProcesses > watched.Members.Length + 2, watched.Describe());
+                //◆ BoundInference:
+                //◆   From:       The root on its launcher's console, no watched member, and a Job count of exactly the
+                //◆               root, the started cmd and one more.
+                //◆   Warrants:   The refusal rests on the one inner cmd, which ends before its parent and so before
+                //◆               the watch looks, and on nothing else.
+                Assert.True(watched.RootConsoleAttached, watched.Describe());
+                Assert.Empty(watched.Members);
+                Assert.True(watched.Launch.TotalProcesses == watched.Members.Length + 3, watched.Describe());
                 Assert.False(CompleteProcessObservation(watched), watched.Describe());
             });
         }

@@ -27,10 +27,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆ Scope:
     //◆   Covers:     Observe independent recovery progress beside a held course, and exact sibling admission after a
     //◆               session-ended answer. Observe too the recovered handoff and the pass-boundary release of the
-    //◆               origin's Commands writer, a retained media attempt crossing that reopen, and publication,
+    //◆               origin's Commands writer, also of a course its live writer handed off and across a held
+    //◆               synchronous media call, a retained media attempt crossing that reopen, and publication,
     //◆               settlement and discharge of a record finalized before its first publication row, including
     //◆               one whose retained video is published without a re-encode. The torn Evidence case checks
-    //◆               repair against the exact accepted prefix and later release.
+    //◆               repair against the exact accepted prefix and later release. The cut-back case checks the
+    //◆               finalized Record's refusal of a recovered capture closure its visible Evidence lost.
     //◆   Excludes:   Missed or Busy kick discovery, native encoder ending and the killed-owner Product course.
     public sealed class RecordedWorkRecoveryTest
     {
@@ -438,6 +440,133 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ Scope:
+        //◆   Covers:     A course whose live writer closed its recording and bound its own handoff is given back
+        //◆               at a qualifying pass boundary while its video job is still pending: discharged before any
+        //◆               pass, busy while a pass holds it, discharged after the boundary. With no self identity no
+        //◆               attempt is named, so the released pass holds nothing, discloses no custody and binds no
+        //◆               recovered handoff.
+        //◆   Excludes:   The media surface, a settled course's kept writer and any materialization claim.
+        [Fact]
+        public void Recovery_GivesTheLiveHandedOffCourseBackAtThePassBoundary_WhileItsOwnVideoJobIsStillPending()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "live-released-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-live-" + Token());
+            var producers = new List<IRecordControl>();
+            IRecovery recovery = null;
+            try
+            {
+                ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, true);
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"));
+                ILiveHandoff observer = Observer(record, binding);
+                string terminal = TerminalOf(record, root, binding).Identity;
+                Discharged(observer, Settlement(binding, terminal));
+
+                ReconcileAnswer first = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                PendingWithCustody("the live-ended execution", first);
+                Assert.Contains(ReconcilePending.FinalizationOwed, first.Pending);
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+
+                ReconcileAnswer second = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Pending, second.Status);
+                Assert.Contains(ReconcilePending.JobsPending, second.Pending);
+                Discharged(observer, Settlement(binding, terminal));
+                Assert.False(second.NativeCustodyOwed);
+                Assert.Empty(recovery.ReadRetainedBindings());
+                Assert.Equal("handoff-live-ending", Assert.Single(HandoffsOf(record, root, binding)).Identity);
+                Assert.Single(JobsOf(record, root, binding));
+                Assert.Empty(ProgressOf(record, root, binding));
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], recovery, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], recovery, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     While a pass is inside its synchronous media call the live-handed-off course stays really
+        //◆               busy. When that call answers a native tail the pass still gives the course back at its
+        //◆               boundary: the binding stays retained, its custody is disclosed, and the next encode names
+        //◆               the same attempt and scratch locator on the reopened course.
+        //◆   Excludes:   A real encode. Only the media answers and the call's duration are scripted.
+        [Fact]
+        public void Recovery_GivesTheLiveHandedOffCourseBackAndKeepsItsRetainedAttempt_WhileThatAttemptsNativeTailIsPending()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "live-held-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-live-held-" + Token());
+            var producers = new List<IRecordControl>();
+            var media = new HeldNativeTail();
+            IRecovery recovery = null;
+            Task<ReconcileAnswer> pass = null;
+            try
+            {
+                ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, true);
+                recovery = Worker(root, rootPath, Path.Combine(owned, "published"), media);
+                ILiveHandoff observer = Observer(record, binding);
+                string terminal = TerminalOf(record, root, binding).Identity;
+                PendingWithCustody("the live-ended execution", recovery.ReconcileExecution(
+                    new ReconcileRequest(binding, Cut()), CancellationToken.None));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+
+                media.HoldNext();
+                IRecovery subject = recovery;
+                pass = Task.Run(() => subject.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None));
+                Assert.True(media.AwaitEntered(JoinBound), "the second pass never entered its media call");
+                //◆ BoundInference:
+                //◆   From:       OriginWriterBusy while the pass is inside its media call.
+                //◆   Warrants:   No boundary, and so no release, is reached while a media call owns the pass.
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(observer, Settlement(binding, terminal)));
+                media.Release();
+                Assert.True(pass.Wait(JoinBound), "the second pass did not return after its media call ended");
+                ReconcileAnswer second = pass.Result;
+                Assert.Equal(ReconcileStatus.Pending, second.Status);
+                Assert.Contains(ReconcilePending.JobsPending, second.Pending);
+                Discharged(observer, Settlement(binding, terminal));
+                //◆ BoundInference:
+                //◆   From:       Discharged while this execution stays retained.
+                //◆   Warrants:   The boundary closed the course, and the attempt it kept is native custody.
+                Assert.True(second.NativeCustodyOwed);
+                Assert.Equal(binding.ExecutionId, Assert.Single(recovery.ReadRetainedBindings()).ExecutionId);
+                int asked = media.Asked.Count;
+                Assert.True(asked > 0, "no pass asked the media port for this execution's job");
+                ProcessVideoRequest before = media.Asked[asked - 1];
+
+                ReconcileAnswer third = recovery.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Pending, third.Status);
+                Assert.Equal(asked + 1, media.Asked.Count);
+                Assert.Equal(before.AttemptId, media.Asked[asked].AttemptId);
+                Assert.Equal(before.ScratchLocator, media.Asked[asked].ScratchLocator);
+                Discharged(observer, Settlement(binding, terminal));
+                Assert.Empty(ProgressOf(record, root, binding));
+            }
+            catch (Exception primary)
+            {
+                //◆ Duty:
+                //◆   Actor:      The case.
+                //◆   Do:         Release a held media call before joining its pass, then retire and close owners.
+                media.Release();
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[] { pass }, recovery, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], recovery, producers));
+        }
+
+        //◆ Scope:
         //◆   Covers:     Real Record and Recovery after a torn Evidence tail. The first pass preserves accepted
         //◆               bytes, and a later pass records the recovered Commands handoff.
         //◆   Excludes:   A killed production process or a native video encode.
@@ -511,6 +640,146 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
             Removed(owned, Cleanup(null, new Task[0], recovery, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Real Record and real observer for an original host still alive after its own Record close.
+        //◆               Its live handoff discharges it, also after a lost End. While its writer is open, a durable
+        //◆               terminal makes the caller retry and no terminal refuses at once. A mismatched terminal, a
+        //◆               foreign host and an unacknowledged activation each refuse.
+        //◆   Excludes:   A real host process, the stock runner and the fixture's reply. The host reading is
+        //◆               arranged.
+        [Fact]
+        public void Release_DischargesAnOriginalHostStillAliveAfterItsRecordClose_OnlyThroughItsLiveHandoff()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "alive-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-alive-" + Token());
+            var producers = new List<IRecordControl>();
+            try
+            {
+                ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+                producers.Add(producer.Control);
+                RecordOpenAnswer opened = producer.Control.Open(binding, RecordOpenPurpose.Live, Cut(),
+                    CancellationToken.None);
+                Assert.True(opened.Status == RecordOpenStatus.Opened, "the producer's open answered " + opened.Status);
+                Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
+                ExecutionFactsOffer successor = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+                ILiveHandoff alive = Observer(successor, StagedHost(binding), ProcessState.Alive);
+                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Unsettled(alive, Settlement(binding, null)));
+
+                var basis = new TerminalBasis(BasisKind.Lifecycle, Cause);
+                Committed("terminal", producer.Commands.RecordLifecycle(BoundaryCause(),
+                    new TerminalProposal(TerminalOutcome.Failed, 1L, Observed(70000000L), basis), Cut(),
+                    CancellationToken.None));
+                Assert.Equal(SettlementBlocker.OriginWriterBusy, Unsettled(alive, Settlement(binding, Cause)));
+
+                Committed("recording closure", producer.Commands.CloseRecording(
+                    new RecordingClosure("closure-alive", basis, Observed(70000001L)), Cut(), CancellationToken.None));
+                Committed("live handoff", producer.Commands.BindHandoff(new HandoffFact("handoff-alive", basis,
+                    ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, null, RecordFault.None,
+                    Activation(binding).Host, Observed(70000002L)), Cut(), CancellationToken.None));
+                RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                    "the producer did not release both streams: " + closed.Fault);
+
+                Discharged(alive, Settlement(binding, Cause));
+                Discharged(alive, Settlement(binding, null));
+                Assert.Equal(SettlementBlocker.TerminalMismatch,
+                    Unsettled(alive, Settlement(binding, "terminal-never-accepted")));
+                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Unsettled(alive,
+                    new SettlementRequest(binding, Cause, false, StagedHost(binding), Cut())));
+                var foreign = new ProcessRef(4121, Moment(8), new OwnedScope(binding.ExecutionId,
+                    OwnedScopeKind.Execution));
+                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite,
+                    Unsettled(Observer(successor, foreign, ProcessState.Alive),
+                        new SettlementRequest(binding, Cause, true, foreign, Cut())));
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], null, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A recovered handoff on the real Record, with its Unknown foreground cleanup, keeps an
+        //◆               original host that still lives refused, and discharges the same host once it is gone.
+        //◆               Before any handoff, a durable accepted terminal with both streams closed leaves the gone
+        //◆               host's release owed for the missing handoff alone.
+        //◆   Excludes:   Recovery's own pass and its writer tenure. The handoff is bound through the Record's
+        //◆               recovery course directly.
+        [Fact]
+        public void Release_KeepsAnAliveOriginalHostRefused_WhenOnlyARecoveredHandoffWasBound()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "mi31-box", "recovered-" + Token());
+            string rootPath = Path.Combine(owned, "origin");
+            Directory.CreateDirectory(rootPath);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-recovered-" + Token());
+            var producers = new List<IRecordControl>();
+            try
+            {
+                ExecutionFactsOffer departed = DepartedAfterTerminal(root, binding, producers);
+                //◆ Precondition: The real read holds the accepted terminal and no handoff after both streams
+                //◆               closed.
+                ActivationRead accepted = departed.Read.ReadActivation(root, binding, Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, accepted.Status);
+                Assert.NotNull(accepted.AcceptedTerminal);
+                Assert.Equal(Cause, accepted.AcceptedTerminal.Basis.FactId);
+                Assert.Empty(HandoffsOf(departed, root, binding));
+                //◆ BoundInference:
+                //◆   From:       HandoffNotBound for the exact gone host and the expected terminal.
+                //◆   Warrants:   A durable terminal that matches never stands in for the missing handoff.
+                Assert.Equal(SettlementBlocker.HandoffNotBound,
+                    Unsettled(Observer(departed, binding), Settlement(binding, Cause)));
+                ExecutionFactsOffer recovering = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
+                producers.Add(recovering.Control);
+                RecordOpenAnswer opened = recovering.Control.Open(binding, RecordOpenPurpose.Recovery, Cut(),
+                    CancellationToken.None);
+                Assert.True(opened.Status == RecordOpenStatus.Opened, "the recovery open answered " + opened.Status);
+                Committed("recovered handoff", recovering.Work.BindRecoveredHandoff(new HandoffFact(
+                    "handoff-recovered", new TerminalBasis(BasisKind.Lifecycle, Cause), ObservedEffect.Unknown,
+                    TerminalDeliveryStanding.None, null, null, RecordFault.Unestablished, Activation(binding).Host,
+                    Observed(70000002L)), Cut(), CancellationToken.None));
+                RecordCloseAnswer closed = recovering.Control.Close(Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
+                    "the recovery course did not release both streams: " + closed.Fault);
+
+                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Unsettled(
+                    Observer(departed, StagedHost(binding), ProcessState.Alive), Settlement(binding, Cause)));
+                Discharged(Observer(departed, binding), Settlement(binding, Cause));
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], null, producers);
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        private static SettlementBlocker Unsettled(ILiveHandoff observer, SettlementRequest request)
+        {
+            SettlementAnswer answer = observer.ReadSettlement(request, CancellationToken.None);
+            Assert.True(answer.Status == SettlementStatus.Owed && !answer.Blockers.IsDefault
+                && answer.Blockers.Length == 1, "the release observer answered " + answer.Status + " with "
+                    + (answer.Blockers.IsDefault ? 0 : answer.Blockers.Length) + " blockers");
+            return answer.Blockers[0];
+        }
+
+        private static void Discharged(ILiveHandoff observer, SettlementRequest request)
+        {
+            SettlementAnswer answer = observer.ReadSettlement(request, CancellationToken.None);
+            Assert.True(answer.Status == SettlementStatus.Settled && answer.Basis == SettlementBasis.Discharged,
+                "the release observer answered " + answer.Status + "/" + answer.Basis + " "
+                    + (answer.Blockers.IsDefault ? string.Empty : string.Join(",", answer.Blockers)));
         }
 
         //◆ Scope:
@@ -785,7 +1054,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 var media = new EndsOneAttemptThenEncodes();
                 var assessor = new AssessedCompleteness();
                 CountedEvidenceOpens read;
-                publishing = Worker(root, rootPath, destination, media, assessor, out read);
+                publishing = Worker(root, rootPath, destination, media, assessor, new NoHostReading(), out read);
                 ReconcileAnswer published = publishing.ReconcileExecution(new ReconcileRequest(binding, Cut()),
                     CancellationToken.None);
                 Assert.True(published.Status == ReconcileStatus.Settled,
@@ -832,6 +1101,75 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 List<string> owed = Cleanup(null, new Task[0], publishingRetired ? null : publishing,
                     new List<IRecordControl>());
                 owed.AddRange(Cleanup(null, new Task[0], finalizingRetired ? null : finalizing, producers));
+                if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
+                throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
+            }
+            Removed(owned, Cleanup(null, new Task[0], null, producers));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Recovery closes the capture its lost owner left open, then finalizes and publishes the
+        //◆               record. After the origin Evidence is cut back to the row boundary before that closure, a
+        //◆               fresh pass folds the shorter visible prefix, asks the real finalized Record for the
+        //◆               closure again and reports its refusal. Neither stream grows.
+        //◆   Excludes:   A real encode. The media answers are scripted known bytes.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read the owner's recorded host as not present.
+        //◇   Because:    Only an exact durable host loss lets recovery close a capture its owner left open.
+        [Fact]
+        public void Recovery_ReportsTheFinalizedRecordsRefusal_WhenOriginEvidenceIsCutBackBeforeTheRecoveredClosure()
+        {
+            string owned = Path.Combine(Path.GetTempPath(), "w" + Token().Substring(0, 6));
+            string rootPath = Path.Combine(owned, "o");
+            string destination = Path.Combine(owned, "p");
+            Directory.CreateDirectory(rootPath);
+            Directory.CreateDirectory(destination);
+            var root = new StorageRoot(rootPath);
+            ExecutionBinding binding = ExecutionIdentity.BindInvocation(root, "invocation-cut-" + Token());
+            var producers = new List<IRecordControl>();
+            IHostObservation lost = new BoxHostReading(StagedHost(binding), ProcessState.NotPresent);
+            IRecovery finishing = null;
+            IRecovery fresh = null;
+            try
+            {
+                ExecutionFactsOffer record = DepartedAfterTerminal(root, binding, producers, closeCapture: false);
+                long windowEnd = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Evidence.End;
+                finishing = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
+                    new AssessedCompleteness(), lost, out _);
+                ReconcileAnswer pass = null;
+                for (int at = 0; at < 8 && (pass == null || pass.Status == ReconcileStatus.Pending); at++)
+                    pass = finishing.ReconcileExecution(new ReconcileRequest(binding, Cut()), CancellationToken.None);
+                Assert.True(pass.Status == ReconcileStatus.Settled, "the passes ended " + pass.Status + ": "
+                    + pass.Reason);
+                CaptureClosure recovered = Assert.Single(EvidenceRows(record, root, binding).FindAll(
+                    row => row.Kind == EvidenceFactKind.CaptureClosed)).CaptureClosed;
+                Assert.Equal(CaptureClosureReason.LostOwner, recovered.Reason);
+                Assert.Equal(ReconcileStatus.Settled, finishing.Retire(Cut(), CancellationToken.None).Status);
+                finishing = null;
+
+                SourceRead published = record.Read.ReadSources(root, binding, Cut(), CancellationToken.None);
+                string evidencePath = SoleFileOfLength(rootPath, published.Evidence.End);
+                using (var shortened = new FileStream(evidencePath, FileMode.Open, FileAccess.Write, FileShare.None))
+                    shortened.SetLength(windowEnd);
+
+                fresh = Worker(root, rootPath, destination, new EndsOneAttemptThenEncodes(),
+                    new AssessedCompleteness(), lost, out _);
+                ReconcileAnswer refused = fresh.ReconcileExecution(new ReconcileRequest(binding, Cut()),
+                    CancellationToken.None);
+                Assert.True(refused.Status == ReconcileStatus.Refused, refused.Status + ": " + refused.Reason);
+                Assert.True(refused.NativeCustodyOwed);
+                Assert.Contains("did not accept the recovered capture closure", refused.Reason);
+                Assert.Equal(windowEnd, new FileInfo(evidencePath).Length);
+                Assert.Equal(published.Commands.End,
+                    record.Read.ReadSources(root, binding, Cut(), CancellationToken.None).Commands.End);
+                Assert.Equal(ReconcileStatus.Settled, fresh.Retire(Cut(), CancellationToken.None).Status);
+                fresh = null;
+            }
+            catch (Exception primary)
+            {
+                var errors = new List<Exception> { primary };
+                List<string> owed = Cleanup(null, new Task[0], fresh, new List<IRecordControl>());
+                owed.AddRange(Cleanup(null, new Task[0], finishing, producers));
                 if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
@@ -928,16 +1266,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             IVideoProcessing media)
         {
             CountedEvidenceOpens read;
-            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), out read);
+            return Worker(root, rootPath, destination, media, new AssessedCompleteness(), new NoHostReading(),
+                out read);
         }
 
         //◆ Scope:
-        //◆   Covers:     The supplied-media composition with the supplied assessor, over the real Record read
-        //◆               counted at its Evidence opens, so a case can observe the cursors and assessments its
-        //◆               passes ask for.
-        //◆   Excludes:   Everything the supplied-media overload already excludes. No production hook is added.
+        //◆   Covers:     The supplied-media composition with the supplied assessor and host reading, over the real
+        //◆               Record read counted at its Evidence opens, so a case can observe the cursors and
+        //◆               assessments its passes ask for.
+        //◆   Excludes:   Real encoding beyond what the supplied media port answers, qualification, native video and
+        //◆               qualification retirement, and real process observation. A supplied host reading answers
+        //◆               only the process state it was given. No production hook is added.
         private static IRecovery Worker(StorageRoot root, string rootPath, string destination,
-            IVideoProcessing media, AssessedCompleteness assessor, out CountedEvidenceOpens read)
+            IVideoProcessing media, AssessedCompleteness assessor, IHostObservation host,
+            out CountedEvidenceOpens read)
         {
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             read = new CountedEvidenceOpens(facts.Read);
@@ -947,7 +1289,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CaptureBox.CreateCleanup(new CaptureOptions(root, TimeProvider.System)), media,
                 new UnstartedVideoRetirement(), new UnstartedQualification(),
                 new UnstartedQualificationRetirement(), assessor,
-                new OwnedSelf(), new NoHostReading());
+                new OwnedSelf(), host);
             Assert.NotNull(worker.Recovery);
             return worker.Recovery;
         }
@@ -1029,8 +1371,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◇               the refusal of a composition with no independent image.
         private static ILiveHandoff Observer(ExecutionFactsOffer record, ExecutionBinding binding)
         {
+            return Observer(record, StagedHost(binding), ProcessState.NotPresent);
+        }
+
+        private static ILiveHandoff Observer(ExecutionFactsOffer record, ProcessRef host, ProcessState state)
+        {
             LiveObligationsOffer live = ExecutionObligationsBox.CreateLive(Budget, TimeProvider.System,
-                record.Read, new BoxHostReading(StagedHost(binding)), new UnlaunchedWorker());
+                record.Read, new BoxHostReading(host, state), new UnlaunchedWorker());
             Assert.NotNull(live.Handoff);
             return live.Handoff;
         }
@@ -1047,14 +1394,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         //◆ BoundInference:
-        //◆   From:       NotPresent for exactly the identity asked about.
-        //◆   Warrants:   The authorized absence the release observer requires.
+        //◆   From:       The arranged state for exactly the identity the case stages.
+        //◆   Warrants:   NotPresent is the authorized absence the release observer requires. Alive stands for an
+        //◆               original host that outlives its own Record close.
         //◆   LeavesOpen: Whether this process exited and what its exit code was.
         private sealed class BoxHostReading : IHostObservation
         {
             private readonly ProcessRef _host;
+            private readonly ProcessState _state;
 
-            internal BoxHostReading(ProcessRef host) { _host = host; }
+            internal BoxHostReading(ProcessRef host, ProcessState state) { _host = host; _state = state; }
 
             public ClockReading ReadClock() { return null; }
 
@@ -1062,8 +1411,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken cancellation)
             {
                 return new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray.Create(
-                    new ProcessStanding(_host, ProcessState.NotPresent,
-                        new Measured<int>(Disposition.Unavailable, 0), Observed(5000L), Observed(5000L))));
+                    new ProcessStanding(_host, _state, new Measured<int>(
+                        _state == ProcessState.Alive ? Disposition.Absent : Disposition.Unavailable, 0),
+                        Observed(5000L), Observed(5000L))));
             }
 
             public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
@@ -1213,10 +1563,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         //◆ Scope:
         //◆   Covers:     Build, through the public Record offers alone, an owner that latched its own terminal,
-        //◆               accepted one window, closed its capture over it and departed before any job.
-        //◆   Excludes:   Recording closure, handoff, jobs and fault injection.
+        //◆               accepted one window, closed its capture over it unless asked to leave it open, and departed
+        //◆               before any job. A live ending also closes its recording and binds its own handoff on the
+        //◆               same basis, with its foreground cleanup observed, as a live host does before its Record
+        //◆               close.
+        //◆   Excludes:   Jobs, recovery rows and fault injection.
         private static ExecutionFactsOffer DepartedAfterTerminal(StorageRoot root, ExecutionBinding binding,
-            List<IRecordControl> producers)
+            List<IRecordControl> producers, bool liveEnding = false, bool closeCapture = true)
         {
             ExecutionFactsOffer producer = ExecutionFactsBox.Create(TimeProvider.System, MaximumRowBytes);
             producers.Add(producer.Control);
@@ -1224,14 +1577,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken.None);
             Assert.True(opened.Status == RecordOpenStatus.Opened, "the producer's open answered " + opened.Status);
             Committed("activate", producer.Commands.Activate(Activation(binding), Cut(), CancellationToken.None));
+            var basis = new TerminalBasis(BasisKind.Lifecycle, Cause);
             Committed("lifecycle", producer.Commands.RecordLifecycle(BoundaryCause(),
-                new TerminalProposal(TerminalOutcome.Failed, 1L, Observed(70000000L),
-                    new TerminalBasis(BasisKind.Lifecycle, Cause)), Cut(), CancellationToken.None));
+                new TerminalProposal(TerminalOutcome.Failed, 1L, Observed(70000000L), basis), Cut(),
+                CancellationToken.None));
             Committed("window", producer.Capture.RecordWindow(Window(WindowId, 100L, 600L), Cut(),
                 CancellationToken.None));
-            Committed("close capture", producer.Capture.CloseCapture(new CaptureClosure("cc-payload", 1L,
-                Observed(700L), CaptureClosureReason.Deadline, ImmutableArray.Create(WindowId),
-                ImmutableArray<string>.Empty, ImmutableArray<string>.Empty), Cut(), CancellationToken.None));
+            var captured = new CaptureClosure("cc-payload", 1L, Observed(700L), CaptureClosureReason.Deadline,
+                ImmutableArray.Create(WindowId), ImmutableArray<string>.Empty, ImmutableArray<string>.Empty);
+            if (closeCapture)
+                Committed("close capture", producer.Capture.CloseCapture(captured, Cut(), CancellationToken.None));
+            if (liveEnding)
+            {
+                Committed("close recording", producer.Commands.CloseRecording(
+                    new RecordingClosure("rc-live-ending", basis, Observed(80000000L)), Cut(),
+                    CancellationToken.None));
+                Committed("live handoff", producer.Commands.BindHandoff(new HandoffFact("handoff-live-ending",
+                    basis, ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, captured, null,
+                    RecordFault.None, Activation(binding).Host, Observed(70000000L)), Cut(), CancellationToken.None));
+            }
             RecordCloseAnswer closed = producer.Control.Close(Cut(), CancellationToken.None);
             Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
                 "the producer did not release both streams: " + closed.Fault);
@@ -1414,6 +1778,46 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 CancellationToken cancellation)
             {
                 this.Verifications++;
+                return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
+                    VideoPendingReason.Unknown, null, null);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Answer every encode Pending on a native tail whose scratch remains, and keep each
+        //◆               request so a case can compare the attempt each pass names. A held call signals its
+        //◆               entry and answers only once released, or once its own bound ends.
+        //◆   Excludes:   Writing any byte, encoding or verifying a media timeline.
+        private sealed class HeldNativeTail : IVideoProcessing
+        {
+            private readonly List<ProcessVideoRequest> _asked = new List<ProcessVideoRequest>();
+            private readonly ManualResetEventSlim _released = new ManualResetEventSlim(true);
+            private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
+
+            internal IList<ProcessVideoRequest> Asked { get { return _asked; } }
+
+            internal void HoldNext()
+            {
+                _entered.Reset();
+                _released.Reset();
+            }
+
+            internal bool AwaitEntered(TimeSpan bound) { return _entered.Wait(bound); }
+
+            internal void Release() { _released.Set(); }
+
+            public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
+            {
+                _asked.Add(request);
+                _entered.Set();
+                _released.Wait(JoinBound);
+                return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.NativeTail,
+                    null, CleanupOutcome.Remaining);
+            }
+
+            public VideoProcessingAnswer VerifyExisting(VideoVerificationRequest request,
+                CancellationToken cancellation)
+            {
                 return new VideoProcessingAnswer(VideoProcessingStatus.Unavailable, null,
                     VideoPendingReason.Unknown, null, null);
             }

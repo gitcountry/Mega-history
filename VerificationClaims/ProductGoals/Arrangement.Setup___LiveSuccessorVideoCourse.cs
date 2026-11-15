@@ -1,4 +1,4 @@
-//◆ Scope: Owns this scenario's held frame open, held loopback navigation and the background stock-runner course.
+//◆ Scope: Owns a background stock-runner course, a case's hold and, when held, its frame open and loopback navigation.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,8 +13,8 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 namespace Mega.Tests.ProductGoals
 {
     //◆ Scope:
-    //◆   Covers:     The background runner join, one frame hold and one nonce navigation responder. The outer assertion
-    //◆               owns each oracle.
+    //◆   Covers:     The background runner, its live report and join, one hold the case hands over, and for a held
+    //◆               course one frame hold and one nonce navigation responder. The outer assertion owns each oracle.
     //◆   Excludes:   Opener identity or deletion by this arrangement.
     //◆ Duty:
     //◆   Actor:      Course arrangement.
@@ -29,32 +29,51 @@ namespace Mega.Tests.ProductGoals
         private const string HeldBody = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Mega successor"
             + "</title></head><body><h1 id=\"greeting\">Hello successor</h1></body></html>";
         private static readonly TimeSpan FramePollStep = TimeSpan.FromMilliseconds(50);
-        private static readonly TimeSpan DisposeCourseJoin = TimeSpan.FromMinutes(4);
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Join a course begun on the ordinary run bound within that bound plus one minute.
+        //◇   Because:    The owned Job ends the course at that bound at the latest, and the minute covers its
+        //◇               termination, drain observation and report reads.
+        internal static readonly TimeSpan CourseJoin =
+            TimeSpan.FromMilliseconds(StockRunnerCase.SlimRunBoundMs + 60000);
 
         private readonly StockRunnerCase _runnerCase;
         private readonly HeldLoopbackNavigation _navigation;
         private FileOpenOplock _hold;
         private FileStream _denied;
+        private IDisposable _caseHold;
         private Task<SlimRun> _course;
+        private TimeSpan _join = CourseJoin;
         private volatile string _reportPath;
         private bool _disposed;
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Start the loopback responder before authoring any steps.
         //◇   Because:    The navigation target uses its actual port and nonce.
-        private LiveSuccessorVideoCourse(StockRunnerCase runnerCase)
+        private LiveSuccessorVideoCourse(StockRunnerCase runnerCase, bool navigated)
         {
             if (runnerCase == null) throw new ArgumentNullException(nameof(runnerCase));
             _runnerCase = runnerCase;
             MarkerFile = runnerCase.NewFile("live-successor-marker.txt");
             MarkerNonce = Guid.NewGuid().ToString("N");
-            _navigation = new HeldLoopbackNavigation(HeldBody);
+            _navigation = navigated ? new HeldLoopbackNavigation(HeldBody) : null;
         }
 
         internal static void Run(StockRunnerCase runnerCase, Action<LiveSuccessorVideoCourse> body)
         {
+            Run(new LiveSuccessorVideoCourse(runnerCase, true), body);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The same owned runner launch, live report and join, with no navigation responder and no
+        //◆               frame hold. A hold of the case's own stays the case's until it hands it to the course.
+        internal static void RunUnheld(StockRunnerCase runnerCase, Action<LiveSuccessorVideoCourse> body)
+        {
+            Run(new LiveSuccessorVideoCourse(runnerCase, false), body);
+        }
+
+        private static void Run(LiveSuccessorVideoCourse course, Action<LiveSuccessorVideoCourse> body)
+        {
             if (body == null) throw new ArgumentNullException(nameof(body));
-            var course = new LiveSuccessorVideoCourse(runnerCase);
             Exception failure = null;
             try { body(course); }
             catch (Exception primary) { failure = primary; }
@@ -75,18 +94,39 @@ namespace Mega.Tests.ProductGoals
         internal string MarkerFile { get; }
         internal string MarkerNonce { get; }
 
-        internal string NavigationNonce { get { return _navigation.NavigationNonce; } }
-        internal string StartLocation { get { return _navigation.StartLocation; } }
+        internal string NavigationNonce { get { return Navigation.NavigationNonce; } }
+        internal string StartLocation { get { return Navigation.StartLocation; } }
 
         internal string HeldFrame { get; private set; }
 
-        internal string RequestTarget { get { return _navigation.RequestTarget; } }
+        internal string RequestTarget { get { return Navigation.RequestTarget; } }
 
-        internal int OtherRequests { get { return _navigation.OtherRequests; } }
+        internal int OtherRequests { get { return Navigation.OtherRequests; } }
 
-        internal string AnswerFault { get { return _navigation.AnswerFault; } }
+        internal string AnswerFault { get { return Navigation.AnswerFault; } }
+
+        private HeldLoopbackNavigation Navigation
+        {
+            get
+            {
+                if (_navigation == null) throw new InvalidOperationException("this course has no navigation");
+                return _navigation;
+            }
+        }
 
         internal bool CourseEnded { get { return _course != null && _course.IsCompleted; } }
+
+        //◆ BoundInference:
+        //◆   From:       After disposal, a course never begun, or one joined whose owned Job's cleanup was confirmed.
+        //◆   Warrants:   No process this course launched still runs.
+        internal bool ContainmentConfirmed
+        {
+            get
+            {
+                return _disposed && (_course == null || (_course.Status == TaskStatus.RanToCompletion
+                    && _course.Result.Launch.CleanupConfirmed));
+            }
+        }
 
         //◆ Duty:
         //◆   Actor:      Course arrangement.
@@ -107,6 +147,22 @@ namespace Mega.Tests.ProductGoals
             int outstandingCallOrdinal, TimeSpan bound)
         {
             Begin(environment, steps, outstandingCallOrdinal, bound, true);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Course arrangement.
+        //◆   Do:         Start the runner within the caller's outer and steps bounds, and join it on disposal
+        //◆               within the caller's join, which must cover that outer bound.
+        internal void BeginBoundedCourse(IDictionary<string, string> environment, int boundMs, int stepsBudgetMs,
+            TimeSpan join, string[] steps)
+        {
+            if (environment == null) throw new ArgumentNullException(nameof(environment));
+            if (steps == null) throw new ArgumentNullException(nameof(steps));
+            if (Milliseconds(join) <= boundMs) throw new ArgumentOutOfRangeException(nameof(join));
+            if (_course != null) throw new InvalidOperationException("this course was already begun");
+            _join = join;
+            _course = Task.Factory.StartNew(() => _runnerCase.RunWithin(environment, path => _reportPath = path,
+                boundMs, stepsBudgetMs, steps), TaskCreationOptions.LongRunning);
         }
 
         private void Begin(IDictionary<string, string> environment, string[] steps, int outstandingCallOrdinal,
@@ -146,7 +202,7 @@ namespace Mega.Tests.ProductGoals
         //◆               within the bound.
         internal bool AwaitNavigationRequest(TimeSpan bound)
         {
-            return _navigation.AwaitNavigationRequest(bound);
+            return Navigation.AwaitNavigationRequest(bound);
         }
 
         //◆ Duty:
@@ -159,7 +215,25 @@ namespace Mega.Tests.ProductGoals
             if (_denied != null) { _denied.Dispose(); _denied = null; }
         }
 
-        internal void AnswerNavigation() { _navigation.AnswerNavigation(); }
+        //◆ Duty:
+        //◆   Actor:      Course arrangement.
+        //◆   Do:         Own the case's one hold from here. Release it when the case asks, or else before the
+        //◆               cleanup join, and report a failed release beside the body's failure, never instead of it.
+        internal void TakeCaseHold(IDisposable hold)
+        {
+            if (hold == null) throw new ArgumentNullException(nameof(hold));
+            if (_caseHold != null) throw new InvalidOperationException("this course already owns a case hold");
+            _caseHold = hold;
+        }
+
+        internal void ReleaseCaseHold()
+        {
+            IDisposable hold = _caseHold;
+            _caseHold = null;
+            if (hold != null) hold.Dispose();
+        }
+
+        internal void AnswerNavigation() { Navigation.AnswerNavigation(); }
 
         internal SlimRun AwaitCourse(TimeSpan bound)
         {
@@ -175,20 +249,28 @@ namespace Mega.Tests.ProductGoals
             if (_disposed) return;
             _disposed = true;
             var faults = new List<Exception>();
-            try { AnswerNavigation(); }
-            catch (Exception failure) { faults.Add(failure); }
+            if (_navigation != null)
+            {
+                try { AnswerNavigation(); }
+                catch (Exception failure) { faults.Add(failure); }
+            }
             try { ReleaseFrameRead(); }
             catch (Exception failure) { faults.Add(failure); }
-            try { _navigation.Dispose(); }
+            try { ReleaseCaseHold(); }
             catch (Exception failure) { faults.Add(failure); }
+            if (_navigation != null)
+            {
+                try { _navigation.Dispose(); }
+                catch (Exception failure) { faults.Add(failure); }
+            }
             if (_course != null)
             {
                 bool joined;
-                try { joined = _course.Wait(Milliseconds(DisposeCourseJoin)); }
+                try { joined = _course.Wait(Milliseconds(_join)); }
                 catch (Exception failure) { faults.Add(failure); joined = false; }
                 if (!joined)
                     faults.Add(new InvalidOperationException("the stock-runner course did not join within "
-                        + Milliseconds(DisposeCourseJoin).ToString(CultureInfo.InvariantCulture) + " ms"));
+                        + Milliseconds(_join).ToString(CultureInfo.InvariantCulture) + " ms"));
             }
             if (faults.Count != 0)
                 throw new AggregateException("this course's own cleanup was not fully confirmed", faults);
@@ -201,7 +283,21 @@ namespace Mega.Tests.ProductGoals
         private static void ReportCounts(string reportPath, out int started, out int answered)
         {
             started = 0; answered = 0;
-            if (reportPath == null || !File.Exists(reportPath)) return;
+            foreach (string line in CompleteLines(reportPath))
+            {
+                bool next = line.StartsWith("next-call ", StringComparison.Ordinal)
+                    || line.StartsWith("next-make ", StringComparison.Ordinal);
+                if (next) started++;
+                else if (line.StartsWith("answer ", StringComparison.Ordinal)) answered++;
+            }
+        }
+
+        //◆ Invariant:    Only the live report's complete lines, so a torn final line is never read.
+        internal string[] ReportLines() { return CompleteLines(_reportPath); }
+
+        private static string[] CompleteLines(string reportPath)
+        {
+            if (reportPath == null || !File.Exists(reportPath)) return new string[0];
             string text;
             try
             {
@@ -209,18 +305,10 @@ namespace Mega.Tests.ProductGoals
                     FileShare.ReadWrite | FileShare.Delete))
                 using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
             }
-            catch (IOException) { return; }
+            catch (IOException) { return new string[0]; }
             int complete = text.LastIndexOf('\n');
-            if (complete < 0) return;
-            string[] lines = text.Substring(0, complete + 1)
+            return complete < 0 ? new string[0] : text.Substring(0, complete + 1)
                 .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string line in lines)
-            {
-                bool next = line.StartsWith("next-call ", StringComparison.Ordinal)
-                    || line.StartsWith("next-make ", StringComparison.Ordinal);
-                if (next) started++;
-                else if (line.StartsWith("answer ", StringComparison.Ordinal)) answered++;
-            }
         }
 
         //◆ BoundInference:
@@ -308,7 +396,7 @@ namespace Mega.Tests.ProductGoals
             return holders == 1 ? latest : null;
         }
 
-        private string Ended()
+        internal string Ended()
         {
             if (_course.IsFaulted) return "faulted: " + _course.Exception.GetBaseException().Message;
             if (_course.Status != TaskStatus.RanToCompletion) return "ended as " + _course.Status;

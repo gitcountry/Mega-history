@@ -8,9 +8,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆ ReadSettlement [REQ-017, REQ-034]
         //◆ BoundInference:
         //◆   From:       Discharged.
-        //◆   Warrants:   A valid origin handoff with the exact durable terminal identity expected, writer
-        //◆               exclusion on the bound Commands prefix, and the exact original host (PID and birth)
-        //◆               positively Exited or NotPresent. Exclusion is an observation of that read, never a lease.
+        //◆   Warrants:   Writer exclusion on the bound Commands prefix, and a handoff there naming that extent's
+        //◆               first accepted terminal by its full basis and the activation's own host, which is the exact
+        //◆               original host (PID and birth) asked about. Any terminal reported for the activation is that
+        //◆               accepted one. The host was positively Exited or NotPresent, or it still lives and the
+        //◆               handoff is the acknowledged activation's live one with observed foreground cleanup.
+        //◆               Exclusion is an observation of that read, never a lease.
         //◆   LeavesOpen: Whether a later writer will append at the origin.
         //◆ BoundInference:
         //◆   From:       NeverActivated
@@ -20,7 +23,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆ Invariant:    Exactly one named blocker travels with an unsettled answer.
         //◆ BoundInference:
         //◆   From:       OriginWriterBusy.
-        //◆   Warrants:   A writer now holds the exact origin after that host was observed gone.
+        //◆   Warrants:   A writer now holds the exact origin after that host was observed gone, or after a terminal
+        //◆               became durable in the bound extent.
         //◆   LeavesOpen: Whether later settlement will establish handoff or release.
         //◆ Duty:
         //◆   When:       An unsettled answer names OriginWriterBusy.

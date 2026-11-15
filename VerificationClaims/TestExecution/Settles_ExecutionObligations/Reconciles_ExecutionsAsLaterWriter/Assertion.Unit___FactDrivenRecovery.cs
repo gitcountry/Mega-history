@@ -1720,7 +1720,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fold one admitted command and no cause at all, so the policy elects nothing.
         //◇   Because:    The ending needs the durable terminal and the durable activation, and the boundary
-        //◇               needs this writer's own handoff. Neither exists here, so the fix must not fire.
+        //◇               needs the matching handoff, whoever bound it. Neither exists here, so the fix must not fire.
         [Fact]
         public void ReconcileExecution_AuthorsNoEndingAndKeepsItsTenure_WhenNoTerminalStandsForThisExecution()
         {
@@ -1744,35 +1744,73 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(owed.NativeCustodyOwed);
         }
 
-        //◆ Scope:        A live writer's own handoff in this prefix is left untouched and the course is kept.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Fold a handoff under the live writer's own digest identity.
-        //◇   Because:    Without the recovered-identity restriction every ordinary pending video in the root
-        //◇               would close and replay its own Commands prefix on every pass.
+        //◆ Scope:        The live writer's own handoff naming the accepted terminal and the activation's exact host
+        //◆               ends the tenure at the pass boundary, and recovery binds no handoff of its own.
         [Fact]
-        public void ReconcileExecution_KeepsItsTenure_WhenTheHandoffStandingInThisPrefixIsAnotherWritersLiveOne()
+        public void ReconcileExecution_GivesItsCourseBackAtThePassBoundary_WhenTheLiveHandoffNamesItsTerminalAndHost()
         {
             var offers = new RecordCourseOffers();
-            var read = new ScriptedRecordRead();
             ExecutionBinding binding = Binding("exec-01", "activation-01");
-            Settling(read);
-            read.ScriptCommandRows(CommandRows(
-                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
-                    Session("session-1", 1), ObjectiveResultKind.Failed)),
-                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
-                ClosureRow(3, "closure-of-its-own-producer"),
-                HandoffRow(4, "digest-of-its-own-activation-and-purpose")), RecordReadStatus.End);
-            offers.ScriptRecordingAlreadyClosed();
-            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
-                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
-            ReconcileAnswer kept = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            var host = new ParticipantIdentity(777, HostBirth, "runtime-host");
+            IRecovery recovery = LiveHandedOff(offers, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), host,
+                host);
+            ReconcileAnswer released = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, released.Status);
+            Assert.Contains(ReconcilePending.JobsPending, released.Pending);
+            Assert.Empty(offers.Created[0].Handoffs);
+            Assert.Equal(1, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.False(released.NativeCustodyOwed);
+            ReconcileAnswer next = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, next.Status);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A live handoff naming another terminal fact, another basis kind, a recycled host PID
+        //◆               of another birth, or no established host leaves the course and its custody kept.
+        //◆   Excludes:   Any media claim. No self identity is established, so no attempt is named.
+        [Fact]
+        public void ReconcileExecution_KeepsItsTenure_WhenTheLiveHandoffNamesAnotherTerminalOrHost()
+        {
+            var host = new ParticipantIdentity(777, HostBirth, "runtime-host");
+            var recycled = new ParticipantIdentity(777, FreshBirth, "runtime-host");
+            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-2"), host, host);
+            KeptTenure(new TerminalBasis(BasisKind.Command, "cause-1"), host, host);
+            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), recycled, host);
+            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null, null);
+        }
+
+        private static void KeptTenure(TerminalBasis named, ParticipantIdentity handedBy,
+            ParticipantIdentity activatedBy)
+        {
+            var offers = new RecordCourseOffers();
+            IRecovery recovery = LiveHandedOff(offers, named, handedBy, activatedBy);
+            ReconcileAnswer kept = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
             Assert.Equal(ReconcileStatus.Pending, kept.Status);
             Assert.Contains(ReconcilePending.JobsPending, kept.Pending);
-            Assert.Empty(offers.Created[0].Handoffs);
             Assert.Equal(0, offers.Created[0].Closes);
-            Assert.Single(offers.Created);
             Assert.Single(recovery.ReadRetainedBindings());
             Assert.True(kept.NativeCustodyOwed);
+        }
+
+        //◆ Scope:        Arrange an accepted prefix owing only materialization whose ending the live writer
+        //◆               already closed and handed off, with no worker self identity.
+        private static IRecovery LiveHandedOff(RecordCourseOffers offers, TerminalBasis named,
+            ParticipantIdentity handedBy, ParticipantIdentity activatedBy)
+        {
+            var read = new ScriptedRecordRead();
+            var processes = new ScriptedProcessRead();
+            processes.ScriptNoSelf();
+            SettlingWith(read, ClosureRow(3, "closure-of-its-own-producer"),
+                HandoffRow(4, "digest-of-its-own-activation-and-purpose", named, handedBy));
+            offers.ScriptRecordingAlreadyClosed();
+            offers.ScriptActivationHost(activatedBy);
+            return Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(), Assessed(),
+                new ScriptedVideo(), new ScriptedWorkFiles(), new ScriptedQualifier(), processes,
+                new ScriptedHostObservation());
         }
 
         //◆ Scope:        Unestablished job membership keeps the course even though the handoff is bound.
@@ -4178,13 +4216,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 null, null, artifact, null);
         }
 
-        private static RecordedCommand HandoffRow(long sequence, string identity)
+        private static RecordedCommand HandoffRow(long sequence, string identity, TerminalBasis terminal,
+            ParticipantIdentity host)
         {
-            var handoff = new HandoffFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
-                ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, null, RecordFault.Missing,
-                new ParticipantIdentity(4242, new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero),
-                    "runtime-host"),
-                null);
+            var handoff = new HandoffFact(identity, terminal, ObservedEffect.Observed,
+                TerminalDeliveryStanding.Delivered, null, null, RecordFault.Missing, host, null);
             return new RecordedCommand(sequence, CommandFactKind.Handoff, null, null, null, null, null, handoff,
                 null, null, null);
         }

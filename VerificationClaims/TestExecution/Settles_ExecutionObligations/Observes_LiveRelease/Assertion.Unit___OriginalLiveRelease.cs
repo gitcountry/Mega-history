@@ -1,4 +1,4 @@
-//◆ Scope: Proves origin-bound handoff validity, exact host-exit observation and the order of the two reads.
+//◆ Scope: Proves handoff validity against the accepted terminal and exact host, host observation and read order.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -39,6 +39,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ports.SourceCommands = bound;
             ports.ActivationStatus = RecordReadStatus.Read;
             ports.Activation = Activated(binding);
+            ports.AcceptedTerminal = Accepted(TerminalId);
             ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
             ILiveHandoff subject = UnitFactory.Create(ports, ports);
@@ -69,13 +70,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                 Assert.Empty(settled.Blockers);
                 Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep the same excluded origin and live handoff with the exact host still alive.
+                //◇   Because:    The acknowledged activation's live handoff after writer exclusion discharges a host
+                //◇               that outlives its own Record close.
                 ports.Calls.Clear();
                 ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
                 SettlementAnswer live = subject.ReadSettlement(request, withdrawal.Token);
-                Assert.Equal(SettlementStatus.Owed, live.Status);
-                Assert.Equal(SettlementBasis.None, live.Basis);
-                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
-                Assert.Equal(new[] { "activation", "host" }, ports.Calls);
+                Assert.Equal(SettlementStatus.Settled, live.Status);
+                Assert.Equal(SettlementBasis.Discharged, live.Basis);
+                Assert.Empty(live.Blockers);
+                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Report the same PID with a different birth identity.
@@ -146,14 +151,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
                     Assert.Equal(SettlementBlocker.TerminalNotDurable, Assert.Single(nameless.Blockers));
                 }
 
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Ask again with no reported terminal while the handoff names the accepted one.
+                //◇   Because:    A lost End reports nothing, so the accepted terminal is the expected one.
                 ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
                 foreach (string absent in new[] { null, string.Empty })
                 {
-                    SettlementAnswer unexpected = subject.ReadSettlement(
+                    SettlementAnswer lostEnd = subject.ReadSettlement(
                         new SettlementRequest(binding, absent, true, host, cut), withdrawal.Token);
-                    Assert.NotEqual(SettlementStatus.Settled, unexpected.Status);
-                    Assert.Equal(SettlementBasis.None, unexpected.Basis);
-                    Assert.Equal(SettlementBlocker.TerminalMismatch, Assert.Single(unexpected.Blockers));
+                    Assert.Equal(SettlementStatus.Settled, lostEnd.Status);
+                    Assert.Equal(SettlementBasis.Discharged, lostEnd.Basis);
+                    Assert.Empty(lostEnd.Blockers);
                 }
 
                 //◇ JustifyNonobviousChoice:
@@ -167,12 +175,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Script a held origin for a host observed gone, then for a live host and an
-        //◇               unestablished identity.
-        //◇   Because:    Only a positively gone host reaches the origin read, so a live or unreadable
-        //◇               identity cannot produce the held-writer blocker there and keeps the older one.
+        //◇   Choice:     Script a held origin for a host observed gone with and without an accepted terminal, then
+        //◇               for a live host with and without one, and for an unestablished identity.
+        //◇   Because:    The held writer is the blocker the caller retries once a terminal is durable in the
+        //◇               extent or the exact host is gone. A live host with no terminal and an unreadable identity
+        //◇               keep the older blocker.
         [Fact]
-        public void ReadSettlement_NamesTheOriginWriterItselfAsTheBlocker_OnlyWhileTheExactHostIsGoneAndThatFileIsHeld()
+        public void ReadSettlement_NamesTheOriginWriterAsTheBlocker_WhileThatFileIsHeldAfterATerminalOrAfterTheHostIsGone()
         {
             ExecutionBinding binding = Binding();
             ProcessRef host = Host(HostPid, HostBirth);
@@ -185,9 +194,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
 
             foreach (ProcessState gone in new[] { ProcessState.Exited, ProcessState.NotPresent })
+            foreach (TerminalSnapshot accepted in new[] { Accepted(TerminalId), null })
             {
                 ports.Calls.Clear();
                 ports.Standings = ImmutableArray.Create(Standing(host, gone));
+                ports.AcceptedTerminal = accepted;
                 SettlementAnswer busy = subject.ReadSettlement(request, CancellationToken.None);
                 Assert.Equal(SettlementStatus.Owed, busy.Status);
                 Assert.Equal(SettlementBasis.None, busy.Basis);
@@ -197,10 +208,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
 
             ports.Calls.Clear();
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
+            ports.AcceptedTerminal = Accepted(TerminalId);
+            SettlementAnswer ending = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, ending.Status);
+            Assert.Equal(SettlementBasis.None, ending.Basis);
+            Assert.Equal(SettlementBlocker.OriginWriterBusy, Assert.Single(ending.Blockers));
+            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
+
+            ports.Calls.Clear();
+            ports.AcceptedTerminal = null;
             SettlementAnswer live = subject.ReadSettlement(request, CancellationToken.None);
             Assert.Equal(SettlementStatus.Owed, live.Status);
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(live.Blockers));
-            Assert.Equal(new[] { "activation", "host" }, ports.Calls);
+            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
 
             ports.Calls.Clear();
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
@@ -210,58 +230,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(new[] { "activation", "host" }, ports.Calls);
 
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Finish on the same gone host with the origin's writer excluded.
+            //◇   Choice:     Finish on each gone host state with the origin's writer excluded.
             //◇   Because:    The refusals above are then the origin read's own answers rather than an
-            //◇               arrangement that could never settle.
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            //◇               arrangement that could never settle, and a host not present discharges as an exited one.
+            ports.AcceptedTerminal = Accepted(TerminalId);
             ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
-            SettlementAnswer settled = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Settled, settled.Status);
-            Assert.Equal(SettlementBasis.Discharged, settled.Basis);
-            Assert.Empty(settled.Blockers);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Arrange a copied pair with the original binding and digest and leave the origin host live.
-        //◇   Because:    A readable copy cannot establish origin release. The strict origin probe must distinguish it.
-        [Fact]
-        public void ReadSettlement_DoesNotInferOriginReleaseFromAnUnlockedCopy()
-        {
-            ExecutionBinding binding = Binding();
-            ProcessRef host = Host(HostPid, HostBirth);
-            var ports = new ScriptedReleasePorts();
-            ports.SourceCommands = Commands(binding);
-            ports.ActivationStatus = RecordReadStatus.Read;
-            ports.Activation = Activated(binding);
-            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Alive));
-            ILiveHandoff subject = UnitFactory.Create(ports, ports);
-            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
-
-            SettlementAnswer unlocked = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Owed, unlocked.Status);
-            Assert.Equal(SettlementBasis.None, unlocked.Basis);
-            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(unlocked.Blockers));
-
-            ports.Calls.Clear();
-            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.NotPresent));
-            ports.ReleaseStatus = ReleaseReadStatus.Refused;
-            SettlementAnswer refused = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Owed, refused.Status);
-            Assert.Equal(SettlementBasis.None, refused.Basis);
-            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(refused.Blockers));
-            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
-
-            //◆ BoundInference:
-            //◆   From:       The exact origin excludes its writer and supplies the accepted handoff while the host is
-            //◆               not present.
-            //◆   Warrants:   The ordinary handoff route may discharge. The unacknowledged never-activated shortcut
-            //◆               still needs an actually observed exit.
-            ports.ReleaseStatus = ReleaseReadStatus.WriterExcluded;
-            SettlementAnswer released = subject.ReadSettlement(request, CancellationToken.None);
-            Assert.Equal(SettlementStatus.Settled, released.Status);
-            Assert.Equal(SettlementBasis.Discharged, released.Basis);
-            Assert.Empty(released.Blockers);
+            foreach (ProcessState gone in new[] { ProcessState.Exited, ProcessState.NotPresent })
+            {
+                ports.Standings = ImmutableArray.Create(Standing(host, gone));
+                Discharged(subject, request);
+            }
         }
 
         //◆ Scope:        Separate a true observed exit and absent activation from a live host, an acknowledged
@@ -378,6 +356,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             ports.ActivationStatus = RecordReadStatus.Read;
             ports.ActivationFault = RecordFault.None;
             ports.Activation = Activated(binding);
+            ports.AcceptedTerminal = Accepted(TerminalId);
             ports.SourceCommands = Commands(binding);
             ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Unknown));
             SettlementAnswer unknown = subject.ReadSettlement(request, CancellationToken.None);
@@ -441,34 +420,130 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Assert.Single(nameless.Blockers));
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the exact host gone and the origin writer excluded, and change one fact per case.
+        //◇   Because:    Each refusal then belongs to the terminal or host the handoff names, and the healthy
+        //◇               control rules out an arrangement that could never settle.
         [Fact]
-        public void ReadSettlement_DischargesWithinTheOriginalCut_WithoutReadingEvidence()
+        public void ReadSettlement_SettlesOnlyAHandoffNamingTheAcceptedTerminalAndTheExactHost()
         {
             ExecutionBinding binding = Binding();
             ProcessRef host = Host(HostPid, HostBirth);
-            RecordPrefix commands = Commands(binding);
-            var ports = new ScriptedReleasePorts
+            ScriptedReleasePorts ports = Releasing(binding, host, ProcessState.Exited);
+            ILiveHandoff subject = UnitFactory.Create(ports, ports);
+            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
+
+            ports.AcceptedTerminal = null;
+            Assert.Equal(SettlementBlocker.TerminalNotDurable, Refused(subject, request));
+            ports.AcceptedTerminal = Accepted(TerminalId);
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Report and hand off the same terminal, other than the accepted one.
+            //◇   Because:    The report and the handoff can agree with each other and still not name the winner.
+            ports.BoundHandoff = Handoff("terminal-other", Evidence(binding));
+            Assert.Equal(SettlementBlocker.TerminalMismatch,
+                Refused(subject, new SettlementRequest(binding, "terminal-other", true, host, Cut())));
+
+            ports.BoundHandoff = Handoff(new TerminalBasis(BasisKind.Lifecycle, TerminalId), ObservedEffect.Observed,
+                Participant(HostPid, HostBirth));
+            Assert.Equal(SettlementBlocker.TerminalMismatch, Refused(subject, request));
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Name another PID, another birth and no host on the handoff.
+            //◇   Because:    A PID-only or null-tolerant comparison would accept a handoff of a different process.
+            foreach (ParticipantIdentity other in new[]
+                { Participant(HostPid + 1, HostBirth), Participant(HostPid, HostBirth + 1L), null })
+            {
+                ports.BoundHandoff = Handoff(new TerminalBasis(BasisKind.Command, TerminalId), ObservedEffect.Observed,
+                    other);
+                Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Refused(subject, request));
+            }
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let the handoff agree with the activation but not the request, then with the request but
+            //◇               not the activation.
+            //◇   Because:    The handoff must name the activation's own host, and that host must be the one asked
+            //◇               about.
+            ProcessRef foreign = Host(HostPid + 1, HostBirth);
+            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
+            ports.Standings = ImmutableArray.Create(Standing(foreign, ProcessState.Exited));
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite,
+                Refused(subject, new SettlementRequest(binding, TerminalId, true, foreign, Cut())));
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            ports.Activation = Activated(binding, Participant(HostPid + 1, HostBirth));
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Refused(subject, request));
+
+            ports.Activation = Activated(binding);
+            Discharged(subject, request);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the exact host alive and the origin writer excluded, and change one fact per case.
+        //◇   Because:    Only the acknowledged activation's live handoff, bound after its foreground cleanup was
+        //◇               observed, discharges a host that still lives. An unacknowledged activation can reopen, and a
+        //◇               recovered handoff or none keeps the host's own blocker, which never wakes recovery.
+        [Fact]
+        public void ReadSettlement_DischargesAnAliveHostOnlyThroughTheAcknowledgedActivationsLiveHandoff()
+        {
+            ExecutionBinding binding = Binding();
+            ProcessRef host = Host(HostPid, HostBirth);
+            ScriptedReleasePorts ports = Releasing(binding, host, ProcessState.Alive);
+            ILiveHandoff subject = UnitFactory.Create(ports, ports);
+            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
+            var unacknowledged = new SettlementRequest(binding, TerminalId, false, host, Cut());
+
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Refused(subject, unacknowledged));
+            Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
+
+            ports.BoundHandoff = null;
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Refused(subject, request));
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Hand off the accepted terminal and exact host with Unknown foreground cleanup.
+            //◇   Because:    That is the recovered handoff's shape. Only its missing foreground warrant differs.
+            ports.BoundHandoff = Handoff(new TerminalBasis(BasisKind.Command, TerminalId), ObservedEffect.Unknown,
+                Participant(HostPid, HostBirth));
+            Assert.Equal(SettlementBlocker.OriginalHostMayStillWrite, Refused(subject, request));
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Observe the same host gone with the same recovered handoff, then the unacknowledged ask.
+            //◇   Because:    Each refusal above then belongs to the host that still lives.
+            ports.Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited));
+            Discharged(subject, request);
+            ports.BoundHandoff = Handoff(TerminalId, Evidence(binding));
+            Discharged(subject, unacknowledged);
+        }
+
+        private static SettlementBlocker Refused(ILiveHandoff subject, SettlementRequest request)
+        {
+            SettlementAnswer answer = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, answer.Status);
+            Assert.Equal(SettlementBasis.None, answer.Basis);
+            return Assert.Single(answer.Blockers);
+        }
+
+        private static void Discharged(ILiveHandoff subject, SettlementRequest request)
+        {
+            SettlementAnswer answer = subject.ReadSettlement(request, CancellationToken.None);
+            Assert.Equal(SettlementStatus.Settled, answer.Status);
+            Assert.Equal(SettlementBasis.Discharged, answer.Basis);
+            Assert.Empty(answer.Blockers);
+        }
+
+        //◆ Scope:        The settling arrangement: the exact host in the given state, the excluded origin writer,
+        //◆               the accepted terminal, and the live handoff naming it and the activation's own host.
+        private static ScriptedReleasePorts Releasing(ExecutionBinding binding, ProcessRef host, ProcessState state)
+        {
+            return new ScriptedReleasePorts
             {
                 ActivationStatus = RecordReadStatus.Read,
                 Activation = Activated(binding),
-                SourceCommands = commands,
-                Standings = ImmutableArray.Create(Standing(host, ProcessState.Exited)),
+                AcceptedTerminal = Accepted(TerminalId),
+                SourceCommands = Commands(binding),
+                Standings = ImmutableArray.Create(Standing(host, state)),
                 ReleaseStatus = ReleaseReadStatus.WriterExcluded,
                 BoundHandoff = Handoff(TerminalId, Evidence(binding))
             };
-            ILiveHandoff subject = UnitFactory.Create(ports, ports);
-            var request = new SettlementRequest(binding, TerminalId, true, host, Cut());
-            using (var cancellation = new CancellationTokenSource())
-            {
-                SettlementAnswer answer = subject.ReadSettlement(request, cancellation.Token);
-                Assert.Equal(SettlementStatus.Settled, answer.Status);
-                Assert.Equal(SettlementBasis.Discharged, answer.Basis);
-                Assert.Empty(answer.Blockers);
-                Assert.Equal(new[] { "activation", "host", "release" }, ports.Calls);
-                Assert.Same(commands, Assert.Single(ports.RereadExtents));
-                Assert.All(ports.Cuts, seen => Assert.Equal(request.Cut, seen));
-                Assert.All(ports.Tokens, seen => Assert.Equal(cancellation.Token, seen));
-            }
         }
 
         private static ExecutionBinding Binding()
@@ -518,9 +593,32 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             return new HandoffFact("handoff-7",
                 terminalFactId == null ? null : new TerminalBasis(BasisKind.Command, terminalFactId),
                 ObservedEffect.Observed, TerminalDeliveryStanding.Delivered, null, evidence,
-                evidence == null ? RecordFault.Missing : RecordFault.None,
-                new ParticipantIdentity(HostPid, new DateTimeOffset(HostBirth, TimeSpan.Zero), "runtime-host"),
+                evidence == null ? RecordFault.Missing : RecordFault.None, Participant(HostPid, HostBirth),
                 WithoutClock(7000L));
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A scripted handoff with its terminal basis, foreground cleanup and host chosen by the case.
+        //◆   Warrants:   Nothing about Evidence: it discloses an unestablished Evidence end, which the release
+        //◆               observer never reads.
+        private static HandoffFact Handoff(TerminalBasis terminal, ObservedEffect foreground, ParticipantIdentity host)
+        {
+            return new HandoffFact("handoff-7", terminal, foreground, TerminalDeliveryStanding.Delivered, null, null,
+                RecordFault.Unestablished, host, WithoutClock(7000L));
+        }
+
+        private static ParticipantIdentity Participant(int pid, long birth)
+        {
+            return new ParticipantIdentity(pid, new DateTimeOffset(birth, TimeSpan.Zero), "runtime-host");
+        }
+
+        //◆ BoundInference:
+        //◆   From:       The scripted first terminal of the Commands extent.
+        //◆   Warrants:   The terminal the Record's first-terminal rule latched, named by its Command basis.
+        private static TerminalSnapshot Accepted(string terminalFactId)
+        {
+            return new TerminalSnapshot(terminalFactId, TerminalOutcome.Failed, 5L, 1L, WithoutClock(6000L),
+                new TerminalBasis(BasisKind.Command, terminalFactId));
         }
 
         //◆ BoundInference:
@@ -535,11 +633,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
 
         private static ActivationSnapshot Activated(ExecutionBinding binding)
         {
+            return Activated(binding, Participant(HostPid, HostBirth));
+        }
+
+        private static ActivationSnapshot Activated(ExecutionBinding binding, ParticipantIdentity host)
+        {
             return new ActivationSnapshot(binding, "invocation-7",
                 new ExternalReferences("run-7", "test-7", "attempt-7"),
                 new LifecycleSettings(TimeSpan.FromMinutes(20), false, 3, false), null,
-                new DeadlineCoordinates(4000L, "mega-clock-case", TimeSpan.FromMinutes(20)),
-                new ParticipantIdentity(HostPid, new DateTimeOffset(HostBirth, TimeSpan.Zero), "runtime-host"),
+                new DeadlineCoordinates(4000L, "mega-clock-case", TimeSpan.FromMinutes(20)), host,
                 new ParticipantIdentity(99, new DateTimeOffset(HostBirth, TimeSpan.Zero), "runner"),
                 Found(4000L), 1L, "meaning-7");
         }

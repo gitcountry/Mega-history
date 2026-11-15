@@ -30,7 +30,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var files = new DispatchFiles(_root.Sub("locks-retry"), TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireRun(Cut(), CancellationToken.None));
-            Assert.Equal(ReaderCloseStatus.Retired, files.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
         }
 
         [Fact]
@@ -42,10 +42,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(WorkerExclusionStanding.Held, first.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Busy, second.AcquireRun(Cut(), CancellationToken.None));
 
-            Assert.Equal(ReaderCloseStatus.Retired, first.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(ReaderCloseStatus.Retired, first.Retire(Cut(), CancellationToken.None).Status);
             Assert.Equal(WorkerExclusionStanding.Held, second.AcquireRun(Cut(), CancellationToken.None));
-            Assert.Equal(WorkerExclusionStanding.Busy, first.AcquireRun(Cut(), CancellationToken.None));
-            Assert.Equal(ReaderCloseStatus.Retired, second.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(WorkerExclusionStanding.Unavailable, first.AcquireRun(Cut(), CancellationToken.None));
+            var third = new DispatchFiles(locks, TimeProvider.System);
+            Assert.Equal(WorkerExclusionStanding.Busy, third.AcquireRun(Cut(), CancellationToken.None));
+            Assert.Equal(ReaderCloseStatus.Retired, second.Retire(Cut(), CancellationToken.None).Status);
         }
 
         [Fact]
@@ -58,7 +60,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireWaiter(Cut(), CancellationToken.None));
 
-            owner.CloseRun(Cut(), CancellationToken.None);
+            owner.Retire(Cut(), CancellationToken.None);
             contender.CloseWaiter(Cut(), CancellationToken.None);
         }
 
@@ -71,7 +73,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.False(Directory.Exists(missing));
             Assert.Equal(WorkerExclusionStanding.Held, creating.AcquireRun(Cut(), CancellationToken.None));
             Assert.True(File.Exists(Path.Combine(missing, "run.lock")));
-            creating.CloseRun(Cut(), CancellationToken.None);
+            creating.Retire(Cut(), CancellationToken.None);
 
             var relative = new DispatchFiles("relative-locks", TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Unavailable, relative.AcquireRun(Cut(), CancellationToken.None));
@@ -79,13 +81,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         [Fact]
-        public void CloseRun_AndCloseWaiter_WithNothingAcquiredAreRetiredAtOnce()
+        public void CloseWaiter_WithNothingAcquiredIsRetiredAtOnce()
         {
             var files = new DispatchFiles(_root.Sub("locks-idle"), TimeProvider.System);
-            ReaderCloseAnswer run = files.CloseRun(Cut(), CancellationToken.None);
             ReaderCloseAnswer waiter = files.CloseWaiter(Cut(), CancellationToken.None);
-            Assert.Equal(ReaderCloseStatus.Retired, run.Status);
-            Assert.Equal(RecordFault.None, run.Fault);
             Assert.Equal(ReaderCloseStatus.Retired, waiter.Status);
             Assert.Equal(RecordFault.None, waiter.Fault);
         }
@@ -316,7 +315,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
             var successor = new DispatchFiles(locks, TimeProvider.System);
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
-            Assert.Equal(ReaderCloseStatus.Retired, successor.CloseRun(Cut(), CancellationToken.None).Status);
+            Assert.Equal(ReaderCloseStatus.Retired, successor.Retire(Cut(), CancellationToken.None).Status);
         }
 
         private static MonotonicCut Cut()

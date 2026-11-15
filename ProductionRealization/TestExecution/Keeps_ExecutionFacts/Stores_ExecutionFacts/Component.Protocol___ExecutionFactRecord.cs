@@ -16,7 +16,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             IRecordRead
     {
         private readonly IRecordFiles _files;
-        private readonly IRecordRetirement _retirement;
         private readonly RecordCourseState _state;
         private readonly TimeProvider _time;
         private readonly long _maximumRowBytes;
@@ -34,11 +33,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               format and live admission.
         private RecordFormat _commandsFormat = RecordFactPayloads.WriteFormat;
 
-        internal ExecutionFactRecord(IRecordFiles files, IRecordRetirement retirement, RecordCourseState state,
-            TimeProvider time, long maximumRowBytes)
+        internal ExecutionFactRecord(IRecordFiles files, RecordCourseState state, TimeProvider time,
+            long maximumRowBytes)
         {
             _files = files;
-            _retirement = retirement;
             _state = state;
             _time = time;
             _maximumRowBytes = maximumRowBytes;
@@ -74,7 +72,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ReaderCloseAnswer owed = Drain(cut, cancellation);
                     if (owed.Status != ReaderCloseStatus.Retired)
                         return new RecordCloseAnswer(false, false, owed.Fault);
-                    RecordCloseAnswer answer = _retirement.Close(_commandsFile, _evidenceFile, cut, cancellation);
+                    RecordCloseAnswer answer = Retire(_commandsFile, _evidenceFile, cut, cancellation);
                     if (!answer.CommandsClosed || !answer.EvidenceClosed) return answer;
                     _commandsFile = null;
                     _evidenceFile = null;
@@ -87,6 +85,30 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 finally { _state.EndOperation(RecordStream.Evidence); }
             }
             finally { _state.EndOperation(RecordStream.Commands); }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The Record course.
+        //◆   Do:         Close Evidence and establish the end of its native custody before releasing Commands
+        //◆               exclusion.
+        //◆ BoundInference:
+        //◆   From:       Owed native work.
+        //◆   Warrants:   The still-acting file remains owned and no further handle is released. A file never opened
+        //◆               needs no close.
+        private RecordCloseAnswer Retire(IRecordFile commands, IRecordFile evidence, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            ReaderCloseAnswer evidenceClose = evidence == null
+                ? new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None)
+                : evidence.Close(cut, cancellation);
+            if (evidenceClose.Status != ReaderCloseStatus.Retired)
+                return new RecordCloseAnswer(false, false, evidenceClose.Fault);
+            ReaderCloseAnswer commandsClose = commands == null
+                ? new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None)
+                : commands.Close(cut, cancellation);
+            bool commandsClosed = commandsClose.Status == ReaderCloseStatus.Retired;
+            return new RecordCloseAnswer(commandsClosed, true,
+                commandsClosed ? RecordFault.None : commandsClose.Fault);
         }
 
         public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation)
@@ -1241,7 +1263,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ BoundInference:
         //◆   From:       WriterExcluded at the original Commands path.
         //◆   Warrants:   Actual deny-writer exclusion was acquired. PrerequisiteMissing means that verified prefix
-        //◆               carries no handoff.
+        //◆               carries no handoff. Either answer names that extent's first accepted terminal, if any.
         //◆               Release is never inferred from a report or copied bytes.
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands,
             MonotonicCut cut, CancellationToken cancellation)
@@ -1267,8 +1289,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return new ReleaseRead(ReleaseReadStatus.Refused, RecordFault.ForeignBinding, null, actual);
             if (facts.Handoff == null)
                 return new ReleaseRead(ReleaseReadStatus.WriterExcluded, RecordFault.PrerequisiteMissing, null,
-                    actual);
-            return new ReleaseRead(ReleaseReadStatus.WriterExcluded, RecordFault.None, facts.Handoff, actual);
+                    actual, facts.AcceptedTerminal);
+            return new ReleaseRead(ReleaseReadStatus.WriterExcluded, RecordFault.None, facts.Handoff, actual,
+                facts.AcceptedTerminal);
         }
 
         public RecordReadStatus OpenCommands(StorageRoot readRoot, RecordPrefix prefix, out ICommandFactReader reader,
@@ -1471,6 +1494,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             trusted = null;
             ActivationSnapshot activation = null;
             HandoffFact handoff = null;
+            TerminalSnapshot accepted = null;
             FinalizedFact finalized = null;
             RecordPrefix finalizedCommands = null;
             RecordPrefix finalizedEvidence = null;
@@ -1491,7 +1515,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     standing = FileIoStanding.Failed;
                     fault = DamageFault(scan.Outcome);
                     trusted = Retained(scan.Outcome, limit, bound, stream, sourceId, at, lastSequence, chain);
-                    if (trusted != null) facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
+                    if (trusted != null)
+                        facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands, accepted);
                     return null;
                 }
                 if (limit >= 0 && at + RecordFraming.FrameBytes(scan.PayloadLength) > limit)
@@ -1505,7 +1530,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     standing = FileIoStanding.Failed;
                     fault = DamageFault(frame.Outcome);
                     trusted = Retained(frame.Outcome, limit, bound, stream, sourceId, at, lastSequence, chain);
-                    if (trusted != null) facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
+                    if (trusted != null)
+                        facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands, accepted);
                     return null;
                 }
                 if (frame.Sequence != lastSequence + 1) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
@@ -1560,6 +1586,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                             at + RecordFraming.FrameBytes(scan.PayloadLength), frame.Sequence, frame.ChainDigest);
                         finalizedEvidence = finalized.Evidence;
                     }
+                    if (accepted == null) accepted = stated.Terminal;
                     if (fold)
                     {
                         AcceptRow(stated.Kind, stated.Identity, row, finalizedCommands, finalizedEvidence);
@@ -1590,7 +1617,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆               never latched: a later read can establish a valid head if one has since appeared.
             if (sourceId == null) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
             if (limit >= 0 && at != limit) { standing = FileIoStanding.Failed; fault = RecordFault.Corrupt; return null; }
-            facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands);
+            facts = new ScanFacts(format, activation, handoff, finalized, finalizedCommands, accepted);
             return new RecordPrefix(bound, stream, sourceId, at, lastSequence, chain);
         }
 
@@ -1719,7 +1746,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             facts = null;
             RecordPrefix head = AppendHead(file, binding, stream, cut, cancellation, out standing, out fault);
-            if (head != null) facts = new ScanFacts(RecordFactPayloads.WriteFormat, null, null, null, null);
+            if (head != null) facts = new ScanFacts(RecordFactPayloads.WriteFormat, null, null, null, null, null);
             return head;
         }
 
@@ -1911,7 +1938,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return new ActivationRead(RecordReadStatus.Refused, RecordFault.ForeignBinding, null, null);
             if (facts.Activation == null)
                 return new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, prefix);
-            return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix);
+            return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix,
+                acceptedTerminal: facts.AcceptedTerminal);
         }
 
         private RecordPrefix ReadPrefix(StorageRoot readRoot, ExecutionBinding binding, RecordStream stream,

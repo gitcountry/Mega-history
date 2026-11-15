@@ -115,11 +115,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             return Acquire(_waiter, WaiterFileName, cut, cancellation);
         }
 
-        public ReaderCloseAnswer CloseRun(MonotonicCut cut, CancellationToken cancellation)
-        {
-            return Close(_run);
-        }
-
         public ReaderCloseAnswer CloseWaiter(MonotonicCut cut, CancellationToken cancellation)
         {
             return Close(_waiter);
