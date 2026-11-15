@@ -117,17 +117,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     }
 
     //◆ Invariant:    Bytes pass unchanged and in order in each direction, one whole WebSocket frame at a time,
-    //◆               except the one reply a case chose to withhold: its bytes are written later, unchanged, or never.
-    //◆               The relay never answers in Chrome's place and never changes a request.
+    //◆               except the driver's compression offer, which is removed from its handshake, and the one reply
+    //◆               a case chose to withhold: its bytes are written later, unchanged, or never. The relay never
+    //◆               answers in Chrome's place and never changes a DevTools message.
     //◆ Scope:
     //◆   Covers:     The driver's loopback connections to Chrome's DevTools port. Requests are read for their
     //◆               method and id, replies for their id, from the first bytes of each unfragmented text frame.
-    //◆   Excludes:   Fragmented or compressed messages; the driver and Chrome send neither on this route.
+    //◆   Excludes:   Fragmented messages; Chrome and the driver send none on this route.
     internal sealed class DevToolsRelay : IDisposable
     {
         private const int Inspected = 512;
         private static readonly Regex RequestId = new Regex("^\\{\"id\":(\\d+),", RegexOptions.CultureInvariant);
         private static readonly Regex Method = new Regex("\"method\":\"([^\"]+)\"", RegexOptions.CultureInvariant);
+        private static readonly Regex ExtensionOffer = new Regex("^Sec-WebSocket-Extensions:[^\\r\\n]*\\r\\n",
+            RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
         private readonly object _gate = new object();
         private readonly TcpListener _listener;
         private readonly int _chrome;
@@ -259,6 +262,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 NetworkStream fromChrome = chrome.GetStream();
                 byte[] request = Headers(fromDriver);
                 if (request == null) return;
+                request = Uncompressed(request);
                 fromChrome.Write(request, 0, request.Length);
                 byte[] response = Headers(fromChrome);
                 if (response == null) return;
@@ -368,6 +372,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (n >= 4 && head[n - 4] == '\r' && head[n - 3] == '\n' && head[n - 2] == '\r' && head[n - 1] == '\n') return head.ToArray();
             }
             return null;
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Remove the driver's permessage-deflate offer from its handshake before Chrome reads it.
+        //◇   Because:    Chrome then compresses every message it sends, and one compressed window spans them all:
+        //◇               a reply's id could not be read, and a withheld reply written later would break the
+        //◇               driver's inflation. Without the offer neither side compresses.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Pinned Playwright driver 1.63.0, WebSocketTransport
+        //◇   Fact:       It offers permessage-deflate and compresses only its own messages of 10 KB or more; a
+        //◇               handshake answer without the extension leaves the connection uncompressed both ways.
+        private static byte[] Uncompressed(byte[] head)
+        {
+            return Encoding.ASCII.GetBytes(ExtensionOffer.Replace(Encoding.ASCII.GetString(head), ""));
         }
 
         private static void Close(TcpClient socket)
