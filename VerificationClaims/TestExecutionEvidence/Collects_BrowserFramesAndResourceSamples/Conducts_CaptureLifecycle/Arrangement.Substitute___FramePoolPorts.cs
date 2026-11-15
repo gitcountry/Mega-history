@@ -55,6 +55,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<CommandReference> EndedCommands { get; }
         internal List<WindowDecision> Selections { get; }
         internal List<long> Marks { get; }
+        internal FrameReference RetainedImage { get; set; }
+        internal FrameReference ReleasedImage { get; private set; }
         internal int BeginCalls { get; private set; }
         internal int FinishCalls { get; private set; }
         internal int OfferCalls { get; private set; }
@@ -134,6 +136,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal ImmutableArray<FrameReference> LastOptionalClaim { get; private set; }
         internal ImmutableArray<FrameReference> LastOptionalRelease { get; private set; }
+
+        public FrameReference RetainVerificationImage(CommandReference command, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            return RetainedImage;
+        }
+
+        public void ReleaseVerificationImage(FrameReference frame, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            ReleasedImage = frame;
+        }
 
         public ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames)
         {

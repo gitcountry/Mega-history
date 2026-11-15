@@ -189,6 +189,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               false. Missing has no cell, duplicates refuse, unreadable stays unknown. No matched node,
         //◆               candidate text or count is returned.
         ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
+        VerificationImageAnswer CaptureVerificationImage(MonotonicCut cut, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Provider
         //◆   Do:         Reserve ingress before SDK registration. Hold through partial setup, every callback and

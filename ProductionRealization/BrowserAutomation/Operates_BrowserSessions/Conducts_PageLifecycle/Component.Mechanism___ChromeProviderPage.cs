@@ -840,6 +840,59 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Duty:
+            //◆   Actor:      The page owner
+            //◆   Do:         Submit one live image under the existing cast session. Keep its SDK task in the provider
+            //◆               ledger without placing it in the next authored operation's unsettled slot.
+            public VerificationImageAnswer CaptureVerificationImage(MonotonicCut cut, CancellationToken cancellation)
+            {
+                var unavailable = new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+                ICDPSession cast;
+                FrameBounds bounds;
+                lock (_owner._gate)
+                {
+                    if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                        return new VerificationImageAnswer(VerificationImageStanding.Expired);
+                    if (_cast == null || !_castStarted || _castClosed || _closing || _crashed || _owner._retired)
+                        return unavailable;
+                    cast = _cast;
+                    bounds = _castBounds;
+                }
+                var options = new Dictionary<string, object>
+                {
+                    { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "fromSurface", true },
+                };
+                var viewport = _page.ViewportSize;
+                if (viewport != null && (viewport.Width > bounds.MaxWidth || viewport.Height > bounds.MaxHeight))
+                {
+                    double scale = Math.Min((double)bounds.MaxWidth / viewport.Width,
+                        (double)bounds.MaxHeight / viewport.Height);
+                    options["clip"] = new Dictionary<string, object>
+                    {
+                        { "x", 0 }, { "y", 0 }, { "width", viewport.Width }, { "height", viewport.Height },
+                        { "scale", scale },
+                    };
+                }
+                if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                    return new VerificationImageAnswer(VerificationImageStanding.Expired);
+                Task<JsonElement?> call = _owner.Run(() => cast.SendAsync("Page.captureScreenshot", options));
+                ReadFault(call);
+                Ended ended = _owner.Await(call, cut, cancellation);
+                if (ended == Ended.Expired) return new VerificationImageAnswer(VerificationImageStanding.Expired);
+                if (ended != Ended.Completed) return unavailable;
+                ClockReading receipt = _owner._observation.ReadClock();
+                if (receipt == null || call.Status != TaskStatus.RanToCompletion || call.Result == null
+                    || !call.Result.Value.TryGetProperty("data", out JsonElement encoded)
+                    || encoded.ValueKind != JsonValueKind.String
+                    || (long)encoded.GetString().Length > (bounds.MaxBytes + 2) / 3 * 4
+                    || !encoded.TryGetBytesFromBase64(out byte[] bytes) || bytes.Length > bounds.MaxBytes)
+                    return new VerificationImageAnswer(VerificationImageStanding.Unknown);
+                if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                    return new VerificationImageAnswer(VerificationImageStanding.Expired);
+                return new VerificationImageAnswer(VerificationImageStanding.Captured, _diagnosticSession,
+                    receipt.Observed, ImmutableArray.Create(bytes));
+            }
+
+            //◆ Duty:
             //◆   Actor:      Provider
             //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
             //◆               main-document Load count advanced between this Navigate's snapshot before submission and

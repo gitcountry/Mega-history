@@ -431,6 +431,40 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        [Fact]
+        public void ChromeProvider_DropsAnExpiredVerificationImage_AndLetsTheNextOperationRun()
+        {
+            const string screenshot = "Page.captureScreenshot";
+            Relayed(relay => relay.HoldNextReply(screenshot), (provider, launcher, relayed, clock, ingress) =>
+            {
+                PageLifecycle pages = Lifecycle(provider, relayed, clock);
+                SessionAnswer established = pages.EstablishSession(new EstablishSessionRequest(LifecycleBinding,
+                    Scope, RepaintingPage(PageFill), Attempt("establish"), clock.Cut(Budget)),
+                    CancellationToken.None);
+                Assert.Equal(SessionStatus.Established, established.Status);
+                DevToolsRelay relay = RelayOf(relayed);
+                VerificationImageAnswer image = pages.CaptureVerificationImage(established.Session,
+                    clock.Cut(TimeSpan.FromSeconds(2)), CancellationToken.None);
+
+                Assert.Equal(VerificationImageStanding.Expired, image.Standing);
+                Assert.True(image.Jpeg.IsDefault);
+                Assert.True(relay.Holding, "the screenshot's reply was never withheld: " + relay.Describe());
+
+                EffectFacts next = pages.Perform(new PerformRequest(established.Session,
+                    CommandIntent.ActivateTarget, "#next", null, ImmutableArray<string>.Empty, Attempt("next"),
+                    TimeSpan.FromMilliseconds(100), clock.Cut(Budget), BrowserReadSelection.None),
+                    CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, next.Status);
+                Assert.True(relay.Holding, "the next action waited for the held screenshot");
+                relay.Release();
+                Assert.Equal(1, relay.Sent(screenshot));
+            }, (ingress, relay) =>
+            {
+                Assert.Equal(1, ingress.Ends);
+                Assert.Equal(0, ingress.LateEnqueues);
+            });
+        }
+
         //◆ Invariant:    Navigate, under the given token, returns Completed while its restart's stop reply is
         //◆               withheld, then the navigation's cut lapses and the next command completes, and the reply is
         //◆               still withheld after it.

@@ -27,6 +27,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, ObservationTime observed, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ Duty:
+        //◆   Actor:      The row owner
+        //◆   Do:         Complete the requested still once before permitting the next authored action.
+        void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation);
         //◆ Precondition:
         //◆   Requires:   For a deadline, request nonblocking source stop first, then record its execution-boundary
         //◆               window, then retire.
