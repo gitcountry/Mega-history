@@ -41,7 +41,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     public sealed class FrameEvent
     {
         public FrameEvent(FrameEventKind kind, string executionId, SessionRef session, string encoded, ObservationTime source, string degradationStage, FrameLoss loss)
-        { Loss = loss; Kind = kind; ExecutionId = executionId; Session = session; Encoded = encoded; Source = source; DegradationStage = degradationStage; }
+            : this(kind, executionId, session, encoded, source, degradationStage, loss, 0) { }
+        public FrameEvent(FrameEventKind kind, string executionId, SessionRef session, string encoded, ObservationTime source, string degradationStage, FrameLoss loss, long restart)
+        { Loss = loss; Kind = kind; ExecutionId = executionId; Session = session; Encoded = encoded; Source = source; DegradationStage = degradationStage; Restart = restart; }
         //◆ Precondition: Degradation carries Loss, including unknown counts or source. Ordinary frames carry null Loss.
         //◆               Free text remains bounded.
         public FrameLoss Loss { get; }
@@ -58,5 +60,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆               coverage.
         public ObservationTime Source { get; }
         public string DegradationStage { get; }
+        //◆ BoundInference:
+        //◆   From:       Restart
+        //◆   Warrants:   Which start of its page's cast produced the frame: 0 for the cast as first started, and for
+        //◆               a later restart a provider-wide ordinal higher than any given before it.
+        //◆   LeavesOpen: The order of frames within one start, which their sample points carry.
+        public long Restart { get; }
     }
 }
