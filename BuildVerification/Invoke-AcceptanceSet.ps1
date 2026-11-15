@@ -80,8 +80,9 @@ $Rows = @(
 $NoRest = @($PG)
 # Managed assemblies with no process, console, file, clock or priority use (the estate's parallel-safe list): one invocation
 # with -Parallel. Every other managed assembly runs alone, so its owned Job's cleanup stays attributable to it.
-# NOT YET PROVEN: the estate ran these 22 as separate invocations. Compare the batch's first real receipt with those 22
-# receipts of estate-b36e90ca (same Facts, all passed, confirmed unforced cleanup) before treating the batch as ordinary.
+# Proven 2026-11-15 on build out-vt1115 (commit 52115bb2): one -Parallel invocation of these 22 passed the same 936 Facts the
+# 22 separate estate-b36e90ca receipts did, clean runner exit, confirmed unforced cleanup, wall 55.2 s. Receipt
+# runs/vt1115-batch/receipt.json of that build's worktree, SHA-256 f5adc9fb205f1516efbc7ba8e7e51539e53c3bd18daebbd22a30bf3556cd4481.
 $Pure = @(
   'Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts', 'Mega.Tests.SharedPrimitives.Computes_ValueDigests',
   'Mega.Tests.SharedPrimitives.Derives_ObservationTiming', 'Mega.Tests.SharedPrimitives.Identifies_ExecutionSources',
@@ -112,8 +113,8 @@ $SetInfo = [ordered]@{
   'unit'         = @{ Covers = 'the test assembly you name (-Unit Mega.Tests.<path of the edited unit>), split and set up as in the full schedule'
                       Measured = 'one assembly alone: wall 66.9 to 95.1 s, of it runner 1.2 to 29.1 s (28 receipts)'
                       When = 'every edit: once for each unit whose source or tests you changed' }
-  'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the pure ones in one -Parallel invocation, every other one alone, each video-priority Fact alone; the pure batch is not yet proven against the 22 separate estate receipts'
-                      Measured = '54 receipts: wall 4331.4 s summed, runner 211.8 s; then the pure ones ran as 22 invocations three wide (span 51.0 min); the single pure batch has no receipt yet'
+  'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the pure ones in one -Parallel invocation, every other one alone, each video-priority Fact alone'
+                      Measured = 'baseline of the old build: 54 receipts, wall 4331.4 s summed, runner 211.8 s; then the pure ones ran as 22 invocations three wide (span 51.0 min); the single pure batch: wall 55.2 s on build out-vt1115'
                       When = 'a change that spans units or touches SharedPrimitives, TestFacilities, a box offered surface or Data, or the pinned FitSharp runner; or when you cannot tell what a change reaches' }
   'browser'      = @{ Covers = 'real pinned Chrome and driver: the page-lifecycle provider classes, the two contained-browser Cooperation classes, Observes_PlaywrightDriver; console 437'
                       Measured = '3 receipts: wall 387.2 s, runner 183.6 s (page lifecycle 232.8 s, a kept FAIL; cooperation 79.6 s; Playwright 74.8 s)'
@@ -417,7 +418,7 @@ $p5b = @($runs | Where-Object { $_.Run -eq "$RunPrefix-P5b-successor" } | ForEac
 if ($Plan) {
   foreach ($i in $runs) {
     $exp = if ($null -ne $i.Facts) { "$(@($i.Facts).Count) Facts" } else { 'Facts from its own listing' }
-    $mode = if ($i.Parallel) { 'parallel, not yet proven' } else { 'alone' }
+    $mode = if ($i.Parallel) { 'parallel' } else { 'alone' }
     Write-Output "[$($i.Set)] $($i.Run): $exp, console $($i.Console), $mode, timeout $($i.Timeout) s$(if ($i.Sample) { ', machine sample first' })"
     Write-Output "    & ./BuildVerification/Invoke-Acceptance.ps1 $(Format-Invocation $i)"
   }
