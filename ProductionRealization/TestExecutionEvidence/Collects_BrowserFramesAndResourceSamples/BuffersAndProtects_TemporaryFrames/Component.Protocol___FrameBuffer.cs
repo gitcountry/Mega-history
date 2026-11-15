@@ -195,6 +195,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             finally { _state.LeaveOffer(); }
         }
 
+        public void ReleaseVerificationImage(FrameReference frame, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (!_state.RequestUnpromisedImageRemoval(frame)) return;
+            CaptureAnswer answer = _files.Remove(_state.Binding, frame, cut, cancellation);
+            _state.SettleEviction(frame, answer?.Standing == CaptureStanding.Retired);
+        }
+
         public ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames)
         {
             return _state.ClaimOptional(frames)

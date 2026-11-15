@@ -31,6 +31,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    A verification image spends capture capacity but is never a member of a window.
         FrameReference RetainVerificationImage(CommandReference command, VerificationStillImage image,
             MonotonicCut cut, CancellationToken cancellation);
+        //◆ Duty:
+        //◆   Actor:      Capture
+        //◆   Do:         Return an image that has neither an accepted nor an outstanding still record.
+        void ReleaseVerificationImage(FrameReference frame, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    One optional submission claims all borrowed frames or none. Shared pins cost once.
         ProtectionAnswer ClaimOptional(ImmutableArray<FrameReference> frames);
         //◆ Duty:

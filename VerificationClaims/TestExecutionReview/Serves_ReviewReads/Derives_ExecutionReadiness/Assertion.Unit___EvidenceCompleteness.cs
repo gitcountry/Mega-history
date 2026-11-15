@@ -1251,6 +1251,30 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Degraded, memberBound.Completeness);
         }
 
+        [Fact]
+        public void Assess_SeparatesAVerificationPointImageFromALossInTheCastStream()
+        {
+            EvidenceObligation required = Obligation(EvidenceSourceKind.VerificationStills,
+                EvidenceRequirement.Required);
+            CommandReference row = Ref("img");
+            var commands = ImmutableArray.Create(VerifiedEndingAt("img", At(20)));
+            var loss = ImmutableArray.Create(SourceLossGap("gap-frames", GapKind.Missing, At(15), At(40), required));
+            string identity = FrameReference.VerificationImageIdentity(row);
+            var point = new FrameReference(identity, FrameReference.VerificationImageRelativePath(identity), null,
+                new ObservedSession("session-1", 1), At(25), At(25), FrameRepresentation.Observed, ~row.Sequence);
+            var captured = new StillFact("s-img", row, required, point);
+
+            var screenshot = _subject.Assess(Facts(Policy(required), commands: commands,
+                stills: ImmutableArray.Create(captured), gaps: loss, resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            var borrowed = _subject.Assess(Facts(Policy(required), commands: commands,
+                stills: ImmutableArray.Create(StillAt("s-img", "img", EvidenceRequirement.Required, 10)),
+                gaps: loss, resourceSamples: 1, captureClosed: true, sourcesComplete: true));
+
+            Assert.Equal(CoverageStanding.Complete, Find(screenshot, EvidenceSourceKind.VerificationStills).Standing);
+            Assert.Equal(CoverageStanding.Missing, Find(borrowed, EvidenceSourceKind.VerificationStills).Standing);
+        }
+
         //◆ Invariant:    An unobserved ending leaves the still span open, but a wholly earlier loss is still outside.
         //◆               An Unknown-kind receipt bracket does not place a source loss.
         [Fact]

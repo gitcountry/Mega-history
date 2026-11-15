@@ -73,6 +73,41 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void VerificationImage_StaysOutsideWindowSelection_AndReturnsItsCapacityAndFileWhenUnpromised()
+        {
+            var arrangement = new FramePoolArrangement("still-image-removal");
+            arrangement.Run(() =>
+            {
+                arrangement.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arrangement.Activation(1, 40L, 5, 40L), arrangement.Cut()).Standing);
+                CommandReference command = arrangement.Command("still-location");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(command, arrangement.Protection(1000L, 9000L)).Standing);
+                var image = new VerificationStillImage(new ObservedSession("session-1", 1),
+                    arrangement.Derived(2000L), ImmutableArray.Create(arrangement.ExpectedBytes(1L, 40)));
+                FrameReference saved = protection.RetainVerificationImage(command, image, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.NotNull(saved);
+                string path = Path.Combine(arrangement.RootPath, arrangement.ExecutionId, saved.RelativePath);
+                Assert.True(File.Exists(path));
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 3000L), 8L,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(ProtectionStanding.Selected, selected.Standing);
+                Assert.Empty(selected.Frames);
+                Assert.Null(protection.RetainVerificationImage(command, image, arrangement.Cut(),
+                    CancellationToken.None));
+                Assert.Equal(SinkAnswer.OverBound, sink.Offer(arrangement.Frame(3L, 20L, 2400L, 40)));
+
+                protection.ReleaseVerificationImage(saved, arrangement.Cut(), CancellationToken.None);
+
+                Assert.False(File.Exists(path));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 25L, 2450L, 40)));
+            });
+        }
+
+        [Fact]
         public void Select_ForeignProtectionEndsBeforePromise_AllowsEviction()
         {
             var arrangement = new FramePoolArrangement("borrow-race");

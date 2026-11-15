@@ -94,6 +94,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.InRange(ReceiptTick(captured), ReceiptTick(rowEnd), ReceiptTick(nextStart));
 
                     string relative = raw.GetProperty("relativePath").GetString();
+                    Assert.Equal("frames/frame-still-" + row + ".jpg", relative);
                     JsonElement accepted = Assert.Single(stills.Where(item =>
                         item.GetProperty("artifact").ValueKind != JsonValueKind.Null
                         && item.GetProperty("artifact").GetProperty("relativePath").GetString() == relative));

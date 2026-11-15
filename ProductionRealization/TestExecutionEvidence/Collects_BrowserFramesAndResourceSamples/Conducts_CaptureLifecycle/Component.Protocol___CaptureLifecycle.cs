@@ -839,6 +839,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 return RecordPendingStill(new StillFact(StillId(command), command, obligation, nearest),
                     phase, cut, cancellation, ref appended, ref unknown);
             }
+            if (OptionalSuccessYields(phase, obligation))
+                return "an undecided execution-boundary window has priority over this optional success still";
             if (phase != BoundaryPhase.NotPerformed && !OwedStillUnder(StillId(command))
                 && !AcceptedStill(StillId(command)))
                 stillNeed = new VerificationStillNeed(command, obligation, phase, observed);
@@ -861,8 +863,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 bool appended = false;
                 bool unknown = false;
-                RecordPendingStill(new StillFact(stillId, need.Command, need.Obligation, frame),
-                    need.Phase, cut, cancellation, ref appended, ref unknown);
+                try
+                {
+                    RecordPendingStill(new StillFact(stillId, need.Command, need.Obligation, frame),
+                        need.Phase, cut, cancellation, ref appended, ref unknown);
+                }
+                finally
+                {
+                    if (!AcceptedStill(stillId) && !OwedStillUnder(stillId))
+                        _protection.ReleaseVerificationImage(frame, cut, cancellation);
+                }
                 return;
             }
             GapKind gap = image?.Absence ?? GapKind.Unknown;
@@ -879,8 +889,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             EvidenceObligation obligation = still.Obligation;
             ImmutableArray<FrameReference> frames = ImmutableArray.Create(still.Frame);
-            string refusal = phase == BoundaryPhase.EndSucceeded
-                && obligation.Requirement == EvidenceRequirement.Optional && _state.HasUndecidedBoundaryWindow()
+            string refusal = OptionalSuccessYields(phase, obligation)
                 ? "an undecided execution-boundary window has priority over this optional success still"
                 : ClaimOptionalFrames(obligation, frames);
             if (refusal != null || !_state.OweStill(still, cut))
@@ -929,6 +938,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             ReleaseOptional(still);
             _state.PendGap(StillLossGap(still, Answered(wrote)));
             return "this verification still was not appended to the record";
+        }
+
+        private bool OptionalSuccessYields(BoundaryPhase phase, EvidenceObligation obligation)
+        {
+            return phase == BoundaryPhase.EndSucceeded && obligation.Requirement == EvidenceRequirement.Optional
+                && _state.HasUndecidedBoundaryWindow();
         }
 
         private string ClaimOptionalFrames(EvidenceObligation obligation, ImmutableArray<FrameReference> frames)

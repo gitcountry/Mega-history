@@ -29,6 +29,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ Invariant:    Record the boundary attempt before throwing the selected phase's scripted defect.
         internal System.Exception Fault { get; set; }
         internal BoundaryPhase? FaultingPhase { get; set; }
+        internal bool AskForVerificationImage { get; set; }
+        internal VerificationStillImage CompletedImage { get; private set; }
 
         internal RecordedBoundary[] Boundaries() { return _boundaries.ToArray(); }
 
@@ -38,7 +40,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal RecordedBoundary[] PromisedFailureWindows() { return _promised.ToArray(); }
 
         public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
-            MonotonicCut cut, CancellationToken cancellation) { }
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            CompletedImage = image;
+        }
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
@@ -56,9 +61,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (Fault != null && FaultingPhase == phase) throw Fault;
             if (phase == BoundaryPhase.Start)
                 return new CaptureAnswer(CaptureStanding.Protected, null, RecordFault.None, null);
-            //◆ Scope:
-            //◆   Covers:     Scripts requested failure windows.
-            //◆   Excludes:   Verification stills.
+            if (AskForVerificationImage && verification)
+            {
+                var obligation = new EvidenceObligation(EvidenceSourceKind.VerificationStills,
+                    EvidenceRequirement.Optional, null);
+                return new CaptureAnswer(CaptureStanding.Degraded, null, RecordFault.None, null,
+                    new VerificationStillNeed(command, obligation, phase, observed));
+            }
             if (triggerClass == null)
                 return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None,
                     "this double promises footage only for a requested failure class");

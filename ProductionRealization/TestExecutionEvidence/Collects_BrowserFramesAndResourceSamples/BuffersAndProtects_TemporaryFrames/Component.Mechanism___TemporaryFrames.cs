@@ -71,7 +71,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             string stem = FrameReference.VerificationImageIdentity(command);
             var written = WriteBytes(binding, stem, validatedWriteBuffer, cut, cancellation);
             if (written.Standing != FrameWriteStanding.Written) return written;
-            var frame = new FrameReference(stem, FolderName + "/" + stem + NameSuffix,
+            var frame = new FrameReference(stem, FrameReference.VerificationImageRelativePath(stem),
                 new ContentBinding(validatedWriteBuffer.Length, Digest(validatedWriteBuffer)),
                 image.Session, image.Observed,
                 image.Observed, FrameRepresentation.Observed, ~command.Sequence);
@@ -121,8 +121,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ Duty:
         //◆   Actor:      The native frame owner.
-        //◆   Do:         Rebuild the name from the frame sequence and require it to match the frame's path. Submit one
-        //◆               removal under the original cut and before retirement.
+        //◆   Do:         Rebuild the stream name from its sequence or the still path from its contained image name.
+        //◆               Match the retained path before removal, under the original cut and before retirement.
         //◆ BoundInference:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees capacity, including a file or folder already gone.
@@ -130,7 +130,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         public CaptureAnswer Remove(ExecutionBinding binding, FrameReference frame, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            if (binding == null || binding.Root == null || frame == null || frame.Sequence < 0
+            if (binding == null || binding.Root == null || frame == null
                 || !ContainedName(binding.ExecutionId) || _root == null
                 || string.IsNullOrEmpty(_root.Identity))
                 return Answer(CaptureStanding.Refused, RecordFault.Invalid,
@@ -138,8 +138,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (!string.Equals(binding.Root.Identity, _root.Identity, StringComparison.OrdinalIgnoreCase))
                 return Answer(CaptureStanding.Refused, RecordFault.ForeignBinding,
                     "the request names another storage root than the owned one");
-            string name = NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture) + NameSuffix;
-            string relative = FolderName + "/" + name;
+            bool image = frame.Sequence < 0;
+            if (image && !ContainedName(frame.Identity))
+                return Answer(CaptureStanding.Refused, RecordFault.Invalid,
+                    "the verification image has no contained name");
+            string relative = image ? FrameReference.VerificationImageRelativePath(frame.Identity)
+                : FolderName + "/" + NamePrefix + frame.Sequence.ToString("D12", CultureInfo.InvariantCulture)
+                    + NameSuffix;
+            string name = Path.GetFileName(relative);
             if (!string.Equals(frame.RelativePath, relative, StringComparison.OrdinalIgnoreCase))
                 return Answer(CaptureStanding.Refused, RecordFault.Invalid,
                     "the frame's own path is not this unit's name for its sequence");

@@ -142,6 +142,21 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             lock (_gate) { return Retaining(sequence); }
         }
 
+        //◆ Invariant:    Mark only this retained still image when it has no promise, claim or removal already owed.
+        //◆               Its charge stays until the removal is established.
+        internal bool RequestUnpromisedImageRemoval(FrameReference frame)
+        {
+            lock (_gate)
+            {
+                if (_closed || frame == null || frame.Sequence >= 0) return false;
+                int index = IndexOfRetained(frame.Identity);
+                if (index < 0 || !ReferenceEquals(_retained[index], frame) || Pinned(frame)) return false;
+                if (_pendingRemovals.Contains(frame.Identity)) return false;
+                _pendingRemovals.Add(frame.Identity);
+                return true;
+            }
+        }
+
         //◆ Invariant:    Atomically choose the oldest unprotected frame with no promise, claim or removal debt. Exclude
         //◆               it from selection and promising immediately, keeping its charge.
         internal FrameReference ChooseEvictable()

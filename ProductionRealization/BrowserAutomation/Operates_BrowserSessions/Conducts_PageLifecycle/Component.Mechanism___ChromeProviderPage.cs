@@ -846,7 +846,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             public VerificationImageAnswer CaptureVerificationImage(MonotonicCut cut, CancellationToken cancellation)
             {
                 var unavailable = new VerificationImageAnswer(VerificationImageStanding.Unavailable);
-                Task<JsonElement?> call;
+                ICDPSession cast;
                 FrameBounds bounds;
                 lock (_owner._gate)
                 {
@@ -854,25 +854,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return new VerificationImageAnswer(VerificationImageStanding.Expired);
                     if (_cast == null || !_castStarted || _castClosed || _closing || _crashed || _owner._retired)
                         return unavailable;
-                    ICDPSession cast = _cast;
+                    cast = _cast;
                     bounds = _castBounds;
-                    var options = new Dictionary<string, object>
-                    {
-                        { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "fromSurface", true },
-                    };
-                    var viewport = _page.ViewportSize;
-                    if (viewport != null && (viewport.Width > bounds.MaxWidth || viewport.Height > bounds.MaxHeight))
-                    {
-                        double scale = Math.Min((double)bounds.MaxWidth / viewport.Width,
-                            (double)bounds.MaxHeight / viewport.Height);
-                        options["clip"] = new Dictionary<string, object>
-                        {
-                            { "x", 0 }, { "y", 0 }, { "width", viewport.Width }, { "height", viewport.Height },
-                            { "scale", scale },
-                        };
-                    }
-                    call = _owner.Run(() => cast.SendAsync("Page.captureScreenshot", options));
                 }
+                var options = new Dictionary<string, object>
+                {
+                    { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "fromSurface", true },
+                };
+                var viewport = _page.ViewportSize;
+                if (viewport != null && (viewport.Width > bounds.MaxWidth || viewport.Height > bounds.MaxHeight))
+                {
+                    double scale = Math.Min((double)bounds.MaxWidth / viewport.Width,
+                        (double)bounds.MaxHeight / viewport.Height);
+                    options["clip"] = new Dictionary<string, object>
+                    {
+                        { "x", 0 }, { "y", 0 }, { "width", viewport.Width }, { "height", viewport.Height },
+                        { "scale", scale },
+                    };
+                }
+                if (_owner.Admitted(cut, cancellation) != Ended.Completed)
+                    return new VerificationImageAnswer(VerificationImageStanding.Expired);
+                Task<JsonElement?> call = _owner.Run(() => cast.SendAsync("Page.captureScreenshot", options));
                 ReadFault(call);
                 Ended ended = _owner.Await(call, cut, cancellation);
                 if (ended == Ended.Expired) return new VerificationImageAnswer(VerificationImageStanding.Expired);
