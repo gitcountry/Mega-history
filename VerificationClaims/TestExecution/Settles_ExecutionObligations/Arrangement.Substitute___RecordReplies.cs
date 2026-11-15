@@ -15,6 +15,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     //◆               it otherwise. A case probe may run inside the pass before each forwarded close. The next job
     //◆               definition may be answered or delayed by the case, and the next acquisition of existing
     //◆               Evidence may be answered with a scripted standing.
+    //◆               One named gap can be forwarded with a spent write cut.
     //◆   Excludes:   Authoring, reading or storing any row. Commands and Capture pass through untouched.
     internal sealed class RecordReplies : IRecordCourseFactory
     {
@@ -32,6 +33,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal int WithheldCloses { get; private set; }
 
         internal int LostArtifacts { get; private set; }
+        internal string ExpiringGap { get; set; }
+        internal GapFact ExpiredGap { get; private set; }
 
         //◆ Invariant:    Run inside the pass before each course close is forwarded, while its real writer is still
         //◆               held. The case clears it once observed.
@@ -132,7 +135,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             { return _real.RecordAbsence(absence, cut, cancellation); }
 
             public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
-            { return _real.RecordGap(gap, cut, cancellation); }
+            {
+                if (string.Equals(gap.Identity, _owner.ExpiringGap, StringComparison.Ordinal))
+                {
+                    _owner.ExpiringGap = null;
+                    _owner.ExpiredGap = gap;
+                    cut = new MonotonicCut(cut.EntryTimestamp, TimeSpan.Zero);
+                }
+                return _real.RecordGap(gap, cut, cancellation);
+            }
 
             public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
                 out RecordFault fault)
