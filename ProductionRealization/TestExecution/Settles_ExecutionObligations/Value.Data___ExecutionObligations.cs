@@ -81,12 +81,18 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         public ReconcileRequest(
             ExecutionBinding binding,
+            ParticipantIdentity activatedHost,
             MonotonicCut cut)
         {
             Binding = binding;
+            ActivatedHost = activatedHost;
             Cut = cut;
         }
         public ExecutionBinding Binding { get; }
+        //◆ Invariant:    ActivatedHost is the host of the activation Record discovered for this binding on this
+        //◆               pass, or null when the caller discovered none. It tells one physical execution from a later
+        //◆               one activated under the same invocation label.
+        public ParticipantIdentity ActivatedHost { get; }
         public MonotonicCut Cut { get; }
     }
 

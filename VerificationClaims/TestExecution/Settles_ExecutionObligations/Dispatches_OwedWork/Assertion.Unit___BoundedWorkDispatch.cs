@@ -115,6 +115,68 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         //◆ Scope:
+        //◆   Covers:     Each binding reaches Recovery with the activation host Record discovered for it, for the
+        //◆               kicked target and for a name the folder sweep reached.
+        //◆   Excludes:   What Recovery does with that host, which its own cases cover.
+        [Fact]
+        public void RunDispatch_PassesEachDiscoveredActivationHost_ForTheKickedTargetAndASweptName()
+        {
+            string locks = _root.Sub("locks-host");
+            var storage = new StorageRoot(_root.Sub("root-host"));
+            Directory.CreateDirectory(Path.Combine(storage.Identity, "alpha"));
+            Directory.CreateDirectory(Path.Combine(storage.Identity, "beta"));
+            var alpha = new ExecutionBinding(storage, "alpha", "activation-alpha");
+            var beta = new ExecutionBinding(storage, "beta", "activation-beta");
+            var alphaHost = new ParticipantIdentity(777, new DateTimeOffset(2026, 11, 1, 11, 30, 0, TimeSpan.Zero),
+                "runtime-host");
+            var betaHost = new ParticipantIdentity(888, new DateTimeOffset(2026, 11, 1, 12, 15, 0, TimeSpan.Zero),
+                "runtime-host");
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            record.Validates("alpha", alpha, alphaHost);
+            record.Validates("beta", beta, betaHost);
+            UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
+                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
+
+            try
+            {
+                DispatchSummary summary = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
+                    CancellationToken.None);
+                Assert.Equal(2, summary.Visited);
+                Assert.Equal(1, recovery.AskedFor("alpha"));
+                Assert.Equal(1, recovery.AskedFor("beta"));
+                Assert.Same(alphaHost, recovery.HostAskedFor("alpha"));
+                Assert.Same(betaHost, recovery.HostAskedFor("beta"));
+            }
+            catch (Exception primary)
+            {
+                Exception unretired = RetiredAfterFailure(retirement);
+                if (unretired != null) throw new AggregateException(primary, unretired);
+                throw;
+            }
+            Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Retire a failed case's dispatcher so its real Run exclusion does not outlive the case.
+        //◆               Return a failed or unsettled retirement for the caller to report beside its own failure.
+        private static Exception RetiredAfterFailure(IWorkDispatchRetirement retirement)
+        {
+            try
+            {
+                ReaderCloseStatus status = retirement.Retire(Cut(), CancellationToken.None).Status;
+                if (status == ReaderCloseStatus.Retired) return null;
+                return new InvalidOperationException("the failed case's dispatcher answered " + status
+                    + " to retirement, so its Run exclusion may still be held");
+            }
+            catch (Exception failure)
+            {
+                return failure;
+            }
+        }
+
+        //◆ Scope:
         //◆   Covers:     Observe that a bounded caller return cannot give a second owner the still-held OS Run place.
         //◆   Excludes:   Actual encoder custody in the scripted reconciliation.
         [Fact]

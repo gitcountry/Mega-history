@@ -141,8 +141,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ Scope:
         //◆   Covers:     A later pass over a finalized, published record whose visible Evidence prefix is exactly
-        //◆               the extent its Finalized fact sealed. It authors only its handoff and answers Settled with
-        //◆               its course retained, opening no Evidence cursor and asking no completeness assessment.
+        //◆               the extent its Finalized fact sealed. It authors only its handoff, answers Settled and gives
+        //◆               its course back with one close, opening no Evidence cursor and asking no completeness
+        //◆               assessment.
         //◆   Excludes:   A finalized record that still owes publication, which folds Evidence to stage its payloads.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Count Evidence cursor opens and assessor requests, not only the answer.
@@ -162,13 +163,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer again = recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
-            Assert.True(again.NativeCustodyOwed);
+            Assert.False(again.NativeCustodyOwed);
             Assert.Empty(read.Opened);
             Assert.Empty(completeness.Asked);
             Assert.Equal(1, read.SourceReads);
             Assert.Single(read.OpenedCommands);
             Assert.Equal(Handed(), offers.Created[0].Appends);
-            Assert.Equal(0, offers.Created[0].Closes);
+            Assert.Equal(1, offers.Created[0].Closes);
             Assert.Empty(files.Staged);
             Assert.Empty(files.Verified);
             Assert.Empty(files.Published);
@@ -254,13 +255,342 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer again = recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None);
             Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
-            Assert.True(again.NativeCustodyOwed);
+            Assert.False(again.NativeCustodyOwed);
             Assert.Contains("reconciled, finalized and published", again.Reason);
             Assert.Empty(read.Opened);
             Assert.Empty(completeness.Asked);
             Assert.Equal(0, read.NamespaceReads);
             Assert.Empty(files.Staged);
             Assert.Equal(Handed(), offers.Created[0].Appends);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A pass concludes a published record and gives its course back. A later pass whose
+        //◆               discovered host is the released one answers Settled from that fact, making, opening and
+        //◆               reading nothing. Retirement then reopens the course as the Recovery writer and sweeps
+        //◆               exactly the promised frames.
+        //◆   Excludes:   Real frame files. The cleanup port records the promised set it is given.
+        [Fact]
+        public void ReconcileExecution_AnswersAConcludedExecutionFromItsRelease_UntilRetireSweepsItsPromisedFrames()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, new RecoveryCustody(), read, cleanup, TimeProvider.System);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer concluded = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(concluded.Status == ReconcileStatus.Settled, concluded.Status + ": " + concluded.Reason);
+            Assert.False(concluded.NativeCustodyOwed);
+            Assert.Equal(1, Assert.Single(offers.Created).Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            int sourceReads = read.SourceReads;
+            ReconcileAnswer released = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(released.Status == ReconcileStatus.Settled, released.Status + ": " + released.Reason);
+            Assert.False(released.NativeCustodyOwed);
+            Assert.Single(offers.Created);
+            Assert.Equal(1, offers.Created[0].Opens);
+            Assert.Equal(sourceReads, read.SourceReads);
+            Assert.Single(read.OpenedCommands);
+            Assert.Empty(cleanup.Swept);
+
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.True(retired.Status == ReconcileStatus.Settled, retired.Status + ": " + retired.Reason);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(RecordOpenPurpose.Recovery, offers.Created[1].OpenedPurpose);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
+        //◆ Scope:        A later request that names no discovered host is not answered from the release. It reopens
+        //◆               the course and concludes again with exactly one more close, and the release stands.
+        [Fact]
+        public void ReconcileExecution_ReopensAReleasedExecution_WhenTheRequestNamesNoDiscoveredHost()
+        {
+            var offers = new RecordCourseOffers();
+            var custody = new RecoveryCustody();
+            IRecovery recovery = Concluding(offers, custody, new ScriptedRecordRead(), new ScriptedFrameCleanup(),
+                TimeProvider.System);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            Reached(recovery, Request(binding, ReleasedHost));
+            ReconcileAnswer again = recovery.ReconcileExecution(Request(binding), CancellationToken.None);
+            Assert.True(again.Status == ReconcileStatus.Settled, again.Status + ": " + again.Reason);
+            Assert.False(again.NativeCustodyOwed);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.True(custody.TryReadReleased(binding, out ParticipantIdentity host, out _));
+            Assert.Same(ReleasedHost, host);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A later request under another discovered host is a later execution under the same label.
+        //◆               Its open under that host drops the release, and retirement sweeps only the course the later
+        //◆               pass holds, once.
+        //◆   Excludes:   That later execution's own completion; its source read is held Unavailable so its course
+        //◆               stays retained.
+        [Fact]
+        public void ReconcileExecution_DropsTheRelease_WhenALaterActivationHostOpensTheSameLabel()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            var custody = new RecoveryCustody();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, custody, read, cleanup, TimeProvider.System);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            Reached(recovery, Request(binding, ReleasedHost));
+            offers.ScriptActivationHost(LaterHost);
+            read.ScriptSources(new SourceRead(RecordReadStatus.Unavailable, RecordFault.IoFailure, null, null, null,
+                null));
+            ReconcileAnswer later = recovery.ReconcileExecution(Request(binding, LaterHost), CancellationToken.None);
+            Assert.True(later.NativeCustodyOwed, later.Status + ": " + later.Reason);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Opens);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.False(custody.TryReadReleased(binding, out ParticipantIdentity left, out _));
+            Assert.Null(left);
+
+            Published(read, 6);
+            ReconcileAnswer retired = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.True(retired.Status == ReconcileStatus.Settled, retired.Status + ": " + retired.Reason);
+            Assert.Equal(2, offers.Created.Count);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A concluding pass whose close is not observed keeps its course, owing that close. The next
+        //◆               pass observes the close and leaves the release, which then answers, and retirement sweeps
+        //◆               it.
+        //◆   Excludes:   A real stream left writable. The close answers are scripted.
+        [Fact]
+        public void ReconcileExecution_LeavesTheReleaseOnceAnUnobservedConcludingCloseIsObserved()
+        {
+            var offers = new RecordCourseOffers();
+            var cleanup = new ScriptedFrameCleanup();
+            offers.ScriptClose(ScriptedCourse.StillHeld(RecordFault.Busy));
+            IRecovery recovery = Concluding(offers, new RecoveryCustody(), new ScriptedRecordRead(), cleanup,
+                TimeProvider.System);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer unobserved = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(unobserved.Status == ReconcileStatus.Settled, unobserved.Status + ": " + unobserved.Reason);
+            Assert.True(unobserved.NativeCustodyOwed);
+            Assert.Single(recovery.ReadRetainedBindings());
+
+            offers.Created[0].ScriptClose(ScriptedCourse.BothClosed());
+            offers.ScriptClose(ScriptedCourse.BothClosed());
+            ReconcileAnswer observed = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.False(observed.NativeCustodyOwed, observed.Status + ": " + observed.Reason);
+            Assert.Equal(2, offers.Created[0].Closes);
+            Assert.Empty(recovery.ReadRetainedBindings());
+
+            ReconcileAnswer released = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(released.Status == ReconcileStatus.Settled, released.Status + ": " + released.Reason);
+            Assert.Single(offers.Created);
+            Assert.Equal(1, offers.Created[0].Opens);
+
+            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A concluding pass whose course still holds a media attempt keeps that course: it asks no
+        //◆               close and leaves no release.
+        //◆   Excludes:   A real route to that state. A published record owes no job, so no pass of it holds an
+        //◆               attempt; the attempt is placed in custody directly, and the case guards that gate alone.
+        [Fact]
+        public void ReconcileExecution_KeepsAConcludedCourse_WhileItsCustodyHoldsAMediaAttempt()
+        {
+            var read = new ScriptedRecordRead();
+            var custody = new RecoveryCustody();
+            IRecovery recovery = Concluding(new RecordCourseOffers(), custody, read, new ScriptedFrameCleanup(),
+                TimeProvider.System);
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            var course = new ScriptedCourse(ScriptedCourse.Opened(), ScriptedCourse.BothClosed());
+            course.ScriptActivationHost(ReleasedHost);
+            course.ScriptAcceptedTerminal(read.LatchedTerminal.Basis);
+            custody.Retain(binding, course, course, course);
+            Assert.True(custody.TryHoldAttempt(binding, course, "job-1", "attempt-1", "scratch-1"));
+            ReconcileAnswer held = recovery.ReconcileExecution(Request(binding, ReleasedHost), CancellationToken.None);
+            Assert.True(held.Status == ReconcileStatus.Settled, held.Status + ": " + held.Reason);
+            Assert.True(held.NativeCustodyOwed);
+            Assert.Equal(1, course.Opens);
+            Assert.Equal(0, course.Closes);
+            Assert.Single(recovery.ReadRetainedBindings());
+            Assert.False(custody.TryReadReleased(binding, out _, out _));
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A pass that finalizes and publishes the record keeps its course, as before. The next pass
+        //◆               over the now published record concludes it and gives the course back.
+        //◆   Excludes:   The real rows between the two passes. The second read is rescripted to the published
+        //◆               record the first pass leaves.
+        [Fact]
+        public void ReconcileExecution_KeepsTheSealingPassCourse_AndReleasesItOnTheNextConcludingPass()
+        {
+            var offers = new RecordCourseOffers();
+            var read = new ScriptedRecordRead();
+            offers.ScriptActivationHost(ReleasedHost);
+            Staging(read);
+            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
+                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
+            ExecutionBinding binding = Binding("exec-01", "activation-01");
+            ReconcileAnswer sealedPass = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(sealedPass.Status == ReconcileStatus.Settled, sealedPass.Status + ": " + sealedPass.Reason);
+            Assert.True(sealedPass.NativeCustodyOwed);
+            Assert.Equal(0, offers.Created[0].Closes);
+
+            Published(read, 6);
+            ReconcileAnswer concluded = recovery.ReconcileExecution(Request(binding, ReleasedHost),
+                CancellationToken.None);
+            Assert.True(concluded.Status == ReconcileStatus.Settled, concluded.Status + ": " + concluded.Reason);
+            Assert.False(concluded.NativeCustodyOwed);
+            Assert.Single(offers.Created);
+            Assert.Equal(1, offers.Created[0].Closes);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A released course whose retirement reopen first answers Busy stays owed with no handle
+        //◆               held: Pending with CleanupOwed alone. A later retirement call reopens it, sweeps once and
+        //◆               closes the reopened writer.
+        //◆   Excludes:   Real elapsed time. An advanceable clock ends the cuts.
+        [Fact]
+        public void Retire_TriesABusyReleasedCourseAgain_AndSweepsItOnceWhenItOpens()
+        {
+            var clock = new AdvanceableRecoveryClock();
+            var offers = new RecordCourseOffers();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, new RecoveryCustody(), new ScriptedRecordRead(), cleanup, clock);
+            Reached(recovery, new ReconcileRequest(Binding("exec-01", "activation-01"), ReleasedHost, Cut(clock)));
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy));
+            ReconcileAnswer owed = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(owed.Status == ReconcileStatus.Pending, owed.Status + ": " + owed.Reason);
+            Assert.False(owed.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, owed.Pending);
+            Assert.Empty(recovery.ReadRetainedBindings());
+            Assert.Empty(cleanup.Swept);
+
+            clock.Advance(TimeSpan.FromSeconds(5));
+            offers.ScriptOpen(ScriptedCourse.Opened());
+            ReconcileAnswer retired = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(retired.Status == ReconcileStatus.Settled, retired.Status + ": " + retired.Reason);
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal(RecordOpenPurpose.Recovery, offers.Created[2].OpenedPurpose);
+            Assert.Equal(1, offers.Created[2].Closes);
+            Assert.Equal(new[] { "frame-a", "frame-b" }, Assert.Single(cleanup.Swept));
+            Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A released course whose reopen keeps answering Busy is tried again inside its first Busy
+        //◆               call's cut and once more after that cut has ended, then withheld, although that last call
+        //◆               falls inside the second Busy call's own cut: Unavailable with CleanupOwed, nothing swept, no
+        //◆               handle held, and no later retirement call tries it again.
+        //◆   Excludes:   Real elapsed time. An advanceable clock places the calls at 0, 6 and 11 seconds against
+        //◆               10-second cuts.
+        [Fact]
+        public void Retire_WithholdsAReleasedCoursesSweep_WhenItStillAnswersBusyAfterItsFirstBusyCallsCut()
+        {
+            var clock = new AdvanceableRecoveryClock();
+            var offers = new RecordCourseOffers();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, new RecoveryCustody(), new ScriptedRecordRead(), cleanup, clock);
+            Reached(recovery, new ReconcileRequest(Binding("exec-01", "activation-01"), ReleasedHost, Cut(clock)));
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy));
+            ReconcileAnswer owed = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(owed.Status == ReconcileStatus.Pending, owed.Status + ": " + owed.Reason);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, owed.Pending);
+            Assert.Equal(2, offers.Created.Count);
+
+            clock.Advance(TimeSpan.FromSeconds(6));
+            ReconcileAnswer inside = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(inside.Status == ReconcileStatus.Pending, inside.Status + ": " + inside.Reason);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, inside.Pending);
+            Assert.Equal(3, offers.Created.Count);
+
+            clock.Advance(TimeSpan.FromSeconds(5));
+            ReconcileAnswer withheld = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(withheld.Status == ReconcileStatus.Unavailable, withheld.Status + ": " + withheld.Reason);
+            Assert.False(withheld.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, withheld.Pending);
+            Assert.Equal(4, offers.Created.Count);
+            Assert.Equal(1, offers.Created[3].Opens);
+
+            ReconcileAnswer after = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(after.Status == ReconcileStatus.Unavailable, after.Status + ": " + after.Reason);
+            Assert.Equal(4, offers.Created.Count);
+            Assert.Empty(cleanup.Swept);
+            Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Two released courses and a retirement call whose cut ends while the first is reopened.
+        //◆               That reopen answers Expired and the second is not reached; both stay owed with no handle
+        //◆               held. The next call reopens both, sweeps both and withholds neither.
+        //◆   Excludes:   Real elapsed time. The clock is advanced as the first reopen's course is made, so that open
+        //◆               is scripted Expired, as the real open answers when its cut has ended before it acquires
+        //◆               anything; later opens are scripted Opened. Both releases are placed in custody as a
+        //◆               concluding close leaves them.
+        [Fact]
+        public void Retire_KeepsAnUnreachedReleasedCourseOwed_AndSweepsItOnTheNextCall()
+        {
+            var clock = new AdvanceableRecoveryClock();
+            var offers = new RecordCourseOffers();
+            var custody = new RecoveryCustody();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, custody, new ScriptedRecordRead(), cleanup, clock);
+            ReleasedUnder(custody, Binding("exec-01", "activation-01"));
+            ReleasedUnder(custody, Binding("exec-02", "activation-01"));
+            offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Expired, RecordFault.None));
+            offers.Constructing = () =>
+            {
+                offers.Constructing = null;
+                clock.Advance(RetirementCut + TimeSpan.FromSeconds(1));
+            };
+            ReconcileAnswer first = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(first.Status == ReconcileStatus.Pending, first.Status + ": " + first.Reason);
+            Assert.False(first.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, first.Pending);
+            ScriptedCourse expired = Assert.Single(offers.Created);
+            Assert.Equal("exec-01", expired.OpenedBinding.ExecutionId);
+            Assert.Equal(1, expired.Closes);
+            Assert.Empty(cleanup.Swept);
+
+            offers.ScriptOpen(ScriptedCourse.Opened());
+            ReconcileAnswer second = recovery.Retire(Cut(clock), CancellationToken.None);
+            Assert.True(second.Status == ReconcileStatus.Settled, second.Status + ": " + second.Reason);
+            Assert.Equal(3, offers.Created.Count);
+            Assert.Equal("exec-01", offers.Created[1].OpenedBinding.ExecutionId);
+            Assert.Equal("exec-02", offers.Created[2].OpenedBinding.ExecutionId);
+            Assert.Equal(2, cleanup.Swept.Count);
+            Assert.Empty(recovery.ReadRetainedBindings());
+        }
+
+        //◆ Scope:        A released course whose retirement reopen names another activation host is not the
+        //◆               execution that was released: cleanup is withheld, nothing is swept and the reopened
+        //◆               writer is closed.
+        [Fact]
+        public void Retire_WithholdsTheSweep_WhenTheReopenedCourseNamesAnotherActivationHost()
+        {
+            var offers = new RecordCourseOffers();
+            var cleanup = new ScriptedFrameCleanup();
+            IRecovery recovery = Concluding(offers, new RecoveryCustody(), new ScriptedRecordRead(), cleanup,
+                TimeProvider.System);
+            Reached(recovery, Request(Binding("exec-01", "activation-01"), ReleasedHost));
+            offers.ScriptActivationHost(LaterHost);
+            ReconcileAnswer withheld = recovery.Retire(Healthy(), CancellationToken.None);
+            Assert.True(withheld.Status == ReconcileStatus.Unavailable, withheld.Status + ": " + withheld.Reason);
+            Assert.False(withheld.NativeCustodyOwed);
+            Assert.Equal(new[] { ReconcilePending.CleanupOwed }, withheld.Pending);
+            Assert.Equal(1, offers.Created[1].Closes);
+            Assert.Empty(cleanup.Swept);
+            Assert.Empty(recovery.ReadRetainedBindings());
         }
 
         //◇ JustifyNonobviousChoice:
@@ -814,7 +1144,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var refused = new[]
             {
                 recovery.ReconcileExecution(null, CancellationToken.None),
-                recovery.ReconcileExecution(new ReconcileRequest(null, Healthy()), CancellationToken.None),
+                recovery.ReconcileExecution(new ReconcileRequest(null, null, Healthy()), CancellationToken.None),
                 recovery.ReconcileExecution(Request(new ExecutionBinding(null, "exec-01", "activation-01")), CancellationToken.None),
                 recovery.ReconcileExecution(Request(Binding("", "activation-01")), CancellationToken.None),
                 recovery.ReconcileExecution(Request(new ExecutionBinding(new StorageRoot("C:\\other-root"), "exec-01", "activation-01")), CancellationToken.None),
@@ -826,7 +1156,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.False(refused[i].NativeCustodyOwed, "refusal " + i + " claimed custody it never took");
             }
             Assert.Equal(ReconcileStatus.Expired, recovery.ReconcileExecution(
-                new ReconcileRequest(Binding("exec-01", "activation-01"), Lapsed), CancellationToken.None).Status);
+                new ReconcileRequest(Binding("exec-01", "activation-01"), null, Lapsed),
+                CancellationToken.None).Status);
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -3882,11 +4213,42 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ScriptedWorkFiles files, ScriptedFrameCleanup cleanup, ScriptedVideoRetirement encoder,
             ScriptedQualificationRetirement qualifier)
         {
+            return Recovery(offers, custody, read, union, completeness, files, cleanup, encoder, qualifier,
+                TimeProvider.System);
+        }
+
+        private static IRecovery Recovery(RecordCourseOffers offers, RecoveryCustody custody,
+            ScriptedRecordRead read, ScriptedWindowUnion union, ScriptedCompleteness completeness,
+            ScriptedWorkFiles files, ScriptedFrameCleanup cleanup, ScriptedVideoRetirement encoder,
+            ScriptedQualificationRetirement qualifier, TimeProvider time)
+        {
             Wired(offers, read);
             return new ExecutionRecovery(Root, offers, read, new ScriptedOutcomePolicy(), union, cleanup,
                 new ScriptedVideo(), encoder, new ScriptedQualifier(), qualifier, completeness,
-                new ScriptedProcessRead(), new ScriptedHostObservation(), files, custody, Destination,
-                TimeProvider.System);
+                new ScriptedProcessRead(), new ScriptedHostObservation(), files, custody, Destination, time);
+        }
+
+        //◆ Scope:        Arrange one published record activated under ReleasedHost, and retirement whose frame sweep
+        //◆               the case observes.
+        private static IRecovery Concluding(RecordCourseOffers offers, RecoveryCustody custody,
+            ScriptedRecordRead read, ScriptedFrameCleanup cleanup, TimeProvider time)
+        {
+            offers.ScriptActivationHost(ReleasedHost);
+            Published(read, 6);
+            return Recovery(offers, custody, read, Union(), Assessed(), new ScriptedWorkFiles(), cleanup,
+                new ScriptedVideoRetirement(), new ScriptedQualificationRetirement(), time);
+        }
+
+        //◆ Scope:        Leave a binding released under ReleasedHost, as a concluding pass's observed close leaves it.
+        private static void ReleasedUnder(RecoveryCustody custody, ExecutionBinding binding)
+        {
+            var course = new ScriptedCourse(ScriptedCourse.Opened(), ScriptedCourse.BothClosed());
+            custody.Retain(binding, course, course, course);
+            custody.AcceptOpen(binding, course, new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
+                ScriptedCourse.ActivationFor(binding, ReleasedHost),
+                ScriptedCourse.PrefixFor(binding, RecordStream.Commands), null));
+            Assert.True(custody.ConfirmRelinquished(binding, course, ScriptedCourse.BothClosed(), null, null, null,
+                true));
         }
 
         //◇ JustifyNonobviousChoice:
@@ -4506,8 +4868,27 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         private static ReconcileRequest Request(ExecutionBinding binding)
         {
-            return new ReconcileRequest(binding, Healthy());
+            return new ReconcileRequest(binding, null, Healthy());
         }
+
+        private static ReconcileRequest Request(ExecutionBinding binding, ParticipantIdentity discoveredHost)
+        {
+            return new ReconcileRequest(binding, discoveredHost, Healthy());
+        }
+
+        private static MonotonicCut Cut(AdvanceableRecoveryClock clock)
+        {
+            return new MonotonicCut(clock.GetTimestamp(), RetirementCut);
+        }
+
+        //◆ Invariant:    The worker's retirement budget, so a case's cut ends where a real retirement call's does.
+        private static readonly TimeSpan RetirementCut = TimeSpan.FromSeconds(10);
+
+        private static readonly ParticipantIdentity ReleasedHost =
+            new ParticipantIdentity(777, HostBirth, "runtime-host");
+
+        private static readonly ParticipantIdentity LaterHost =
+            new ParticipantIdentity(888, FreshBirth, "runtime-host");
 
         private static string[] Executions(ImmutableArray<ExecutionBinding> bindings)
         {
