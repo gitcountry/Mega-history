@@ -327,9 +327,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         }
 
         //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
-        //◆               candidate's represented point.
+        //◆               candidate's represented point. After the cutoff latches no new point is inferred, and the
+        //◆               points already charged stay charged.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Stop inferring missed points at the latch instead of bounding them by the cutoff it names.
+        //◇   Because:    The cadence runs on this queue's raw received clock, which names no clock domain, so no
+        //◇               ordered bound joins it with the cutoff, an observation coordinate in a named domain. Later
+        //◇               elapsed time may be only delivery delay after the cutoff, and the latch moment cannot stand
+        //◇               in for an earlier cutoff.
         private void ChargeOverdue(long now)
         {
+            if (_closing) return;
             long missing = OverdueCadencePoints(now) - 1;
             if (missing > _chargedPoints)
             {
@@ -339,8 +347,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         }
 
         //◆ Invariant:    Compute elapsed cadences from the received clock, without a provider timestamp. Before the
-        //◆               first claim or whole cadence there is no missed point. Closing brings the last selection
-        //◆               forward.
+        //◆               first claim or whole cadence there is no missed point.
         private long OverdueCadencePoints(long now)
         {
             if (!_selectedEver) return 0;
