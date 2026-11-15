@@ -82,6 +82,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal string Profiles { get; }
         internal bool BrowserRetired { get; private set; }
         internal bool FramesRetired { get; private set; }
+        internal FrameRetireAnswer FrameRetirement { get; private set; }
         internal bool AcquisitionsRetired { get; private set; }
         internal int HeldPins { get { lock (_gate) return _held.Count; } }
 
@@ -209,6 +210,7 @@ namespace Mega.Tests.CooperationGuarantees
                 } while (DateTime.UtcNow < deadline);
                 if (retired == null || retired.Status != FrameRetireStatus.Retired)
                     throw new InvalidOperationException(FrameCleanupFacts(retired));
+                FrameRetirement = retired;
                 FramesRetired = true;
             });
             if (!AcquisitionsRetired) CleanupAttempt(failures, "acquisition retirement", () =>
