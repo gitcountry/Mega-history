@@ -90,29 +90,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         //◆ Scope:
-        //◆   Covers:     The restarted cast's first frame waits unclaimed, with delivery held, from 40 ms after the
-        //◆               last claim (100 ms cadence). The cutoff latches at 50 ms, before any point was missed. An
-        //◆               older cast's frame represented at 20 ms arrives at 250 ms. It is discarded beside the waiting
-        //◆               frame and no loss is recorded: a delay after the cutoff makes no missed point.
-        [Fact]
-        public void TryEnqueue_ChargesNoPoint_WhenAnOlderCastsPreCutoffFrameArrivesLateAfterTheCutoffLatched()
-        {
-            FirstSelection();
-            FrameEvent first = Restarted(140, 1);
-            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(first));
-            _clock.Advance(TimeSpan.FromMilliseconds(50) - IntoTheCadence);
-            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(150)));
-            _clock.Advance(TimeSpan.FromMilliseconds(200));
-            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(120)));
-
-            Assert.Empty(_queue.Losses());
-            Assert.Same(first, DueNow());
-            Assert.Equal(2, Taken().Sequence);
-            Assert.Equal(1, _queue.Discarded);
-            Assert.Empty(_queue.Losses());
-        }
-
-        //◆ Scope:
         //◆   Covers:     The restarted cast's first frame waits unclaimed from 40 ms after the last claim (100 ms
         //◆               cadence). A cutoff is captured at 230 ms, after two cadences passed. An older cast's frame
         //◆               arrives at 250 ms, before the latch, and the missed point is charged once at the waiting
