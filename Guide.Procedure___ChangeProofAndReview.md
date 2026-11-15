@@ -187,6 +187,23 @@ Local logical time/interleavings use the supplied TimeProvider and controlled de
 
 Earlier stock2022.11.13 provider research, outside this repository, supports a same-session fixture/static-context and dependency-load claim. It does not prove the company's FitNesse suite policy, full Mega fixture deployment or actual next-test release. Preserve those first-real-path obligations. Runtime dependency deployment uses ordinary resolved SDK outputs; never hand-pick top-level DLLs or silently depend on the developer cache/custom resolver.
 
+### Which tests to run
+
+`BuildVerification/Invoke-AcceptanceSet.ps1` names the acceptance sets and holds their membership; nothing else lists it. A set runs as ordinary `Invoke-Acceptance.ps1` invocations, one at a time, and every verdict is one of their receipts. Ask the script first:
+
+```powershell
+& ./BuildVerification/Invoke-AcceptanceSet.ps1 -Set list
+& ./BuildVerification/Invoke-AcceptanceSet.ps1 -BuildName out-local1 -Set unit -Unit '<actual-AssemblyName>' -TempRoot <short folder>
+```
+
+For a normal edit, run `unit` for each unit you changed, plus any set whose "run when" line names your change. Run `managed` when a change spans units or touches shared primitives. Run `release` only for a release candidate: it reconciles the build's whole Fact listing once and stops on a Fact that is in no invocation or in two. `-Plan` prints every invocation and that reconciliation and runs nothing. No set is a standing gate before review; [Build/test order and claims](#buildtest-order-and-claims) still chooses the affected owners. Coordination with other work on the machine, such as a shared browser or a quiet window, stays with the caller.
+
+What stays long, and why. Times are receipts of build `out-w3c-b36e90ca` on 2026-11-15, old binding cost included. Each runs as `-BuildName <out> -Set <name> -TempRoot <short folder>`:
+- `long-capture`, 1302.0 s: its one Fact's subject is a capture of that length.
+- `timing`, 436.2 s for real encodes beside a successor and 568.0 s for the cost and deadline Facts: these receipts are timing evidence, so each runs alone on a quiet machine, with a short machine sample written beside it.
+- `product`, 1654.8 s, of which the shared-stage group takes 475.0 s: real shipping entries, stock runners and live hosts.
+- `campaigns`: real Jenkins and stock runners on a stage, with controllers of 390.7, 156.9 and 366.2 s. The set prints the exact commands and the inputs they need instead of running them.
+
 ### Jenkins course: LocalHttp vs Giga
 
 `BuildVerification/New-JenkinsCampaignConfig.ps1` and `BuildVerification/Invoke-JenkinsCampaign.ps1` both take `-Course LocalHttp` (default, unchanged) or `-Course Giga`. The two courses never share inputs: LocalHttp still takes `-StageRoot`/`-StageManifestSha256`/`-JsonLibraryDirectory`/`-UnsafeCompatibilityFile` and drives `JenkinsCourseProductTest`'s one stimulus-aware Fact; Giga takes `-GigaRoot` (the pinned external GIGA checkout, e.g. `D:\GW\gp-9213177`, or a laptop clone at the pinned commit from the [showcase instructions](Guide.Orientation___Mega.md#run-the-gigajenkins-showcase)) plus `-GigaGreenCase`/`-GigaRedCase` and drives `GigaWalkingCourseProductTest` directly against the whole verified build's Entry closure — it never uses Stage, because the real GIGA driver does not read one. Passing either group of inputs to the wrong course is a refused, fail-closed config error, not a silent ignore.
