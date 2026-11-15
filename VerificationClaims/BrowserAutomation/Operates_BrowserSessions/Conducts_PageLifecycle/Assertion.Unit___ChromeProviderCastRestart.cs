@@ -32,6 +32,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static readonly int[] LoadingFill = { 200, 0, 0 };
         private static readonly ExecutionBinding LifecycleBinding = new ExecutionBinding(new StorageRoot("root-1"),
             "exec-1", "activation-1");
+        private const string NavigateRequest = "Page.navigate";
+        private const string LoadFired = "Page.loadEventFired";
+        private const string Committed = "Page.frameNavigated";
+        //◆ Invariant:    The cut of a Navigate whose document commits and then waits on a withheld image. It only
+        //◆               needs to outlast the commit and the image request, which the case checks.
+        private static readonly TimeSpan CommitBound = TimeSpan.FromSeconds(3);
+        //◆ Invariant:    Longer than any case. The case ends the hold itself by closing the image's server; the image
+        //◆               then fails, so its document's Load can fire.
+        private static readonly TimeSpan ImageHold = TimeSpan.FromMinutes(5);
 
         //◆ Scope:
         //◆   Covers:     A navigation refused by the server does not reach Load: no restart stop or start is sent,
@@ -89,6 +98,111 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Thread.Sleep(RepaintHold);
                     Assert.Equal(1, relay.Sent(StopCast));
                     Assert.Equal(starts + 1, relay.Sent(StartCast));
+                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                });
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A document loads before the page's cast starts. While the cast runs, a Navigate to a
+        //◆               fragment of that document completes with no Load seen on the wire in between, and no
+        //◆               restart stop or start is sent. The fragment requests no document of its own.
+        [Fact]
+        public void ChromeProvider_RestartsNoCast_WhenAFragmentNavigateCompletesWithNoLoad()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                server.Answer("/page", new LoopbackHttpAnswer(200, RepaintingBody(PageFill), "text/html; charset=utf-8"));
+                Relayed(null, (provider, launcher, relayed, clock, ingress) =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    DevToolsRelay relay = RelayOf(relayed);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        server.Origin + "/page", null, clock.Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, clock.Cut(Budget),
+                        CancellationToken.None).Status);
+                    AssertFrameForSession(ingress.AwaitFrame());
+                    int loads = relay.Received(LoadFired);
+                    Assert.True(loads > 0, "no Load of the document reached the driver through the relay, so the relay"
+                        + " cannot witness one: " + relay.Describe());
+                    int commits = relay.Received(Committed);
+                    int starts = relay.Sent(StartCast);
+
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        server.Origin + "/page#next", null, clock.Cut(Budget), CancellationToken.None).Status);
+                    Thread.Sleep(RepaintHold);
+                    Assert.Equal(loads, relay.Received(LoadFired));
+                    Assert.Equal(commits, relay.Received(Committed));
+                    Assert.Equal(0, relay.Sent(StopCast));
+                    Assert.Equal(starts, relay.Sent(StartCast));
+                    Assert.Equal(1, Requested(server, "/page"));
+                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                }, null);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A Navigate whose document commits and then waits on one image the test withholds ends
+        //◆               without completing at its cut, and no Load has reached the driver. A Navigate to a fragment
+        //◆               of that document then starts: its Page.navigate passes the relay while no Load has, and it
+        //◆               has not returned. Only then does the test end the image's hold. The document's held Load
+        //◆               reaches the driver, the fragment Navigate completes, and the cast restarts exactly once:
+        //◆               one stop, one start and a frame of the restarted cast. The fragment requests no document of
+        //◆               its own.
+        //◆   Excludes:   Which navigation a Load belongs to. The provider counts the page's Loads; it does not
+        //◆               attribute them.
+        [Fact]
+        public void ChromeProvider_RestartsTheCastOnce_WhenAFragmentNavigateCompletesOnTheHeldLoadOfTheDocumentBeforeIt()
+        {
+            using (var server = new LoopbackHttpServer())
+            using (var images = new LoopbackHttpServer())
+            {
+                images.Answer("/late.png", new LoopbackHttpAnswer(200, "late", "image/png", ImageHold));
+                server.Answer("/slow", new LoopbackHttpAnswer(200, SlowPageBody(images.Origin + "/late.png"),
+                    "text/html; charset=utf-8"));
+                RelayedCase((provider, clock, ingress, page, relay) =>
+                {
+                    int navigations = relay.Sent(NavigateRequest);
+                    int commits = relay.Received(Committed);
+                    int loads = relay.Received(LoadFired);
+                    int starts = relay.Sent(StartCast);
+                    ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, server.Origin + "/slow",
+                        null, clock.Cut(CommitBound), CancellationToken.None);
+                    _output.WriteLine("the Navigate held by its image answered " + loading.Status + " "
+                        + loading.ProviderCode);
+                    Assert.NotEqual(ProviderOperationStatus.Completed, loading.Status);
+                    Assert.True(relay.Received(Committed) > commits, "the document did not commit within its"
+                        + " Navigate's cut: " + relay.Describe());
+                    commits = relay.Received(Committed);
+                    Assert.True(Requested(images, "/late.png") == 1, "the committed document asked for its image "
+                        + Requested(images, "/late.png") + " time(s) within its Navigate's cut, so its Load is not"
+                        + " held by that image: " + relay.Describe());
+                    Assert.Equal(loads, relay.Received(LoadFired));
+
+                    var fragment = new Background<ProviderOperationOutcome>(() => page.Execute(CommandIntent.Navigate,
+                        server.Origin + "/slow#settled", null, clock.Cut(Budget), CancellationToken.None));
+                    Assert.True(Within(() => relay.Sent(NavigateRequest) == navigations + 2), "the fragment"
+                        + " Navigate's Page.navigate never passed the relay: " + relay.Describe());
+                    Assert.Equal(loads, relay.Received(LoadFired));
+                    Assert.False(fragment.Finished, "the fragment Navigate returned before the document's Load");
+                    Assert.Equal(0, relay.Sent(StopCast));
+                    int released = ingress.Events().Length;
+                    images.Dispose();
+
+                    Assert.Equal(ProviderOperationStatus.Completed, fragment.Result().Status);
+                    Assert.True(Within(() => relay.Received(LoadFired) > loads), "no Load reached the driver after"
+                        + " the image's hold ended: " + relay.Describe());
+                    Assert.True(Within(() => relay.Sent(StartCast) > starts), "no restart start was sent after the"
+                        + " held Load: " + relay.Describe() + "; " + ingress.Describe());
+                    Assert.True(Within(() => ingress.Events().Skip(released).Any(each =>
+                        each.Kind == FrameEventKind.Frame && each.Restart > 0)), "no frame of the restarted cast"
+                        + " followed the held Load: " + ingress.Describe());
+                    Thread.Sleep(RepaintHold);
+                    Assert.Equal(1, relay.Sent(StopCast));
+                    Assert.Equal(starts + 1, relay.Sent(StartCast));
+                    Assert.Equal(commits, relay.Received(Committed));
+                    Assert.Equal(1, Requested(server, "/slow"));
+                    Assert.Equal(1, Requested(images, "/late.png"));
                     Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
                 });
             }
@@ -417,21 +531,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return report;
         }
 
-        //◆ Invariant:    A full fill with a 16-pixel square in the top-left corner that moves every 30 ms, and a
-        //◆               still button in the bottom-right corner for the next command. The cast keeps sending frames.
         private static string RepaintingPage(int[] fill)
         {
-            string html = "<style>html,body{margin:0;height:100%;overflow:hidden;background:" + Rgb(fill) + "}"
+            return "data:text/html," + Uri.EscapeDataString(RepaintingBody(fill));
+        }
+
+        //◆ Invariant:    A full fill with a 16-pixel square in the top-left corner that moves every 30 ms, and a
+        //◆               still button in the bottom-right corner for the next command. The cast keeps sending frames.
+        private static string RepaintingBody(int[] fill)
+        {
+            return "<style>html,body{margin:0;height:100%;overflow:hidden;background:" + Rgb(fill) + "}"
                 + "#tick{position:fixed;left:0;top:0;width:16px;height:16px;background:#000}"
                 + "#next{position:fixed;right:0;bottom:0}</style>"
                 + "<div id='tick'></div><button id='next'>next</button><script>var t=document.getElementById('tick'),n=0;"
                 + "setInterval(function(){n++;t.style.left=(n%2?16:0)+'px';},30)</script>";
-            return "data:text/html," + Uri.EscapeDataString(html);
         }
 
         //◆ Invariant:    Paint the loading fill with the moving square until the load event, then the page fill. The
         //◆               late image holds Load.
-        private static string SlowPageBody()
+        private static string SlowPageBody(string image = "/late.png")
         {
             return "<!doctype html><style>html,body{margin:0;height:100%;overflow:hidden;background:"
                 + Rgb(LoadingFill) + "}#tick{position:fixed;left:0;top:0;width:16px;height:16px;background:#000}"
@@ -440,7 +558,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "setInterval(function(){n++;t.style.left=(n%2?16:0)+'px';},30);"
                 + "addEventListener('load',function(){document.body.style.background='" + Rgb(PageFill) + "';"
                 + "document.documentElement.style.background='" + Rgb(PageFill) + "';});</script>"
-                + "<img id='late' src='/late.png'>";
+                + "<img id='late' src='" + image + "'>";
+        }
+
+        private static int Requested(LoopbackHttpServer server, string path)
+        {
+            return server.Requests().Count(each => each.Path == path);
         }
     }
 }
