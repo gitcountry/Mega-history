@@ -653,13 +653,14 @@ When the runtime observes the authenticated runner's exact process exit before t
 
 ## Background video admission
 
-**Confidence: V for current defaults and checks except the explicitly decided O23 pause boundary; H for durable accepted work and resource admission.**
-Exact deployment values still require measurement; the O23 start/resume and pause boundaries below govern the handover.
+**Confidence: V for current defaults and checks; H for durable accepted work and resource admission.**
+Exact deployment values still require measurement. The shipped CPU thresholds were amended on 2026-11-13 after a loaded measurement; O23's 90 and 95 remain valid operator values.
 
 | Admission or processing condition | Current behavior or O23 decision |
 |---|---|
-| **Start/resume CPU threshold** | CPU must be **strictly below 90%** by default. Exactly 90% is not admitted. |
-| **Pause threshold** | **Amended (O23):** Pause at **95% or above**; exactly **95%** pauses. The **95%** default boundary supersedes the historical guide/code disagreement; this document does not claim the code is fixed. |
+| **Start/resume CPU threshold** | **Amended (2026-11-13, supersedes the O23 default):** the shipped default is **100**, which never defers for CPU. An operator value below 100 admits only strictly below it; exactly that value is not admitted. |
+| **Pause threshold** | **Amended (2026-11-13, supersedes the O23 default):** the shipped default is **100**, which never pauses for CPU. An operator value below 100 pauses at or above it. |
+| **Encoding priority** | Native encoding asks Windows for below-normal priority on the worker process and asks for the previous priority back after each native step, so encoding yields to tests instead of waiting for an idle machine. If Windows refuses either request the video is still encoded and its outcome is unchanged; a refused return can leave the worker at below-normal priority until its next native step or its exit. Under saturation by normal-priority work a video can stay pending until the load eases. |
 | **CPU measuring window** | Usage is calculated from the difference between **successive valid machine-wide CPU counter readings**. There is no verified fixed one-second, five-second or other averaging window. The first reading cannot establish utilization. |
 | **Ongoing checks** | The inspected implementation limits normal admission refreshes to no more frequently than approximately **50 ms**; CPU-pause polling uses approximately **250 ms** waits. These are polling details, not a guaranteed averaging window. |
 | **Unknown CPU or disk facts** | Do not assume resources are available. Defer, or report an explicitly established inability to complete when the necessary facts cannot be recovered. |
@@ -669,7 +670,7 @@ Exact deployment values still require measurement; the O23 start/resume and paus
 | **Exclusive processing** | Competing processing of the same accepted work is excluded. Encoding is serialized within the shared encoder scope; the default exclusion is machine-wide, but a configured scope can separate it. Do not claim an unconditional one-encoder limit across every deployment configuration. |
 | **Memory and disk-I/O thresholds** | Resource observations exist, but I did **not** verify additional numerical memory or disk-I/O admission thresholds in the inspected encoder admission decision. Do not invent them. |
 | **Pausing** | Cooperative between encoding samples. Already-running native work and finalization are not guaranteed to be instantly suspended. |
-| **Configuration validation** | Percentages are integers from 1 through 100, with start strictly lower than pause. Invalid values are refused rather than silently clamped. |
+| **Configuration validation** | Percentages are integers from 0 through 100, with start at most pause. Exactly 100 means no CPU hold for that threshold. Invalid values are refused rather than silently clamped. |
 
 While a job waits:
 
@@ -890,6 +891,7 @@ Use matched, repeated workloads under comparable controlled background load in a
 **Does pausing begin at 95% or only above 95%?**
 Decided (O23): Pause at 95% or above; start/resume strictly below 90%. Pausing is cooperative between samples;
 already-running native work and finalization need not stop instantly. This settles the contract, not implementation proof.
+Amended 2026-11-13 (Claude and GPT under the owner's Nov 13 authority, after a loaded measurement): the shipped defaults are 100 and 100, meaning no CPU hold, with encoding at below-normal priority. 90 and 95 remain valid operator values with the behaviour above.
 
 ### OQ-04
 **What happens to work that never gets resources?**

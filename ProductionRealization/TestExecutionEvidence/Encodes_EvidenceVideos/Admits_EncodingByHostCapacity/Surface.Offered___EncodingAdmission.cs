@@ -25,11 +25,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         //◆   Warrants:   Defer with Disk.
         //◆ BoundInference:
         //◆   From:       An idle attempt with enough known disk capacity.
-        //◆   Warrants:   Start with None strictly below StartBelowCpuPercent, otherwise Defer with Cpu. An idle attempt
-        //◆               cannot Pause.
+        //◆   Warrants:   Start with None strictly below StartBelowCpuPercent, or at any known reading when it is
+        //◆               exactly 100; otherwise Defer with Cpu. An idle attempt cannot Pause.
         //◆ BoundInference:
         //◆   From:       A running attempt with enough known disk capacity.
-        //◆   Warrants:   Continue with None below PauseAtCpuPercent. At or above it, Pause with Cpu.
+        //◆   Warrants:   Continue with None below PauseAtCpuPercent, or at any known reading when it is exactly 100.
+        //◆               Otherwise Pause with Cpu.
         AdmissionDecision Decide(MachineSample sample, AdmissionTerms terms, long maxOutputBytes, bool running);
         //◆ BoundInference:
         //◆   From:       Acquire returns Held.
