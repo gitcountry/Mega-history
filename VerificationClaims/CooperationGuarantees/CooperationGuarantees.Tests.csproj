@@ -16,6 +16,8 @@
     <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
     <!-- The writer handoff holds one real Windows oplock, so an actual Commands open is held inside the kernel. -->
     <ProjectReference Include="..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
+    <!-- The cast restart cases hold a page's Load on one late loopback answer. -->
+    <ProjectReference Include="..\TestFacilities\Serves_LoopbackHttp\Serves_LoopbackHttp.Tests.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />

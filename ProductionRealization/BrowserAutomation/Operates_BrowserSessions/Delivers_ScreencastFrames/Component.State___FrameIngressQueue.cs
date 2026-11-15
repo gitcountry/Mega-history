@@ -25,6 +25,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private QueuedFrame _selected;
         private long _lastSelection;
         private bool _selectedEver;
+        //◆ Invariant:    The highest cast start ordinal that has claimed a point. It only grows.
+        private long _pointedRestart;
         private long _chargedPoints;
         private int _claims;
         private bool _active;
@@ -201,6 +203,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     _ingress.AddSample(FrameLossReason.Oversize, represented);
                     return Discard(IngressAnswer.Oversize);
                 }
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep a waiting frame from a later start of the same session's cast when an earlier
+                //◇               start's frame arrives behind it, and answer Buffered with no loss.
+                //◇   Because:    The waiting frame still serves the pending point, so no point is missed; the earlier
+                //◇               frame is superseded exactly as if it had arrived first.
+                if (_candidate != null && frame.Restart < _candidate.Restart && SameSession(_candidate.Session, frame.Session))
+                {
+                    _discarded++;
+                    return IngressAnswer.Buffered;
+                }
                 if (_candidate != null) Supersede(frame, now);
                 _candidate = frame;
                 return IngressAnswer.Buffered;
@@ -228,6 +240,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 _candidate = null;
                 _claims++;
                 _lastSelection = now;
+                if (candidate.Restart > _pointedRestart) _pointedRestart = candidate.Restart;
                 _selectedEver = true;
                 _chargedPoints = 0;
                 return true;
@@ -291,9 +304,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal long Discarded { get { lock (_gate) return _discarded; } }
 
+        //◆ Invariant:    A waiting frame from a later cast start than any that has claimed a point is due at once; the
+        //◆               cadence then runs from its claim.
         private TimeSpan Remaining(long now)
         {
-            if (_closing || !_selectedEver) return TimeSpan.Zero;
+            if (_closing || !_selectedEver || _candidate.Restart > _pointedRestart) return TimeSpan.Zero;
             TimeSpan since = _time.GetElapsedTime(_lastSelection, now);
             return since >= _bounds.Cadence ? TimeSpan.Zero : _bounds.Cadence - since;
         }
