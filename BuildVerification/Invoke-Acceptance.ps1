@@ -45,20 +45,20 @@ foreach ($case in $Cases) {
   if (-not $caseSet.Add($case)) { $failures.Add("duplicate requested Fact: $case") }
   if ($case -match '[&|=!~()"\\\r\n]') { $failures.Add("requested Fact contains filter syntax: $case") }
 }
-function Hash([string]$p) { (Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant() }
 . (Join-Path $PSScriptRoot 'Build-Provenance.ps1')
 . (Join-Path $PSScriptRoot 'Compare-CaseIdentity.ps1')
-function CheckBuildBinding {
+function CheckBuildBinding([Collections.Generic.Dictionary[string,string]]$Hashes) {
   $issues=New-Object System.Collections.Generic.List[string]
   $path=Join-Path $out 'provenance.json'
   if(-not(Test-Path -LiteralPath $path)){ $issues.Add('no verified build provenance; rebuild through Invoke-VerifiedBuild'); return $issues.ToArray() }
   $record=Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-  foreach($issue in @(Compare-MegaSnapshot $record.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace')){$issues.Add($issue)}
-  foreach($issue in @(Compare-MegaSnapshot $record.artifacts (Get-MegaRunArtifacts $root $out) 'artifact')){$issues.Add($issue)}
-  foreach($issue in @(Test-MegaCompileFacts $out)){$issues.Add($issue)}
+  foreach($issue in @(Compare-MegaSnapshot $record.workspace (Get-MegaWorkspaceSnapshot $root $Hashes) 'workspace')){$issues.Add($issue)}
+  foreach($issue in @(Compare-MegaSnapshot $record.artifacts (Get-MegaRunArtifacts $root $out $Hashes) 'artifact')){$issues.Add($issue)}
+  foreach($issue in @(Test-MegaCompileFacts $out $Hashes)){$issues.Add($issue)}
   return $issues.ToArray()
 }
-foreach($issue in @(CheckBuildBinding)){$failures.Add($issue)}
+$beforeHashes = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+foreach($issue in @(CheckBuildBinding $beforeHashes)){$failures.Add($issue)}
 if([IO.Path]::GetFullPath($Bin) -ne [IO.Path]::GetFullPath((Join-Path $out 'bin'))){$failures.Add('alternate run bin is not bound to this build')}
 # SDK route: each project has its own output folder; a selected assembly runs from the exact output its own compilation
 # manifest names inside this build's bin, never a file found by name elsewhere.
@@ -84,25 +84,25 @@ foreach($a in $Assemblies){
 $inventory = Join-Path $out 'inventory.json'
 if (-not (Test-Path $inventory)) { $failures.Add("no build inventory at $inventory") }
 else { $recorded = (Get-Content $inventory -Raw | ConvertFrom-Json).Summary.Failures; if ($recorded -and @($recorded).Count) { $failures.Add('the build recorded failures') } }
-function Inputs {
+function Inputs([Collections.Generic.Dictionary[string,string]]$Hashes) {
   $map = [ordered]@{}
   foreach ($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt')) {
     $lines = Get-Content $m.FullName -Encoding UTF8
     $output = @($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0]
-    $map["output:$output"] = Hash $output
-    foreach ($s in @($lines | Where-Object { $_ -like 'source=*' } | ForEach-Object { $_.Substring(7) })) { if(-not $map.Contains("source:$s")){$map["source:$s"] = Hash $s} }
-    foreach ($r in @($lines | Where-Object { $_ -like 'reference=*' } | ForEach-Object { $_.Substring(10) })) { if(-not $map.Contains("reference:$r")){$map["reference:$r"] = Hash $r} }
+    $map["output:$output"] = Get-MegaHash $output $Hashes
+    foreach ($s in @($lines | Where-Object { $_ -like 'source=*' } | ForEach-Object { $_.Substring(7) })) { if(-not $map.Contains("source:$s")){$map["source:$s"] = Get-MegaHash $s $Hashes} }
+    foreach ($r in @($lines | Where-Object { $_ -like 'reference=*' } | ForEach-Object { $_.Substring(10) })) { if(-not $map.Contains("reference:$r")){$map["reference:$r"] = Get-MegaHash $r $Hashes} }
   }
-  foreach ($a in $Assemblies) { $p = SelectedPath $a; if (Test-Path $p) { $map["selected:$p"] = Hash $p } else { $map["selected:$p"] = 'missing' } }
-  $map['ArchitectureChecks'] = Hash (Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll')
+  foreach ($a in $Assemblies) { $p = SelectedPath $a; if (Test-Path $p) { $map["selected:$p"] = Get-MegaHash $p $Hashes } else { $map["selected:$p"] = 'missing' } }
+  $map['ArchitectureChecks'] = Get-MegaHash (Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll') $Hashes
   $provenance=Join-Path $out 'provenance.json'
-  if(Test-Path -LiteralPath $provenance){$map['provenance']=Hash $provenance}
-  if($Prior){$map['prior']=Hash (Join-Path $root ('runs/'+$Prior+'/receipt.json'))}
+  if(Test-Path -LiteralPath $provenance){$map['provenance']=Get-MegaHash $provenance $Hashes}
+  if($Prior){$map['prior']=Get-MegaHash (Join-Path $root ('runs/'+$Prior+'/receipt.json')) $Hashes}
   return $map
 }
 # The receipt's completion record: raw Job accounting kept apart from the observed members' identity and live/exited state.
 function Completion($launched) { [ordered]@{ normalCompletion = $launched.NormalCompletion; rootExitEstablished = $launched.RootExitEstablished; exitCode = $launched.ExitCode; timedOut = $launched.TimedOut; launcherConsoleAttached = $launched.LauncherConsoleAttached; membershipChanged = $launched.MembershipChanged; rootPid = $launched.ChildPid; rootCreatedUtc = $(if ($null -ne $launched.ChildCreatedUtc) { $launched.ChildCreatedUtc.ToString('o') } else { $null }); totalProcesses = $launched.TotalProcesses; accountedActive = $launched.AccountedActive; liveMembers = $launched.LiveMembers; members = @($launched.Members | ForEach-Object { $_.Describe() }); unestablished = $launched.Unestablished; forcedCleanup = $launched.ForcedCleanup; cleanupConfirmed = $launched.CleanupConfirmed; elapsedMs = $launched.ElapsedMs } }
-$before = Inputs
+$before = Inputs $beforeHashes
 foreach ($k in @($before.Keys)) { if ($before[$k] -eq 'missing') { $failures.Add("selected test assembly missing: $k") } }
 
 # 2. Expected identities: one fresh owned metadata process per manifest output. Reflection-only assemblies cannot be
@@ -236,9 +236,10 @@ if ($launch -and -not $launch.TimedOut) {
 }
 
 # 5. Inputs unchanged during the run.
-$after = Inputs
+$afterHashes = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+$after = Inputs $afterHashes
 foreach ($k in @($before.Keys)) { if ($after[$k] -ne $before[$k]) { $failures.Add("input changed during the run: $k") } }
-foreach($issue in @(CheckBuildBinding)){$failures.Add($issue)}
+foreach($issue in @(CheckBuildBinding $afterHashes)){$failures.Add($issue)}
 
 $finished = (Get-Date).ToUniversalTime()
 $verdict = if ($failures.Count) { 'FAIL' } else { 'PASS' }
