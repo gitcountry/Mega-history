@@ -865,10 +865,70 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        [Fact]
+        public void CommandProtection_UsesTheActionStartWhenIngressHasNoActivityYet()
+        {
+            var arrangement = new CaptureLifecycleArrangement("before-frame-activity");
+            arrangement.Run(() =>
+            {
+                ICaptureControl capture = arrangement.Capture();
+                arrangement.Stream.AnswerFirstFrameActivity(null);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(2000L, TimeSpan.FromSeconds(90).Ticks));
+                Assert.Equal(CaptureStanding.Started, capture.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(capture, arrangement, command, BoundaryPhase.Start, null, false, 2000L).Standing);
+                Assert.Same(Assert.Single(arrangement.Rules.OperationStarts),
+                    Assert.Single(arrangement.Rules.LeadInFloors));
+            });
+        }
+
+        [Fact]
+        public void WindowPromise_StartsAtTheFirstFrameWhenItShortensOnlyUnusedLeadIn()
+        {
+            var arrangement = new CaptureLifecycleArrangement("early-video");
+            arrangement.Run(() =>
+            {
+                ICaptureControl capture = arrangement.Capture();
+                long second = TimeSpan.TicksPerSecond;
+                WindowDecision requested = arrangement.Window(2 * second, 8 * second, false);
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(2 * second, 92 * second));
+                arrangement.Rules.AnswerOnEnd(requested);
+                FrameReference first = arrangement.Frame(1L, 2 * second);
+                arrangement.Stream.AnswerFirstFrameActivity(first.Represented);
+                Assert.Equal(CaptureStanding.Started, capture.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Assert.Equal(CaptureStanding.Protected,
+                    Boundary(capture, arrangement, command, BoundaryPhase.Start, null, false, 4 * second).Standing);
+                Assert.Same(first.Represented, Assert.Single(arrangement.Rules.LeadInFloors));
+                FrameReference last = arrangement.Frame(2L, 7 * second);
+                var tail = new MissingExtent(last.Represented, requested.To, "uncovered end");
+                arrangement.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
+                    ImmutableArray.Create(first, last), ImmutableArray.Create(tail)));
+
+                Assert.Equal(CaptureStanding.Recorded, Boundary(capture, arrangement, command,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, 8 * second).Standing);
+
+                WindowFact recorded = Assert.Single(arrangement.Record.Windows);
+                Assert.Same(requested.From, recorded.From);
+                Assert.Same(requested.To, recorded.To);
+                Assert.Same(tail, Assert.Single(recorded.Missing));
+                Assert.Equal(new[] { first, last }, recorded.Frames);
+            });
+        }
+
         //◆ BoundInference:
         //◆   From:       A partly uncovered request and a wholly unavailable request.
-        //◆   Warrants:   Capture preserves the rule's full requested extent and the pool's Missing disclosure under
-        //◆               REQ-027 and PRODUCT:732.
+        //◆   Warrants:   An unestablished lead-in floor leaves the full request. Capture preserves the pool's
+        //◆               Missing disclosure inside that request.
         //◆   LeavesOpen: Independent extent arithmetic or physical frame loss.
         [Fact]
         public void WindowPromise_KeepsTheRequestedExtentAndMakesEveryMissingPartVisible()
@@ -891,6 +951,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◇               declarations.
                 CommandReference partial = arrangement.Command("adm-1", 1L);
                 Boundary(control, arrangement, partial, BoundaryPhase.Start, null, false, 1500L);
+                Assert.Null(Assert.Single(arrangement.Rules.LeadInFloors));
                 FrameReference middle = arrangement.Frame(1L, 3000L);
                 var prefix = new MissingExtent(arrangement.Derived(1000L), arrangement.Sample(3000L),
                     "no borrowable frame covers this window's lead-in");

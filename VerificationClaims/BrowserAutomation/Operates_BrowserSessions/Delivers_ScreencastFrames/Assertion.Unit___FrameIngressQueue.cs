@@ -58,6 +58,33 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         [Fact]
+        public void FirstFrameActivity_UsesReportedLossBeforeTheFirstPictureAndRefusesUnknownTiming()
+        {
+            Assert.False(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out _));
+            Bind();
+            Assert.True(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out ObservationTime empty));
+            Assert.Null(empty);
+            Assert.False(_queue.TryReadFirstFrameActivity(
+                FrameSamples.Binding("other-root", FrameSamples.Execution, FrameSamples.Activation), out _));
+
+            Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Ragged(80)));
+            Assert.Equal(0L, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.True(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out ObservationTime invalid));
+            Assert.Equal(80L, invalid.ReceiptTick);
+
+            Assert.Equal(IngressAnswer.Accepted,
+                _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(2, 50, 60), 90, "provider")));
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Assert.Equal(1L, Taken().Sequence);
+            Assert.True(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out ObservationTime first));
+            Assert.Equal(50L, first.ReceiptTick);
+
+            Assert.Equal(IngressAnswer.Accepted,
+                _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.PartlyReported(2, 35, 120), 150, "provider")));
+            Assert.False(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out _));
+        }
+
+        [Fact]
         public void TryEnqueue_RefusesWithoutLossOrMark_WhenNeverBoundOrForeign()
         {
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame(100)));

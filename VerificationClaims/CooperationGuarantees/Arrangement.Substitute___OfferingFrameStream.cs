@@ -3,6 +3,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.CooperationGuarantees
@@ -27,6 +28,9 @@ namespace Mega.Tests.CooperationGuarantees
             lastOffered = frame.Sequence;
             return sink.Offer(frame);
         }
+
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        { first = null; return false; }
 
         public long ReadAdmitted(ExecutionBinding binding) { return lastOffered; }
 

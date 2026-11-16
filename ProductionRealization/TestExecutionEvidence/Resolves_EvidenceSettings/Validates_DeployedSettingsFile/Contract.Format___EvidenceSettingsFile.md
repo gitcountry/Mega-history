@@ -23,7 +23,7 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `frame-width`, `frame-height` | JPEG frame size in pixels | at least 1 |
 | `jpeg-quality` | JPEG encoder quality | 1 to 100 |
 | `max-jpeg-bytes` | largest single JPEG frame | at least 1 |
-| `lead-in-ms` | video lead-in before an operation | exactly 10000 |
+| `lead-in-ms` | maximum video lead-in before an operation | exactly 10000 |
 | `active-protection-maximum-ms` | protected active part of an operation, after the lead-in | at least 90000 |
 | `max-frames-per-window`, `max-windows`, `max-execution-frames` | frame and window counts | at least 1 |
 | `evidence-byte-bound` | evidence bytes for one execution | at least 1 |
