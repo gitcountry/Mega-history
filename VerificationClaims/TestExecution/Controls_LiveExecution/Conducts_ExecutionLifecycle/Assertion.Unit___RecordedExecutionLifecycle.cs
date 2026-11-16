@@ -3022,6 +3022,139 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ BoundInference:
+        //◆   From:       A release already observed, then a request naming another terminal.
+        //◆   Warrants:   Refused. The unnamed request and the accepted terminal's own name stay Released, and no ask
+        //◆               repeats the close, the seal or the handoff.
+        [Fact]
+        public void AwaitRelease_RefusesAnotherNamedTerminalAfterRelease()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 901, BasisKind.Lifecycle, "end"));
+                ExecutionBinding binding = arranged.Activation.Binding;
+                CancellationToken token = CancellationToken.None;
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), token);
+                Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                Assert.Empty(ended.Blockers);
+                Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+                string accepted = ended.Terminal.Identity;
+                string another = accepted + "-another";
+
+                ReleaseAnswer foreign = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding, another,
+                    arranged.CallerCut(CallerBound)), token);
+                Assert.Equal(ReleaseStatus.Refused, foreign.Status);
+                Assert.Empty(foreign.Blockers);
+
+                Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    accepted, arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    null, arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Closures);
+                Assert.Single(arranged.Record.Handoffs);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A request naming a terminal while none is accepted, whose own pass installs another one and
+        //◆               reaches release.
+        //◆   Warrants:   Refused, with the execution released under the terminal the Record acknowledged. The same
+        //◆               name stays Refused. The unnamed request and the accepted name are Released without a second
+        //◆               close, seal, handoff or participant retirement.
+        [Fact]
+        public void AwaitRelease_RefusesAnotherNamedTerminalWhenItsOwnPassInstallsTheAcceptedOne()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                ExecutionBinding binding = EndWithTheNormalTerminalStillOwed(arranged);
+                CancellationToken token = CancellationToken.None;
+
+                arranged.Lines.StandingOwed = OwedLineFacts.None;
+                ReleaseAnswer foreign = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    "terminal-never-accepted", arranged.CallerCut(CallerBound)), token);
+
+                TerminalSnapshot installed = arranged.Standing.ReadAcceptedTerminal();
+                Assert.NotNull(installed);
+                Assert.NotEqual("terminal-never-accepted", installed.Identity);
+                Assert.Equal(LifecyclePhase.Released, arranged.Standing.ReadPhase());
+                Assert.Equal(ReleaseStatus.Refused, foreign.Status);
+                Assert.Empty(foreign.Blockers);
+                int browserRetirements = arranged.Cleanup.BrowserRetireCalls;
+                int processRetirements = arranged.Cleanup.ProcessRetireCalls;
+                int captureRetirements = arranged.Cleanup.CaptureRetireCalls;
+
+                Assert.Equal(ReleaseStatus.Refused, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    "terminal-never-accepted", arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    null, arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Equal(ReleaseStatus.Released, arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
+                    installed.Identity, arranged.CallerCut(CallerBound)), token).Status);
+                Assert.Same(installed, arranged.Standing.ReadAcceptedTerminal());
+                Assert.Equal(1, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Closures);
+                Assert.Single(arranged.Record.Handoffs);
+                Assert.Equal(browserRetirements, arranged.Cleanup.BrowserRetireCalls);
+                Assert.Equal(processRetirements, arranged.Cleanup.ProcessRetireCalls);
+                Assert.Equal(captureRetirements, arranged.Cleanup.CaptureRetireCalls);
+            }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A request naming, before this owner holds any terminal, the one its own pass then installs.
+        //◆   Warrants:   Released. A name is compared only with an accepted terminal, so naming the winner early
+        //◆               still makes progress.
+        [Fact]
+        public void AwaitRelease_ReleasesTheNamedTerminalItsOwnPassInstalls()
+        {
+            string winner;
+            using (var rehearsal = new LifecycleUnderTest())
+            {
+                ExecutionBinding rehearsed = EndWithTheNormalTerminalStillOwed(rehearsal);
+                rehearsal.Lines.StandingOwed = OwedLineFacts.None;
+                Assert.Equal(ReleaseStatus.Released, rehearsal.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    rehearsed, null, rehearsal.CallerCut(CallerBound)), CancellationToken.None).Status);
+                winner = rehearsal.Standing.ReadAcceptedTerminal().Identity;
+            }
+
+            using (var arranged = new LifecycleUnderTest())
+            {
+                ExecutionBinding binding = EndWithTheNormalTerminalStillOwed(arranged);
+                arranged.Lines.StandingOwed = OwedLineFacts.None;
+
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding, winner,
+                    arranged.CallerCut(CallerBound)), CancellationToken.None);
+
+                Assert.Equal(winner, arranged.Standing.ReadAcceptedTerminal().Identity);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Empty(released.Blockers);
+                Assert.Equal(1, arranged.Record.CloseCalls);
+                Assert.Single(arranged.Record.Handoffs);
+            }
+        }
+
+        //◆ Scope:        Leaves a normal End owed on its line facts, so admission is closed and no terminal is
+        //◆               accepted yet.
+        private static ExecutionBinding EndWithTheNormalTerminalStillOwed(LifecycleUnderTest arranged)
+        {
+            arranged.SeedActivation(ExecutionDuration, 4);
+            arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                LifecycleValues.Summary(0, false, 0),
+                LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 400, BasisKind.Lifecycle, "end"));
+            arranged.Lines.StandingOwed = OwedLineFacts.Owed;
+            EndAnswer owed = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                arranged.CallerCut(CallerBound), false), CancellationToken.None);
+            Assert.Contains(ReleaseBlocker.LineFactsOwed, owed.Blockers);
+            Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+            Assert.Equal(LifecyclePhase.Ending, arranged.Standing.ReadPhase());
+            return arranged.Activation.Binding;
+        }
+
         [Fact]
         public void AwaitRelease_RequiresJoinedCaptureAndExactEvidenceFailureBeforeCommandsOnlyRelease()
         {

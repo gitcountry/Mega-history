@@ -10,8 +10,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆               restart on another host.
         //◆ BoundInference:
         //◆   From:       PredecessorWriterBusy.
-        //◆   Warrants:   A writer holds the exact predecessor origin now, after that host was observed gone.
-        //◆   LeavesOpen: Whether a later answer will establish settlement.
+        //◆   Warrants:   A writer holds the exact predecessor origin now.
+        //◆   LeavesOpen: Whether that host is gone, and whether a later answer will establish settlement.
         //◆ Duty:
         //◆   When:       The predecessor refusal is PredecessorWriterBusy.
         //◆   Actor:      Activation caller.
@@ -39,7 +39,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   From:       Released.
         //◆   Warrants:   The handoff is bound, both Record streams closed and foreground handles joined. The scope's
         //◆               owned processes were retired or held only under an accepted stop of its exact Job. A
-        //◆               terminal or video standing alone establishes no release.
+        //◆               terminal or video standing alone establishes no release. A named terminal matches the one
+        //◆               accepted for that execution.
         //◆   LeavesOpen: Chrome's exit, browser profile disposition and launch retirement. Release does not
         //◆               establish them.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
