@@ -10,9 +10,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         internal EncodeJob(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
             ImmutableArray<MissingExtent> losses, VideoSpecification specification, CaptureTerms capture,
-            string attemptId, string scratchLocator, string outputRelativePath = null)
+            string attemptId, string scratchLocator, string outputRelativePath = null, string qualificationRule = null)
         { Binding = binding; Job = job; Windows = windows; Losses = losses; Specification = specification;
-          Capture = capture; AttemptId = attemptId; ScratchLocator = scratchLocator; OutputRelativePath = outputRelativePath; }
+          Capture = capture; AttemptId = attemptId; ScratchLocator = scratchLocator; OutputRelativePath = outputRelativePath;
+          QualificationRule = qualificationRule; }
         internal ExecutionBinding Binding { get; }
         internal VideoJob Job { get; }
         internal ImmutableArray<WindowFact> Windows { get; }
@@ -26,5 +27,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal string AttemptId { get; }
         internal string ScratchLocator { get; }
         internal string OutputRelativePath { get; }
+        internal string QualificationRule { get; }
     }
 }

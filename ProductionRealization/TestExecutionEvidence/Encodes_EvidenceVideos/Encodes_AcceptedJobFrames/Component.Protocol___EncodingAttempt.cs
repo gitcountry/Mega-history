@@ -225,7 +225,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
                 VideoFileLocation.Scratch, held.ScratchLocator);
-            DecodeBackOutcome decoded = _encoder.DecodeBack(target, represented.Length, cut, cancellation);
+            long closingSample = EncodeTimeline.ClosingSampleDuration(represented, held.Specification.FramesPerSecond);
+            DecodeBackOutcome decoded = _encoder.DecodeBack(target, represented.Length + (closingSample > 0 ? 1 : 0),
+                cut, cancellation);
             if (decoded == null)
                 return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
             if (decoded.Status == DecodeBackStatus.Unfinished)
@@ -237,7 +239,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (decoded.Status == DecodeBackStatus.Unavailable)
                 return Keep(held, session, Answer(VideoProcessingStatus.Pending, VideoPendingReason.IoFailure));
             VideoProcessingAnswer qualified = Qualify(represented, decoded, held.ScratchLocator,
-                held.Specification.MaxVideoBytes);
+                held.Specification.MaxVideoBytes, closingSample);
             if (qualified.Status == VideoProcessingStatus.Verified) return Finish(held, qualified);
             if (qualified.Status == VideoProcessingStatus.Irrecoverable)
                 return Discard(held, session, qualified, cut, cancellation);
@@ -471,8 +473,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆ Scope:
         //◆   Covers:     Verify the named published output.
         //◆   Excludes:   Encoding, capacity admission, raw frame reads and file replacement.
-        //◆ Precondition: The exact execution, job, attempt and contained output locator, with representable authored
-        //◆               windows. Refuse an unbindable request before native work.
+        //◆ Precondition: Exact execution, job, attempt, contained output locator and supported qualification rule,
+        //◆               with representable authored windows. Refuse an unbindable request before native work.
         //◆ Duty:
         //◆   Actor:      The verification caller.
         //◆   Do:         Keep verifications of one accepted job apart through that job's own exclusion. The native
@@ -486,14 +488,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (end == CutEnd.Withdrawn) return Answer(VideoProcessingStatus.Cancelled, VideoPendingReason.None);
             if (!Identified(request.Binding, request.Job, request.AttemptId)
                 || request.Specification == null || request.Capture == null
-                || !Contained(request.OutputRelativePath))
+                || !Contained(request.OutputRelativePath)
+                || (request.QualificationRule != VideoRules.Mp4V1RuleId
+                    && request.QualificationRule != VideoRules.Mp4V2RuleId))
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(request.Windows);
             if (represented.IsDefault) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
 
             var asked = new EncodeJob(request.Binding, request.Job, request.Windows,
                 default(ImmutableArray<MissingExtent>), request.Specification,
-                request.Capture, request.AttemptId, null, request.OutputRelativePath);
+                request.Capture, request.AttemptId, null, request.OutputRelativePath, request.QualificationRule);
             IEncodeSession session;
             SlotStanding standing = _slot.TryEnter(asked, out session);
             if (standing == SlotStanding.Retiring)
@@ -514,15 +518,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (held.OutputRelativePath == null || session != null || _hold != null)
                 return Keep(held, session, Answer(VideoProcessingStatus.Busy, VideoPendingReason.EncoderBusy));
             if (!string.Equals(held.OutputRelativePath, asked.OutputRelativePath, StringComparison.Ordinal)
+                || held.QualificationRule != asked.QualificationRule
                 || held.Specification.MaxVideoBytes != asked.Specification.MaxVideoBytes)
                 return Keep(held, null, Answer(VideoProcessingStatus.Refused, VideoPendingReason.None));
             if (standing == SlotStanding.SameAttempt) represented = EncodeTimeline.Represented(held.Windows);
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
                 VideoFileLocation.PublishedOutput, held.OutputRelativePath);
+            long closingSample = held.QualificationRule == VideoRules.Mp4V2RuleId
+                ? EncodeTimeline.ClosingSampleDuration(represented, held.Specification.FramesPerSecond) : 0;
             DecodeBackOutcome decoded;
             try
             {
-                decoded = _encoder.DecodeBack(target, represented.Length, request.Cut, cancellation);
+                decoded = _encoder.DecodeBack(target, represented.Length + (closingSample > 0 ? 1 : 0),
+                    request.Cut, cancellation);
             }
             catch (Exception)
             {
@@ -543,10 +551,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Answer(VideoProcessingStatus.Expired, VideoPendingReason.None);
             if (decoded.Status == DecodeBackStatus.Unavailable)
                 return Answer(VideoProcessingStatus.Pending, VideoPendingReason.IoFailure);
-            return Qualify(represented, decoded, held.OutputRelativePath, held.Specification.MaxVideoBytes);
+            return Qualify(represented, decoded, held.OutputRelativePath, held.Specification.MaxVideoBytes,
+                closingSample);
         }
 
-        //◆ Invariant:    Encoded candidates and already published output use the same qualification rule.
+        //◆ Invariant:    New candidates use the current layout. Existing output uses its recorded layout.
         //◆ BoundInference:
         //◆   From:       Observed candidate bytes match the represented timeline and fit the frozen byte limit.
         //◆   Warrants:   Verified for the named locator.
@@ -558,11 +567,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆               qualify.
         //◆   Warrants:   Uncertain, with neither verification nor an irrecoverable verdict.
         private static VideoProcessingAnswer Qualify(ImmutableArray<TimelineInterval> represented,
-            DecodeBackOutcome decoded, string locator, long maxVideoBytes)
+            DecodeBackOutcome decoded, string locator, long maxVideoBytes, long closingSample)
         {
             if (decoded.Status == DecodeBackStatus.Undecodable)
                 return Broken("the output's container contradicts the frozen representation");
-            TimelineVerdict verdict = EncodeTimeline.Compare(represented, decoded);
+            TimelineVerdict verdict = EncodeTimeline.Compare(represented, decoded, closingSample);
             if (verdict == TimelineVerdict.ExcessSamples || verdict == TimelineVerdict.CountDiffers)
                 return Broken("the output holds a sample count the represented timeline contradicts");
             if (verdict != TimelineVerdict.Matches)

@@ -1794,7 +1794,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (why == null && held == null) return null;
             if (why == null && (!string.Equals(held.Representation, VideoRepresentation, StringComparison.Ordinal)
-                || !string.Equals(held.QualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal)
+                || (held.QualificationRule != VideoRules.Mp4V1RuleId
+                    && held.QualificationRule != VideoRules.Mp4V2RuleId)
                 || string.IsNullOrEmpty(held.ArtifactId) || string.IsNullOrEmpty(held.RelativePath)
                 || string.IsNullOrEmpty(held.SourceDigest)
                 || held.Content == null || string.IsNullOrEmpty(held.Content.Sha256)))
@@ -1839,7 +1840,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             VideoProcessingAnswer verified = Asked(binding, tenure, job.JobId, attemptId, output.RelativePath,
                 null, new VideoVerificationRequest(binding, job, WindowsOf(evidence, job), Specification(activation),
-                    Capture(activation), attemptId, output.RelativePath, cut));
+                    Capture(activation), attemptId, output.RelativePath, cut, output.QualificationRule));
             if (verified == null)
             {
                 owed = "this execution's output that already stands has no verification answer yet; it is asked"
@@ -2120,7 +2121,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             owed = null;
             VideoProcessingAnswer standing = Asked(binding, tenure, job.JobId, attemptId, relativePath, null,
                 new VideoVerificationRequest(binding, job, WindowsOf(evidence, job), Specification(activation),
-                    Capture(activation), attemptId, relativePath, cut));
+                    Capture(activation), attemptId, relativePath, cut, VideoRules.Mp4V2RuleId));
             if (standing == null || (standing.Status != VideoProcessingStatus.Verified
                     && standing.Status != VideoProcessingStatus.Irrecoverable))
             {
@@ -2170,7 +2171,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 artifact = durable != null
                     ? durable
                     : new QualifiedArtifact(artifactId, job.JobId, null, VideoRepresentation,
-                        VideoRules.Mp4V1RuleId, relativePath, delivered, inputs, stamp);
+                        VideoRules.Mp4V2RuleId, relativePath, delivered, inputs, stamp);
                 completion = new JobProgress(job.JobId, attemptId, JobStanding.Completed, null, null, null,
                     artifact, durable != null ? durable.Observed : stamp);
                 _custody.RememberPending(binding, control, job.JobId, artifact, completion);
@@ -2427,7 +2428,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             VideoProcessingAnswer standing = Asked(binding, tenure, job.JobId, completion.AttemptId,
                 completion.Output.RelativePath, null, new VideoVerificationRequest(binding, job,
                     WindowsOf(evidence, job), Specification(activation), Capture(activation), completion.AttemptId,
-                    completion.Output.RelativePath, cut));
+                    completion.Output.RelativePath, cut, completion.Output.QualificationRule));
             verifying = standing == null || standing.Status == VideoProcessingStatus.Expired
                 || standing.Status == VideoProcessingStatus.Cancelled || standing.Status == VideoProcessingStatus.Busy
                 || standing.Status == VideoProcessingStatus.Uncertain

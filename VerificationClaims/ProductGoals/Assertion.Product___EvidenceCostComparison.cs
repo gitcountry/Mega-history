@@ -593,7 +593,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(job.GetProperty("jobId").GetString(), artifact.GetProperty("jobId").GetString());
                     Assert.Equal(progress.GetProperty("output").GetProperty("artifactId").GetString(),
                         artifact.GetProperty("artifactId").GetString());
-                    Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                    Assert.Equal(VideoRules.Mp4V2RuleId, artifact.GetProperty("qualificationRule").GetString());
                     string outputPath = Produced(runnerCase.DataRoot, selection[1], artifact.GetProperty("relativePath").GetString());
                     using (FileStream output = File.OpenRead(outputPath))
                     {
@@ -823,7 +823,7 @@ namespace Mega.Tests.ProductGoals
                     JsonElement artifact = indexed.GetProperty("artifact");
                     Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
                     Assert.Contains(artifact.GetProperty("jobId").GetString(), jobIds);
-                    Assert.Equal(VideoRules.Mp4V1RuleId,
+                    Assert.Equal(VideoRules.Mp4V2RuleId,
                         artifact.GetProperty("qualificationRule").GetString());
                     string relativePath = artifact.GetProperty("relativePath").GetString();
                     Assert.DoesNotContain(relativePath, seenArtifacts);
@@ -1258,7 +1258,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.NotEqual(JsonValueKind.Null, artifact.ValueKind);
                 Assert.Equal(JsonValueKind.Null, artifact.GetProperty("command").ValueKind);
                 Assert.Equal(jobId, artifact.GetProperty("jobId").GetString());
-                Assert.Equal(VideoRules.Mp4V1RuleId, artifact.GetProperty("qualificationRule").GetString());
+                Assert.Equal(VideoRules.Mp4V2RuleId, artifact.GetProperty("qualificationRule").GetString());
                 Assert.Equal(output.GetProperty("artifactId").GetString(), artifact.GetProperty("artifactId").GetString());
                 Assert.Equal(0, Roles(read.RowGroups, "AdmittedStill").Count);
 

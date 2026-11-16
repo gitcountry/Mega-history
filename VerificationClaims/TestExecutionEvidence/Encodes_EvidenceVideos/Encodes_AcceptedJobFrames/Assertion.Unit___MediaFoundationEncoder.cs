@@ -18,6 +18,43 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     public sealed class MediaFoundationEncoderUnitTest
     {
         [Fact]
+        public void LongFinalHold_LeavesOneClosingSampleWithoutChangingTheOpeningGapOrDuration()
+        {
+            using (var roots = new OwnedEncoderRootsSetup())
+            {
+                Exception primary = null;
+                try
+                {
+                    TimeProvider time = TimeProvider.System;
+                    ReaskingEncoder encoder = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] jpeg = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
+                        Color.Blue, Color.Red);
+                    long second = TimeSpan.TicksPerSecond;
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 66 * second,
+                        EncodeJobsTestData.Frame(6 * second, FrameName, jpeg.Length, OwnedEncoderRootsSetup.Digest(jpeg)));
+                    string scratch = roots.ScratchLocator("attempt-1.mp4");
+                    Produced(encoder, time, EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
+                        "attempt-1", scratch, EncodeJobsTestData.ProductVideo(), EncodeJobsTestData.ProductCapture(),
+                        window));
+                    DecodeBackOutcome movie = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
+                        3, Cut(time, 120), CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, movie.Status);
+                    Assert.Equal(3, movie.DecodedFrames);
+                    Assert.Equal(4000, movie.TimescaleHz);
+                    Assert.Collection(movie.Samples,
+                        opening => { Assert.Equal(0, opening.Presentation); Assert.Equal(24000, opening.Duration); },
+                        hold => { Assert.Equal(24000, hold.Presentation); Assert.Equal(239000, hold.Duration); },
+                        closing => { Assert.Equal(263000, closing.Presentation); Assert.Equal(1000, closing.Duration); });
+                    Assert.Equal(EncoderRetirementStatus.Retired,
+                        encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
+                }
+                catch (Exception failure) { primary = failure; }
+                roots.Settle(primary);
+            }
+        }
+
+        [Fact]
         public void DecodeBack_RefusesAdditionalTrackAndWrongProfile_WhileKeepingValidOutput()
         {
             using (var roots = new OwnedEncoderRootsSetup())
@@ -708,11 +745,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(2, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
-                        represented.Length, Cut(time, 120), CancellationToken.None);
+                        3, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
 
-                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
-                    Assert.Equal(represented.Length, planes.Frames.Count);
+                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, 4);
+                    Assert.Equal(3, planes.Frames.Count);
                     Assert.True(planes.VisibleWidth >= DisclosureObservationsTestData.Width
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
@@ -724,12 +761,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         "the first interval carries no authored loss at all and must show no Missing band; "
                         + "top V was " + healthyTopV);
 
-                    double lossTopV = planes.Chroma(planes.Frames[1], DisclosureObservationsTestData.TopPlane,
-                        DisclosureObservationsTestData.TopXFrom, DisclosureObservationsTestData.TopXTo,
-                        DisclosureObservationsTestData.TopYFrom, DisclosureObservationsTestData.TopYTo);
-                    Assert.True(lossTopV > DisclosureObservationsTestData.MissingVAbove,
-                        "the second interval lies exactly inside the frozen EncodeJob's own loss extent and must "
-                        + "show the Missing band even though window.Missing is empty; top V was " + lossTopV);
+                    for (int i = 1; i < planes.Frames.Count; i++)
+                    {
+                        double lossTopV = planes.Chroma(planes.Frames[i], DisclosureObservationsTestData.TopPlane,
+                            DisclosureObservationsTestData.TopXFrom, DisclosureObservationsTestData.TopXTo,
+                            DisclosureObservationsTestData.TopYFrom, DisclosureObservationsTestData.TopYTo);
+                        Assert.True(lossTopV > DisclosureObservationsTestData.MissingVAbove,
+                            "the last interval and its closing sample must show the authored Missing band; top V was "
+                            + lossTopV);
+                    }
 
                     Assert.Equal(EncoderRetirementStatus.Retired,
                         encoder.Retire(Cut(time, 120), CancellationToken.None).Status);
@@ -801,11 +841,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(3, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
-                        represented.Length, Cut(time, 120), CancellationToken.None);
+                        4, Cut(time, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
 
-                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, represented.Length + 2);
-                    Assert.Equal(represented.Length, planes.Frames.Count);
+                    DecodedNv12 planes = roots.OwnedDecoder().Decode(scratch, 5);
+                    Assert.Equal(4, planes.Frames.Count);
                     Assert.True(planes.VisibleWidth >= DisclosureObservationsTestData.Width
                         && planes.VisibleHeight >= DisclosureObservationsTestData.Height,
                         "the decoder's visible region cannot contain this row's own frame; " + planes.Observed);
@@ -814,7 +854,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◆   From:       An independently decoded center reading in the recorded footage range.
                     //◆   Warrants:   Visible footage as opposed to either card.
                     //◆   LeavesOpen: Identity of the source image. Exact byte binding is a separate case.
-                    for (int i = 0; i < represented.Length; i++)
+                    for (int i = 0; i < planes.Frames.Count; i++)
                     {
                         byte[] frame = planes.Frames[i];
                         string at = "sample " + i;
@@ -932,12 +972,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(2, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
-                        represented.Length, Cut(time, 120), CancellationToken.None);
+                        4, Cut(time, 120), CancellationToken.None);
                     Assert.True(decoded.Status == DecodeBackStatus.Decoded, "the real lead-in output did not "
                         + "read back: " + decoded.Status + "; DecodedFrames=" + decoded.DecodedFrames
                         + "; NativeCall=" + (decoded.NativeCall ?? "(none)"));
-                    Assert.Equal(represented.Length, decoded.DecodedFrames);
-                    Assert.Equal(represented.Length, decoded.Samples.Length);
+                    Assert.Equal(4, decoded.DecodedFrames);
+                    Assert.Equal(4, decoded.Samples.Length);
                     Assert.Equal(4000L, decoded.TimescaleHz);
 
                     //◆ BoundInference:
@@ -948,11 +988,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(12000L, decoded.Samples[0].Duration);
                     Assert.Equal(decoded.Samples[0].Duration, decoded.Samples[1].Presentation);
                     Assert.Equal(decoded.Samples[1].Presentation, decoded.Samples[2].Presentation);
-                    Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded));
+                    Assert.Equal(23000L, decoded.Samples[3].Presentation);
+                    Assert.Equal(1000L, decoded.Samples[3].Duration);
+                    Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded, 2500000));
 
                     ImmutableArray<TimelineInterval> following;
                     DecodeBackOutcome after = EncodedSeries(roots, encoder, time, video, "exec-b", "job-after",
-                        new[] { 12000 * Unit, 12000 * Unit }, out following);
+                        new[] { 12000 * Unit, 1000 * Unit }, out following);
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(following, after));
 
                     Assert.Equal(EncoderRetirementStatus.Retired,

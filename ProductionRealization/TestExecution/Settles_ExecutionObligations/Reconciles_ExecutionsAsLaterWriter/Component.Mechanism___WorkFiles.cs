@@ -535,7 +535,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private static bool Admitted(string qualificationRule)
         {
             return string.Equals(qualificationRule, RepresentationRules.JpegV1RuleId, StringComparison.Ordinal)
-                || string.Equals(qualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal);
+                || string.Equals(qualificationRule, VideoRules.Mp4V1RuleId, StringComparison.Ordinal)
+                || string.Equals(qualificationRule, VideoRules.Mp4V2RuleId, StringComparison.Ordinal);
         }
 
         public StorageRoot PublicationStage(ActivationSnapshot activation, string destination)

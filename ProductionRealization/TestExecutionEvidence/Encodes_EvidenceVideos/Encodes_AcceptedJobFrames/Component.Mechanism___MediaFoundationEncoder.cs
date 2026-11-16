@@ -40,8 +40,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆ Invariant:    An opening that stops cleans up its partial sink before admitting a live session. A stopped slice
     //◆               preserves written intervals, and a stopped verification preserves its held file and established
     //◆               progress for its exact retry.
-    //◆ Invariant:    Write one MP4 sample per represented interval, in order, with its exact 100 ns time and duration
-    //◆               on a contiguous timeline from zero. The container quantizes it under EncodeTimeline.Compare.
+    //◆ Invariant:    Write one sample per interval and repeat the last disclosed picture if the final interval
+    //◆               reserves a closing sample. The MP4 keeps the same contiguous represented duration.
     //◆               FrameDisclosure controls the image or card and bands, without text or invented imagery.
     //◆ Invariant:    Scratch creation and removal affect only the supplied locator strictly under the configured
     //◆               scratch root. The sink writes there directly. An abandoned or failed partial file is left for
@@ -1095,6 +1095,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private uint _stream;
             private int _written;
             private long _presented;
+            private readonly long _closingSampleDuration;
+            private bool _closingSamplePending;
             private EncodeOutcome _ended;
             private EncodeOutcome _operationFault, _finalizeObserved;
             private Exception _operationPrimary;
@@ -1122,6 +1124,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 Path = System.IO.Path.GetFullPath(job.ScratchLocator);
                 _timeline = timeline;
                 _firstOf = FrameDisclosure.FirstOfWindow(timeline);
+                _closingSampleDuration = EncodeTimeline.ClosingSampleDuration(timeline, job.Specification.FramesPerSecond);
             }
 
             internal EncodeJob Job { get; }
@@ -1278,8 +1281,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return new EncodeOutcome(EncodeStatus.Started, Path, null, null, null);
             }
 
-            //◆ Invariant:    A slice writes successive intervals until it reaches the slice bound, completes the
-            //◆               timeline or reaches the original cut or token. A native call already acting may finish.
+            //◆ Invariant:    A slice writes successive samples until its bound or the original cut or token ends.
+            //◆               A pending closing sample keeps the last interval's composed planes across slices.
             private object Slice(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _timeline.Length);
@@ -1295,19 +1298,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 while (_written < _timeline.Length && _owner._time.GetElapsedTime(began) < slice && _owner.Admitted(cut, cancellation))
                 {
                     TimelineInterval interval = _timeline[_written];
-                    string failure;
-                    Composed composed = Compose(interval, _pixels, cut, cancellation, out failure);
-                    if (composed == Composed.Transient) break;
-                    if (composed == Composed.Failed) return Fail(failure);
-                    if (composed == Composed.Unavailable)
-                        return new EncodeSlice(_operationFault == null ? EncodeStatus.Unavailable : Latched(),
-                            _written, false);
+                    if (!_closingSamplePending)
+                    {
+                        string failure;
+                        Composed composed = Compose(interval, _pixels, cut, cancellation, out failure);
+                        if (composed == Composed.Transient) break;
+                        if (composed == Composed.Failed) return Fail(failure);
+                        if (composed == Composed.Unavailable)
+                            return new EncodeSlice(_operationFault == null ? EncodeStatus.Unavailable : Latched(),
+                                _written, false);
+                    }
                     if (!_owner.Admitted(cut, cancellation)) break;
-                    bool written;
+                    long closing = _written == _timeline.Length - 1 ? _closingSampleDuration : 0;
+                    long duration = _closingSamplePending ? closing : interval.End - interval.Start - closing;
                     try
                     {
-                        ToNv12(_pixels, _planes, video.Width, video.Height);
-                        written = WriteSample(_planes, _presented, interval.End - interval.Start, cut, cancellation);
+                        if (!_closingSamplePending) ToNv12(_pixels, _planes, video.Width, video.Height);
+                        if (!WriteSample(_planes, _presented, duration, cut, cancellation)) break;
                     }
                     catch (Exception thrown)
                     {
@@ -1315,9 +1322,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         ThrowCleanup(thrown);
                         return new EncodeSlice(Latched(), _written, false);
                     }
-                    if (!written) break;
-                    _presented += interval.End - interval.Start;
-                    _written++;
+                    _presented += duration;
+                    if (_closingSamplePending || closing == 0)
+                    {
+                        _closingSamplePending = false;
+                        _written++;
+                    }
+                    else _closingSamplePending = true;
                 }
                 return new EncodeSlice(EncodeStatus.Started, _written, _written == _timeline.Length);
             }

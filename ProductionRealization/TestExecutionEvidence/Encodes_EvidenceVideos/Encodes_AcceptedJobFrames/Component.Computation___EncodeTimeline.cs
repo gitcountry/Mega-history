@@ -352,9 +352,25 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return ends - begins > long.MaxValue - total;
         }
 
-        //◆ Invariant:    Compare quantizes represented intervals to the observed container timescale and checks each
-        //◆               sample's presentation and duration. Equal totals or counts cannot substitute for interior
-        //◆               timing.
+        //◆ Invariant:    A final interval over one second reserves up to one nominal period for a closing sample.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Leave ordinary samples of one second or less as drawn.
+        //◇   Because:    The early-end behavior is already confined to the last second in those files.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Local Chrome and Edge playback of the archived GIGA failure video.
+        //◇   Fact:       Seeking inside a long final sample can end playback immediately. A following sample
+        //◇               allows playback to continue through the hold.
+        internal static long ClosingSampleDuration(ImmutableArray<TimelineInterval> represented, int framesPerSecond)
+        {
+            if (represented.IsDefaultOrEmpty || framesPerSecond <= 0) return 0;
+            long period = ObservedDuration.UnitsPerSecond / framesPerSecond;
+            TimelineInterval last = represented[represented.Length - 1];
+            long duration = last.End - last.Start;
+            return duration > ObservedDuration.UnitsPerSecond ? Math.Min(period, duration / 2) : 0;
+        }
+
+        //◆ Invariant:    Compare checks each sample's quantized presentation and duration, including any closing
+        //◆               sample. Equal totals or counts cannot substitute for interior timing.
         //◆ Invariant:    The conversion rounds half up from represented 100 ns units. Adjust one unit toward the exact
         //◆               running total only when the difference would exceed one unit. The last duration keeps plain
         //◆               rounding, and presentation sums earlier written durations.
@@ -368,17 +384,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆   Warrants:   TimingDiffers and verification is unestablished.
         //◆   LeavesOpen: Whether the accepted work is irrecoverable.
         //◆ BoundInference:
-        //◆   From:       An excess decode or frame/sample count that differs from interval count.
+        //◆   From:       An excess decode or count that contradicts the interval and closing sample count.
         //◆   Warrants:   ExcessSamples for the excess decode, otherwise CountDiffers for a counted mismatch.
         //◆ BoundInference:
         //◆   From:       A missing or empty timeline, interval or sample, unavailable counted decode, invalid timescale
         //◆               or arithmetic beyond representation.
         //◆   Warrants:   Unestablished without verified timing or a positive contradiction.
-        internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
+        internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded,
+            long closingSampleDuration = 0)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;
             if (represented.IsDefault || decoded == null || decoded.Status != DecodeBackStatus.Decoded || decoded.Samples.IsDefault || decoded.TimescaleHz <= 0) return TimelineVerdict.Unestablished;
-            if (decoded.Samples.Length != represented.Length || decoded.DecodedFrames != represented.Length) return TimelineVerdict.CountDiffers;
+            int expected = represented.Length + (closingSampleDuration > 0 ? 1 : 0);
+            if (decoded.Samples.Length != expected || decoded.DecodedFrames != expected) return TimelineVerdict.CountDiffers;
             if (represented.Length == 0) return TimelineVerdict.Unestablished;
             long timescale = decoded.TimescaleHz;
             long total = 0;
@@ -392,18 +410,20 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (timescale > long.MaxValue / ObservedDuration.UnitsPerSecond || total / ObservedDuration.UnitsPerSecond + 1 > long.MaxValue / timescale) return TimelineVerdict.Unestablished;
             long point = 0;
             long cumulative = 0;
-            for (int i = 0; i < represented.Length; i++)
+            int last = represented.Length - 1;
+            for (int i = 0; i < expected; i++)
             {
-                TimelineInterval interval = represented[i];
+                TimelineInterval interval = represented[Math.Min(i, last)];
                 DecodedSample sample = decoded.Samples[i];
-                if (interval == null || sample == null || interval.End <= interval.Start) return TimelineVerdict.Unestablished;
-                long units = interval.End - interval.Start;
+                if (sample == null) return TimelineVerdict.Unestablished;
+                long units = i > last ? closingSampleDuration
+                    : interval.End - interval.Start - (i == last ? closingSampleDuration : 0);
                 long duration = Rounded(units, timescale);
                 cumulative += units;
                 long whole = cumulative / ObservedDuration.UnitsPerSecond * timescale + cumulative % ObservedDuration.UnitsPerSecond * timescale / ObservedDuration.UnitsPerSecond;
                 bool fractional = cumulative % ObservedDuration.UnitsPerSecond * timescale % ObservedDuration.UnitsPerSecond != 0;
                 long ahead = point + duration - whole;
-                if (i < represented.Length - 1)
+                if (i < expected - 1)
                 {
                     if (ahead >= 2) duration -= 1;
                     else if (ahead <= (fractional ? -1 : -2)) duration += 1;
