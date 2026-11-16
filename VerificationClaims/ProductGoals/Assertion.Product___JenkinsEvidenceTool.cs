@@ -411,18 +411,29 @@ namespace Mega.Tests.ProductGoals
                         FootageOverview("exec-second", "act-second", name, null))));
                 JsonObject passed = Occurrence("healthy-run", "A healthy case", "profile-human", "Passed", "1",
                     "exec-healthy", "act-healthy", new JsonArray());
+                JsonObject unknown = Occurrence("unknown-run", "M runner interrupted", "profile-human", "Unknown", "1",
+                    null, null, new JsonArray());
+                unknown["fitSharp"] = new JsonObject { ["exitKnown"] = false, ["exitCode"] = null };
+                unknown["assertion"]["failures"] = new JsonArray(new JsonObject
+                {
+                    ["code"] = "EarlierAssertion",
+                    ["rowSequence"] = null,
+                    ["expected"] = "Matching value",
+                    ["actual"] = "Observed earlier"
+                });
                 string manifest = Path.Combine(work, "human-manifest.json");
-                WriteJson(manifest, Manifest(FullContext("run-human", "7", "job-human"), passed, first, second));
+                WriteJson(manifest, Manifest(FullContext("run-human", "7", "job-human"), passed, first, unknown, second));
                 string output = Directory.CreateDirectory(Path.Combine(work, "human-out")).FullName;
                 RunReportExpectSuccess(manifest, output, work);
 
                 string run = Path.Combine(output, "run", "run-human");
                 string index = File.ReadAllText(Path.Combine(run, "index.html"));
                 Assert.Contains("job-human #7", index);
-                Assert.Contains("3 attempts &middot; 2 failed", index);
-                Assert.Contains("Z change &lt;&amp;&gt;", index);
-                Assert.True(index.IndexOf("Z change", StringComparison.Ordinal)
-                    < index.IndexOf("A healthy case", StringComparison.Ordinal));
+                Assert.Contains("4 attempts &middot; 2 failed &middot; 1 unknown", index);
+                int failedAt = index.IndexOf(">Z change &lt;&amp;&gt;</a></h2>", StringComparison.Ordinal);
+                int unknownAt = index.IndexOf(">M runner interrupted</a></h2>", StringComparison.Ordinal);
+                int passedAt = index.IndexOf(">A healthy case</a></h2>", StringComparison.Ordinal);
+                Assert.True(failedAt >= 0 && failedAt < unknownAt && unknownAt < passedAt);
                 Assert.Contains("Attempt attempt-1 &middot; Result first-run</a>", index);
                 Assert.Contains("Attempt attempt-1 &middot; Result second-run</a>", index);
                 string firstPage = File.ReadAllText(Path.Combine(run, "occurrences", "first-run", "index.html"));
@@ -432,6 +443,13 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains(uncovered, firstPage);
                 string secondPage = File.ReadAllText(Path.Combine(run, "occurrences", "second-run", "index.html"));
                 Assert.Contains("No requested footage coverage statement was recorded.", secondPage);
+                string unknownPage = File.ReadAllText(Path.Combine(run, "occurrences", "unknown-run", "index.html"));
+                const string unknownOutcome = "Overall assertion outcome remains unknown.";
+                Assert.Contains(unknownOutcome, unknownPage);
+                Assert.Contains("<h2>Recorded failures</h2>", unknownPage);
+                Assert.Contains("<strong>Observed</strong> Observed earlier", unknownPage);
+                string passedPage = File.ReadAllText(Path.Combine(run, "occurrences", "healthy-run", "index.html"));
+                Assert.DoesNotContain(unknownOutcome, passedPage);
             });
         }
 
