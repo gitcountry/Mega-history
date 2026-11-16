@@ -435,6 +435,10 @@ namespace Mega.Tests.ProductGoals
                 string stylesheet = Path.Combine(run, "mega-viewer.css");
                 Assert.Equal(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mega-viewer.css")),
                     File.ReadAllBytes(stylesheet));
+                string css = File.ReadAllText(stylesheet).ToLowerInvariant();
+                Assert.DoesNotContain("url(", css);
+                Assert.DoesNotContain("@import", css);
+                Assert.DoesNotContain("@font-face", css);
                 const string styleLink = "<link rel=\"stylesheet\" href=\"";
                 const string themeInput = "id=\"dark-theme\" type=\"checkbox\" aria-label=\"Dark theme\"";
                 foreach (string path in Directory.EnumerateFiles(output, "*.html", SearchOption.AllDirectories))

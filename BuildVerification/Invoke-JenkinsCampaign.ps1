@@ -243,8 +243,12 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GIGA walking course '+(HtmlText $RunId)+'</title>'+
   '<link rel="stylesheet" href="mega-viewer.css"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
   '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> Mega</header><main>')
- $outcome=if($receipt.verdict -ceq 'FAIL'){'<strong class="viewer-failed">Failed</strong>'}else{'<strong>Passed</strong>'}
- [void]$html.Append('<p class="viewer-run"><span>GIGA walking course &middot; <a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a></span>'+$outcome+'</p>')
+ $outcome=switch -CaseSensitive ($receipt.verdict){
+  'FAIL' {'<strong class="viewer-failed">Failed</strong>'}
+  'PASS' {'<strong>Passed</strong>'}
+  default {throw 'unrecognized GIGA report verdict'}
+ }
+ [void]$html.Append('<p class="viewer-run"><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a>'+$outcome+'</p>')
  [void]$html.Append('<h1>GIGA walking course</h1>')
  if($failureMessage){
   $summary=($failureMessage -split '\r?\n',2)[0].Trim()
@@ -259,9 +263,11 @@ if($Course -eq 'LocalHttp'){
  }elseif($links.video){
   [void]$html.Append('<div class="viewer-media"><p>Archived recording (MP4)</p></div>')
  }
- if(!$links.video){[void]$html.Append('<p>Failure video: not available</p>')}
+ if($links.video){
+  [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p>')
+ }else{[void]$html.Append('<p>Failure video: not available</p>')}
  foreach($line in (GigaFootageLines $links.overview ([bool]$links.video))){[void]$html.Append($line)}
- [void]$html.Append('<details><summary>Recorded steps</summary><ul>')
+ [void]$html.Append('<details><summary>Recorded steps and resources</summary><ul>')
  [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.

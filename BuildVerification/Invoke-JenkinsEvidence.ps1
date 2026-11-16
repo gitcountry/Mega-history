@@ -645,8 +645,10 @@ function Report([switch]$InspectOnly) {
  $runRelative='run/'+$input['context']['runId'];$runRoot=Relative-Path $out $runRelative
  if(-not $InspectOnly){
   foreach($reserved in @('mega-run.json','mega-index.html',$runRelative)){if(Test-Path -LiteralPath (Relative-Path $out $reserved)){Fail 'report-output-already-exists'}}
+  $styleSource=Join-Path $PSScriptRoot 'mega-viewer.css'
+  if(-not (Test-Path -LiteralPath $styleSource -PathType Leaf)){Fail 'report-stylesheet-missing'}
   [void][IO.Directory]::CreateDirectory($runRoot);[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'occurrences'));[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'tests'))
-  [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-viewer.css'), (Relative-Path $runRoot 'mega-viewer.css'), $false)
+  [IO.File]::Copy($styleSource, (Relative-Path $runRoot 'mega-viewer.css'), $false)
  }
  $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$nameOriginals=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  $facts=[Collections.Generic.List[object]]::new();$totalSourceBytes=0L
@@ -791,7 +793,7 @@ function Render($Model,[string]$Root) {
     $link='../../'+(Html $item['path'])
     if($item['role'] -ceq 'VideoOutput'){
      [void]$body.Append('<li class="viewer-media"><p><a href="'+$link+'">'+$label+'</a> &mdash; Download video; if Jenkins blocks playback, save it and open locally.</p></li>')
-    }elseif($item['role'] -ceq 'AdmittedStill' -and [IO.Path]::GetExtension($item['path']) -in @('.jpg','.jpeg','.png')){
+    }elseif($item['role'] -ceq 'AdmittedStill' -and [IO.Path]::GetExtension($item['path']) -cin @('.jpg','.jpeg','.png')){
      [void]$body.Append('<li><figure class="viewer-media"><img src="'+$link+'" alt="Archived verification still"><figcaption><a href="'+$link+'">'+$label+'</a></figcaption></figure></li>')
     }else{[void]$body.Append('<li><a href="'+$link+'">'+$label+'</a></li>')}
    }else{[void]$body.Append('<li>'+ $label +': '+(Html $item['status'])+' &mdash; '+(Html $item['reason'])+'</li>')}
