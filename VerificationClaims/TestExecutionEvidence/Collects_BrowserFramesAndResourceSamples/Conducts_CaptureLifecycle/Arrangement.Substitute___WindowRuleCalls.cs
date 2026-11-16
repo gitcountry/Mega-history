@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _journal = journal;
             StartTerms = new List<CaptureTerms>();
             OperationStarts = new List<ObservationTime>();
+            LeadInFloors = new List<ObservationTime>();
             EndPhases = new List<BoundaryPhase>();
             EndProtections = new List<ProtectionSpec>();
             Ends = new List<ObservationTime>();
@@ -39,6 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal List<CaptureTerms> StartTerms { get; }
         internal List<ObservationTime> OperationStarts { get; }
+        internal List<ObservationTime> LeadInFloors { get; }
         internal List<BoundaryPhase> EndPhases { get; }
         internal List<ProtectionSpec> EndProtections { get; }
         internal List<ObservationTime> Ends { get; }
@@ -60,8 +62,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _beforeExecutionBoundaryAnswer = other;
         }
 
-        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart)
+        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor)
         {
+            LeadInFloors.Add(leadInFloor);
             StartTerms.Add(terms);
             OperationStarts.Add(operationStart);
             _journal.Note("rules.start");

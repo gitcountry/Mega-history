@@ -34,6 +34,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private bool _closed;
         private int _subscriptions;
         private int _callbacks;
+        private ObservationTime _firstFrameActivity;
+        private bool _frameActivityTimingUnknown;
         private long _admitted;
         private long _discarded;
 
@@ -103,6 +105,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             {
                 if (_binding == null || !Same(_binding, binding)) return 0;
                 return _admitted;
+            }
+        }
+
+        internal bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        {
+            lock (_gate)
+            {
+                first = null;
+                if (_binding == null || !_active || !Same(_binding, binding) || _frameActivityTimingUnknown)
+                    return false;
+                first = _firstFrameActivity;
+                return true;
             }
         }
 
@@ -186,6 +200,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     }
                     else if (!Eligible(frame, _cutoff)) return Discard(IngressAnswer.Closed);
                 }
+                NoteFrameActivity(frame);
                 if (degradation)
                 {
                     _provider.AddReport(frame.Loss, frame.Source, frame.DegradationStage);
@@ -219,6 +234,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 _candidate = frame;
                 return IngressAnswer.Buffered;
             }
+        }
+
+        //◆ Invariant:    Observe activity before admission or decoding. A comparable loss already reported to
+        //◆               ingress can move the first point earlier. Unknown timing withholds the bound.
+        private void NoteFrameActivity(FrameEvent frame)
+        {
+            if (_frameActivityTimingUnknown) return;
+            ObservationTime point = frame.Source;
+            if (frame.Kind == FrameEventKind.Degradation)
+            {
+                FrameLoss loss = frame.Loss;
+                ObservationTime start = loss == null ? null : loss.FirstSource;
+                if (point == null || start == null || !loss.SourceComplete || start.ClockDomain != point.ClockDomain)
+                    point = null;
+                else if (start.ReceiptTick < point.ReceiptTick)
+                    point = start;
+            }
+            if (point == null || string.IsNullOrEmpty(point.ClockDomain)
+                || (_firstFrameActivity != null && point.ClockDomain != _firstFrameActivity.ClockDomain))
+                _frameActivityTimingUnknown = true;
+            else if (_firstFrameActivity == null || point.ReceiptTick < _firstFrameActivity.ReceiptTick)
+                _firstFrameActivity = point;
         }
 
         //◆ Invariant:    Claiming spends one cadence point before decode and retains custody until Admit. An occupied

@@ -250,6 +250,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 return new FrameControlAnswer(FrameControlStatus.Started, default(BrowserRefusal));
             }
 
+            public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+            { first = null; return false; }
+
             public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
 
             public FrameRetireAnswer RetireFrames(RetireFramesRequest request)

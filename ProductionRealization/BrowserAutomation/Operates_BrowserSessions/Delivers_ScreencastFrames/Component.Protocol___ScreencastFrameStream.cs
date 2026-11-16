@@ -3,6 +3,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
@@ -73,6 +74,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         public long ReadAdmitted(ExecutionBinding binding)
         {
             return _queue.AdmittedFor(binding);
+        }
+
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        {
+            return _queue.TryReadFirstFrameActivity(binding, out first);
         }
 
         public bool BeginSubscription()
