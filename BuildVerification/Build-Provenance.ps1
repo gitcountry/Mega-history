@@ -28,7 +28,8 @@ function Get-MegaWorkspaceSnapshot([string]$Root, [Collections.Generic.Dictionar
     'ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Validates_DeployedSettingsFile\Contract.Format___EvidenceSettingsFile.md'
   )) {
     $inputPath = Join-Path $Root $relative
-    if (Test-Path -LiteralPath $inputPath -PathType Leaf) { $paths += Get-Item -LiteralPath $inputPath }
+    if (-not (Test-Path -LiteralPath $inputPath -PathType Leaf)) { throw "Verified route input is missing: $inputPath" }
+    $paths += Get-Item -LiteralPath $inputPath
   }
   $map = [ordered]@{}
   foreach ($path in @($paths | Sort-Object FullName -Unique)) { $map[$path.FullName] = Get-MegaHash $path.FullName $Hashes }
