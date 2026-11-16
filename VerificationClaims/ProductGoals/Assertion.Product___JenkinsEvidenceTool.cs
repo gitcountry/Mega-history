@@ -432,6 +432,25 @@ namespace Mega.Tests.ProductGoals
                 RunReportExpectSuccess(manifest, output, work);
 
                 string run = Path.Combine(output, "run", "run-human");
+                string stylesheet = Path.Combine(run, "mega-viewer.css");
+                Assert.Equal(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mega-viewer.css")),
+                    File.ReadAllBytes(stylesheet));
+                const string styleLink = "<link rel=\"stylesheet\" href=\"";
+                const string themeInput = "id=\"dark-theme\" type=\"checkbox\" aria-label=\"Dark theme\"";
+                foreach (string path in Directory.EnumerateFiles(output, "*.html", SearchOption.AllDirectories))
+                {
+                    string page = File.ReadAllText(path);
+                    int linkAt = page.IndexOf(styleLink, StringComparison.Ordinal);
+                    Assert.True(linkAt >= 0 && linkAt == page.LastIndexOf(styleLink, StringComparison.Ordinal), path);
+                    int hrefStart = linkAt + styleLink.Length;
+                    string href = page.Substring(hrefStart, page.IndexOf('"', hrefStart) - hrefStart);
+                    Assert.Equal(stylesheet, Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path), href)));
+                    int themeAt = page.IndexOf(themeInput, StringComparison.Ordinal);
+                    Assert.True(themeAt > linkAt && themeAt < page.IndexOf("class=\"viewer-shell\"", StringComparison.Ordinal), path);
+                    Assert.Contains("class=\"viewer-logo\" for=\"dark-theme\"", page);
+                    Assert.DoesNotContain("<script", page);
+                    Assert.DoesNotContain("<style", page);
+                }
                 string index = File.ReadAllText(Path.Combine(run, "index.html"));
                 Assert.Contains("job-human #7", index);
                 Assert.Contains("4 attempts &middot; 2 failed &middot; 1 unknown", index);
@@ -442,8 +461,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("Attempt attempt-1 &middot; Result first-run</a>", index);
                 Assert.Contains("Attempt attempt-1 &middot; Result second-run</a>", index);
                 string firstPage = File.ReadAllText(Path.Combine(run, "occurrences", "first-run", "index.html"));
-                Assert.Contains("<strong>Expected</strong> Requested change", firstPage);
-                Assert.Contains("<strong>Observed</strong> Change unavailable", firstPage);
+                Assert.Contains("<dt>Expected</dt><dd>Requested change", firstPage);
+                Assert.Contains("<dt>Observed</dt><dd>Change unavailable", firstPage);
                 Assert.Contains("Diagnostic &lt;result&gt;: Unavailable", firstPage);
                 Assert.Contains("Failure video (ContinuedFailure): " + uncovered, firstPage);
                 using (JsonDocument facts = ReadJsonDocument(Path.Combine(run, "facts.json")))
@@ -462,7 +481,7 @@ namespace Mega.Tests.ProductGoals
                 const string unknownOutcome = "Overall assertion outcome remains unknown.";
                 Assert.Contains(unknownOutcome, unknownPage);
                 Assert.Contains("<h2>Recorded failures</h2>", unknownPage);
-                Assert.Contains("<strong>Observed</strong> Observed earlier", unknownPage);
+                Assert.Contains("<dt>Observed</dt><dd>Observed earlier", unknownPage);
                 string passedPage = File.ReadAllText(Path.Combine(run, "occurrences", "healthy-run", "index.html"));
                 Assert.DoesNotContain(unknownOutcome, passedPage);
             });

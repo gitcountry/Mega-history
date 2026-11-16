@@ -22,9 +22,10 @@ function Get-MegaWorkspaceSnapshot([string]$Root, [Collections.Generic.Dictionar
   foreach ($folder in 'ProductionRealization','VerificationClaims','ArchitectureChecks','BuildVerification') {
     $paths += @(Get-ChildItem -LiteralPath (Join-Path $Root $folder) -Recurse -File | Where-Object { $_.Extension -in '.cs','.csproj','.props','.targets','.json','.config','.ps1','.psm1' })
   }
-  # These two files are read directly during acceptance; staging also copies the settings default.
+  # Runtime settings and the archive stylesheet are read directly during acceptance.
   foreach ($relative in @(
     'BuildVerification\evidence.settings.default',
+    'BuildVerification\mega-viewer.css',
     'ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Validates_DeployedSettingsFile\Contract.Format___EvidenceSettingsFile.md'
   )) {
     $inputPath = Join-Path $Root $relative
