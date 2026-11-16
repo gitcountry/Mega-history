@@ -437,7 +437,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     || WindowJobStanding(window, progress, finalized) != CoverageStanding.Complete) continue;
                 produced++;
                 if (window.Missing.IsDefault) unknown++;
-                else if (!window.Missing.IsEmpty) incomplete++;
+                else if (window.Missing.Length != 0) incomplete++;
             }
             if (incomplete == 0 && unknown == 0) return null;
             string total = produced.ToString(CultureInfo.InvariantCulture);
