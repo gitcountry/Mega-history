@@ -708,12 +708,23 @@ function Report([switch]$InspectOnly) {
  Render $canonical $runRoot
  $front=[ordered]@{schema='mega.jenkins-evidence.front';schemaVersion=1;context=$canonical['context'];factsPath=($runRelative+'/facts.json');factsSha256=(Sha $factsPath);indexPath=($runRelative+'/index.html')}
  Write-New (Join-Path $out 'mega-run.json') ((Json-Text $front)+"`n")
- Write-New (Join-Path $out 'mega-index.html') ('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $canonical['context']['runId'])+'</h1><p><a href="'+(Html $front['indexPath'])+'">Exact test names and all occurrences</a></p>')
+ $build=Build-Label $canonical['context']
+ Write-New (Join-Path $out 'mega-index.html') ((Page-Start ('Mega evidence for '+$build))+
+  '<p><a href="'+(Html $front['indexPath'])+'">Find a test and its attempts</a></p></main>')
  return [ordered]@{generated=$true;context=$canonical['context'];frontDoorUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-run.json');humanUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-index.html');factsSha256=$front['factsSha256'];occurrences=$facts.Count.ToString([Globalization.CultureInfo]::InvariantCulture)}
 }
 
+function Build-Label($Context) {
+ return $Context['jobFullName']+' #'+$Context['buildNumber']
+}
+function Page-Start([string]$Title) {
+ $safe=Html $Title
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+$safe+'</title><main><h1>'+$safe+'</h1>'
+}
 function Render($Model,[string]$Root) {
- $index=[Text.StringBuilder]::new();[void]$index.Append('<!doctype html><meta charset="utf-8"><title>Mega run</title><h1>Mega run '+(Html $Model['context']['runId'])+'</h1>')
+ $build=Build-Label $Model['context']
+ $index=[Text.StringBuilder]::new()
+ [void]$index.Append((Page-Start ('Test results for '+$build)))
  $jenkinsResult=$Model['jenkinsResult']
  #◆ The archived facts' own recorded standing, never re-derived from assertion/Mega terminal/cleanup:
  #◆ those are proved separately above and do not establish a completed Jenkins build result. Render's
@@ -723,62 +734,96 @@ function Render($Model,[string]$Root) {
   #◇ one-shot), so this names Jenkins' own Build/API page as the current source instead of a result.
   $jenkinsHtml='<p>Archived during the build. <a href="'+(Html $Model['context']['buildUrl'])+'">Build</a> / <a href="'+(Html $jenkinsResult['apiUrl'])+'">API</a> is the authoritative, current source for the final Jenkins result -- separate from automation, evidence and process standing.</p>'
  }else{Fail 'unrecognized-jenkins-result-status'}
- [void]$index.Append('<p>Campaign '+(Html $Model['context']['campaignId'])+'; controller '+(Html $Model['context']['controllerId'])+'; build '+(Html $Model['context']['buildNumber'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
- [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre>')
  $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ $failedGroups=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+ $failedCount=0
  $occurrenceLines=[Collections.Generic.List[string]]::new();$httpLines=[Collections.Generic.List[string]]::new()
  foreach($occurrence in $Model['occurrences']){
   $key=$occurrence['testKey'];if(-not $groups.ContainsKey($key)){$groups.Add($key,[Collections.Generic.List[object]]::new())};$groups[$key].Add($occurrence)
+  if($occurrence['assertion']['status'] -ceq 'Failed'){
+   $failedCount++
+   [void]$failedGroups.Add($key)
+  }
   $occurrenceLines.Add((Json-Text ([ordered]@{context=$Model['context'];occurrence=$occurrence})))
   $prefix=[ordered]@{context=$Model['context'];testName=$occurrence['testName'];testKey=$key;occurrenceId=$occurrence['occurrenceId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId']}
   foreach($response in $occurrence['http']['responses']){$httpLines.Add((Json-Text ([ordered]@{recordType='response';identity=$prefix;response=$response;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))}
   foreach($window in $occurrence['http']['windows']){$httpLines.Add((Json-Text ([ordered]@{recordType='collection';identity=$prefix;window=$window;scope=$occurrence['http']['scope']})))}
   foreach($rejection in $occurrence['http']['rejections']){$httpLines.Add((Json-Text ([ordered]@{recordType='rejection';identity=$prefix;rejection=$rejection})))}
   $httpLines.Add((Json-Text ([ordered]@{recordType='coverage';identity=$prefix;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))
-  $name=Html (Display-Text $occurrence['testName']);$body=[Text.StringBuilder]::new()
-  [void]$body.Append('<!doctype html><meta charset="utf-8"><title>'+ $name +'</title><h1>'+ $name +'</h1><p><a href="../../index.html">All tests</a> | <a href="../../facts.json">Canonical facts</a></p>')
-  [void]$body.Append('<p>Occurrence '+(Html $occurrence['occurrenceId'])+'; runner '+(Html $occurrence['runnerId'])+'; iteration '+(Html $occurrence['iteration'])+'; attempt '+(Html $occurrence['attemptId'])+'; execution '+(Html $occurrence['executionId'])+' / '+(Html $occurrence['activationId'])+'</p><h2>Assertion '+(Html $occurrence['assertion']['status'])+'</h2>')
+  $name=Display-Text $occurrence['testName'];$body=[Text.StringBuilder]::new()
+  [void]$body.Append((Page-Start $name))
+  [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p>')
+  [void]$body.Append('<p><strong>'+(Html $occurrence['assertion']['status'])+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
+  if($occurrence['assertion']['status'] -ceq 'Failed'){
+   [void]$body.Append('<h2>What failed</h2>')
+   if($occurrence['assertion']['failures'].Count -eq 0){[void]$body.Append('<p>No failure detail was recorded.</p>')}
+  }
   foreach($failure in $occurrence['assertion']['failures']){
    $targets=@($occurrence['http']['commands']|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
-   [void]$body.Append('<p>'+ (Html $failure['code']) +' - expected '+(Html (Display-Text $failure['expected']))+'; actual '+(Html (Display-Text $failure['actual'])))
+   [void]$body.Append('<p><strong>Expected</strong> '+(Html (Display-Text $failure['expected']))+'<br><strong>Observed</strong> '+(Html (Display-Text $failure['actual'])))
    if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</p>')
   }
-  [void]$body.Append('<h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>Evidence</h2><ul>')
+  [void]$body.Append('<h2>Evidence</h2><ul>')
   foreach($item in $occurrence['evidence']){
+   $label=if($item['role'] -ceq 'VideoOutput'){'Failure video'}else{'Verification still'}
    if($item['status'] -ceq 'Available'){
-    #◇ Length is the already-recorded reference (Report's own qualification above), never a fresh
-    #◇ hash. The note makes no decode/container claim, so it owes no moov/internals explanation.
-    $mp4Note=''
-    if([IO.Path]::GetExtension($item['path']) -ceq '.mp4'){
-     $mp4Note=', '+(Html $item['reference']['length'])+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
+    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+$label+'</a>')
+    if($item['role'] -ceq 'VideoOutput'){
+     [void]$body.Append(' &mdash; Download video; if Jenkins blocks playback, save it and open locally.')
     }
-    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+(Html $item['role'])+'</a> SHA256 '+(Html $item['reference']['sha256'])+$mp4Note+'</li>')
-   }else{[void]$body.Append('<li>'+ (Html $item['role']) +': '+(Html $item['status'])+' - '+(Html $item['reason'])+'</li>')}
+    [void]$body.Append('</li>')
+   }else{[void]$body.Append('<li>'+ $label +': '+(Html $item['status'])+' &mdash; '+(Html $item['reason'])+'</li>')}
   }
-  [void]$body.Append('</ul><h2>HTTP observations - '+(Html $occurrence['http']['standing'])+'</h2><p>'+(Html $occurrence['http']['scope'])+'</p><pre>'+(Html (Json-Text ([ordered]@{responses=$occurrence['http']['responses'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections']})))+'</pre><h2>Recorded rows</h2>')
-  $rowIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-  foreach($row in $occurrence['http']['commands']){
-   if(-not $rowIds.Add($row['key'])){continue}
-   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><pre>'+(Html (Json-Text $row['command']))+'</pre><ul>')
-   foreach($source in $row['sources']){[void]$body.Append('<li><a href="../../'+(Html $source['exportPath'])+'">Original public rows export</a>; timeline index '+(Html $source['timelineIndex'])+'; SHA256 '+(Html $source['exportSha256'])+'</li>')}
-   [void]$body.Append('</ul>')
+  if($occurrence['evidence'].Count -eq 0){[void]$body.Append('<li>No video or still was listed in this archive.</li>')}
+  [void]$body.Append('</ul>')
+  $coverage=(Readiness-Standing $occurrence)['coverageLimits']
+  foreach($item in $coverage){
+   if($item['source'] -cne 'FailureVideo'){continue}
+   [void]$body.Append('<p>Video production ('+(Html $item['triggerClass'])+'): '+(Html $item['standing'])+'. ')
+   if($item['reason']){[void]$body.Append((Html $item['reason']))}
+   else{[void]$body.Append('No requested footage coverage statement was recorded.')}
+   [void]$body.Append('</p>')
   }
+  [void]$body.Append('<details><summary>Technical details</summary><p><a href="../../facts.json">Canonical facts</a></p><ul>')
+  foreach($item in $occurrence['evidence']){
+   if($item['status'] -cne 'Available'){continue}
+   [void]$body.Append('<li>'+(Html $item['role'])+' SHA256 '+(Html $item['reference']['sha256'])+', '+(Html $item['reference']['length'])+' bytes.')
+   if($item['role'] -ceq 'VideoOutput'){[void]$body.Append(' Not a decode/container check.')}
+   [void]$body.Append('</li>')
+  }
+  [void]$body.Append('</ul><h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{occurrence=$occurrence['occurrenceId'];execution=$occurrence['executionId'];activation=$occurrence['activationId'];assertion=$occurrence['assertion'];fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>HTTP observations - '+(Html $occurrence['http']['standing'])+'</h2><p>'+(Html $occurrence['http']['scope'])+'</p><pre>'+(Html (Json-Text ([ordered]@{responses=$occurrence['http']['responses'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections']})))+'</pre>')
   [void]$body.Append('<h2 id="lifecycle">Process, loss and own-closure observations</h2><p>'+(Html $occurrence['review']['limits'])+'</p><pre>'+(Html (Json-Text $occurrence['review']['lifecycle']))+'</pre><h2 id="resources">Resource series and observation gaps</h2><pre>'+(Html (Json-Text ([ordered]@{series=$occurrence['review']['resourceSeries'];aroundFailures=$occurrence['review']['aroundFailures'];gaps=$occurrence['review']['gaps']})))+'</pre>')
   [void]$body.Append('<h2>Public source exports</h2><ul>')
   foreach($read in $occurrence['reads']){[void]$body.Append('<li><a href="../../'+(Html $read['path'])+'">'+(Html $read['envelope']['view'])+'</a> SHA256 '+(Html $read['sha256'])+'; qualified '+(Html $read['qualified'])+'</li>')}
-  [void]$body.Append('</ul>');Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
+  [void]$body.Append('</ul></details>')
+  # Keep exact row anchors visible to native fragment navigation, even with technical details folded.
+  if($occurrence['http']['commands'].Count -gt 0){[void]$body.Append('<h2>Recorded rows</h2>')}
+  $rowIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+  foreach($row in $occurrence['http']['commands']){
+   if(-not $rowIds.Add($row['key'])){continue}
+   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><details><summary>Recorded values and source</summary><pre>'+(Html (Json-Text $row['command']))+'</pre><ul>')
+   foreach($source in $row['sources']){[void]$body.Append('<li><a href="../../'+(Html $source['exportPath'])+'">Original public rows export</a> &middot; Timeline index '+(Html $source['timelineIndex'])+' &middot; SHA256 '+(Html $source['exportSha256'])+'</li>')}
+   [void]$body.Append('</ul></details>')
+  }
+  [void]$body.Append('</main>')
+  Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
  }
- foreach($key in @($groups.Keys|Sort-Object)){
-  $group=$groups[$key];$name=Html (Display-Text $group[0]['testName']);$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
-  $body=[Text.StringBuilder]::new();[void]$body.Append('<!doctype html><meta charset="utf-8"><title>'+$name+'</title><h1>'+$name+'</h1><p><a href="../../index.html">All tests</a></p><ul>')
-  [void]$index.Append('<h2><a href="'+$relative+'">'+$name+'</a></h2><ul>')
+ [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed</p>')
+ $testOrder=@($groups.Keys|Sort-Object @{Expression={if($failedGroups.Contains($_)){0}else{1}}},@{Expression={Display-Text $groups[$_][0]['testName']}})
+ foreach($key in $testOrder){
+  $group=$groups[$key];$testName=Display-Text $group[0]['testName'];$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
+  $body=[Text.StringBuilder]::new();[void]$body.Append((Page-Start $testName))
+  [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p><h2>Attempts</h2><ul>')
+  [void]$index.Append('<h2><a href="'+$relative+'">'+(Html $testName)+'</a></h2><ul>')
   foreach($occurrence in $group){
-   $label=(Html $occurrence['assertion']['status'])+'; runner '+(Html $occurrence['runnerId'])+'; iteration '+(Html $occurrence['iteration'])+'; attempt '+(Html $occurrence['attemptId'])+'; occurrence '+(Html $occurrence['occurrenceId'])
+   $label=(Html $occurrence['assertion']['status'])+' &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])
    [void]$index.Append('<li><a href="'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
    [void]$body.Append('<li><a href="../../'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
   }
-  [void]$index.Append('</ul>');[void]$body.Append('</ul>');Write-New (Relative-Path $Root $relative) $body.ToString()
+  [void]$index.Append('</ul>');[void]$body.Append('</ul></main>');Write-New (Relative-Path $Root $relative) $body.ToString()
  }
+ [void]$index.Append('<details><summary>Technical details</summary><p>Campaign '+(Html $Model['context']['campaignId'])+' &middot; Controller '+(Html $Model['context']['controllerId'])+' &middot; Run '+(Html $Model['context']['runId'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
+ [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre></details></main>')
  Write-New (Join-Path $Root 'index.html') $index.ToString()
  Write-New (Join-Path $Root 'occurrences.jsonl') (($occurrenceLines.ToArray() -join "`n")+"`n")
  Write-New (Join-Path $Root 'http.jsonl') (($httpLines.ToArray() -join "`n")+"`n")
