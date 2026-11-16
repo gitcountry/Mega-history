@@ -351,6 +351,9 @@ namespace Mega.Tests.CooperationGuarantees
             return _real.StartFrames(request, new HoldingSink(this, sink), cancellation);
         }
 
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        { return _real.TryReadFirstFrameActivity(binding, out first); }
+
         public long ReadAdmitted(ExecutionBinding binding) { return _real.ReadAdmitted(binding); }
 
         internal FrameRetireAnswer Retirement { get; private set; }

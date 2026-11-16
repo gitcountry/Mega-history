@@ -21,6 +21,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private FrameOwedStage _owed = FrameOwedStage.None;
         private ImmutableArray<FrameLoss> _losses = ImmutableArray<FrameLoss>.Empty;
         private long _admitted;
+        private bool _activityKnown;
+        private ObservationTime _firstActivity;
         private bool _throwOnRetire;
 
         internal FrameStreamControl(CaptureLifecycleArrangement.Calls journal)
@@ -40,6 +42,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void RefuseStart() { _start = FrameControlStatus.Refused; }
 
         internal void AnswerAdmitted(long mark) { _admitted = mark; }
+
+        internal void AnswerFirstFrameActivity(ObservationTime first)
+        { _activityKnown = true; _firstActivity = first; }
 
         //◆ BoundInference:
         //◆   From:       Scripted Owed followed by Retired.
@@ -65,6 +70,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Sink = sink;
             _journal.Note("stream.start");
             return new FrameControlAnswer(_start, default(BrowserRefusal));
+        }
+
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        {
+            first = _firstActivity;
+            return _activityKnown;
         }
 
         public long ReadAdmitted(ExecutionBinding binding)

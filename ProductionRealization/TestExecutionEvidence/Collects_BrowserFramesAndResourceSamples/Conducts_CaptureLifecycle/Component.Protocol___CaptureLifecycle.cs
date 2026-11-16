@@ -116,8 +116,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Actor:      Capture.
         //◆   Do:         Contain the known operational storage fault as truthful degradation under REQ-047. Keep the
         //◆               owned pending value and its extent while the append is unknown.
-        //◆ Invariant:    A requested failure window keeps the rule's full extent and the pool's Missing disclosure,
-        //◆               including a wholly missing extent under PRODUCT:732.
+        //◆ Invariant:    Keep the established extent and the pool's Missing disclosure, including a wholly missing
+        //◆               request.
         public CaptureAnswer RecordCommandBoundary(CommandReference command,
             BoundaryPhase phase,
             TriggerClass? triggerClass,
@@ -540,7 +540,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         {
             if (!_state.FramesStarted)
                 return Started("no frame source runs for this capture, so this boundary protects nothing");
-            ProtectionSpec protection = _bounds.OnStart(_state.Terms, observed);
+            ObservationTime floor = _stream.TryReadFirstFrameActivity(_state.Activation.Binding,
+                out ObservationTime first) ? first ?? observed : null;
+            ProtectionSpec protection = _bounds.OnStart(_state.Terms, observed, floor);
             if (protection == null || protection.From == null)
                 return Degraded("the window rule established no protected extent for this command");
             if (!_state.RetainProtection(key, protection))
@@ -736,8 +738,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   From:       An unresolved selection.
         //◆   Warrants:   Membership is empty and the full request is visibly missing. This shortage creates neither
         //◆               a replacement frame nor a separate gap.
-        //◆ Invariant:    Do not clip the request to capture start, the first frame or another event's coordinate.
-        //◆               PRODUCT:732 requires the full request and its Missing disclosure.
+        //◆ Invariant:    Promise the request established at command start. A later selection cannot erase a gap
+        //◆               inside that request, even when its first usable frame arrives later.
         private string PromiseWindow(CommandReference command, TriggerClass triggerClass, EvidenceObligation obligation,
             ObservationTime observed, WindowDecision extent, long mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown,

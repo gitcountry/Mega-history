@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
@@ -26,6 +27,9 @@ namespace Mega.Tests.CooperationGuarantees
         {
             return new FrameControlAnswer(FrameControlStatus.Started, default(BrowserRefusal));
         }
+
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        { first = null; return false; }
 
         public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
 
