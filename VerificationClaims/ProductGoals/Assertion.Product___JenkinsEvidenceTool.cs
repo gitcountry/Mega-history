@@ -351,6 +351,13 @@ namespace Mega.Tests.ProductGoals
                 string dossierHtml = File.ReadAllText(dossierPath);
                 Assert.Contains("<html lang=\"en\">", dossierHtml);
                 Assert.Contains(">Failure video</a>", dossierHtml);
+                Assert.Contains("<video hidden controls playsinline aria-label=\"Failure video\"></video>", dossierHtml);
+                const string script = "<script defer src=\"../../mega-offline-player.js\"></script>";
+                Assert.Contains(script, dossierHtml);
+                Assert.Equal(dossierHtml.IndexOf("<script", StringComparison.Ordinal),
+                    dossierHtml.LastIndexOf("<script", StringComparison.Ordinal));
+                Assert.Equal(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "mega-offline-player.js")),
+                    File.ReadAllBytes(Path.Combine(outDir, "run", "run-mp4-1", "mega-offline-player.js")));
                 Assert.Contains("<summary>Technical details</summary>", dossierHtml);
                 Assert.True(dossierHtml.IndexOf(">Failure video</a>", StringComparison.Ordinal)
                     < dossierHtml.IndexOf("<summary>Technical details</summary>", StringComparison.Ordinal));

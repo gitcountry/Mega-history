@@ -1,8 +1,8 @@
 # Jenkins evidence companion V1
 
 `Invoke-JenkinsEvidence.ps1` is standalone, data-only Windows PowerShell5 tooling.
-Keep `mega-viewer.css` beside the script for Report. It imports no Mega or test
-assembly. Report consumes public offline-review JSON,
+Keep `mega-viewer.css` and `mega-offline-player.js` beside the script for Report.
+It imports no Mega or test assembly. Report consumes public offline-review JSON,
 qualified exported payloads and separately recorded case/process facts. Query
 and Compare use the same projection. It does not run a browser, recover work,
 elect a Mega terminal, or infer the company's FitNesse verdict.
@@ -74,8 +74,10 @@ Relative links work after copying the complete archived subtree. Each run has on
 presentation stylesheet. The four-square logo switches the current page between
 light and dark. The HTML preserves its reading order and evidence links without
 the stylesheet. The archived video link opens or saves the video directly.
-Jenkins' default archive policy blocks inline playback. A known name also has
-bounded deterministic path
+When the copied page opens from disk, its optional script reveals the native
+player after the browser loads a frame. Jenkins' default archive policy refuses
+the script. The link, layout and theme control work independently of it.
+A known name also has bounded deterministic path
 `run/<runId>/tests/<nameKey>/index.html`: nameKey is lowercase SHA256 of the exact
 original UTF16 code units, each low byte then high byte. No Unicode normalization
 or UTF8 replacement is used. Facts retain the original string/tag and unique

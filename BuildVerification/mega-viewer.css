@@ -18,17 +18,17 @@ body { margin: 0; }
 
 .viewer-shell {
   --desk: #c9ccd3;
-  --paper: #dce0e7;
+  --paper: #d0cfd6;
   --ink: #111d2c;
   --quiet: #394451;
-  --bar: linear-gradient(108deg, #c8ceda, #929db2);
+  --bar: linear-gradient(90deg, #b9c4d7, #98a5bd 32%, #8691ac);
   --bar-ink: #101c2a;
   --shine: #f7f8fb;
   --shadow: #5d6777;
   --rule: #828a96;
-  --inset: #c2c8d3;
-  --selected: #bfc6d2;
-  --patina: #8c5d6833;
+  --inset: #d8d7dd;
+  --selected: #bfbec4;
+  --patina: #8c62695d;
   --failed: #a52f21;
   --focus: #133f77;
   min-block-size: 100vh;
@@ -41,17 +41,17 @@ body { margin: 0; }
 
 .viewer-theme:checked + .viewer-shell {
   --desk: #252a31;
-  --paper: #252a30;
+  --paper: #33373c;
   --ink: #eef0f5;
   --quiet: #c4c9d3;
-  --bar: linear-gradient(108deg, #424953, #30363d);
+  --bar: linear-gradient(90deg, #363d42, #363d44 58%, #333941);
   --bar-ink: #f2f4f8;
   --shine: #bfc5cd;
   --shadow: #101318;
   --rule: #77808b;
-  --inset: #343b44;
-  --selected: #414a56;
-  --patina: #9a7b4130;
+  --inset: #35393d;
+  --selected: #5b6065;
+  --patina: #9a7b4160;
   --failed: #f17862;
   --focus: #b2d4ff;
   color-scheme: dark;
@@ -135,7 +135,7 @@ body { margin: 0; }
   border: 1px solid var(--rule);
   box-shadow: inset 1px 1px var(--shadow), inset -1px -1px var(--shine);
 }
-.viewer-results { margin-block: .5rem 1rem; }
+.viewer-results { margin-block: .5rem 1rem; background: var(--inset); }
 .viewer-results > div {
   display: grid;
   grid-template-columns: minmax(0, 8ch) minmax(0, 1fr);
@@ -148,6 +148,13 @@ body { margin: 0; }
 .viewer-assets { list-style: none; padding-inline-start: 0; }
 .viewer-media { margin: .35rem 0 .65rem; background: var(--inset); }
 .viewer-media > p, .viewer-media > figcaption { margin: 0; padding: .55rem .65rem; }
+.viewer-recording video { display: block; inline-size: 100%; block-size: auto; }
+.viewer-recording video[hidden],
+.viewer-recording video:not([hidden]) + .viewer-recording-fallback { display: none; }
+video.viewer-media {
+  padding: .375rem;
+  box-shadow: inset 2px 2px var(--shadow), inset -2px -2px var(--shine);
+}
 .viewer-window details { margin-block: .75rem; border-block-start: 1px solid var(--rule); }
 .viewer-window summary {
   list-style: none;

@@ -647,8 +647,11 @@ function Report([switch]$InspectOnly) {
   foreach($reserved in @('mega-run.json','mega-index.html',$runRelative)){if(Test-Path -LiteralPath (Relative-Path $out $reserved)){Fail 'report-output-already-exists'}}
   $styleSource=Join-Path $PSScriptRoot 'mega-viewer.css'
   if(-not (Test-Path -LiteralPath $styleSource -PathType Leaf)){Fail 'report-stylesheet-missing'}
+  $playerSource=Join-Path $PSScriptRoot 'mega-offline-player.js'
+  if(-not (Test-Path -LiteralPath $playerSource -PathType Leaf)){Fail 'report-player-script-missing'}
   [void][IO.Directory]::CreateDirectory($runRoot);[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'occurrences'));[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'tests'))
   [IO.File]::Copy($styleSource, (Relative-Path $runRoot 'mega-viewer.css'), $false)
+  [IO.File]::Copy($playerSource, (Relative-Path $runRoot 'mega-offline-player.js'), $false)
  }
  $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$nameOriginals=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  $facts=[Collections.Generic.List[object]]::new();$totalSourceBytes=0L
@@ -783,6 +786,7 @@ function Render($Model,[string]$Root) {
    if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</dd></div></dl>')
   }
   [void]$body.Append('<h2>Evidence</h2><ul class="viewer-assets">')
+  $hasVideo=$false
   foreach($item in $occurrence['evidence']){
    $label=switch -CaseSensitive ($item['role']){
     'VideoOutput' {'Failure video'}
@@ -792,7 +796,8 @@ function Render($Model,[string]$Root) {
    if($item['status'] -ceq 'Available'){
     $link='../../'+(Html $item['path'])
     if($item['role'] -ceq 'VideoOutput'){
-     [void]$body.Append('<li class="viewer-media"><p><a href="'+$link+'">'+$label+'</a> &mdash; Download video; if Jenkins blocks playback, save it and open locally.</p></li>')
+     $hasVideo=$true
+     [void]$body.Append('<li class="viewer-media viewer-recording"><p><a class="viewer-video-link" href="'+$link+'">'+$label+'</a> &mdash; Download video; if Jenkins blocks playback, save it and open locally.</p><video hidden controls playsinline aria-label="Failure video"></video></li>')
     }elseif($item['role'] -ceq 'AdmittedStill' -and [IO.Path]::GetExtension($item['path']) -cin @('.jpg','.jpeg','.png')){
      [void]$body.Append('<li><figure class="viewer-media"><img src="'+$link+'" alt="Archived verification still"><figcaption><a href="'+$link+'">'+$label+'</a></figcaption></figure></li>')
     }else{[void]$body.Append('<li><a href="'+$link+'">'+$label+'</a></li>')}
@@ -833,6 +838,7 @@ function Render($Model,[string]$Root) {
    [void]$body.Append('</ul></details>')
   }
   [void]$body.Append('</main></div></div>')
+  if($hasVideo){[void]$body.Append('<script defer src="../../mega-offline-player.js"></script>')}
   Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
  }
  [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed &middot; '+$unknownCount+' unknown</p>')

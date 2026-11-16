@@ -256,12 +256,14 @@ if($Course -eq 'LocalHttp'){
   [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
  }
  if($links.video){
-  [void]$html.Append('<div class="viewer-media-heading"><h2>Failure video</h2><a href="'+(HtmlText $links.video)+'">Open video</a></div>')
+  [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-offline-player.js'), (Join-Path $runArchive 'mega-offline-player.js'), $false)
+  [void]$html.Append('<section class="viewer-recording"><div class="viewer-media-heading"><h2>Failure video</h2><a class="viewer-video-link" href="'+(HtmlText $links.video)+'">Open video</a></div>')
+  [void]$html.Append('<video class="viewer-media" hidden controls playsinline aria-label="Failure video"></video>')
+  if(!$links.still){[void]$html.Append('<div class="viewer-media viewer-recording-fallback"><p>Archived recording (MP4)</p></div>')}
+  [void]$html.Append('</section>')
  }
  if($links.still){
   [void]$html.Append('<figure class="viewer-media"><img src="'+(HtmlText $links.still)+'" alt="Archived still image"><figcaption><a href="'+(HtmlText $links.still)+'">Still image</a></figcaption></figure>')
- }elseif($links.video){
-  [void]$html.Append('<div class="viewer-media"><p>Archived recording (MP4)</p></div>')
  }
  if($links.video){
   [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p>')
@@ -297,6 +299,7 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append((EvidenceLine 'Giga launcher stdout' $links.launcherStdout))
  [void]$html.Append((EvidenceLine 'Giga launcher stderr' $links.launcherStderr))
  [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul></details></main></div></div>')
+ if($links.video){[void]$html.Append('<script defer src="mega-offline-player.js"></script>')}
  Set-Content -LiteralPath (Join-Path $runArchive 'giga-index.html') -Value $html.ToString() -Encoding utf8 -NoNewline
  Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
  Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')
