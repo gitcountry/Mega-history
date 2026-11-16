@@ -81,6 +81,7 @@ namespace Mega.Tests.ProductGoals
                     {
                         string fault = null;
                         bool runnerKilled = false;
+                        bool closeAfterMarkerDenial = false;
                         bool exited = false;
                         int? exitCode = null;
                         Task<string> errors = runner.StandardError.ReadToEndAsync();
@@ -133,7 +134,12 @@ namespace Mega.Tests.ProductGoals
                                     if (parts.Length != 4) throw new InvalidDataException("await-marker needs an owned marker path, the expected nonce and a bound in milliseconds");
                                     int markerBound = int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture);
                                     string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, stepsBudgetMs, int.MaxValue)), report);
-                                    if (barrier != null) { fault = barrier; break; }
+                                    if (barrier != null)
+                                    {
+                                        fault = barrier;
+                                        closeAfterMarkerDenial = !replyUncollected && !runnerKilled;
+                                        break;
+                                    }
                                     continue;
                                 }
                                 if (parts[0] == "kill-host")
@@ -318,8 +324,16 @@ namespace Mega.Tests.ProductGoals
                             if (replyUncollected && !runnerKilled && fault == null)
                                 fault = "a sent-only call was not followed by the expected runner kill";
                         }
+                        if (fault != null) report.Add("transport " + ChildText.Encode(fault));
                         if (fault == null && !runnerKilled) Send(input, Encoding.ASCII.GetBytes("bye"));
-                        else if (fault != null) report.Add("transport " + ChildText.Encode(fault));
+                        else if (closeAfterMarkerDenial && WaitForSingleObject(stock.Handle, 0) == 258)
+                        {
+                            //◇ JustifyNonobviousChoice:
+                            //◇   Choice:     Retain the same teardown observations if the pipe closes before bye.
+                            //◇   Because:    The local denial is already recorded, and a runner exit can race the write.
+                            try { Send(input, Encoding.ASCII.GetBytes("bye")); }
+                            catch (IOException) { }
+                        }
                         input.Close();
                         exited = runner.WaitForExit(RunnerExitBoundMs);
                         exitCode = exited ? (int?)runner.ExitCode : null;
