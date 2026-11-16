@@ -89,14 +89,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(host.CreatedTicks > 0 && host.CommandLine != null, run.Describe());
             Assert.Equal(4, HostArguments(host.CommandLine).Length);
 
-            string[][] exits = run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))
-                .Select(line => line.Split(' ')).ToArray();
-            Assert.Equal(2, exits.Length);
-            Assert.Equal("running", ChildText.Decode(exits[0][4]));
-            Assert.Equal(ChildText.Decode(exits[0][1]), ChildText.Decode(exits[1][1]));
-            Assert.Equal(ChildText.Decode(exits[0][2]), ChildText.Decode(exits[1][2]));
-            Assert.Equal("exited", ChildText.Decode(exits[1][4]));
-            Assert.Equal("0", ChildText.Decode(exits[1][5]));
+            AssertPinnedHostExited(run);
         }
 
         [Fact]
@@ -221,26 +214,43 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     A refused duration call leaves the one real start available. Both spellings then refuse a
+        //◆               second start, and the exact accepted host retires normally.
+        //◆   Excludes:   The shared startup expiry covered by the neighbouring Begin case.
         [Fact]
-        public void FixtureEntryBeginWithDuration_RefusesUncarriedParametersAndKeepsOneStart_LikeBegin()
+        public void FixtureEntryBeginWithDuration_PreservesTheFirstStartAfterRefusal_AndBothSpellingsRefuseTheNext()
         {
-            using (var entry = new FixtureEntryCase())
-            {
-                FixtureRun run = entry.Run(entry.CompleteEnvironment(),
-                    FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "unsupported-value", "120"),
-                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "", "0120"),
-                    FixtureEntryCase.Step("begin-duration", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", "", "0120"),
-                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
-                    FixtureEntryCase.Step("acknowledged"));
-                AssertRan(run, 6);
-                AssertTheOneStartLaunchedAHostThatEnded(run);
-                Assert.Equal("Mega begin refused: no contract carries decisionProvenance", run.Steps[1].Message);
-                Assert.Equal(NotStarted + "Expired", run.Steps[2].Message);
-                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[3].Message);
-                Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[4].Message);
-                Assert.Equal("false", run.Steps[5].Value);
-            }
+            const string Repeat = "Mega already started a runtime for this fixture; one start per fixture.";
+            string[] labels =
+                { "duration-attempt", "", "duration-invocation", "duration-runner", "duration-test", "", "", "" };
+            string[] valid = new[] { "BeginExecutionWithDuration" }.Concat(labels).Append("30").ToArray();
+            string[] refused = valid.ToArray();
+            refused[8] = "unsupported-value";
+            var runner = new StockRunnerCase();
+            SlimRun run = runner.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", refused),
+                StockRunnerCase.Step("call", valid),
+                StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "200"),
+                StockRunnerCase.Step("call", valid),
+                StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"),
+                StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "20000"));
+
+            AssertSlimRan(run, 8);
+            Assert.Equal("Mega begin refused: no contract carries decisionProvenance", Thrown(run.Answers[1]));
+            Assert.False(run.Answers[2].StartsWith(SlimException, StringComparison.Ordinal), Thrown(run.Answers[2]));
+            string execution = run.Answers[5];
+            Assert.False(string.IsNullOrEmpty(execution));
+            Assert.Equal("Mega " + execution, run.Answers[2]);
+            Assert.Equal(Repeat, Thrown(run.Answers[3]));
+            Assert.Equal(Repeat, Thrown(run.Answers[4]));
+            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.False(run.Answers[7].StartsWith(SlimException, StringComparison.Ordinal));
+            AssertPinnedHostExited(run);
         }
 
         //◆ Scope:
@@ -372,15 +382,7 @@ namespace Mega.Tests.ProductGoals
                 string execution = run.Answers[2];
                 Assert.Equal("Mega " + execution, run.Answers[1]);
                 Assert.Contains(run.Answers[3], new[] { "Released: Succeeded", "Released: outcome unknown" });
-                string[][] host = run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))
-                    .Select(line => line.Split(' ')).ToArray();
-                Assert.Equal(2, host.Length);
-                Assert.Equal("running", ChildText.Decode(host[0][4]));
-                Assert.Equal(ChildText.Decode(host[0][1]), ChildText.Decode(host[1][1]));
-                Assert.Equal(ChildText.Decode(host[0][2]), ChildText.Decode(host[1][2]));
-                string[] exit = host[1];
-                Assert.Equal("exited", ChildText.Decode(exit[4]));
-                Assert.Equal("0", ChildText.Decode(exit[5]));
+                AssertPinnedHostExited(run);
 
                 Dictionary<string, string> read = runner.CompleteEnvironment();
                 CommandRun located = runner.Command(read, "--mega-review", "locate", "--execution", execution, "--format", "json");
@@ -787,10 +789,16 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(loaded.Count, loaded.Select(m => System.IO.Path.GetFileName(m).ToUpperInvariant()).Distinct().Count());
         }
 
-        private static void AssertTheOneStartLaunchedAHostThatEnded(FixtureRun run)
+        private static void AssertPinnedHostExited(SlimRun run)
         {
-            Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
-            Assert.Equal(0, run.Launch.LiveMembers);
+            string[][] hosts = run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))
+                .Select(line => line.Split(' ')).ToArray();
+            Assert.Equal(2, hosts.Length);
+            Assert.Equal("running", ChildText.Decode(hosts[0][4]));
+            Assert.Equal(ChildText.Decode(hosts[0][1]), ChildText.Decode(hosts[1][1]));
+            Assert.Equal(ChildText.Decode(hosts[0][2]), ChildText.Decode(hosts[1][2]));
+            Assert.Equal("exited", ChildText.Decode(hosts[1][4]));
+            Assert.Equal("0", ChildText.Decode(hosts[1][5]));
         }
 
         private static void AssertRan(FixtureRun run, int steps)

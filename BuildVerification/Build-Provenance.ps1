@@ -54,16 +54,31 @@ function Get-MegaRunArtifacts([string]$Root, [string]$Out, [Collections.Generic.
   return $map
 }
 function Compare-MegaSnapshot($Expected,$Actual,[string]$Kind) {
-  $bad = New-Object System.Collections.Generic.List[string]
-  $wanted = if($Expected -is [System.Collections.IDictionary]) { @($Expected.Keys) } else { @($Expected.PSObject.Properties.Name) }
-  $seen = if($Actual -is [System.Collections.IDictionary]) { @($Actual.Keys) } else { @($Actual.PSObject.Properties.Name) }
-  # Exact path identity catches case-only renames too; set membership is linear overall rather than repeated PS array scans.
-  $expectedMap=New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
-  $actualMap=New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
-  foreach($path in $wanted){$expectedMap.Add($path,[string]$Expected.$path)}
-  foreach($path in $seen){$actualMap.Add($path,[string]$Actual.$path)}
-  foreach($path in $wanted) { if(-not $actualMap.ContainsKey($path) -or $expectedMap[$path] -ne $actualMap[$path]) { $bad.Add("$Kind changed or missing: $path") } }
-  foreach($path in $seen) { if(-not $expectedMap.ContainsKey($path)) { $bad.Add("$Kind added: $path") } }
+  if($null -eq $Expected -or $null -eq $Actual) { return "$Kind snapshot is missing" }
+
+  # Read each entry once. The ordinal keys detect case-only renames and insertion order keeps the diagnostic order.
+  $ordinalEntries = {
+    param($snapshot)
+    $map = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+    if($snapshot -is [System.Collections.IDictionary]) {
+      foreach($entry in $snapshot.GetEnumerator()) { $map.Add([string]$entry.Key,[string]$entry.Value) }
+    } else {
+      foreach($property in $snapshot.PSObject.Properties) { $map.Add($property.Name,[string]$property.Value) }
+    }
+    return ,$map
+  }
+  $expectedMap = & $ordinalEntries $Expected
+  $actualMap = & $ordinalEntries $Actual
+
+  $bad = [Collections.Generic.List[string]]::new()
+  foreach($path in $expectedMap.Keys) {
+    if(-not $actualMap.Contains($path) -or $expectedMap[$path] -ne $actualMap[$path]) {
+      $bad.Add("$Kind changed or missing: $path")
+    }
+  }
+  foreach($path in $actualMap.Keys) {
+    if(-not $expectedMap.Contains($path)) { $bad.Add("$Kind added: $path") }
+  }
   return $bad.ToArray()
 }
 function Test-MegaCompileFacts([string]$Out, [Collections.Generic.Dictionary[string,string]]$Hashes) {
