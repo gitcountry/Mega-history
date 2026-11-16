@@ -23,9 +23,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal sealed partial class ChromeProvider
     {
+        //◆ Invariant:    One restart ordinal for every page of this provider, under _gate. It only grows, so a later
+        //◆               restart of any page's cast outranks every earlier one; 0 stays the cast as first started.
+        private long _restarts;
 
         //◆ Scope:        Hold one session’s SDK context and page. Its callbacks record diagnostics, request-window
-        //◆               facts and closure, or hand frames to ingress. They do not call the Protocol.
+        //◆               facts, loads and closure, or hand frames to ingress. They do not call the Protocol.
         //◆ Invariant:    An unsettled provider call retains its task. Execute and Observe wait under their own cut,
         //◆               dispatch nothing while it acts and recheck admission afterward. Close ends the context without
         //◆               waiting for that task. Operation token registration ends at call return.
@@ -89,6 +92,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private bool _ended;
             private bool _subscribing;
             private bool _starting;
+            private FrameBounds _castBounds;
+            private bool _castStarted;
+            private long _castRestart;
+            private bool _restarting;
+            private int _loads;
             private int _castCallbacks;
             private Task _castStop;
             private Task _castDetach;
@@ -108,6 +116,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 page.PageError += OnPageError;
                 page.Close += OnClose;
                 page.Crash += OnCrash;
+                page.Load += OnLoad;
                 context.Close += OnContextClosed;
                 ObservationTime attached = HttpTime();
                 lock (owner._gate)
@@ -136,9 +145,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Task call;
                 int width = 0;
                 int height = 0;
+                int loadsBefore = 0;
                 switch (intent)
                 {
                     case CommandIntent.Navigate:
+                        lock (_owner._gate) loadsBefore = _loads;
                         call = _owner.Run(() => _page.GotoAsync(authoredTarget, new PageGotoOptions { Timeout = timeout, WaitUntil = WaitUntilState.Load }));
                         break;
                     case CommandIntent.ActivateTarget:
@@ -176,7 +187,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (ended == Ended.Cancelled) return Outcome(ProviderOperationStatus.CompletionUnknown, false, "call:Cancelled");
                 if (call.Status == TaskStatus.RanToCompletion)
                 {
-                    if (intent == CommandIntent.Navigate) _owner.ObserveContained(cut);
+                    if (intent == CommandIntent.Navigate)
+                    {
+                        _owner.ObserveContained(cut);
+                        RestartCast(loadsBefore, cut, cancellation);
+                    }
                     if (intent == CommandIntent.ConfigureViewport)
                     {
                         Task fitting;
@@ -786,6 +801,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (ended == Ended.Completed && !closing)
                     {
                         _cast = cast;
+                        _castBounds = bounds;
                         _starting = true;
                     }
                 }
@@ -800,11 +816,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool stopped;
                 lock (_owner._gate) stopped = _castClosed;
                 Task started = null;
-                if (!stopped)
-                {
-                    var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
-                    started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start));
-                }
+                if (!stopped) started = _owner.Run(() => cast.SendAsync("Page.startScreencast", StartTerms(bounds)));
                 lock (_owner._gate)
                 {
                     _starting = false;
@@ -818,7 +830,132 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ended = _owner.Await(started, cut, cancellation);
                 if (ended != Ended.Completed) return new ScreencastOutcome(ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, "cast-start:" + ended.ToString());
                 if (started.Status != TaskStatus.RanToCompletion) return new ScreencastOutcome(_owner.Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, "cast-start:" + Describe(started.Exception));
+                lock (_owner._gate) _castStarted = true;
                 return new ScreencastOutcome(ProviderStatus.Done, "screencast");
+            }
+
+            private static Dictionary<string, object> StartTerms(FrameBounds bounds)
+            {
+                return new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
+            }
+
+            //◆ Duty:
+            //◆   Actor:      Provider
+            //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
+            //◆               main-document Load count advanced between this Navigate's snapshot before submission and
+            //◆               this admission after the SDK call completed, so the restarted cast's first qualifying
+            //◆               frame gets the cadence point. The navigation's cut and token, an open cast and an open
+            //◆               owner are checked before the stop. RequestStop closes authored browser operations, but a
+            //◆               stop that succeeded, however late, still reserves the one restorative start while the
+            //◆               cast is open, even after that authored gate closed; the navigation's token alone never
+            //◆               withholds it. A close or retirement published before the reservation prevents the start.
+            //◆               A close published after it can meet the start's submission, and EndCast and the quiet
+            //◆               join then end the cast. A stop that failed or was never answered by the owned close, and
+            //◆               a start that was not confirmed, are each reported once, and nothing more is sent.
+            //◆ Invariant:    The navigation's outcome is settled before this runs, and nothing here waits. The stop,
+            //◆               the start and their continuations stay owned in the provider's ledger until they settle,
+            //◆               never in _unsettled, so no later Execute waits for them. The restart counts as acting
+            //◆               until its start settles, or until its stop fails or its start is withheld. Retirement,
+            //◆               Unsubscribe and Close all read that, so an authored EndSession can wait for a restart in
+            //◆               flight. A restart still in flight when the next Navigate settles means that navigation
+            //◆               gets no restart.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let a confirmed stop reserve its start after authored browser operations closed.
+            //◇   Because:    The execution's closing pass calls Intervene before it stops capture sources, and it can
+            //◇               still authorize a failure tail (Product REQ-027), which needs the live cast.
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Chrome DevTools Protocol and pinned Playwright SDK
+            //◇   Fact:       Chrome sends no screencast frame between its stopScreencast reply and the next
+            //◇               startScreencast. Playwright dispatches one connection's events and replies in arrival
+            //◇               order, so every frame of the stopped cast has entered its callback before the stop
+            //◇               reply completes the call. This is supported by the pinned driver's source and the
+            //◇               held-callback cases, not proven exhaustively. If it is false, a delayed callback of the
+            //◇               stopped cast can read the new ordinal, even after a real new frame was buffered, and
+            //◇               replace that frame. Stale footage can then be selected, a usable new frame discarded, or
+            //◇               later usable footage delayed, with no one-point bound; a static page need not supply
+            //◇               another frame. It cannot replay an authored effect or bypass custody.
+            private void RestartCast(int loadsBefore, MonotonicCut cut, CancellationToken cancellation)
+            {
+                if (_owner.Admitted(cut, cancellation) != Ended.Completed) return;
+                ICDPSession cast;
+                lock (_owner._gate)
+                {
+                    if (_loads == loadsBefore || _cast == null || !_castStarted || _castClosed || _closing
+                        || _owner._retired || _starting || _restarting) return;
+                    cast = _cast;
+                    _restarting = true;
+                }
+                Task stop = _owner.Run(() => cast.SendAsync("Page.stopScreencast", null));
+                ReadFault(stop);
+                _owner.Own(stop.ContinueWith(stopped => Restarted(cast, stopped), CancellationToken.None,
+                    TaskContinuationOptions.None, TaskScheduler.Default));
+            }
+
+            //◆ Invariant:    Admission is ordered under the owner's gate, as in Subscribing. A close or retirement
+            //◆               published before the open check withholds the start. The check, the ordinal advance and
+            //◆               the start's reservation are one step under the gate. A close published after that
+            //◆               reservation lets the start be submitted and then ends the cast through EndCast, and the
+            //◆               quiet join waits for both.
+            private void Restarted(ICDPSession cast, Task stop)
+            {
+                Task start = null;
+                try
+                {
+                    SessionRef session;
+                    FrameBounds bounds;
+                    lock (_owner._gate)
+                    {
+                        session = _session;
+                        bounds = _castBounds;
+                    }
+                    if (stop.Status != TaskStatus.RanToCompletion)
+                    {
+                        ReportCastUnconfirmed(session, "restart-stop-unconfirmed");
+                        return;
+                    }
+                    lock (_owner._gate)
+                    {
+                        if (_castClosed || _closing || _owner._retired) return;
+                        _castRestart = ++_owner._restarts;
+                        _starting = true;
+                    }
+                    start = _owner.Run(() => cast.SendAsync("Page.startScreencast", StartTerms(bounds)));
+                    ReadFault(start);
+                    bool stopped;
+                    lock (_owner._gate)
+                    {
+                        _starting = false;
+                        stopped = _castClosed;
+                    }
+                    if (stopped) EndCast(cast);
+                }
+                finally
+                {
+                    if (start != null)
+                    {
+                        _owner.Own(start.ContinueWith(StartSettled, CancellationToken.None, TaskContinuationOptions.None,
+                            TaskScheduler.Default));
+                    }
+                    else
+                    {
+                        lock (_owner._gate) _restarting = false;
+                    }
+                }
+            }
+
+            private void StartSettled(Task start)
+            {
+                try
+                {
+                    if (start.Status == TaskStatus.RanToCompletion) return;
+                    SessionRef session;
+                    lock (_owner._gate) session = _session;
+                    ReportCastUnconfirmed(session, "restart-start-unconfirmed");
+                }
+                finally
+                {
+                    lock (_owner._gate) _restarting = false;
+                }
             }
 
             public ImmutableArray<DiagnosticEntry> BeginOperationSpan()
@@ -963,11 +1100,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ BoundInference:
             //◆   From:       Page retirement snapshot
-            //◆   Warrants:   Actual cast, callback, reservation, context and unsettled-task standing under the owner’s
-            //◆               gate. A flag or task standing alone establishes neither operation outcome nor join.
+            //◆   Warrants:   Actual cast, restart, callback, reservation, context and unsettled-task standing under the
+            //◆               owner’s gate. A flag or task standing alone establishes neither operation outcome nor
+            //◆               join.
             internal string RetirementStandingLocked()
             {
                 return "cast=" + _castCallbacks.ToString(CultureInfo.InvariantCulture)
+                    + " restarting=" + (_restarting ? "true" : "false")
                     + " stop=" + Standing(_castStop)
                     + " detach=" + Standing(_castDetach)
                     + " reserved=" + (_reserved ? "true" : "false")
@@ -989,6 +1128,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (_castDetach != null && !_castDetach.IsCompleted) acting++;
                 if (_reserved && !_ended) acting++;
                 if (_subscribing) acting++;
+                if (_restarting) acting++;
                 return acting;
             }
 
@@ -1050,7 +1190,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     bool castEnded = _castEndsWithContext
                         ? _contextClosed || (_close != null && _close.Status == TaskStatus.RanToCompletion) || _owner._driverExitObserved
                         : (_castStop == null || _castStop.IsCompleted) && (_castDetach == null || _castDetach.IsCompleted);
-                    bool quiet = _castClosed && !_subscribing && !_castEndPending && _castCallbacks == 0 && castEnded;
+                    bool quiet = _castClosed && !_subscribing && !_restarting && !_castEndPending && _castCallbacks == 0
+                        && castEnded;
                     if (!quiet) return false;
                     _castEndPending = true;
                 }
@@ -1178,12 +1319,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 bool open;
                 SessionRef session;
                 ICDPSession cast;
+                long restart;
                 lock (_owner._gate)
                 {
                     _castCallbacks++;
                     open = !_castClosed;
                     session = _session;
                     cast = _cast;
+                    restart = _castRestart;
                 }
                 bool handedToIngress = false;
                 try
@@ -1200,7 +1343,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
                     string image = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
-                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, image, data, reading);
+                    FrameEvent produced = reading == null ? Unstamped(session) : Frame(session, image, data, reading, restart);
                     handedToIngress = true;
                     _owner._ingress.Enqueue(produced);
                 }
@@ -1216,8 +1359,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Invariant:    Copy base64 from the SDK message. Local receipt is the represented sample point; browser
-            //◆               timestamp is image production UTC only. Only delivery decodes and reads dimensions.
-            private static FrameEvent Frame(SessionRef session, string image, JsonElement data, ClockReading reading)
+            //◆               timestamp is image production UTC only. Only delivery decodes and reads dimensions. The
+            //◆               frame carries the restart ordinal its cast had when the callback entered.
+            private static FrameEvent Frame(SessionRef session, string image, JsonElement data, ClockReading reading,
+                long restart)
             {
                 ObservationTime receipt = reading.Observed;
                 Disposition utc = Disposition.Unavailable;
@@ -1231,12 +1376,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     utc = Disposition.Observed;
                 }
                 var source = new ObservationTime(receipt.ClockDomain, false, 0, receipt.ReceiptTick, utc, produced, produced, TimeShape.Point, receipt.Precision);
-                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null);
+                return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, source, null, null, restart);
             }
 
             private ScreencastOutcome Unconfirmed(SessionRef session, ScreencastOutcome outcome)
             {
-                if (outcome.Status == ProviderStatus.Done || session == null) return outcome;
+                if (outcome.Status != ProviderStatus.Done) ReportCastUnconfirmed(session, "subscribe-unconfirmed");
+                return outcome;
+            }
+
+            private void ReportCastUnconfirmed(SessionRef session, string stage)
+            {
+                if (session == null) return;
                 try
                 {
                     //◇ JustifyNonobviousChoice:
@@ -1244,12 +1395,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     //◇   Because:    Loss summaries keep omitted byte counts rather than provider stage text; count and
                     //◇               extent remain unknown.
                     var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider | FrameLossReason.StartUnconfirmed, 0, false, 1, 1, 0, false, null, null, null, null, 0);
-                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, "subscribe-unconfirmed", loss));
+                    _owner._ingress.Enqueue(new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, null, null, stage, loss));
                 }
                 catch (Exception)
                 {
                 }
-                return outcome;
             }
 
             private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
@@ -1494,6 +1644,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 try
                 {
                     lock (_owner._gate) _contextClosed = true;
+                }
+                finally
+                {
+                    _owner.ExitCallback();
+                }
+            }
+
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Pinned Playwright SDK and driver
+            //◇   Fact:       Load is raised for each load event of the main frame's document, and the driver delivers
+            //◇               it before the answer of a GotoAsync that waits for Load. The count is not tied to one
+            //◇               navigation: a same-document GotoAsync issued while an earlier document still loads
+            //◇               completes on that document's Load.
+            private void OnLoad(object sender, IPage args)
+            {
+                if (!_owner.EnterEvidenceCallback()) return;
+                try
+                {
+                    lock (_owner._gate) _loads++;
                 }
                 finally
                 {

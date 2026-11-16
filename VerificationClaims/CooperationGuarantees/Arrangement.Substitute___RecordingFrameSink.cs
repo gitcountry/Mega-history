@@ -19,6 +19,11 @@ namespace Mega.Tests.CooperationGuarantees
             return SinkAnswer.Accepted;
         }
 
+        internal FrameOffer[] Offers()
+        {
+            lock (_gate) return _offers.ToArray();
+        }
+
         internal FrameOffer AwaitFrame(SessionRef session)
         {
             DateTime deadline = DateTime.UtcNow + ContainedBrowserParticipants.Watchdog;

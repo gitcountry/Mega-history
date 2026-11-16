@@ -25,6 +25,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private QueuedFrame _selected;
         private long _lastSelection;
         private bool _selectedEver;
+        //◆ Invariant:    The highest cast start ordinal that has claimed a point. It only grows.
+        private long _pointedRestart;
         private long _chargedPoints;
         private int _claims;
         private bool _active;
@@ -201,6 +203,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     _ingress.AddSample(FrameLossReason.Oversize, represented);
                     return Discard(IngressAnswer.Oversize);
                 }
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep a waiting frame from a later start of the same session's cast when an earlier
+                //◇               start's frame arrives behind it, and answer Buffered. A cadence point the pending
+                //◇               claim cannot serve is charged exactly as a same-session supersede charges it.
+                //◇   Because:    The earlier start's frame must never displace the later start's first frame or its
+                //◇               point, but a point missed while that frame waited is still a loss.
+                if (_candidate != null && frame.Restart < _candidate.Restart && SameSession(_candidate.Session, frame.Session))
+                {
+                    ChargeOverdue(now);
+                    _discarded++;
+                    return IngressAnswer.Buffered;
+                }
                 if (_candidate != null) Supersede(frame, now);
                 _candidate = frame;
                 return IngressAnswer.Buffered;
@@ -228,6 +242,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 _candidate = null;
                 _claims++;
                 _lastSelection = now;
+                if (candidate.Restart > _pointedRestart) _pointedRestart = candidate.Restart;
                 _selectedEver = true;
                 _chargedPoints = 0;
                 return true;
@@ -291,9 +306,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal long Discarded { get { lock (_gate) return _discarded; } }
 
+        //◆ Invariant:    A waiting frame from a later cast start than any that has claimed a point is due at once; the
+        //◆               cadence then runs from its claim.
         private TimeSpan Remaining(long now)
         {
-            if (_closing || !_selectedEver) return TimeSpan.Zero;
+            if (_closing || !_selectedEver || _candidate.Restart > _pointedRestart) return TimeSpan.Zero;
             TimeSpan since = _time.GetElapsedTime(_lastSelection, now);
             return since >= _bounds.Cadence ? TimeSpan.Zero : _bounds.Cadence - since;
         }
@@ -305,21 +322,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private void Supersede(FrameEvent arriving, long now)
         {
             if (!SameSession(_candidate.Session, arriving.Session)) _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
-            else
-            {
-                long missing = OverdueCadencePoints(now) - 1;
-                if (missing > _chargedPoints)
-                {
-                    _chargedPoints = missing;
-                    _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
-                }
-            }
+            else ChargeOverdue(now);
             _discarded++;
         }
 
+        //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
+        //◆               candidate's represented point. Elapsed cadences are counted on this queue's received clock and
+        //◆               are not bounded by the capture cutoff, so an eligible same-session callback delayed past the
+        //◆               cutoff can add a Full loss from delivery delay alone; bounding that needs this queue's clock
+        //◆               to be tied to the cutoff's clock domain.
+        private void ChargeOverdue(long now)
+        {
+            long missing = OverdueCadencePoints(now) - 1;
+            if (missing > _chargedPoints)
+            {
+                _chargedPoints = missing;
+                _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
+            }
+        }
+
         //◆ Invariant:    Compute elapsed cadences from the received clock, without a provider timestamp. Before the
-        //◆               first claim or whole cadence there is no missed point. Closing brings the last selection
-        //◆               forward.
+        //◆               first claim or whole cadence there is no missed point.
         private long OverdueCadencePoints(long now)
         {
             if (!_selectedEver) return 0;
