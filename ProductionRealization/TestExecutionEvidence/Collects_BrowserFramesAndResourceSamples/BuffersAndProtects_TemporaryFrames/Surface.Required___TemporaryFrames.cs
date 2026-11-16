@@ -23,13 +23,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             byte[] validatedWriteBuffer,
             MonotonicCut cut,
             CancellationToken cancellation);
+        FrameWriteAnswer WriteVerificationImage(ExecutionBinding binding, CommandReference command,
+            VerificationStillImage image, byte[] validatedWriteBuffer, MonotonicCut cut,
+            CancellationToken cancellation);
         //◆ Precondition:
         //◆   Requires:   Exclude the frame from selection and protection before asking for removal. Supply no promised,
         //◆               uncertain, protected or separately retained still frame.
         //◆   By:         The caller.
         //◆ Duty:
         //◆   Actor:      The native frame owner.
-        //◆   Do:         Derive the file name from the frame sequence and remove only that file.
+        //◆   Do:         Derive the stream path from its sequence or the verification image path from its own name.
         //◆ BoundInference:
         //◆   From:       The removal answer.
         //◆   Warrants:   Retired establishes absence and frees its capacity. Degraded leaves absence unestablished.

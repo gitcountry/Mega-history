@@ -330,6 +330,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return outcome;
         }
 
+        public VerificationImageAnswer CaptureVerificationImage(MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+        }
+
         public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add(Name + ".Observe:" + selection.Kind);

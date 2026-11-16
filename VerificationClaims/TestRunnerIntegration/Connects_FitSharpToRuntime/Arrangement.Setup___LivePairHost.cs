@@ -515,6 +515,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new CaptureAnswer(CaptureStanding.Started, null, RecordFault.None, null);
         }
 
+        public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation) { }
+
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
@@ -555,6 +558,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("this Pair authors no line, so no session is ever ended"); }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+        }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("this Pair authors no line, so no effect is ever performed"); }

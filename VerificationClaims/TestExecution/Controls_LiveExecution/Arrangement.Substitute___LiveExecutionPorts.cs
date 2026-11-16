@@ -265,6 +265,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             CancellationToken cancellation)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.None, null); }
 
+        public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation) { }
+
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
             MonotonicCut cut, CancellationToken cancellation)
@@ -298,6 +301,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆   From:       Effect dispatch counter.
         //◆   Warrants:   Counts only real FreshIssued replies. The substitute runs no provider.
         internal int DispatchCount { get { return _dispatchCount; } }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+        }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {

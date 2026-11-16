@@ -1515,6 +1515,45 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("r-4-attempt1", world.Effects.Requests()[2].Attempt.AttemptId);
         }
 
+        [Fact]
+        public void Run_VerificationKeepsItsOutcomeAndReportsEachImageFailureAsAnEvidenceGap()
+        {
+            var outcomes = new[]
+            {
+                (VerificationImageStanding.Expired, GapKind.Missing),
+                (VerificationImageStanding.Unavailable, GapKind.Unavailable),
+                (VerificationImageStanding.Unknown, GapKind.Unknown),
+            };
+            foreach (var outcome in outcomes)
+                CheckVerificationImageFailure(() => new VerificationImageAnswer(outcome.Item1), outcome.Item2);
+            CheckVerificationImageFailure(() => throw new InvalidOperationException("image request fault"),
+                GapKind.Unknown);
+        }
+
+        private static void CheckVerificationImageFailure(Func<VerificationImageAnswer> image, GapKind expectedGap)
+        {
+            World world = NewWorld();
+            GiveSession(world, "S1", 1);
+            world.Capture.AskForVerificationImage = true;
+            world.Effects.AnswerVerificationImage = image;
+            world.Effects.ElapseOnPerform(world.Clock, TimeSpan.FromSeconds(11));
+            world.Effects.Script(new EffectFacts(EffectStatus.Concluded, ObjectiveResultKind.WaitExpired, false,
+                true, "chrome/wait", ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<PollRecord>.Empty, At(400), At(402),
+                BrowserRefusal.None, null, null, 0, budgetExpired: true));
+
+            LineAnswer answer = world.Run("r-2", Line(CommandIntent.WaitCondition, authoredId: "2", row: 2,
+                command: "WaitCondition", wait: WaitIntent.Verification, target: "#row",
+                protectedValue: "text_equals/v1", expectedValues: ImmutableArray.Create("Ada"),
+                readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
+                    ImmutableArray<string>.Empty)));
+
+            Assert.Equal(LineStatus.FailedContinue, answer.Status);
+            Assert.Equal(ObjectiveResultKind.WaitExpired, world.Facts.Results()[1].Result.Kind);
+            Assert.Equal(1, world.Effects.ImageCalls);
+            Assert.Equal(expectedGap, world.Capture.CompletedImage.Absence);
+        }
+
         //◆ BoundInference:
         //◆   From:       Verification and neutral wait after line expiry with the execution cut still live.
         //◆   Warrants:   The execution cut bounds settlement and both end boundaries. Only verification carries

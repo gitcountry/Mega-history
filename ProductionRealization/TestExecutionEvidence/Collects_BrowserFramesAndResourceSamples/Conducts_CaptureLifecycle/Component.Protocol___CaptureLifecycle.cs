@@ -633,14 +633,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     shortfall = PromiseWindow(command, triggerClass.Value, footage, observed, extent, mark, cut,
                         cancellation, ref appended, ref unknown, availableThrough, tailShortfall);
             }
+            VerificationStillNeed stillNeed = null;
             if (stills != null)
             {
                 string still = PromiseStill(command, protection, stills, phase, observed, mark, cut, cancellation,
-                    ref appended, ref unknown);
+                    ref appended, ref unknown, out stillNeed);
                 if (shortfall == null) shortfall = still;
             }
             if (tailHeld) return new CaptureAnswer(CaptureStanding.Owed, null,
-                unknown ? RecordFault.Unestablished : RecordFault.None, shortfall ?? "the failure tail is still open");
+                unknown ? RecordFault.Unestablished : RecordFault.None, shortfall ?? "the failure tail is still open",
+                unknown ? null : stillNeed);
             bool ended = EndExtent(command, key, unknown ? ProtectionStanding.Unresolved
                 : appended ? ProtectionStanding.Selected : ProtectionStanding.Released, protection);
             standing = ended && unknown;
@@ -650,8 +652,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     ? "this boundary's append outcome is unknown, so its frames stay protected"
                     : "this boundary's append outcome is unknown and beyond the frozen owed bound"));
             if (!ended) return Unended();
-            if (appended) return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, shortfall);
-            return Degraded(shortfall);
+            return new CaptureAnswer(appended ? CaptureStanding.Recorded : CaptureStanding.Degraded,
+                null, RecordFault.None, shortfall, stillNeed);
         }
 
         private bool HoldFailureTail(CommandReference command, string key, TriggerClass trigger,
@@ -822,20 +824,72 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Warrants:   Capture appends no still and invents no coordinate or separate event.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
             EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, long mark, MonotonicCut cut,
-            CancellationToken cancellation, ref bool appended, ref bool unknown)
+            CancellationToken cancellation, ref bool appended, ref bool unknown, out VerificationStillNeed stillNeed)
         {
+            stillNeed = null;
             if (protection.From == null || observed == null)
                 return "this verification still has no comparable extent";
             var extent = new WindowDecision(WindowDecisionKind.Window, protection.From, observed, false);
             WindowFrames selected = _frames.Select(extent, mark, cut, cancellation);
-            if (selected == null || selected.Standing != ProtectionStanding.Selected
-                || selected.Frames.IsDefaultOrEmpty)
-                return "no borrowable frame covers this verification still";
-            FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
-            var still = new StillFact(StillId(command), command, obligation, nearest);
-            ImmutableArray<FrameReference> frames = ImmutableArray.Create(nearest);
-            string refusal = phase == BoundaryPhase.EndSucceeded
-                && obligation.Requirement == EvidenceRequirement.Optional && _state.HasUndecidedBoundaryWindow()
+            if (selected == null || selected.Standing != ProtectionStanding.Selected || selected.Frames.IsDefault)
+                return "frame selection for this verification still is unestablished";
+            if (selected.Frames.Length > 0)
+            {
+                FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
+                return RecordPendingStill(new StillFact(StillId(command), command, obligation, nearest),
+                    phase, cut, cancellation, ref appended, ref unknown);
+            }
+            if (OptionalSuccessYields(phase, obligation))
+                return "an undecided execution-boundary window has priority over this optional success still";
+            if (phase != BoundaryPhase.NotPerformed && !OwedStillUnder(StillId(command))
+                && !AcceptedStill(StillId(command)))
+                stillNeed = new VerificationStillNeed(command, obligation, phase, observed);
+            return "no borrowable frame covers this verification still";
+        }
+
+        public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (need?.Command == null || need.Ending == null || !_state.Started || _state.Retired
+                || _state.Activation.Binding.ExecutionId != need.Command.ExecutionId) return;
+            string stillId = StillId(need.Command);
+            if (AcceptedStill(stillId) || OwedStillUnder(stillId)) return;
+            FrameReference frame = null;
+            if (image?.Absence == null && image?.Session != null && image.Observed != null
+                && image.Observed.ClockDomain == need.Ending.ClockDomain
+                && image.Observed.ReceiptTick >= need.Ending.ReceiptTick && Live(cut, cancellation))
+                frame = _protection.RetainVerificationImage(need.Command, image, cut, cancellation);
+            if (frame != null)
+            {
+                bool appended = false;
+                bool unknown = false;
+                try
+                {
+                    RecordPendingStill(new StillFact(stillId, need.Command, need.Obligation, frame),
+                        need.Phase, cut, cancellation, ref appended, ref unknown);
+                }
+                finally
+                {
+                    if (!AcceptedStill(stillId) && !OwedStillUnder(stillId))
+                        _protection.ReleaseVerificationImage(frame, cut, cancellation);
+                }
+                return;
+            }
+            GapKind gap = image?.Absence ?? GapKind.Unknown;
+            string reason = gap == GapKind.Missing ? "the verification screenshot was not answered in time"
+                : gap == GapKind.Unavailable ? "the verification page was unavailable for its screenshot"
+                : "the verification screenshot could not be established";
+            _state.PendGap(new GapFact(LossIdentity(stillId), nameof(EvidenceSourceKind.VerificationStills),
+                EvidenceSourceKind.VerificationStills, gap, reason, need.Command, null, null, need.Obligation,
+                need.Ending));
+        }
+
+        private string RecordPendingStill(StillFact still, BoundaryPhase phase, MonotonicCut cut,
+            CancellationToken cancellation, ref bool appended, ref bool unknown)
+        {
+            EvidenceObligation obligation = still.Obligation;
+            ImmutableArray<FrameReference> frames = ImmutableArray.Create(still.Frame);
+            string refusal = OptionalSuccessYields(phase, obligation)
                 ? "an undecided execution-boundary window has priority over this optional success still"
                 : ClaimOptionalFrames(obligation, frames);
             if (refusal != null || !_state.OweStill(still, cut))
@@ -884,6 +938,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             ReleaseOptional(still);
             _state.PendGap(StillLossGap(still, Answered(wrote)));
             return "this verification still was not appended to the record";
+        }
+
+        private bool OptionalSuccessYields(BoundaryPhase phase, EvidenceObligation obligation)
+        {
+            return phase == BoundaryPhase.EndSucceeded && obligation.Requirement == EvidenceRequirement.Optional
+                && _state.HasUndecidedBoundaryWindow();
         }
 
         private string ClaimOptionalFrames(EvidenceObligation obligation, ImmutableArray<FrameReference> frames)
@@ -1309,7 +1369,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             string key = Key(command);
             ImmutableArray<WindowFact> windows = _state.Windows();
             for (int i = 0; i < windows.Length; i++) if (Key(windows[i].Command) == key) return true;
-            string stillId = StillId(command);
+            return AcceptedStill(StillId(command));
+        }
+
+        private bool AcceptedStill(string stillId)
+        {
             ImmutableArray<string> stills = _state.StillIds();
             for (int i = 0; i < stills.Length; i++) if (stills[i] == stillId) return true;
             return false;

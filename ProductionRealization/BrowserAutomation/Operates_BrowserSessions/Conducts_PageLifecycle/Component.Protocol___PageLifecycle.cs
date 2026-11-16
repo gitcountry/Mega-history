@@ -138,6 +138,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 DiagnosticsCollection.NotApplicable, 0, 0, 0, false, 0, false);
         }
 
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            var unavailable = new VerificationImageAnswer(VerificationImageStanding.Unavailable);
+            if (session == null || _pages.FindBinding(session, out ExecutionBinding binding) != PageAdmission.InUse)
+                return unavailable;
+            OperationRegistrationStatus registered = _operations.Register(binding, cut, cancellation,
+                out IOutstandingOperation operation);
+            if (registered != OperationRegistrationStatus.Registered) return unavailable;
+            try
+            {
+                if (_pages.TryBeginUse(session, out IProviderPage page) != PageAdmission.InUse) return unavailable;
+                try
+                {
+                    if (operation.TryAdmitProviderUse() != ProviderUseAdmission.Admitted) return unavailable;
+                    return page.CaptureVerificationImage(cut, operation.Token);
+                }
+                finally { _pages.EndUse(session); }
+            }
+            finally { operation.Finish(cut, cancellation); }
+        }
+
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
             if (!Valid(request)) return RefusedEffect(new Course(false, false), BrowserRefusal.Invalid);

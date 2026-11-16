@@ -26,6 +26,63 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan GateBound = TimeSpan.FromSeconds(60);
 
         [Fact]
+        public void VerificationStill_UsesABorrowableFrameWithoutRequestingAnImage()
+        {
+            var owner = new CaptureLifecycleArrangement("verification-borrowed");
+            owner.Run(() =>
+            {
+                ICaptureControl capture = owner.Capture();
+                owner.Rules.AnswerOnStart(owner.Protection(1000L, 9000L));
+                owner.Pool.AnswerSelect(Borrowed(owner, 1L));
+                var activation = owner.Activation(8, CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional));
+                Assert.Equal(CaptureStanding.Started,
+                    capture.StartCapture(activation, owner.Cut(), owner.Cut(), CancellationToken.None).Standing);
+                CommandReference row = owner.Command("row-1", 1L);
+                Boundary(capture, owner, row, BoundaryPhase.Start, null, true, 1500L);
+
+                CaptureAnswer answer = Boundary(capture, owner, row, BoundaryPhase.EndSucceeded, null, true, 3000L);
+
+                Assert.Equal(CaptureStanding.Recorded, answer.Standing);
+                Assert.Null(answer.StillNeed);
+                Assert.Single(owner.Record.Stills);
+            });
+        }
+
+        [Fact]
+        public void VerificationStill_ReturnsItsImageAndDisclosesAGapWhenItsOptionalClaimIsRefused()
+        {
+            var owner = new CaptureLifecycleArrangement("verification-image-refused");
+            owner.Run(() =>
+            {
+                ICaptureControl capture = owner.Capture();
+                owner.Rules.AnswerOnStart(owner.Protection(1000L, 9000L));
+                owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
+                    ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty));
+                var activation = owner.Activation(8, CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional));
+                Assert.Equal(CaptureStanding.Started,
+                    capture.StartCapture(activation, owner.Cut(), owner.Cut(), CancellationToken.None).Standing);
+                CommandReference row = owner.Command("row-1", 1L);
+                Boundary(capture, owner, row, BoundaryPhase.Start, null, true, 1500L);
+                VerificationStillNeed need = Boundary(capture, owner, row, BoundaryPhase.EndSucceeded, null,
+                    true, 3000L).StillNeed;
+                Assert.NotNull(need);
+                owner.Pool.RetainedImage = owner.Frame(1L, 3100L);
+                owner.Pool.RefuseOptional();
+
+                capture.CompleteVerificationStill(need, new VerificationStillImage(new ObservedSession("session", 1),
+                    owner.Sample(3100L), ImmutableArray.Create((byte)1)), owner.Cut(), CancellationToken.None);
+
+                Assert.Same(owner.Pool.RetainedImage, owner.Pool.ReleasedImage);
+                Assert.Empty(owner.Record.Stills);
+                capture.RetireCapture(owner.Terminal(TerminalOutcome.Succeeded), owner.Sample(4000L),
+                    owner.Cut(), CancellationToken.None);
+                GapFact gap = Assert.Single(owner.Record.Gaps);
+                Assert.Same(row, gap.Command);
+                Assert.Equal(GapKind.Missing, gap.Kind);
+            });
+        }
+
+        [Fact]
         public void PendingWindow_RejectsARetryAndNegativeSettlementForAReplacedOriginal()
         {
             var owner = new CaptureLifecycleArrangement("pending-window-original");

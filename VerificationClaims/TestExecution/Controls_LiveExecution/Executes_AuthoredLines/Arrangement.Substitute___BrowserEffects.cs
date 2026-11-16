@@ -1,4 +1,5 @@
 //◆ Scope: Scripts objective provider facts and records the authored line's exact dispatch request.
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -19,6 +20,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal void Script(EffectFacts facts) { _answers.Enqueue(facts); }
         internal PerformRequest[] Requests() { return _requests.ToArray(); }
+        internal System.Func<VerificationImageAnswer> AnswerVerificationImage { get; set; }
+        internal int ImageCalls { get; private set; }
 
         //◆ Invariant:    Advance the supplied clock inside Perform before answering so the original operation budget
         //◆               can actually lapse.
@@ -31,6 +34,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    Withdraw the caller's own token during Perform so later steps face a real in-call withdrawal.
         internal void CancelOnPerform(CancellationTokenSource source) { _withdraw = source; }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            ImageCalls++;
+            return AnswerVerificationImage == null ? new VerificationImageAnswer(VerificationImageStanding.Unavailable)
+                : AnswerVerificationImage();
+        }
 
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         {
