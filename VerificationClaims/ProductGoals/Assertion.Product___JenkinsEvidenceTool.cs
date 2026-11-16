@@ -388,13 +388,18 @@ namespace Mega.Tests.ProductGoals
             {
                 const string name = "Z change <&>";
                 const string uncovered = "Requested footage incomplete (1 of 1 produced windows).";
+                JsonObject rows = CommandRowsEnvelope("exec-first", "act-first",
+                    CommandPhase("exec-first", "admission-first", "1", "Completed",
+                        new JsonObject { ["kind"] = "Failed", ["observations"] = null }));
                 JsonObject first = Occurrence("first-run", name, "profile-human", "Failed", "1",
-                    "exec-first", "act-first", new JsonArray(WriteExportAndRead(work, "first-overview.json",
-                        FootageOverview("exec-first", "act-first", name, uncovered))));
+                    "exec-first", "act-first", new JsonArray(
+                        WriteExportAndRead(work, "first-rows.json", rows),
+                        WriteExportAndRead(work, "first-overview.json",
+                            FootageOverview("exec-first", "act-first", name, "Complete", uncovered))));
                 first["assertion"]["failures"] = new JsonArray(new JsonObject
                 {
                     ["code"] = "ExpectedValue",
-                    ["rowSequence"] = null,
+                    ["rowSequence"] = "1",
                     ["expected"] = "Requested change",
                     ["actual"] = "Change unavailable"
                 });
@@ -408,7 +413,7 @@ namespace Mega.Tests.ProductGoals
                 });
                 JsonObject second = Occurrence("second-run", name, "profile-human", "Failed", "1",
                     "exec-second", "act-second", new JsonArray(WriteExportAndRead(work, "second-overview.json",
-                        FootageOverview("exec-second", "act-second", name, null))));
+                        FootageOverview("exec-second", "act-second", name, "Missing", null))));
                 JsonObject passed = Occurrence("healthy-run", "A healthy case", "profile-human", "Passed", "1",
                     "exec-healthy", "act-healthy", new JsonArray());
                 JsonObject unknown = Occurrence("unknown-run", "M runner interrupted", "profile-human", "Unknown", "1",
@@ -440,9 +445,19 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("<strong>Expected</strong> Requested change", firstPage);
                 Assert.Contains("<strong>Observed</strong> Change unavailable", firstPage);
                 Assert.Contains("Diagnostic &lt;result&gt;: Unavailable", firstPage);
-                Assert.Contains(uncovered, firstPage);
+                Assert.Contains("Failure video (ContinuedFailure): " + uncovered, firstPage);
+                using (JsonDocument facts = ReadJsonDocument(Path.Combine(run, "facts.json")))
+                {
+                    JsonElement occurrence = facts.RootElement.GetProperty("occurrences").EnumerateArray()
+                        .Single(item => item.GetProperty("occurrenceId").GetString() == "first-run");
+                    string rowId = "row-" + Assert.Single(occurrence.GetProperty("http").GetProperty("commands")
+                        .EnumerateArray()).GetProperty("key").GetString();
+                    Assert.Contains("href=\"#" + rowId + "\">Exact recorded row</a>", firstPage);
+                    Assert.Contains("id=\"" + rowId + "\">Row 1</h3>", firstPage);
+                }
                 string secondPage = File.ReadAllText(Path.Combine(run, "occurrences", "second-run", "index.html"));
-                Assert.Contains("No requested footage coverage statement was recorded.", secondPage);
+                Assert.Contains("recorded standing Missing. No requested footage coverage statement was recorded.",
+                    secondPage);
                 string unknownPage = File.ReadAllText(Path.Combine(run, "occurrences", "unknown-run", "index.html"));
                 const string unknownOutcome = "Overall assertion outcome remains unknown.";
                 Assert.Contains(unknownOutcome, unknownPage);
@@ -453,7 +468,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        private static JsonObject FootageOverview(string executionId, string activationId, string testName, string reason)
+        private static JsonObject FootageOverview(string executionId, string activationId, string testName,
+            string standing, string reason)
         {
             JsonObject envelope = CommandRowsEnvelope(executionId, activationId);
             envelope["view"] = "overview";
@@ -472,11 +488,11 @@ namespace Mega.Tests.ProductGoals
                     },
                     ["completeness"] = new JsonObject
                     {
-                        ["completeness"] = "Complete",
+                        ["completeness"] = standing == "Complete" ? "Complete" : "Degraded",
                         ["items"] = new JsonArray(new JsonObject
                         {
                             ["source"] = "FailureVideo", ["triggerClass"] = "ContinuedFailure",
-                            ["standing"] = "Complete", ["reason"] = reason
+                            ["standing"] = standing, ["reason"] = reason
                         })
                     }
                 }

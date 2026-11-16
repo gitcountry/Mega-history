@@ -796,7 +796,10 @@ function Render($Model,[string]$Root) {
   $coverage=(Readiness-Standing $occurrence)['coverageLimits']
   foreach($item in $coverage){
    if($item['source'] -cne 'FailureVideo'){continue}
-   [void]$body.Append('<p>Failure video ('+(Html $item['triggerClass'])+'): '+(Html $item['standing'])+'. ')
+   [void]$body.Append('<p>Failure video ('+(Html $item['triggerClass'])+'): ')
+   if($item['standing'] -cne 'Complete'){
+    [void]$body.Append('recorded standing '+(Html $item['standing'])+'. ')
+   }
    if($item['reason']){[void]$body.Append((Html $item['reason']))}
    else{[void]$body.Append('No requested footage coverage statement was recorded.')}
    [void]$body.Append('</p>')

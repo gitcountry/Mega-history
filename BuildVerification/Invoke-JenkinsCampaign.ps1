@@ -238,7 +238,8 @@ if($Course -eq 'LocalHttp'){
      if($item.source -cne 'FailureVideo'){continue}
      $reason=if($item.reason -is [string] -and -not [string]::IsNullOrWhiteSpace($item.reason)){$item.reason}
          else{'No requested footage coverage statement was recorded.'}
-     '<li>Failure video ('+(HtmlText $item.triggerClass)+'): '+(HtmlText $item.standing)+'. '+(HtmlText $reason)+'</li>'
+     $standing=if($item.standing -cne 'Complete'){'recorded standing '+(HtmlText $item.standing)+'. '}else{''}
+     '<li>Failure video ('+(HtmlText $item.triggerClass)+'): '+$standing+(HtmlText $reason)+'</li>'
     }
    )
   } catch {
