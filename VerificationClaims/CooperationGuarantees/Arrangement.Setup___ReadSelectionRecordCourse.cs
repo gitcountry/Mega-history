@@ -26,6 +26,7 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly List<IRecordControl> courses = new List<IRecordControl>();
         private readonly List<IReviewRetirement> retirements = new List<IReviewRetirement>();
         private readonly string owned;
+        private readonly string caseName;
         private readonly TimeProvider clock;
         private readonly string published;
         private bool retainOwnedInputs;
@@ -35,7 +36,11 @@ namespace Mega.Tests.CooperationGuarantees
         internal ReadSelectionRecordCourse(string caseName, TimeProvider clock = null)
         {
             this.clock = clock ?? TimeProvider.System;
-            this.owned = Path.Combine(Path.GetTempPath(), "mi31-coop-read", caseName + "-" + Token());
+            this.caseName = caseName;
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Keep the case name in diagnostics and use only the token for the owned directory.
+            //◇   Because:    The real recovery scratch filename has its own Windows path budget.
+            this.owned = Path.Combine(Path.GetTempPath(), "mi31-coop-read", Token());
             RootPath = Path.Combine(this.owned, "origin");
             Directory.CreateDirectory(RootPath);
             Root = new StorageRoot(RootPath);
@@ -57,6 +62,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             this.clock = owner.clock;
             this.owned = owner.owned;
+            this.caseName = owner.caseName;
             this.published = owner.published;
             this.ownsRoot = false;
             RootPath = owner.RootPath;
@@ -389,11 +395,11 @@ namespace Mega.Tests.CooperationGuarantees
             try { Cleanup(); }
             catch (Exception failure) { cleanup = failure; }
             if (primary != null && cleanup != null)
-                throw new AggregateException("read-selection assertion and cleanup failed; owned root retained at "
-                    + this.owned, primary, cleanup);
+                throw new AggregateException("read-selection assertion and cleanup failed for " + this.caseName
+                    + ". Owned root retained at " + this.owned, primary, cleanup);
             if (primary != null)
-                throw new InvalidOperationException("read-selection assertion failed; owned root retained at "
-                    + this.owned, primary);
+                throw new InvalidOperationException("read-selection assertion failed for " + this.caseName
+                    + ". Owned root retained at " + this.owned, primary);
             if (cleanup != null) throw cleanup;
         }
 

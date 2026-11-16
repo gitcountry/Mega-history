@@ -1004,7 +1004,8 @@ namespace Mega.Tests.CooperationGuarantees
                         new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
                 //◆ Invariant:    Exactly one completion was declined, it was this job's own Completed submission,
                 //◆               and the real record had already committed this job's artifact when it was declined.
-                Assert.Equal(1, gate.Withheld);
+                Assert.True(gate.Withheld == 1, "Expected one withheld completion, observed " + gate.Withheld
+                    + ". " + declined?.Reason);
                 Assert.True(gate.ArtifactCommitted,
                     "the real record must have committed this job's artifact before its completion was declined");
                 Assert.NotNull(gate.Declined);
