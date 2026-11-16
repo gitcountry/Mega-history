@@ -239,6 +239,44 @@ if($Course -eq 'LocalHttp'){
   if($lines.Count){$lines}
   elseif($VideoLinked){'<p>The archived overview lists no failure video item. Requested footage coverage is unestablished.</p>'}
  }
+ function GigaFailureCard {
+  try {
+   if(!$links.overview){return}
+   $overview=Get-Content -LiteralPath (Join-Path $runArchive $links.overview) -Raw -Encoding UTF8 | ConvertFrom-Json
+   if($overview.schema -cne 'mega.offline-review' -or $overview.schemaVersion -cne 2 -or
+      $overview.view -cne 'overview' -or $overview.answer.failureItems.status -cne 'Found'){return}
+   $failures=@($overview.answer.failureItems.items | Where-Object {$_.command})
+   if($failures.Count -ne 1 -or $overview.answer.failureItems.total -cne '1'){return}
+   $ref=$failures[0].command
+   foreach($file in (Get-ChildItem -LiteralPath $caseRoot.FullName -File -Filter 'review-rows-*.out')){
+    $page=Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+    if($page.schema -cne 'mega.offline-review' -or $page.schemaVersion -cne 2 -or $page.view -cne 'rows' -or
+       $page.request.binding.executionId -cne $ref.executionId -or $page.answer.status -cne 'Found'){continue}
+    foreach($event in $page.answer.timeline){
+     $row=$event.command
+     if($null -eq $row -or $row.stage -cne 'Completed' -or
+        $row.admission.reference.admissionId -cne $ref.admissionId -or
+        $row.admission.reference.sequence -cne $ref.sequence){continue}
+     $cells=@(foreach($detail in $row.result.observations.details){
+      foreach($cell in $detail.cells){
+       if($cell.matched -is [bool] -and !$cell.matched -and
+          $cell.protectedExpected -is [string] -and $cell.protectedObserved -is [string]){$cell}
+      }
+     })
+     if($cells.Count -ne 1){return}
+     $heading=if($row.admission.meaning.originalTarget -ceq "[data-testid='save-toast']" -and
+         $cells[0].protectedExpected -ceq 'Quick Entry saved'){'Quick Entry confirmation did not appear'}
+         else{'Expected result did not match'}
+     return [pscustomobject]@{
+      Heading=$heading; Expected=$cells[0].protectedExpected; Observed=$cells[0].protectedObserved
+     }
+    }
+   }
+  } catch {
+   # Keep the test's archived failure detail when the public row cannot be read.
+   return
+  }
+ }
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GIGA walking course '+(HtmlText $RunId)+'</title>'+
   '<link rel="stylesheet" href="mega-viewer.css"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
@@ -248,28 +286,32 @@ if($Course -eq 'LocalHttp'){
   'PASS' {'<strong>Passed</strong>'}
   default {throw 'unrecognized GIGA report verdict'}
  }
- [void]$html.Append('<p class="viewer-run"><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a>'+$outcome+'</p>')
- [void]$html.Append('<h1>GIGA walking course</h1>')
- if($failureMessage){
-  $summary=($failureMessage -split '\r?\n',2)[0].Trim()
-  if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+ $failure=if($receipt.verdict -ceq 'FAIL'){GigaFailureCard}
+ $heading=if($failure){$failure.Heading}else{'GIGA walking course'}
+ [void]$html.Append('<p class="viewer-run"><span>GIGA walking course &middot; <a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a></span>'+$outcome+'</p>')
+ [void]$html.Append('<h1>'+(HtmlText $heading)+'</h1>')
+ $summary=if($failureMessage){($failureMessage -split '\r?\n',2)[0].Trim()}else{''}
+ if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+ if($failure){
+  [void]$html.Append('<dl class="viewer-results"><div><dt>Expected</dt><dd>'+(HtmlText $failure.Expected)+
+   '</dd></div><div><dt>Observed</dt><dd>'+(HtmlText $failure.Observed)+'</dd></div></dl>')
+ }elseif($summary){
   [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
  }
  if($links.video){
   [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-offline-player.js'), (Join-Path $runArchive 'mega-offline-player.js'), $false)
-  [void]$html.Append('<section class="viewer-recording"><div class="viewer-media-heading"><h2>Failure video</h2><a class="viewer-video-link" href="'+(HtmlText $links.video)+'">Open video</a></div>')
+  [void]$html.Append('<section class="viewer-recording"><div class="viewer-media-heading"><h2>Failure video</h2><a class="viewer-video-link" href="'+(HtmlText $links.video)+'">Open video <span aria-hidden="true">&#8599;</span></a></div>')
   [void]$html.Append('<video class="viewer-media" hidden controls playsinline aria-label="Failure video"></video>')
-  if(!$links.still){[void]$html.Append('<div class="viewer-media viewer-recording-fallback"><p>Archived recording (MP4)</p></div>')}
-  [void]$html.Append('</section>')
+  [void]$html.Append('<div class="viewer-recording-fallback">')
+  if(!$links.still){[void]$html.Append('<div class="viewer-media"><p>Archived recording (MP4)</p></div>')}
+  [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p></div></section>')
  }
  if($links.still){
   [void]$html.Append('<figure class="viewer-media"><img src="'+(HtmlText $links.still)+'" alt="Archived still image"><figcaption><a href="'+(HtmlText $links.still)+'">Still image</a></figcaption></figure>')
  }
- if($links.video){
-  [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p>')
- }else{[void]$html.Append('<p>Failure video: not available</p>')}
+ if(!$links.video){[void]$html.Append('<p>Failure video: not available</p>')}
  foreach($line in (GigaFootageLines $links.overview ([bool]$links.video))){[void]$html.Append($line)}
- [void]$html.Append('<details><summary>Recorded steps and resources</summary><ul>')
+ [void]$html.Append('<details><summary>Recorded steps</summary><ul>')
  [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.
@@ -282,6 +324,7 @@ if($Course -eq 'LocalHttp'){
   [void]$html.Append('</ol></li>')
  }
  [void]$html.Append('</ul></details><details><summary>Technical details</summary>')
+ if($failure -and $summary){[void]$html.Append('<p>'+(HtmlText $summary)+'</p>')}
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Job '+(HtmlText $env:JOB_NAME)+' / run '+(HtmlText $RunId)+'<br>')
  [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$nativeExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
  if($links.video){
