@@ -109,7 +109,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Because:    The report can preserve each runner's evidence independently. Actual overlap needs the
         //◇               operator's live observation of the owned processes.
         [Fact]
-        public void FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention()
+        public void FourRunnersStartedTogether_OverTheSameChangingThenStillPage_EachRecordTheSameCourse()
         {
             var measured = new List<FrameSelection>();
             string summaryPath = null;

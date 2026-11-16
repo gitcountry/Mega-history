@@ -66,7 +66,7 @@ $Rows = @(
   # Fact is named apart in long-capture.
   @{ Set = 'timing'; Tag = 'P5b-successor'; Assembly = $PG; Timeout = 1500; Console = '437'; Classes = @('LiveSuccessorEncodingCompletionProductTest') }
   @{ Set = 'timing'; Tag = 'Q3-fourrunners'; Assembly = $PG; Timeout = 1800; Console = '437'
-     Fact = 'EvidenceCostComparisonProductTest.FourConcurrentRunners_OverTheSameChangingThenStillPage_RecordTheSameCourseUnderContention' }
+     Fact = 'EvidenceCostComparisonProductTest.FourRunnersStartedTogether_OverTheSameChangingThenStillPage_EachRecordTheSameCourse' }
   @{ Set = 'timing'; Tag = 'cost'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('EvidenceCostComparisonProductTest') }
   @{ Set = 'long-capture'; Tag = 'Q7-longcapture'; Assembly = $PG; Timeout = 3600; Console = '437'
      Fact = 'EvidenceCostComparisonProductTest.LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows' }
