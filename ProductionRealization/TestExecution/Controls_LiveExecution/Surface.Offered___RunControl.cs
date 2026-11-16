@@ -10,8 +10,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆               restart on another host.
         //◆ BoundInference:
         //◆   From:       PredecessorWriterBusy.
-        //◆   Warrants:   A writer holds the exact predecessor origin now, after that host was observed gone.
-        //◆   LeavesOpen: Whether a later answer will establish settlement.
+        //◆   Warrants:   A writer holds the exact predecessor origin now.
+        //◆   LeavesOpen: Whether that host is gone, and whether a later answer will establish settlement.
         //◆ Duty:
         //◆   When:       The predecessor refusal is PredecessorWriterBusy.
         //◆   Actor:      Activation caller.
