@@ -349,6 +349,11 @@ namespace Mega.Tests.ProductGoals
 
                 string dossierPath = Path.Combine(outDir, "run", "run-mp4-1", "occurrences", "occ-mp4", "index.html");
                 string dossierHtml = File.ReadAllText(dossierPath);
+                Assert.Contains("<html lang=\"en\">", dossierHtml);
+                Assert.Contains(">Failure video</a>", dossierHtml);
+                Assert.Contains("<summary>Technical details</summary>", dossierHtml);
+                Assert.True(dossierHtml.IndexOf(">Failure video</a>", StringComparison.Ordinal)
+                    < dossierHtml.IndexOf("<summary>Technical details</summary>", StringComparison.Ordinal));
                 Assert.Contains("SHA256 " + sha256, dossierHtml);
                 Assert.Contains(", " + length + " bytes.", dossierHtml);
                 Assert.Contains(

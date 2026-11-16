@@ -213,6 +213,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, video.Unknown);
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
                 Assert.Equal(EvidenceCompleteness.Complete, overall);
+                Assert.Null(video.Reason);
             });
 
             new ReadSelectionRecordCourse("causal-gap-only").Run(course =>
@@ -240,6 +241,27 @@ namespace Mega.Tests.CooperationGuarantees
                 CoverageItem video = BoundaryVideo(course, Cause, true, out EvidenceCompleteness overall);
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
                 Assert.Equal(EvidenceCompleteness.Complete, overall);
+            });
+        }
+
+        [Fact]
+        public void Reads_ReportsRequestedFootageShortageSeparatelyFromProducedVideo()
+        {
+            new ReadSelectionRecordCourse("footage-shortage").Run(course =>
+            {
+                var missing = ImmutableArray.Create(new MissingExtent(course.Observed(71000000L),
+                    course.Observed(71500000L), "no borrowable frame covers the lead-in"));
+
+                CoverageItem video = BoundaryVideo(course, Cause, false, out EvidenceCompleteness overall,
+                    missing: missing);
+
+                Assert.Equal(1, video.Expected);
+                Assert.Equal(1, video.Present);
+                Assert.Equal(0, video.Missing);
+                Assert.Equal(CoverageStanding.Complete, video.Standing);
+                Assert.Equal(EvidenceCompleteness.Complete, overall);
+                Assert.Equal("Requested footage incomplete (1 of 1 produced windows with recorded uncovered intervals).",
+                    video.Reason);
             });
         }
 
@@ -392,7 +414,8 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         private static CoverageItem BoundaryVideo(ReadSelectionRecordCourse course, string windowReference,
-            bool retryTheWindow, out EvidenceCompleteness overall, bool hasFootage = true)
+            bool retryTheWindow, out EvidenceCompleteness overall, bool hasFootage = true,
+            ImmutableArray<MissingExtent>? missing = null)
         {
             ExecutionFactsOffer facts = course.Records();
             RecordOpenAnswer opened = course.Open(facts);
@@ -404,7 +427,8 @@ namespace Mega.Tests.CooperationGuarantees
             Committed("lifecycle " + Cause, facts.Commands.RecordLifecycle(course.BoundaryCause(Cause), null,
                 course.Cut(), CancellationToken.None));
 
-            WindowFact window = course.BoundaryWindow(BoundaryWindowId, TriggerClass.ExecutionTimeout, windowReference, hasFootage);
+            WindowFact window = course.BoundaryWindow(BoundaryWindowId, TriggerClass.ExecutionTimeout,
+                windowReference, hasFootage, missing);
             Committed("window", facts.Capture.RecordWindow(window, course.Cut(), CancellationToken.None));
             if (retryTheWindow)
                 Converged("window retry", facts.Capture.RecordWindow(window, course.Cut(), CancellationToken.None));
