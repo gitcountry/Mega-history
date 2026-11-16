@@ -450,7 +450,10 @@ $runnerVersionEarly = Split-Path $RunnerPackage -Leaf
 $nupkgEarly = Join-Path $RunnerPackage "fitsharp.$runnerVersionEarly.nupkg"
 if (-not (Test-Path -LiteralPath $nupkgEarly)) { Fail "no $nupkgEarly" }
 $wantSha512 = (Get-Content -LiteralPath ($nupkgEarly + '.sha512') -Raw).Trim()
-$haveSha512 = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash([IO.File]::ReadAllBytes($nupkgEarly)))
+$runnerArchiveBytes = [IO.File]::ReadAllBytes($nupkgEarly)
+$sha512 = [Security.Cryptography.SHA512]::Create()
+try { $haveSha512 = [Convert]::ToBase64String($sha512.ComputeHash($runnerArchiveBytes)) }
+finally { $sha512.Dispose() }
 if ($wantSha512 -ne $haveSha512) { Fail "$nupkgEarly does not hash to the SHA-512 its own .sha512 records; nothing was staged" }
 
 if ($EncoderEvidence) {
@@ -477,11 +480,37 @@ foreach ($e in $entries) {
 $runnerLib = Join-Path $RunnerPackage ('lib\' + $RunnerVariant)
 if (-not (Test-Path -LiteralPath (Join-Path $runnerLib 'Runner.exe'))) { Fail "no Runner.exe in $runnerLib" }
 $runnerCopied = Copy-Whole $runnerLib (Join-Path $StageRoot 'runner')
-$runnerVersion = Split-Path $RunnerPackage -Leaf
+# Bind the bytes actually copied to the same package snapshot whose SHA-512 was checked above.
+Add-Type -AssemblyName System.IO.Compression
+$prefix = "lib/$RunnerVariant/"
+$packageFiles = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+$packageStream = [IO.MemoryStream]::new($runnerArchiveBytes, $false)
+$sha256 = [Security.Cryptography.SHA256]::Create()
+try {
+  $runnerArchiveSha256 = [BitConverter]::ToString($sha256.ComputeHash($runnerArchiveBytes)).Replace('-', '').ToLowerInvariant()
+  $archive = [IO.Compression.ZipArchive]::new($packageStream)
+  try {
+    foreach ($entry in $archive.Entries) {
+      if (-not $entry.Name -or -not $entry.FullName.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
+      $relative = $entry.FullName.Substring($prefix.Length)
+      if ($packageFiles.ContainsKey($relative)) { Fail "duplicate FitSharp package entry: $($entry.FullName)" }
+      $member = $entry.Open()
+      try { $packageFiles.Add($relative, [BitConverter]::ToString($sha256.ComputeHash($member)).Replace('-', '').ToLowerInvariant()) }
+      finally { $member.Dispose() }
+    }
+  } finally { $archive.Dispose() }
+} finally { $sha256.Dispose(); $packageStream.Dispose() }
+if ($runnerCopied.Count -ne $packageFiles.Count) { Fail "staged FitSharp $RunnerVariant members differ from the package" }
+foreach ($file in $runnerCopied) {
+  $relative = $file.Path.Replace('\', '/')
+  if (-not $packageFiles.ContainsKey($relative) -or $file.Sha256 -cne $packageFiles[$relative]) {
+    Fail "staged FitSharp file does not match the package: $relative"
+  }
+}
 $runner = [pscustomobject]@{
-  name = 'runner'; stageName = 'runner'; package = 'fitsharp'; version = $runnerVersion; variant = $RunnerVariant; sourceFolder = $runnerLib
-  nupkgSha512 = (Get-Content -LiteralPath (Join-Path $RunnerPackage "fitsharp.$runnerVersion.nupkg.sha512") -Raw).Trim()
-  nupkgSha256 = (Get-Sha (Join-Path $RunnerPackage "fitsharp.$runnerVersion.nupkg"))
+  name = 'runner'; stageName = 'runner'; package = 'fitsharp'; version = $runnerVersionEarly; variant = $RunnerVariant; sourceFolder = $runnerLib
+  nupkgSha512 = $wantSha512
+  nupkgSha256 = $runnerArchiveSha256
   files = $runnerCopied
 }
 # dependency inventory from the build's own manifests
