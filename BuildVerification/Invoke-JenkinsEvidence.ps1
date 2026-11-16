@@ -765,7 +765,11 @@ function Render($Model,[string]$Root) {
   }
   [void]$body.Append('<h2>Evidence</h2><ul>')
   foreach($item in $occurrence['evidence']){
-   $label=if($item['role'] -ceq 'VideoOutput'){'Failure video'}else{'Verification still'}
+   $label=switch -CaseSensitive ($item['role']){
+    'VideoOutput' {'Failure video'}
+    'AdmittedStill' {'Verification still'}
+    default {Html $item['role']}
+   }
    if($item['status'] -ceq 'Available'){
     [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+$label+'</a>')
     if($item['role'] -ceq 'VideoOutput'){
@@ -779,7 +783,7 @@ function Render($Model,[string]$Root) {
   $coverage=(Readiness-Standing $occurrence)['coverageLimits']
   foreach($item in $coverage){
    if($item['source'] -cne 'FailureVideo'){continue}
-   [void]$body.Append('<p>Video production ('+(Html $item['triggerClass'])+'): '+(Html $item['standing'])+'. ')
+   [void]$body.Append('<p>Failure video ('+(Html $item['triggerClass'])+'): '+(Html $item['standing'])+'. ')
    if($item['reason']){[void]$body.Append((Html $item['reason']))}
    else{[void]$body.Append('No requested footage coverage statement was recorded.')}
    [void]$body.Append('</p>')
@@ -809,14 +813,14 @@ function Render($Model,[string]$Root) {
   Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
  }
  [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed</p>')
- $testOrder=@($groups.Keys|Sort-Object @{Expression={if($failedGroups.Contains($_)){0}else{1}}},@{Expression={Display-Text $groups[$_][0]['testName']}})
+ $testOrder=@($groups.Keys|Sort-Object @{Expression={if($failedGroups.Contains($_)){0}else{1}}},@{Expression={Display-Text $groups[$_][0]['testName']}},@{Expression={$_}})
  foreach($key in $testOrder){
   $group=$groups[$key];$testName=Display-Text $group[0]['testName'];$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
   $body=[Text.StringBuilder]::new();[void]$body.Append((Page-Start $testName))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p><h2>Attempts</h2><ul>')
   [void]$index.Append('<h2><a href="'+$relative+'">'+(Html $testName)+'</a></h2><ul>')
   foreach($occurrence in $group){
-   $label=(Html $occurrence['assertion']['status'])+' &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])
+   $label=(Html $occurrence['assertion']['status'])+' &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+' &middot; Result '+(Html $occurrence['occurrenceId'])
    [void]$index.Append('<li><a href="'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
    [void]$body.Append('<li><a href="../../'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
   }

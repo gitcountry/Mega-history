@@ -381,6 +381,91 @@ namespace Mega.Tests.ProductGoals
         }
 
 
+        [Fact]
+        public void Report_LeadsWithFailedTestsAndDistinguishesTheirEvidenceAndAttempts()
+        {
+            RunInOwnedWork(work =>
+            {
+                const string name = "Z change <&>";
+                const string uncovered = "Requested footage incomplete (1 of 1 produced windows).";
+                JsonObject first = Occurrence("first-run", name, "profile-human", "Failed", "1",
+                    "exec-first", "act-first", new JsonArray(WriteExportAndRead(work, "first-overview.json",
+                        FootageOverview("exec-first", "act-first", name, uncovered))));
+                first["assertion"]["failures"] = new JsonArray(new JsonObject
+                {
+                    ["code"] = "ExpectedValue",
+                    ["rowSequence"] = null,
+                    ["expected"] = "Requested change",
+                    ["actual"] = "Change unavailable"
+                });
+                first["evidence"] = new JsonArray(new JsonObject
+                {
+                    ["role"] = "Diagnostic <result>",
+                    ["status"] = "Unavailable",
+                    ["readIndex"] = null,
+                    ["path"] = null,
+                    ["reason"] = "The archive has no matching artifact."
+                });
+                JsonObject second = Occurrence("second-run", name, "profile-human", "Failed", "1",
+                    "exec-second", "act-second", new JsonArray(WriteExportAndRead(work, "second-overview.json",
+                        FootageOverview("exec-second", "act-second", name, null))));
+                JsonObject passed = Occurrence("healthy-run", "A healthy case", "profile-human", "Passed", "1",
+                    "exec-healthy", "act-healthy", new JsonArray());
+                string manifest = Path.Combine(work, "human-manifest.json");
+                WriteJson(manifest, Manifest(FullContext("run-human", "7", "job-human"), passed, first, second));
+                string output = Directory.CreateDirectory(Path.Combine(work, "human-out")).FullName;
+                RunReportExpectSuccess(manifest, output, work);
+
+                string run = Path.Combine(output, "run", "run-human");
+                string index = File.ReadAllText(Path.Combine(run, "index.html"));
+                Assert.Contains("job-human #7", index);
+                Assert.Contains("3 attempts &middot; 2 failed", index);
+                Assert.Contains("Z change &lt;&amp;&gt;", index);
+                Assert.True(index.IndexOf("Z change", StringComparison.Ordinal)
+                    < index.IndexOf("A healthy case", StringComparison.Ordinal));
+                Assert.Contains("Attempt attempt-1 &middot; Result first-run</a>", index);
+                Assert.Contains("Attempt attempt-1 &middot; Result second-run</a>", index);
+                string firstPage = File.ReadAllText(Path.Combine(run, "occurrences", "first-run", "index.html"));
+                Assert.Contains("<strong>Expected</strong> Requested change", firstPage);
+                Assert.Contains("<strong>Observed</strong> Change unavailable", firstPage);
+                Assert.Contains("Diagnostic &lt;result&gt;: Unavailable", firstPage);
+                Assert.Contains(uncovered, firstPage);
+                string secondPage = File.ReadAllText(Path.Combine(run, "occurrences", "second-run", "index.html"));
+                Assert.Contains("No requested footage coverage statement was recorded.", secondPage);
+            });
+        }
+
+        private static JsonObject FootageOverview(string executionId, string activationId, string testName, string reason)
+        {
+            JsonObject envelope = CommandRowsEnvelope(executionId, activationId);
+            envelope["view"] = "overview";
+            envelope["answer"] = new JsonObject
+            {
+                ["final"] = true,
+                ["overview"] = new JsonObject
+                {
+                    ["activation"] = new JsonObject
+                    {
+                        ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                        ["externalReferences"] = new JsonObject
+                        {
+                            ["run"] = "ext-run-1", ["test"] = testName, ["attempt"] = "ext-attempt-1"
+                        }
+                    },
+                    ["completeness"] = new JsonObject
+                    {
+                        ["completeness"] = "Complete",
+                        ["items"] = new JsonArray(new JsonObject
+                        {
+                            ["source"] = "FailureVideo", ["triggerClass"] = "ContinuedFailure",
+                            ["standing"] = "Complete", ["reason"] = reason
+                        })
+                    }
+                }
+            };
+            return envelope;
+        }
+
         //◇ CiteReliedOnFact:
         //◇   Source:     ReviewRetrieval.Series.
         //◇   Fact:       The literals match its two paged, non-stalled reason texts.
