@@ -887,9 +887,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             EvidenceObligation optional = Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional,
                 TriggerClass.BlockingFailure);
             WindowCoverage sharedOutput = new WindowCoverage("w-covered", Ref("c1"), optional,
-                5, At(1), At(3), ImmutableArray.Create("job-ok"), missing: ImmutableArray<MissingExtent>.Empty);
+                5, At(1), At(3), ImmutableArray.Create("job-ok"), null, ImmutableArray<MissingExtent>.Empty);
             WindowCoverage uncovered = new WindowCoverage("w-uncovered", Ref("c2"), optional,
-                5, At(1), At(3), ImmutableArray.Create("job-ok"), missing:
+                5, At(1), At(3), ImmutableArray.Create("job-ok"), null,
                 ImmutableArray.Create(new MissingExtent(At(1), At(2), "uncovered lead-in")));
             CoverageItem optionalVideo = Find(_subject.Assess(Facts(Policy(optional),
                 windows: ImmutableArray.Create(sharedOutput, uncovered), jobProgress: ImmutableArray.Create(okJob),

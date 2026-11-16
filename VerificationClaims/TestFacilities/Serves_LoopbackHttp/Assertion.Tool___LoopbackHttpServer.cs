@@ -125,7 +125,11 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                     int read;
                     while ((read = stream.Read(buffer, 0, buffer.Length)) > 0) response.Write(buffer, 0, read);
                 }
-                catch (IOException) { }
+                catch (IOException failure) when (failure.InnerException is SocketException socket
+                    && socket.SocketErrorCode == SocketError.ConnectionReset)
+                {
+                    //◆ Invariant:    A peer reset ends the exchange. A client read timeout fails the test.
+                }
                 return Encoding.UTF8.GetString(response.ToArray());
             }
         }

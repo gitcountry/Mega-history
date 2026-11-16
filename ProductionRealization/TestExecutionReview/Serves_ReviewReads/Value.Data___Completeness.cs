@@ -57,8 +57,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             ObservationTime from,
             ObservationTime to,
             ImmutableArray<string> jobIds,
-            string lifecycleFactIdentity = null,
-            ImmutableArray<MissingExtent> missing = default)
+            string lifecycleFactIdentity = null)
+            : this(windowId, command, obligation, selectedFrames, from, to, jobIds, lifecycleFactIdentity,
+                default(ImmutableArray<MissingExtent>))
+        {
+        }
+
+        public WindowCoverage(
+            string windowId,
+            CommandReference command,
+            EvidenceObligation obligation,
+            long? selectedFrames,
+            ObservationTime from,
+            ObservationTime to,
+            ImmutableArray<string> jobIds,
+            string lifecycleFactIdentity,
+            ImmutableArray<MissingExtent> missing)
         {
             WindowId = windowId;
             Command = command;
