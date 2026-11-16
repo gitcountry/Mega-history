@@ -227,6 +227,27 @@ if($Course -eq 'LocalHttp'){
   }
   '<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a>'+$note+'</li>'
  }
+ function GigaFootageLines([string]$Relative,[bool]$VideoLinked){
+  try {
+   $overview=Get-Content -LiteralPath (Join-Path $runArchive $Relative) -Raw -Encoding UTF8 | ConvertFrom-Json
+   if($overview.schema -cne 'mega.offline-review' -or $overview.schemaVersion -cne 2 -or
+      $overview.view -cne 'overview' -or $overview.answer.status -cne 'Found' -or
+      $overview.answer.overview.completeness.items -isnot [array]){throw 'No recognized Review overview'}
+   $lines=@(
+    foreach($item in $overview.answer.overview.completeness.items){
+     if($item.source -cne 'FailureVideo'){continue}
+     $reason=if($item.reason -is [string] -and -not [string]::IsNullOrWhiteSpace($item.reason)){$item.reason}
+         else{'No requested footage coverage statement was recorded.'}
+     '<li>Failure video ('+(HtmlText $item.triggerClass)+'): '+(HtmlText $item.standing)+'. '+(HtmlText $reason)+'</li>'
+    }
+   )
+  } catch {
+   if($VideoLinked){'<li>The archived overview could not be read for a coverage statement.</li>'}
+   return
+  }
+  if($lines.Count){$lines}
+  elseif($VideoLinked){'<li>The archived overview lists no failure video item. Requested footage coverage is unestablished.</li>'}
+ }
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
@@ -239,6 +260,7 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append('<h2>Evidence</h2><ul>')
  $videoAbsolute=$null;if($links.video){$videoAbsolute=Join-Path $caseRoot.FullName 'soft-failure-video.mp4'}
  [void]$html.Append((VideoEvidenceLine 'Failure video' $links.video $videoAbsolute))
+ foreach($line in (GigaFootageLines $links.overview ([bool]$links.video))){[void]$html.Append($line)}
  [void]$html.Append((EvidenceLine 'Still image' $links.still))
  [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
