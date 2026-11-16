@@ -61,7 +61,8 @@ read implicitly; the producer supplies the actual bounded public read pages.
   available even when no comparable numeric observation exists.
 
 For a human, append `artifact/mega-index.html` to a normal build URL. The linked
-run page shows the build and the test attempts, with failing tests first. Open
+run page shows the build and the test attempts. Tests with failures come first,
+then tests with unknown outcomes, then tests with only passing attempts. Open
 an exact attempt to see what failed and the linked video, still or recorded row.
 Availability and requested footage coverage describe different facts. Missing
 coverage text in an older archive leaves coverage unestablished. Technical

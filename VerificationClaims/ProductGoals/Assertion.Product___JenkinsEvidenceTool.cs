@@ -388,13 +388,18 @@ namespace Mega.Tests.ProductGoals
             {
                 const string name = "Z change <&>";
                 const string uncovered = "Requested footage incomplete (1 of 1 produced windows).";
+                JsonObject rows = CommandRowsEnvelope("exec-first", "act-first",
+                    CommandPhase("exec-first", "admission-first", "1", "Completed",
+                        new JsonObject { ["kind"] = "Failed", ["observations"] = null }));
                 JsonObject first = Occurrence("first-run", name, "profile-human", "Failed", "1",
-                    "exec-first", "act-first", new JsonArray(WriteExportAndRead(work, "first-overview.json",
-                        FootageOverview("exec-first", "act-first", name, uncovered))));
+                    "exec-first", "act-first", new JsonArray(
+                        WriteExportAndRead(work, "first-rows.json", rows),
+                        WriteExportAndRead(work, "first-overview.json",
+                            FootageOverview("exec-first", "act-first", name, "Complete", uncovered))));
                 first["assertion"]["failures"] = new JsonArray(new JsonObject
                 {
                     ["code"] = "ExpectedValue",
-                    ["rowSequence"] = null,
+                    ["rowSequence"] = "1",
                     ["expected"] = "Requested change",
                     ["actual"] = "Change unavailable"
                 });
@@ -408,34 +413,63 @@ namespace Mega.Tests.ProductGoals
                 });
                 JsonObject second = Occurrence("second-run", name, "profile-human", "Failed", "1",
                     "exec-second", "act-second", new JsonArray(WriteExportAndRead(work, "second-overview.json",
-                        FootageOverview("exec-second", "act-second", name, null))));
+                        FootageOverview("exec-second", "act-second", name, "Missing", null))));
                 JsonObject passed = Occurrence("healthy-run", "A healthy case", "profile-human", "Passed", "1",
                     "exec-healthy", "act-healthy", new JsonArray());
+                JsonObject unknown = Occurrence("unknown-run", "M runner interrupted", "profile-human", "Unknown", "1",
+                    null, null, new JsonArray());
+                unknown["fitSharp"] = new JsonObject { ["exitKnown"] = false, ["exitCode"] = null };
+                unknown["assertion"]["failures"] = new JsonArray(new JsonObject
+                {
+                    ["code"] = "EarlierAssertion",
+                    ["rowSequence"] = null,
+                    ["expected"] = "Matching value",
+                    ["actual"] = "Observed earlier"
+                });
                 string manifest = Path.Combine(work, "human-manifest.json");
-                WriteJson(manifest, Manifest(FullContext("run-human", "7", "job-human"), passed, first, second));
+                WriteJson(manifest, Manifest(FullContext("run-human", "7", "job-human"), passed, first, unknown, second));
                 string output = Directory.CreateDirectory(Path.Combine(work, "human-out")).FullName;
                 RunReportExpectSuccess(manifest, output, work);
 
                 string run = Path.Combine(output, "run", "run-human");
                 string index = File.ReadAllText(Path.Combine(run, "index.html"));
                 Assert.Contains("job-human #7", index);
-                Assert.Contains("3 attempts &middot; 2 failed", index);
-                Assert.Contains("Z change &lt;&amp;&gt;", index);
-                Assert.True(index.IndexOf("Z change", StringComparison.Ordinal)
-                    < index.IndexOf("A healthy case", StringComparison.Ordinal));
+                Assert.Contains("4 attempts &middot; 2 failed &middot; 1 unknown", index);
+                int failedAt = index.IndexOf(">Z change &lt;&amp;&gt;</a></h2>", StringComparison.Ordinal);
+                int unknownAt = index.IndexOf(">M runner interrupted</a></h2>", StringComparison.Ordinal);
+                int passedAt = index.IndexOf(">A healthy case</a></h2>", StringComparison.Ordinal);
+                Assert.True(failedAt >= 0 && failedAt < unknownAt && unknownAt < passedAt);
                 Assert.Contains("Attempt attempt-1 &middot; Result first-run</a>", index);
                 Assert.Contains("Attempt attempt-1 &middot; Result second-run</a>", index);
                 string firstPage = File.ReadAllText(Path.Combine(run, "occurrences", "first-run", "index.html"));
                 Assert.Contains("<strong>Expected</strong> Requested change", firstPage);
                 Assert.Contains("<strong>Observed</strong> Change unavailable", firstPage);
                 Assert.Contains("Diagnostic &lt;result&gt;: Unavailable", firstPage);
-                Assert.Contains(uncovered, firstPage);
+                Assert.Contains("Failure video (ContinuedFailure): " + uncovered, firstPage);
+                using (JsonDocument facts = ReadJsonDocument(Path.Combine(run, "facts.json")))
+                {
+                    JsonElement occurrence = facts.RootElement.GetProperty("occurrences").EnumerateArray()
+                        .Single(item => item.GetProperty("occurrenceId").GetString() == "first-run");
+                    string rowId = "row-" + Assert.Single(occurrence.GetProperty("http").GetProperty("commands")
+                        .EnumerateArray()).GetProperty("key").GetString();
+                    Assert.Contains("href=\"#" + rowId + "\">Exact recorded row</a>", firstPage);
+                    Assert.Contains("id=\"" + rowId + "\">Row 1</h3>", firstPage);
+                }
                 string secondPage = File.ReadAllText(Path.Combine(run, "occurrences", "second-run", "index.html"));
-                Assert.Contains("No requested footage coverage statement was recorded.", secondPage);
+                Assert.Contains("recorded standing Missing. No requested footage coverage statement was recorded.",
+                    secondPage);
+                string unknownPage = File.ReadAllText(Path.Combine(run, "occurrences", "unknown-run", "index.html"));
+                const string unknownOutcome = "Overall assertion outcome remains unknown.";
+                Assert.Contains(unknownOutcome, unknownPage);
+                Assert.Contains("<h2>Recorded failures</h2>", unknownPage);
+                Assert.Contains("<strong>Observed</strong> Observed earlier", unknownPage);
+                string passedPage = File.ReadAllText(Path.Combine(run, "occurrences", "healthy-run", "index.html"));
+                Assert.DoesNotContain(unknownOutcome, passedPage);
             });
         }
 
-        private static JsonObject FootageOverview(string executionId, string activationId, string testName, string reason)
+        private static JsonObject FootageOverview(string executionId, string activationId, string testName,
+            string standing, string reason)
         {
             JsonObject envelope = CommandRowsEnvelope(executionId, activationId);
             envelope["view"] = "overview";
@@ -454,11 +488,11 @@ namespace Mega.Tests.ProductGoals
                     },
                     ["completeness"] = new JsonObject
                     {
-                        ["completeness"] = "Complete",
+                        ["completeness"] = standing == "Complete" ? "Complete" : "Degraded",
                         ["items"] = new JsonArray(new JsonObject
                         {
                             ["source"] = "FailureVideo", ["triggerClass"] = "ContinuedFailure",
-                            ["standing"] = "Complete", ["reason"] = reason
+                            ["standing"] = standing, ["reason"] = reason
                         })
                     }
                 }
