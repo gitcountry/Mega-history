@@ -1,4 +1,4 @@
-//◆ Scope: Checks the real driver nonce barrier and independently confirmed owned cleanup.
+//◆ Scope: Checks the real driver nonce barrier and confirmed unforced runner cleanup.
 using System;
 using System.Globalization;
 using System.IO;
@@ -47,10 +47,9 @@ namespace Mega.Tests.ProductGoals
             SlimRun stop = refused.Run(StockRunnerCase.Step("await-marker", other, expected, Bound()));
 
             //◆ Scope:
-            //◆   Covers:     Wrong or missing nonce times out with its exact path, bound and read text, while the
-            //◆               driver itself completes and cleanup is independently confirmed.
-            //◆   Excludes:   Healthy product progress or a platform guarantee about whether the runner exits normally
-            //◆               or needs confirmed Job retirement.
+            //◆   Covers:     The wrong nonce times out with its exact path, bound and read text. The idle runner
+            //◆               exits normally and its owned Job drains without forced cleanup.
+            //◆   Excludes:   Product progress or cleanup with a Slim reply outstanding.
             Assert.Equal(FixtureEntryChild.Completed, stop.Launch.ExitCode);
             Assert.Equal(NoAnswers, stop.Answers.Length);
             string[] timeout = Reported(stop, "await-marker timeout");
@@ -60,7 +59,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(published, ChildText.Decode(timeout[4]));
             Assert.True(stop.Transport != null && stop.Transport.Contains("await-marker"), stop.Describe());
             Assert.True(!stop.Launch.TimedOut && stop.Launch.Unestablished == null && stop.Launch.CleanupConfirmed, stop.Describe());
-            Assert.True(stop.RunnerExit == "0" || stop.Launch.ForcedCleanup, stop.Describe());
+            Assert.True(stop.RunnerExit == "0" && stop.Drained && !stop.Launch.ForcedCleanup, stop.Describe());
         }
 
         private static string Bound()
