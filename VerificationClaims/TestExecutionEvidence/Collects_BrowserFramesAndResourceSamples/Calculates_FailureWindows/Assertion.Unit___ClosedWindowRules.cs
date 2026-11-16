@@ -75,6 +75,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void OnStart_ShortensOnlyLeadInAndRetainsTheAbsoluteProtectionEnd()
+        {
+            const long Second = TimeSpan.TicksPerSecond;
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90));
+            ObservationTime start = Time("proc-1", 20 * Second);
+            IWindowRules bounds = Bounds();
+
+            Assert.Equal(10 * Second, bounds.OnStart(terms, start, Time("proc-1", 9 * Second)).From.ReceiptTick);
+            Assert.Equal(10 * Second, bounds.OnStart(terms, start, Time("proc-2", 19 * Second)).From.ReceiptTick);
+
+            ProtectionSpec early = bounds.OnStart(terms, start, Time("proc-1", 18 * Second));
+            Assert.Equal(18 * Second, early.From.ReceiptTick);
+            Assert.Equal(TimeSpan.FromSeconds(92), early.Cap);
+            Assert.Equal(110 * Second, early.From.ReceiptTick + early.Cap.Ticks);
+
+            ProtectionSpec noPriorActivity = bounds.OnStart(terms, start, start);
+            Assert.Equal(start.ReceiptTick, noPriorActivity.From.ReceiptTick);
+            Assert.Equal(TimeSpan.FromSeconds(90), noPriorActivity.Cap);
+            Assert.Equal(start.ReceiptTick,
+                bounds.OnStart(terms, start, Time("proc-1", 21 * Second)).From.ReceiptTick);
+        }
+
+        [Fact]
         public void OnEnd_PreservesFailureTailWhenObservationFollowsTheLineTimeout()
         {
             var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1500));

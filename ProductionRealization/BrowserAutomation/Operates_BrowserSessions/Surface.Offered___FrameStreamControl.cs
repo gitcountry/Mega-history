@@ -1,5 +1,7 @@
 //◆ Scope: Deliver bounded browser frames to the capture sink supplied by its owner.
 using System.Threading;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
@@ -26,6 +28,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   Actor:      Capture
         //◆   Do:         Wait for actual retirement before fixing terminal window and still membership.
         long ReadAdmitted(Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding binding);
+
+        //◆ BoundInference:
+        //◆   From:       True for the exact active binding.
+        //◆   Warrants:   The earliest comparable frame or loss point known so far. Null means no such activity
+        //◆               has reached ingress. False leaves the beginning unestablished.
+        bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first);
 
         //◆ RetireFrames [REQ-027, REQ-047]
         //◆ Precondition:
