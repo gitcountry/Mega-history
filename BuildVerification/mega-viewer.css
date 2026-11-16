@@ -23,6 +23,7 @@ body { margin: 0; }
   --quiet: #394451;
   --bar: linear-gradient(90deg, #b9c4d7, #98a5bd 32%, #8691ac);
   --bar-ink: #101c2a;
+  --logo-contrast: #f2f4f8;
   --shine: #f7f8fb;
   --shadow: #5d6777;
   --rule: #828a96;
@@ -46,6 +47,7 @@ body { margin: 0; }
   --quiet: #c4c9d3;
   --bar: linear-gradient(90deg, #363d42, #363d44 58%, #333941);
   --bar-ink: #f2f4f8;
+  --logo-contrast: #101c2a;
   --shine: #bfc5cd;
   --shadow: #101318;
   --rule: #77808b;
@@ -93,7 +95,7 @@ body { margin: 0; }
   block-size: .7rem;
   margin: 0 .9rem .9rem 0;
   background: currentColor;
-  box-shadow: .9rem 0 currentColor, 0 .9rem currentColor, .9rem .9rem currentColor;
+  box-shadow: .9rem 0 currentColor, 0 .9rem currentColor, .9rem .9rem var(--logo-contrast);
 }
 
 .viewer-theme:focus-visible + .viewer-shell .viewer-logo,

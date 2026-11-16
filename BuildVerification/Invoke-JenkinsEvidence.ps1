@@ -715,7 +715,7 @@ function Report([switch]$InspectOnly) {
  $front=[ordered]@{schema='mega.jenkins-evidence.front';schemaVersion=1;context=$canonical['context'];factsPath=($runRelative+'/facts.json');factsSha256=(Sha $factsPath);indexPath=($runRelative+'/index.html')}
  Write-New (Join-Path $out 'mega-run.json') ((Json-Text $front)+"`n")
  $build=Build-Label $canonical['context']
- Write-New (Join-Path $out 'mega-index.html') ((Page-Start ('Mega evidence for '+$build) ($runRelative+'/mega-viewer.css'))+
+ Write-New (Join-Path $out 'mega-index.html') ((Page-Start ('MEGA evidence for '+$build) ($runRelative+'/mega-viewer.css'))+
   '<p><a href="'+(Html $front['indexPath'])+'">Find a test and its attempts</a></p></main></div></div>')
  return [ordered]@{generated=$true;context=$canonical['context'];frontDoorUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-run.json');humanUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-index.html');factsSha256=$front['factsSha256'];occurrences=$facts.Count.ToString([Globalization.CultureInfo]::InvariantCulture)}
 }
@@ -727,7 +727,7 @@ function Page-Start([string]$Title,[string]$StylePath='mega-viewer.css') {
  $safe=Html $Title
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+$safe+'</title>'+
   '<link rel="stylesheet" href="'+(Html $StylePath)+'"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
-  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> Mega</header><main><h1>'+$safe+'</h1>'
+  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main><h1>'+$safe+'</h1>'
 }
 function Render($Model,[string]$Root) {
  $build=Build-Label $Model['context']
