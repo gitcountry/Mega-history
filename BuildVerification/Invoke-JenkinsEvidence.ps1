@@ -645,7 +645,13 @@ function Report([switch]$InspectOnly) {
  $runRelative='run/'+$input['context']['runId'];$runRoot=Relative-Path $out $runRelative
  if(-not $InspectOnly){
   foreach($reserved in @('mega-run.json','mega-index.html',$runRelative)){if(Test-Path -LiteralPath (Relative-Path $out $reserved)){Fail 'report-output-already-exists'}}
+  $styleSource=Join-Path $PSScriptRoot 'mega-viewer.css'
+  if(-not (Test-Path -LiteralPath $styleSource -PathType Leaf)){Fail 'report-stylesheet-missing'}
+  $playerSource=Join-Path $PSScriptRoot 'mega-offline-player.js'
+  if(-not (Test-Path -LiteralPath $playerSource -PathType Leaf)){Fail 'report-player-script-missing'}
   [void][IO.Directory]::CreateDirectory($runRoot);[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'occurrences'));[void][IO.Directory]::CreateDirectory((Join-Path $runRoot 'tests'))
+  [IO.File]::Copy($styleSource, (Relative-Path $runRoot 'mega-viewer.css'), $false)
+  [IO.File]::Copy($playerSource, (Relative-Path $runRoot 'mega-offline-player.js'), $false)
  }
  $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$nameOriginals=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
  $facts=[Collections.Generic.List[object]]::new();$totalSourceBytes=0L
@@ -709,17 +715,19 @@ function Report([switch]$InspectOnly) {
  $front=[ordered]@{schema='mega.jenkins-evidence.front';schemaVersion=1;context=$canonical['context'];factsPath=($runRelative+'/facts.json');factsSha256=(Sha $factsPath);indexPath=($runRelative+'/index.html')}
  Write-New (Join-Path $out 'mega-run.json') ((Json-Text $front)+"`n")
  $build=Build-Label $canonical['context']
- Write-New (Join-Path $out 'mega-index.html') ((Page-Start ('Mega evidence for '+$build))+
-  '<p><a href="'+(Html $front['indexPath'])+'">Find a test and its attempts</a></p></main>')
+ Write-New (Join-Path $out 'mega-index.html') ((Page-Start ('MEGA evidence for '+$build) ($runRelative+'/mega-viewer.css'))+
+  '<p><a href="'+(Html $front['indexPath'])+'">Find a test and its attempts</a></p></main></div></div>')
  return [ordered]@{generated=$true;context=$canonical['context'];frontDoorUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-run.json');humanUrl=(Artifact-Url $canonical['context']['buildUrl'] 'mega-index.html');factsSha256=$front['factsSha256'];occurrences=$facts.Count.ToString([Globalization.CultureInfo]::InvariantCulture)}
 }
 
 function Build-Label($Context) {
  return $Context['jobFullName']+' #'+$Context['buildNumber']
 }
-function Page-Start([string]$Title) {
+function Page-Start([string]$Title,[string]$StylePath='mega-viewer.css') {
  $safe=Html $Title
- return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+$safe+'</title><main><h1>'+$safe+'</h1>'
+ return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+$safe+'</title>'+
+  '<link rel="stylesheet" href="'+(Html $StylePath)+'"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
+  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main><h1>'+$safe+'</h1>'
 }
 function Render($Model,[string]$Root) {
  $build=Build-Label $Model['context']
@@ -761,9 +769,10 @@ function Render($Model,[string]$Root) {
   foreach($rejection in $occurrence['http']['rejections']){$httpLines.Add((Json-Text ([ordered]@{recordType='rejection';identity=$prefix;rejection=$rejection})))}
   $httpLines.Add((Json-Text ([ordered]@{recordType='coverage';identity=$prefix;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))
   $name=Display-Text $occurrence['testName'];$body=[Text.StringBuilder]::new()
-  [void]$body.Append((Page-Start $name))
+  [void]$body.Append((Page-Start $name '../../mega-viewer.css'))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p>')
-  [void]$body.Append('<p><strong>'+(Html $occurrence['assertion']['status'])+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
+  $resultClass=if($status -ceq 'Failed'){' class="viewer-failed"'}else{''}
+  [void]$body.Append('<p><strong'+$resultClass+'>'+(Html $status)+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
   if($status -ceq 'Failed'){
    [void]$body.Append('<h2>What failed</h2>')
    if($occurrence['assertion']['failures'].Count -eq 0){[void]$body.Append('<p>No failure detail was recorded.</p>')}
@@ -773,10 +782,11 @@ function Render($Model,[string]$Root) {
   }
   foreach($failure in $occurrence['assertion']['failures']){
    $targets=@($occurrence['http']['commands']|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
-   [void]$body.Append('<p><strong>Expected</strong> '+(Html (Display-Text $failure['expected']))+'<br><strong>Observed</strong> '+(Html (Display-Text $failure['actual'])))
-   if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</p>')
+   [void]$body.Append('<dl class="viewer-results"><div><dt>Expected</dt><dd>'+(Html (Display-Text $failure['expected']))+'</dd></div><div><dt>Observed</dt><dd>'+(Html (Display-Text $failure['actual'])))
+   if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</dd></div></dl>')
   }
-  [void]$body.Append('<h2>Evidence</h2><ul>')
+  [void]$body.Append('<h2>Evidence</h2><ul class="viewer-assets">')
+  $hasVideo=$false
   foreach($item in $occurrence['evidence']){
    $label=switch -CaseSensitive ($item['role']){
     'VideoOutput' {'Failure video'}
@@ -784,11 +794,13 @@ function Render($Model,[string]$Root) {
     default {Html $item['role']}
    }
    if($item['status'] -ceq 'Available'){
-    [void]$body.Append('<li><a href="../../'+(Html $item['path'])+'">'+$label+'</a>')
+    $link='../../'+(Html $item['path'])
     if($item['role'] -ceq 'VideoOutput'){
-     [void]$body.Append(' &mdash; Download video; if Jenkins blocks playback, save it and open locally.')
-    }
-    [void]$body.Append('</li>')
+     $hasVideo=$true
+     [void]$body.Append('<li class="viewer-media viewer-recording"><p><a class="viewer-video-link" href="'+$link+'">'+$label+'</a> &mdash; Download video; if Jenkins blocks playback, save it and open locally.</p><video hidden controls playsinline aria-label="Failure video"></video></li>')
+    }elseif($item['role'] -ceq 'AdmittedStill' -and [IO.Path]::GetExtension($item['path']) -cin @('.jpg','.jpeg','.png')){
+     [void]$body.Append('<li><figure class="viewer-media"><img src="'+$link+'" alt="Archived verification still"><figcaption><a href="'+$link+'">'+$label+'</a></figcaption></figure></li>')
+    }else{[void]$body.Append('<li><a href="'+$link+'">'+$label+'</a></li>')}
    }else{[void]$body.Append('<li>'+ $label +': '+(Html $item['status'])+' &mdash; '+(Html $item['reason'])+'</li>')}
   }
   if($occurrence['evidence'].Count -eq 0){[void]$body.Append('<li>No video or still was listed in this archive.</li>')}
@@ -825,14 +837,15 @@ function Render($Model,[string]$Root) {
    foreach($source in $row['sources']){[void]$body.Append('<li><a href="../../'+(Html $source['exportPath'])+'">Original public rows export</a> &middot; Timeline index '+(Html $source['timelineIndex'])+' &middot; SHA256 '+(Html $source['exportSha256'])+'</li>')}
    [void]$body.Append('</ul></details>')
   }
-  [void]$body.Append('</main>')
+  [void]$body.Append('</main></div></div>')
+  if($hasVideo){[void]$body.Append('<script defer src="../../mega-offline-player.js"></script>')}
   Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
  }
  [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed &middot; '+$unknownCount+' unknown</p>')
  $testOrder=@($groups.Keys|Sort-Object @{Expression={$testRank[$_]}},@{Expression={Display-Text $groups[$_][0]['testName']}},@{Expression={$_}})
  foreach($key in $testOrder){
   $group=$groups[$key];$testName=Display-Text $group[0]['testName'];$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
-  $body=[Text.StringBuilder]::new();[void]$body.Append((Page-Start $testName))
+  $body=[Text.StringBuilder]::new();[void]$body.Append((Page-Start $testName '../../mega-viewer.css'))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p><h2>Attempts</h2><ul>')
   [void]$index.Append('<h2><a href="'+$relative+'">'+(Html $testName)+'</a></h2><ul>')
   foreach($occurrence in $group){
@@ -840,10 +853,10 @@ function Render($Model,[string]$Root) {
    [void]$index.Append('<li><a href="'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
    [void]$body.Append('<li><a href="../../'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
   }
-  [void]$index.Append('</ul>');[void]$body.Append('</ul></main>');Write-New (Relative-Path $Root $relative) $body.ToString()
+  [void]$index.Append('</ul>');[void]$body.Append('</ul></main></div></div>');Write-New (Relative-Path $Root $relative) $body.ToString()
  }
  [void]$index.Append('<details><summary>Technical details</summary><p>Campaign '+(Html $Model['context']['campaignId'])+' &middot; Controller '+(Html $Model['context']['controllerId'])+' &middot; Run '+(Html $Model['context']['runId'])+'. '+(Html $Model['context']['provenance'])+'</p><p><a href="facts.json">Canonical facts</a> | <a href="occurrences.jsonl">Occurrence JSONL</a> | <a href="http.jsonl">HTTP facts and limits JSONL</a></p>'+$jenkinsHtml)
- [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre></details></main>')
+ [void]$index.Append('<h2>Course gates and source context</h2><p>Producer-owned course facts; an intentional failed assertion does not elect artifact or cleanup success.</p><pre>'+(Html (Json-Text $Model['course']))+'</pre></details></main></div></div>')
  Write-New (Join-Path $Root 'index.html') $index.ToString()
  Write-New (Join-Path $Root 'occurrences.jsonl') (($occurrenceLines.ToArray() -join "`n")+"`n")
  Write-New (Join-Path $Root 'http.jsonl') (($httpLines.ToArray() -join "`n")+"`n")

@@ -211,21 +211,11 @@ if($Course -eq 'LocalHttp'){
   failureMessage=$failureMessage;gigaCheckoutRoot=$giga;gigaOracleSha256=(Sha $oracle)
   caseRoot=$caseFolderRelative;links=$links;humanEntry='giga-index.html'
  }
+ [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-viewer.css'), (Join-Path $runArchive 'mega-viewer.css'), $false)
  [IO.File]::WriteAllText((Join-Path $runArchive 'mega-giga-run.json'), ($record|ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
  function HtmlText([string]$Value){ [Net.WebUtility]::HtmlEncode($Value) }
  function EvidenceLine([string]$Label,$Relative){
   if($Relative){'<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a></li>'}else{'<li>'+(HtmlText $Label)+': not available</li>'}
- }
- #◇ Sha here is this exact archived file's own digest, computed once at archiving time -- it never claims
- #◇ MP4 container/decode correctness was verified; see Invoke-JenkinsEvidence.ps1's matching Render note.
- function VideoEvidenceLine([string]$Label,$Relative,[string]$AbsolutePath){
-  if(-not $Relative){return '<li>'+(HtmlText $Label)+': not available</li>'}
-  $note=''
-  if($AbsolutePath -and (Test-Path -LiteralPath $AbsolutePath -PathType Leaf)){
-   $length=(Get-Item -LiteralPath $AbsolutePath).Length
-   $note=' SHA256 '+(HtmlText (Sha $AbsolutePath))+', '+$length+' bytes. Download video; if Jenkins blocks playback, save it and open locally. Not a decode/container check.'
-  }
-  '<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a>'+$note+'</li>'
  }
  function GigaFootageLines([string]$Relative,[bool]$VideoLinked){
   try {
@@ -239,30 +229,89 @@ if($Course -eq 'LocalHttp'){
      $reason=if($item.reason -is [string] -and -not [string]::IsNullOrWhiteSpace($item.reason)){$item.reason}
          else{'No requested footage coverage statement was recorded.'}
      $standing=if($item.standing -cne 'Complete'){'recorded standing '+(HtmlText $item.standing)+'. '}else{''}
-     '<li>Failure video ('+(HtmlText $item.triggerClass)+'): '+$standing+(HtmlText $reason)+'</li>'
+     '<p>Failure video ('+(HtmlText $item.triggerClass)+'): '+$standing+(HtmlText $reason)+'</p>'
     }
    )
   } catch {
-   if($VideoLinked){'<li>The archived overview could not be read for a coverage statement.</li>'}
+   if($VideoLinked){'<p>The archived overview could not be read for a coverage statement.</p>'}
    return
   }
   if($lines.Count){$lines}
-  elseif($VideoLinked){'<li>The archived overview lists no failure video item. Requested footage coverage is unestablished.</li>'}
+  elseif($VideoLinked){'<p>The archived overview lists no failure video item. Requested footage coverage is unestablished.</p>'}
+ }
+ function GigaFailureCard {
+  try {
+   if(!$links.overview){return}
+   $overview=Get-Content -LiteralPath (Join-Path $runArchive $links.overview) -Raw -Encoding UTF8 | ConvertFrom-Json
+   if($overview.schema -cne 'mega.offline-review' -or $overview.schemaVersion -cne 2 -or
+      $overview.view -cne 'overview' -or $overview.answer.failureItems.status -cne 'Found'){return}
+   $failures=@($overview.answer.failureItems.items | Where-Object {$_.command})
+   if($failures.Count -ne 1 -or $overview.answer.failureItems.total -cne '1'){return}
+   $ref=$failures[0].command
+   foreach($file in (Get-ChildItem -LiteralPath $caseRoot.FullName -File -Filter 'review-rows-*.out')){
+    $page=Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+    if($page.schema -cne 'mega.offline-review' -or $page.schemaVersion -cne 2 -or $page.view -cne 'rows' -or
+       $page.request.binding.executionId -cne $ref.executionId -or $page.answer.status -cnotin @('Found','Partial')){continue}
+    foreach($event in $page.answer.timeline){
+     $row=$event.command
+     if($null -eq $row -or $row.stage -cne 'Completed' -or
+        $row.admission.reference.admissionId -cne $ref.admissionId -or
+        $row.admission.reference.sequence -cne $ref.sequence){continue}
+     $cells=@(foreach($detail in $row.result.observations.details){
+      foreach($cell in $detail.cells){
+       if($cell.matched -is [bool] -and !$cell.matched -and
+          $cell.protectedExpected -is [string] -and $cell.protectedObserved -is [string]){$cell}
+      }
+     })
+     if($cells.Count -ne 1){return}
+     $heading=if($row.admission.meaning.originalTarget -ceq "[data-testid='save-toast']" -and
+         $cells[0].protectedExpected -ceq 'Quick Entry saved'){'Quick Entry confirmation did not appear'}
+         else{'Expected result did not match'}
+     return [pscustomobject]@{
+      Heading=$heading; Expected=$cells[0].protectedExpected; Observed=$cells[0].protectedObserved
+     }
+    }
+   }
+  } catch {
+   # Keep the test's archived failure detail when the public row cannot be read.
+   return
+  }
  }
  $html=New-Object Text.StringBuilder
- [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
- [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
- [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$nativeExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'<br><a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Jenkins build status</a></p>')
- if($failureMessage){
-  $summary=($failureMessage -split '\r?\n',2)[0].Trim()
-  if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+ [void]$html.Append('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GIGA walking course '+(HtmlText $RunId)+'</title>'+
+  '<link rel="stylesheet" href="mega-viewer.css"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
+  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main>')
+ $outcome=switch -CaseSensitive ($receipt.verdict){
+  'FAIL' {'<strong class="viewer-failed">Failed</strong>'}
+  'PASS' {'<strong>Passed</strong>'}
+  default {throw 'unrecognized GIGA report verdict'}
+ }
+ $failure=if($receipt.verdict -ceq 'FAIL'){GigaFailureCard}
+ $heading=if($failure){$failure.Heading}else{'GIGA walking course'}
+ [void]$html.Append('<p class="viewer-run"><span>GIGA walking course &middot; <a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a></span>'+$outcome+'</p>')
+ [void]$html.Append('<h1>'+(HtmlText $heading)+'</h1>')
+ $summary=if($failureMessage){($failureMessage -split '\r?\n',2)[0].Trim()}else{''}
+ if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
+ if($failure){
+  [void]$html.Append('<dl class="viewer-results"><div><dt>Expected</dt><dd>'+(HtmlText $failure.Expected)+
+   '</dd></div><div><dt>Observed</dt><dd>'+(HtmlText $failure.Observed)+'</dd></div></dl>')
+ }elseif($summary){
   [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
  }
- [void]$html.Append('<h2>Evidence</h2><ul>')
- $videoAbsolute=$null;if($links.video){$videoAbsolute=Join-Path $caseRoot.FullName 'soft-failure-video.mp4'}
- [void]$html.Append((VideoEvidenceLine 'Failure video' $links.video $videoAbsolute))
+ if($links.video){
+  [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-offline-player.js'), (Join-Path $runArchive 'mega-offline-player.js'), $false)
+  [void]$html.Append('<section class="viewer-recording"><div class="viewer-media-heading"><h2>Failure video</h2><a class="viewer-video-link" href="'+(HtmlText $links.video)+'">Open video <span aria-hidden="true">&#8599;</span></a></div>')
+  [void]$html.Append('<video class="viewer-media" hidden controls playsinline aria-label="Failure video"></video>')
+  [void]$html.Append('<div class="viewer-recording-fallback">')
+  if(!$links.still){[void]$html.Append('<div class="viewer-media"><p>Archived recording (MP4)</p></div>')}
+  [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p></div></section>')
+ }
+ if($links.still){
+  [void]$html.Append('<figure class="viewer-media"><img src="'+(HtmlText $links.still)+'" alt="Archived still image"><figcaption><a href="'+(HtmlText $links.still)+'">Still image</a></figcaption></figure>')
+ }
+ if(!$links.video){[void]$html.Append('<p>Failure video: not available</p>')}
  foreach($line in (GigaFootageLines $links.overview ([bool]$links.video))){[void]$html.Append($line)}
- [void]$html.Append((EvidenceLine 'Still image' $links.still))
+ [void]$html.Append('<details><summary>Recorded steps</summary><ul>')
  [void]$html.Append((EvidenceLine 'Public timeline and browser diagnostics (session and observation times)' $links.rows))
  [void]$html.Append((EvidenceLine 'Overview' $links.overview))
  # Resource samples have their own public series view, separate from rows and overview.
@@ -274,6 +323,17 @@ if($Course -eq 'LocalHttp'){
   }
   [void]$html.Append('</ol></li>')
  }
+ [void]$html.Append('</ul></details><details><summary>Technical details</summary>')
+ if($failure -and $summary){[void]$html.Append('<p>'+(HtmlText $summary)+'</p>')}
+ [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Job '+(HtmlText $env:JOB_NAME)+' / run '+(HtmlText $RunId)+'<br>')
+ [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$nativeExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
+ if($links.video){
+  $video=Join-Path $runArchive $links.video
+  $length=(Get-Item -LiteralPath $video).Length
+  [void]$html.Append('<p>Video SHA256 '+(HtmlText (Sha $video))+', '+$length+' bytes. Not a decode/container check.</p>')
+ }
+ if(!$links.still){[void]$html.Append('<p>Still image: not available</p>')}
+ [void]$html.Append('<ul>')
  [void]$html.Append((EvidenceLine 'GIGA business oracle record' $links.oracleRecord))
  [void]$html.Append((EvidenceLine 'Actual test result (TRX)' $links.testResult))
  [void]$html.Append((EvidenceLine 'Acceptance receipt' $links.receipt))
@@ -281,7 +341,8 @@ if($Course -eq 'LocalHttp'){
  [void]$html.Append((EvidenceLine 'Final-wait read' $links.finalWait))
  [void]$html.Append((EvidenceLine 'Giga launcher stdout' $links.launcherStdout))
  [void]$html.Append((EvidenceLine 'Giga launcher stderr' $links.launcherStderr))
- [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul>')
+ [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul></details></main></div></div>')
+ if($links.video){[void]$html.Append('<script defer src="mega-offline-player.js"></script>')}
  Set-Content -LiteralPath (Join-Path $runArchive 'giga-index.html') -Value $html.ToString() -Encoding utf8 -NoNewline
  Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
  Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')
