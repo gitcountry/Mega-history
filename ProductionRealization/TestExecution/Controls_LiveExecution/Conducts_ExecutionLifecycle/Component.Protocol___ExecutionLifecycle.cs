@@ -372,13 +372,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null || !SameBinding(activation.Binding, request.Binding))
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
-            if (_state.ReadPhase() == LifecyclePhase.Released)
-                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault);
             //◆ Precondition: Release must use this activation's exact accepted terminal identity when one is named.
-            TerminalSnapshot accepted = _state.ReadAcceptedTerminal();
-            if (!string.IsNullOrEmpty(request.TerminalIdentity) && accepted != null
-                && !string.Equals(accepted.Identity, request.TerminalIdentity))
+            //◆ Invariant:    Read the phase before the terminal. A release already observed then has its terminal
+            //◆               installed, so the comparison is exact before Released is answered.
+            bool released = _state.ReadPhase() == LifecyclePhase.Released;
+            if (NamesAnotherTerminal(request))
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
+            if (released)
+                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault);
             if (!_state.TryBeginAttempt())
             {
                 RequestProgressQuietly();
@@ -388,8 +389,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             try { blockers = DriveEndingPass(activation, request.Cut, cancellation); }
             finally { _state.EndAttempt(); }
             if (blockers.Length > 0) RequestProgressQuietly();
+            //◆ Invariant:    This call's own pass, or another caller's, can install the terminal after the first
+            //◆               comparison. Compare again before any answer of this pass.
+            if (NamesAnotherTerminal(request))
+                return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
             return new ReleaseAnswer(blockers.Length == 0 ? ReleaseStatus.Released : ReleaseStatus.Owed,
                 blockers, _lastFault);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A named identity that differs from the accepted terminal.
+        //◆   Warrants:   The request is about another terminal.
+        //◆   LeavesOpen: No name, or no accepted terminal yet, establishes no difference.
+        private bool NamesAnotherTerminal(AwaitReleaseRequest request)
+        {
+            if (string.IsNullOrEmpty(request.TerminalIdentity)) return false;
+            TerminalSnapshot accepted = _state.ReadAcceptedTerminal();
+            return accepted != null && !string.Equals(accepted.Identity, request.TerminalIdentity);
         }
 
         public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)
