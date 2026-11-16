@@ -318,15 +318,15 @@ The three obligations below are external acceptance checks. Each stays pending u
 receipt binds the frozen candidate and proves the stated conditions. OWED001 separately counts
 executable placeholders.
 
-- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.ProcessLoss_RetainsExactBoundaryAndCpuMemoryCoverageWithoutInventedCausality()`
+- **Pending — Loss boundaries and resource evidence.**
   Establish the selected runner/host/browser/worker/encoder loss at its exact PID+birth boundary.
   Missing samples and unknown causes remain visible; resource correlation is evidence, not invented causation.
 
-- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.JenkinsFailures_ResolveExactRunArtifactsAndStructuredErrorsByDirectLinks()`
+- **Pending — Direct links to exact Jenkins failures.**
   Actual Jenkins18/3 archives this run only; repeated/escaped names resolve exact build/test occurrences.
   Direct links retrieve artifacts without root browsing; structured HTTP500 differs from console text/unknown.
 
-- **Pending** `Mega.Tests.ProductGoals.TransferAcceptanceTest.OfflineInvestigation_FindsFailureEvidenceFromTestNameWithoutPrivateContext()`
+- **Pending — Offline investigation from the test name.**
   A human and fresh AI locate failures, boundaries, resources and qualified evidence using shipped artifacts.
   Use a packaged selected pair and qualified bytes with the origin unavailable.
   No private chat, developer cache or live source tree; preserve missing-input limits.
