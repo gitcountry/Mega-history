@@ -105,34 +105,32 @@ $NotRun = @(
   @{ Assembly = $PG; Fact = 'NextTestReleaseProductTest.NextTestRelease_LatchesChannelLossAndKeepsGateClosed_WhenRunnerChannelLostWhileStoreCallHoldsLifecycleSlot'
      Reason = 'owed: its body is still the NotImplementedException sentinel, as the build''s owed.json TestFacts shows' })
 $Order = @('managed', 'browser', 'product', 'timing', 'long-capture', 'campaigns')
-# Measured times, the one source for them: a baseline from receipts of estate-b36e90ca and staged-gates-b36e90ca on the old
-# build out-w3c-b36e90ca (2026-11-15), old binding cost included (each invocation then re-hashed the whole build twice). Wall
-# and runner (vstest) seconds are each receipt's own. Replace them from the next candidate's receipts.
-$Basis = 'baseline from receipts of the old build out-w3c-b36e90ca, 2026-11-15, old binding cost included; to be replaced from the next candidate''s receipts'
+# Reference timings describe one accepted desktop run. Keep test selection independent of these values.
+$Basis = 'one Windows desktop run (2026-11-16, verified source 769f7903). Host load and setup affect elapsed time'
 $SetInfo = [ordered]@{
   'unit'         = @{ Covers = 'the test assembly you name (-Unit Mega.Tests.<path of the edited unit>), split and set up as in the full schedule'
-                      Measured = 'one assembly alone: wall 66.9 to 95.1 s, of it runner 1.2 to 29.1 s (28 receipts)'
+                      Measured = '28 single-assembly managed receipts, 20.6 to 48.4 s elapsed'
                       When = 'every edit: once for each unit whose source or tests you changed' }
   'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the pure ones in one -Parallel invocation, every other one alone, each video-priority Fact alone'
-                      Measured = 'baseline of the old build: 54 receipts, wall 4331.4 s summed, runner 211.8 s; then the pure ones ran as 22 invocations three wide (span 51.0 min); the single pure batch: wall 55.2 s on build out-vt1115'
+                      Measured = '33 receipts, 13.89 min elapsed, 2.85 min inside the test runner. The 946-check pure batch took 41.4 s.'
                       When = 'a change that spans units or touches SharedPrimitives, TestFacilities, a box offered surface or Data, or the pinned FitSharp runner; or when you cannot tell what a change reaches' }
-  'browser'      = @{ Covers = 'real pinned Chrome and driver: the page-lifecycle provider classes, the two contained-browser Cooperation classes, Observes_PlaywrightDriver; console 437'
-                      Measured = '3 receipts: wall 387.2 s, runner 183.6 s (page lifecycle 232.8 s, a kept FAIL; cooperation 79.6 s; Playwright 74.8 s)'
+  'browser'      = @{ Covers = 'real pinned Chrome and driver: the page-lifecycle provider classes, the browser Cooperation classes, Observes_PlaywrightDriver; console 437'
+                      Measured = '3 receipts, 4.99 min elapsed, 3.98 min inside the test runner. Longest was page lifecycle at 225.9 s.'
                       When = 'BrowserAutomation (Chrome provider, cast, HTTP status check, request observation), contained-browser retirement or loss, the browser-loss path to a published video, or a pinned Chrome or Playwright version' }
   'product'      = @{ Covers = 'the ProductGoals groups P3, P1, P2, P4a, P4b, P5a, P6, P7, P8 through the shipping entries, one invocation each, console 437'
-                      Measured = '9 receipts: wall 1654.8 s, runner 1051.2 s; longest P3 475.0 s (its longest Facts are fixture-entry cases through a real live host)'
+                      Measured = '9 receipts, 14.36 min elapsed, 11.12 min inside the test runner. Longest was recovery at 165 s.'
                       When = 'a shipping entry or what crosses units through it: runtime commands, fixture entry and table rows, runner integration, next-test release, recovery, Review reads, evidence obligations and footage, Invoke-JenkinsEvidence.ps1' }
   'timing'       = @{ Covers = 'P5b (real encodes beside a successor execution), the four-runner Fact, and the other cost and deadline Facts of EvidenceCostComparisonProductTest but Q7 together; each invocation alone after a 15 s machine sample; quiet machine'
-                      Measured = 'P5b 436.2 s (runner 369.5 s); the cost and deadline Facts 568.0 s in 4 receipts (runner 300.0 s), now 2 invocations: the four-runner Fact 185.9 s, the rest not yet measured together'
+                      Measured = '3 receipts, 12.61 min elapsed, 11.07 min inside the test runner. Longest was P5b at 388.6 s.'
                       When = 'encoding, encode admission or priority, Record hand-over to a successor, capture and frame buffering cost, execution deadlines, concurrent runners' }
   'long-capture' = @{ Covers = 'Q7, the one long physical capture Fact, alone with a 15 s machine sample; quiet machine'
-                      Measured = 'one receipt: wall 1302.0 s, runner 1234.6 s; its subject is a capture of that length'
+                      Measured = '1 receipt, 22.17 min elapsed, 20.57 min inside the test runner. This physically captures about 20 minutes.'
                       When = 'the frame buffer, eviction or spool, the capture lifecycle, Record growth over a long execution; and every release' }
   'campaigns'    = @{ Covers = 'JenkinsCourseProductTest (LocalHttp course on a stage, with the unrelated-failure control) and GigaWalkingCourseProductTest (Giga course on the verified whole build and the external GIGA checkout); not run here: it names their pending Facts and each route'
-                      Measured = 'stage write 14.8 s, verify 3.2 s, prove 2.9 s; controllers LocalHttp 390.7 s, control 156.9 s, GIGA 366.2 s, each configured with ServeSeconds 120 (staged-gates-b36e90ca logs)'
+                      Measured = 'Controller runs with ServeSeconds 30 took 210 s for LocalHttp, 112.3 s for the unrelated-failure control and 183.73 s for GIGA.'
                       When = 'the Jenkins scripts, Stage-ShippingFolders.ps1, Initialize-GigaJenkinsDemo.ps1, the shipping layout or the GIGA course; and every release' }
-  'release'      = @{ Covers = 'all of the above in this order, after reconciling the whole listing; never green on its own: it ends naming the campaign Facts still pending (exit 2)'
-                      Measured = 'the sum of the sets above'
+  'release'      = @{ Covers = 'managed, browser, product, timing and long-capture after reconciling the whole listing. It names the separately run campaign Facts (exit 2).'
+                      Measured = '68.9 min for 49 local receipts. The campaign runs are separate.'
                       When = 'a release candidate only' }
 }
 # ===== End of table =====
@@ -178,6 +176,7 @@ foreach ($a in @($Rows | ForEach-Object { $_.Assembly } | Sort-Object -Unique -C
 }
 
 if ($Set -eq 'list') {
+  Write-Output "Reference timings from $Basis."
   foreach ($name in $SetInfo.Keys) {
     $i = $SetInfo[$name]
     Write-Output $name
@@ -185,7 +184,6 @@ if ($Set -eq 'list') {
     Write-Output "  measured: $($i.Measured)"
     Write-Output "  run when: $($i.When)"
   }
-  Write-Output "measured times: $Basis."
   foreach ($n in $NotRun) { Write-Output "not run: $($n.Assembly).$($n.Fact) ($($n.Reason))" }
   Write-Output 'plan first: -BuildName out-X -Set <set> -Plan prints every invocation of that set and runs nothing.'
   exit 0
