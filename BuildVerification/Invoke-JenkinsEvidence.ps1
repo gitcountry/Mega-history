@@ -735,14 +735,24 @@ function Render($Model,[string]$Root) {
   $jenkinsHtml='<p>Archived during the build. <a href="'+(Html $Model['context']['buildUrl'])+'">Build</a> / <a href="'+(Html $jenkinsResult['apiUrl'])+'">API</a> is the authoritative, current source for the final Jenkins result -- separate from automation, evidence and process standing.</p>'
  }else{Fail 'unrecognized-jenkins-result-status'}
  $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
- $failedGroups=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+ $testRank=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
  $failedCount=0
+ $unknownCount=0
  $occurrenceLines=[Collections.Generic.List[string]]::new();$httpLines=[Collections.Generic.List[string]]::new()
  foreach($occurrence in $Model['occurrences']){
-  $key=$occurrence['testKey'];if(-not $groups.ContainsKey($key)){$groups.Add($key,[Collections.Generic.List[object]]::new())};$groups[$key].Add($occurrence)
-  if($occurrence['assertion']['status'] -ceq 'Failed'){
+  $key=$occurrence['testKey']
+  if(-not $groups.ContainsKey($key)){
+   $groups.Add($key,[Collections.Generic.List[object]]::new())
+   $testRank.Add($key,2)
+  }
+  $groups[$key].Add($occurrence)
+  $status=$occurrence['assertion']['status']
+  if($status -ceq 'Failed'){
    $failedCount++
-   [void]$failedGroups.Add($key)
+   $testRank[$key]=0
+  }elseif($status -ceq 'Unknown'){
+   $unknownCount++
+   $testRank[$key]=[Math]::Min($testRank[$key],1)
   }
   $occurrenceLines.Add((Json-Text ([ordered]@{context=$Model['context'];occurrence=$occurrence})))
   $prefix=[ordered]@{context=$Model['context'];testName=$occurrence['testName'];testKey=$key;occurrenceId=$occurrence['occurrenceId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId']}
@@ -754,9 +764,12 @@ function Render($Model,[string]$Root) {
   [void]$body.Append((Page-Start $name))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p>')
   [void]$body.Append('<p><strong>'+(Html $occurrence['assertion']['status'])+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
-  if($occurrence['assertion']['status'] -ceq 'Failed'){
+  if($status -ceq 'Failed'){
    [void]$body.Append('<h2>What failed</h2>')
    if($occurrence['assertion']['failures'].Count -eq 0){[void]$body.Append('<p>No failure detail was recorded.</p>')}
+  }elseif($status -ceq 'Unknown'){
+   [void]$body.Append('<p>Overall assertion outcome remains unknown.</p>')
+   if($occurrence['assertion']['failures'].Count -gt 0){[void]$body.Append('<h2>Recorded failures</h2>')}
   }
   foreach($failure in $occurrence['assertion']['failures']){
    $targets=@($occurrence['http']['commands']|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
@@ -812,8 +825,8 @@ function Render($Model,[string]$Root) {
   [void]$body.Append('</main>')
   Write-New (Relative-Path $Root $occurrence['dossierPath']) $body.ToString()
  }
- [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed</p>')
- $testOrder=@($groups.Keys|Sort-Object @{Expression={if($failedGroups.Contains($_)){0}else{1}}},@{Expression={Display-Text $groups[$_][0]['testName']}},@{Expression={$_}})
+ [void]$index.Append('<p>'+ $Model['occurrences'].Count +' attempts &middot; '+$failedCount+' failed &middot; '+$unknownCount+' unknown</p>')
+ $testOrder=@($groups.Keys|Sort-Object @{Expression={$testRank[$_]}},@{Expression={Display-Text $groups[$_][0]['testName']}},@{Expression={$_}})
  foreach($key in $testOrder){
   $group=$groups[$key];$testName=Display-Text $group[0]['testName'];$relative='tests/'+$key+'/index.html';$folder=Join-Path $Root ('tests\'+$key);[void][IO.Directory]::CreateDirectory($folder)
   $body=[Text.StringBuilder]::new();[void]$body.Append((Page-Start $testName))
