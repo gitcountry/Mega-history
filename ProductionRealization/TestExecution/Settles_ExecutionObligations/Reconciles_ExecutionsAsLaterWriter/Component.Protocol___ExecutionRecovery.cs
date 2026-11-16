@@ -2564,7 +2564,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 windows[i] = new WindowCoverage(window.WindowId, window.Command, window.Obligation,
                     window.Frames.IsDefault ? (long?)null : window.Frames.Length,
                     window.From, window.To, JobsNaming(jobs, window.WindowId),
-                    window.LifecycleFactIdentity);
+                    window.LifecycleFactIdentity, window.Missing);
             }
             //◆ Invariant:    Use one unassigned diagnostic coverage per accepted identity at its latest revision. An
             //◆               unread prefix does not supply an empty set.

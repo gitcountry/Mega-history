@@ -60,10 +60,14 @@ read implicitly; the producer supplies the actual bounded public read pages.
   diagnosis is introduced. Own-process facts and original resource values remain
   available even when no comparable numeric observation exists.
 
-For a human, append `artifact/mega-index.html` to a normal build URL. It links to
-the run index and every exact name/occurrence. The run index displays the original
-`course` facts, including `course.gates`, from the canonical facts file; these
-producer-owned gates remain separate from the test assertion and Mega terminal.
+For a human, append `artifact/mega-index.html` to a normal build URL. The linked
+run page shows the build and the test attempts, with failing tests first. Open
+an exact attempt to see what failed and the linked video, still or recorded row.
+Availability and requested footage coverage describe different facts. Missing
+coverage text in an older archive leaves coverage unestablished. Technical
+details preserve the original `course` facts, including `course.gates`, and
+the public source exports. Producer-owned gates, the test assertion, and the
+Mega terminal remain separate.
 Relative links work after copying
 the complete archived subtree. A known name also has bounded deterministic path
 `run/<runId>/tests/<nameKey>/index.html`: nameKey is lowercase SHA256 of the exact

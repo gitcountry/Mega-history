@@ -180,14 +180,15 @@ namespace Mega.Tests.CooperationGuarantees
                 null, Observed(70000000L), null, null, OwnClosureScope.None, null, null, 1L);
         }
 
-        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity, bool hasFootage)
+        internal WindowFact BoundaryWindow(string windowId, TriggerClass triggerClass, string lifecycleFactIdentity,
+            bool hasFootage, ImmutableArray<MissingExtent>? missing = null)
         {
             return new WindowFact(windowId, null, triggerClass, VideoObligation(triggerClass),
                 "profile-digest-coop", Observed(71000000L), Observed(72000000L), false, Observed(71500000L),
                 hasFootage ? ImmutableArray.Create(new FrameReference("boundary-frame", "frames/boundary.jpg",
                     new ContentBinding(12, "boundary-frame-digest"), null, Observed(71500000L), Observed(71500000L),
                     FrameRepresentation.Observed, 1L)) : ImmutableArray<FrameReference>.Empty,
-                ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
+                missing ?? ImmutableArray<MissingExtent>.Empty, lifecycleFactIdentity);
         }
 
         //◆ Precondition: A job definition requires closure over the exact recorded window set.

@@ -847,6 +847,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(1, missingVideo.Present);
             Assert.Equal(1, missingVideo.Missing);
             Assert.Equal(CoverageStanding.Missing, missingVideo.Standing);
+            Assert.Equal("Requested footage unknown (1 of 1 produced windows with no established extent list).",
+                missingVideo.Reason);
 
             CompletenessAssessment pendingCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure)),
@@ -855,6 +857,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: false, sourcesComplete: false));
             CoverageItem pendingVideo = Find(pendingCase, EvidenceSourceKind.FailureVideo);
             Assert.Equal(CoverageStanding.Pending, pendingVideo.Standing);
+            Assert.Null(pendingVideo.Reason);
 
             CompletenessAssessment degradedCase = _subject.Assess(Facts(
                 Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure)),
@@ -879,6 +882,22 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(0, emptyVideo.Present);
             Assert.Equal(1, emptyVideo.Missing);
             Assert.Equal(CoverageStanding.Missing, emptyVideo.Standing);
+            Assert.Null(emptyVideo.Reason);
+
+            EvidenceObligation optional = Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional,
+                TriggerClass.BlockingFailure);
+            WindowCoverage sharedOutput = new WindowCoverage("w-covered", Ref("c1"), optional,
+                5, At(1), At(3), ImmutableArray.Create("job-ok"), missing: ImmutableArray<MissingExtent>.Empty);
+            WindowCoverage uncovered = new WindowCoverage("w-uncovered", Ref("c2"), optional,
+                5, At(1), At(3), ImmutableArray.Create("job-ok"), missing:
+                ImmutableArray.Create(new MissingExtent(At(1), At(2), "uncovered lead-in")));
+            CoverageItem optionalVideo = Find(_subject.Assess(Facts(Policy(optional),
+                windows: ImmutableArray.Create(sharedOutput, uncovered), jobProgress: ImmutableArray.Create(okJob),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: true)), EvidenceSourceKind.FailureVideo);
+            Assert.Equal(2, optionalVideo.Present);
+            Assert.Equal(CoverageStanding.Complete, optionalVideo.Standing);
+            Assert.Equal("Requested footage incomplete (1 of 2 produced windows with recorded uncovered intervals).",
+                optionalVideo.Reason);
         }
 
         //◆ Scope:
