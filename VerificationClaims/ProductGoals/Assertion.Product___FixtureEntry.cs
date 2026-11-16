@@ -199,13 +199,15 @@ namespace Mega.Tests.ProductGoals
                         FixtureEntryCase.Step("new"),
                         FixtureEntryCase.Step("begin", refused),
                         FixtureEntryCase.Step("acknowledged"),
-                        FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", null, "", null));
+                        FixtureEntryCase.Step("begin", refused));
                     AssertRan(run, 4);
-                    AssertTheOneStartLaunchedAHostThatEnded(run);
+                    Assert.True(run.Launch.SingleProcess, run.Describe());
+                    string refusal = "Mega begin refused: no contract carries " + names[i];
                     Assert.Equal(Refusal, run.Steps[1].ExceptionType);
-                    Assert.Equal("Mega begin refused: no contract carries " + names[i], run.Steps[1].Message);
+                    Assert.Equal(refusal, run.Steps[1].Message);
                     Assert.Equal("false", run.Steps[2].Value);
-                    Assert.Equal(NotStarted + "Expired", run.Steps[3].Message);
+                    Assert.Equal(Refusal, run.Steps[3].ExceptionType);
+                    Assert.Equal(refusal, run.Steps[3].Message);
                 }
             }
             using (var entry = new FixtureEntryCase())
