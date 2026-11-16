@@ -75,9 +75,8 @@ namespace Mega.Tests.CooperationGuarantees
                 VideoJob job = Assert.Single(CaptureBox.CreateWindowUnion().Merge(accepted));
                 Assert.Equal(new[] { WindowId }, Ids(job.WindowIds));
 
-                VideoProcessingAnswer refused = media.Processing.ProcessVideo(
-                    media.Request(course.Binding, job, accepted, "attempt-1", course.Cut()),
-                    CancellationToken.None);
+                VideoProcessingAnswer refused = media.Encoded(
+                    media.Request(course.Binding, job, accepted, "attempt-1", course.Cut()));
                 Assert.True(refused.Status == VideoProcessingStatus.Irrecoverable,
                     "the real encoder answered " + refused.Status + "/" + refused.Pending + " with reason "
                         + (refused.IrrecoverableReason == null ? "absent" : "\"" + refused.IrrecoverableReason + "\"")
@@ -100,9 +99,8 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆   From:       A fresh attempt with the same job and frozen profile.
                 //◆   Warrants:   It reaches the same irrecoverable refusal independently of the first attempt.
                 //◆   LeavesOpen: Whether the first attempt can resume or recover.
-                VideoProcessingAnswer again = media.Processing.ProcessVideo(
-                    media.Request(course.Binding, job, accepted, "attempt-2", course.Cut()),
-                    CancellationToken.None);
+                VideoProcessingAnswer again = media.Encoded(
+                    media.Request(course.Binding, job, accepted, "attempt-2", course.Cut()));
                 Assert.True(again.Status == VideoProcessingStatus.Irrecoverable,
                     "the second attempt answered " + again.Status + "/" + again.Pending + " with reason "
                         + (again.IrrecoverableReason == null ? "absent" : "\"" + again.IrrecoverableReason + "\""));

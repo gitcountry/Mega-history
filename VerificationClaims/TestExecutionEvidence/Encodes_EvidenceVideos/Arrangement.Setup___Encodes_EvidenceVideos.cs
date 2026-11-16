@@ -1,9 +1,11 @@
 //◆ Scope: Composes the public video box, and owns the real-file native job scenario its cases run.
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -38,6 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         private const long FrameTwoTick = 1250000;
         private const long WindowTo = 2500000;
         private const long MaxVideoBytes = 100663296;
+        private static readonly TimeSpan AskCeiling = TimeSpan.FromMinutes(5);
 
         internal static EvidenceVideosOffer Compose(StorageRoot sourceRoot, string scratchRoot,
             string exclusionDirectory, TimeProvider time)
@@ -358,6 +361,93 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         internal static MachineSampleResult ReadingAt(double cpuPercent)
         {
             return ControlledCapacity.Sample(cpuPercent);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case, as the caller the offer answers at once.
+        //◆   Do:         Ask the same step again while it answers that its native step still acts, and return the
+        //◆               first other answer. A real-time ceiling turns a step that never answers into a failed case
+        //◆               rather than a hung run.
+        internal static VideoProcessingAnswer Asked(Func<VideoProcessingAnswer> ask)
+        {
+            var watch = Stopwatch.StartNew();
+            while (true)
+            {
+                VideoProcessingAnswer answer = ask();
+                if (answer == null || answer.Status != VideoProcessingStatus.Pending
+                    || answer.Pending != VideoPendingReason.NativeTail) return answer;
+                if (watch.Elapsed > AskCeiling)
+                    throw new TimeoutException("the offer answered NativeTail for longer than the case's ceiling");
+                Thread.Sleep(2);
+            }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     A healthy machine at every admission read, and a busy one at the read between two slices
+        //◆               while the case keeps the pause on.
+        //◆   Excludes:   Actual operating-system capacity measurement.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     EncodingAttempt's processing turn.
+        //◇   Fact:       One offered call reads the machine once at admission, and a second time only between two
+        //◇               slices of a live session. The case marks each call, so a second read in one call is that
+        //◇               between-slice read, however many asks the native steps take.
+        internal sealed class SlicePause : IHostObservation
+        {
+            private int _reads;
+            private bool _pausing = true;
+
+            internal void Calling() { _reads = 0; }
+
+            internal void Resume() { _pausing = false; }
+
+            public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+            {
+                _reads++;
+                return ControlledCapacity.Sample(_pausing && _reads > 1 ? 96.0 : 7.0);
+            }
+
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
+            { throw new InvalidOperationException("the video box observes no process"); }
+            public ClockReading ReadClock()
+            { throw new InvalidOperationException("the video box reads no clock through this port"); }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The operating-system scheduling level of one thread, read through a handle that thread
+        //◆               opened on itself, so the read names that exact thread for as long as the handle is held.
+        //◆   Excludes:   The process class, and any thread that did not open its own handle.
+        internal sealed class ThreadLevel : IDisposable
+        {
+            internal const int Normal = 0;
+            internal const int Highest = 2;
+            private const uint QueryLimitedInformation = 0x0800;
+            private IntPtr _handle;
+
+            internal static ThreadLevel OfCurrentThread()
+            {
+                return new ThreadLevel { _handle = OpenThread(QueryLimitedInformation, false, GetCurrentThreadId()) };
+            }
+
+            internal int Read() { return GetThreadPriority(_handle); }
+
+            public void Dispose()
+            {
+                if (_handle != IntPtr.Zero) CloseHandle(_handle);
+                _handle = IntPtr.Zero;
+            }
+
+            [DllImport("kernel32.dll", ExactSpelling = true)]
+            private static extern uint GetCurrentThreadId();
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            private static extern IntPtr OpenThread(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint id);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            private static extern int GetThreadPriority(IntPtr thread);
+
+            [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool CloseHandle(IntPtr handle);
         }
     }
 }
