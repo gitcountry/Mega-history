@@ -1546,6 +1546,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             CompletenessAssessment completeness = answer.Overview?.Completeness;
             if (completeness != null)
             {
+                if (!completeness.Items.IsDefault)
+                    foreach (CoverageItem item in completeness.Items)
+                    {
+                        if (item.Source != EvidenceSourceKind.FailureVideo) continue;
+                        Emit("video production (" + item.TriggerClass.ToString() + "): " + item.Standing.ToString() + "\n");
+                        if (item.Reason != null)
+                            Emit("  " + item.Reason + "\n");
+                        else if (item.Present.GetValueOrDefault() > 0)
+                            Emit("  Requested footage: no uncovered intervals recorded.\n");
+                    }
                 if (completeness.FailureVideoPolicyExclusions.IsDefault)
                     Emit("failure video policy exclusions: unknown\n");
                 else

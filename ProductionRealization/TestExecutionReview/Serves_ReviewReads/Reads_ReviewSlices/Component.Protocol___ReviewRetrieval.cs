@@ -1221,12 +1221,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return true;
         }
 
-        //◆ Invariant:    Preserve window bounds, frame counts and recorded cause. Omission remains unestablished.
+        //◆ Invariant:    Preserve window bounds, frame counts, recorded shortfall and cause. Omission stays unknown.
         private static WindowCoverage CoverageOf(WindowFact window)
         {
             return new WindowCoverage(window.WindowId, window.Command, window.Obligation,
                 window.Frames.IsDefault ? (long?)null : window.Frames.Length, window.From, window.To,
-                default(ImmutableArray<string>), window.LifecycleFactIdentity);
+                default(ImmutableArray<string>), window.LifecycleFactIdentity, window.Missing);
         }
 
         //◆ Scope:        Pass actual fold or source standing to the readiness owner without classifying it in the
@@ -1742,12 +1742,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     string windowId = job.WindowIds[i];
                     int window;
                     if (string.IsNullOrEmpty(windowId) || !this.windowSlots.TryGetValue(windowId, out window)) continue;
-                    //◆ Invariant:    Replacing a retained entry when linking a job preserves its recorded bounds and
-                    //◆               cause.
+                    //◆ Invariant:    Linking a job preserves the window's recorded bounds, shortfall and cause.
                     WindowCoverage held = this.windowList[window];
                     this.windowList[window] = new WindowCoverage(held.WindowId, held.Command, held.Obligation,
                         held.SelectedFrames, held.From, held.To, WithJob(held.JobIds, job.JobId),
-                        held.LifecycleFactIdentity);
+                        held.LifecycleFactIdentity, held.Missing);
                 }
                 return true;
             }

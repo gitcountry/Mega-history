@@ -57,7 +57,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             ObservationTime from,
             ObservationTime to,
             ImmutableArray<string> jobIds,
-            string lifecycleFactIdentity = null)
+            string lifecycleFactIdentity = null,
+            ImmutableArray<MissingExtent> missing = default)
         {
             WindowId = windowId;
             Command = command;
@@ -67,6 +68,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             To = to;
             JobIds = jobIds;
             LifecycleFactIdentity = lifecycleFactIdentity;
+            Missing = missing;
         }
         public string WindowId { get; }
         public CommandReference Command { get; }
@@ -84,6 +86,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆   Warrants:   It preserves the recorded lifecycle cause of a boundary window that belongs to no command.
         //◆               Null establishes no match. A command window keeps its own Command.
         public string LifecycleFactIdentity { get; }
+        public ImmutableArray<MissingExtent> Missing { get; }
     }
     public sealed class UnassignedDiagnosticCoverage
     {

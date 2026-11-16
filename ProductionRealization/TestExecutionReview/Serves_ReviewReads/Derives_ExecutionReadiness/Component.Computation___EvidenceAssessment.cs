@@ -1,6 +1,7 @@
 //◆ Scope: Assess completeness and readiness from passive accepted metadata.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -420,7 +421,34 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 : unknownCount > 0 ? CoverageStanding.Unknown
                 : pendingCount > 0 ? CoverageStanding.Pending : CoverageStanding.Complete;
             return new CoverageItem(EvidenceSourceKind.FailureVideo, triggerClass, expected, present, missing,
-                pendingCount, unknownCount, obligation.Requirement, standing, null);
+                pendingCount, unknownCount, obligation.Requirement, standing,
+                DescribeRequestedFootage(pool, facts.JobProgress, facts.Finalized));
+        }
+
+        //◆ Invariant:    Count windows, since one completed video job can cover several windows. An omitted
+        //◆               extent list leaves requested footage unestablished; an empty list records no shortage.
+        private static string DescribeRequestedFootage(WindowCoverage[] windows, ImmutableArray<JobProgress> progress,
+            bool finalized)
+        {
+            int produced = 0, incomplete = 0, unknown = 0;
+            foreach (WindowCoverage window in windows)
+            {
+                if (window.SelectedFrames.GetValueOrDefault() <= 0
+                    || WindowJobStanding(window, progress, finalized) != CoverageStanding.Complete) continue;
+                produced++;
+                if (window.Missing.IsDefault) unknown++;
+                else if (!window.Missing.IsEmpty) incomplete++;
+            }
+            if (incomplete == 0 && unknown == 0) return null;
+            string total = produced.ToString(CultureInfo.InvariantCulture);
+            string incompleteText = incomplete == 0 ? null : "Requested footage incomplete ("
+                + incomplete.ToString(CultureInfo.InvariantCulture) + " of " + total
+                + " produced windows with recorded uncovered intervals).";
+            string unknownText = unknown == 0 ? null : "Requested footage unknown ("
+                + unknown.ToString(CultureInfo.InvariantCulture) + " of " + total
+                + " produced windows with no established extent list).";
+            return incompleteText == null ? unknownText
+                : unknownText == null ? incompleteText : incompleteText + " " + unknownText;
         }
 
         //◆ Invariant:    An established window needs a selected count and both bounds. SourceKnown says how a bound was

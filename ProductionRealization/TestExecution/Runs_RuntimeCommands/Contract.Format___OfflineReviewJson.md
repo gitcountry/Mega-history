@@ -101,6 +101,10 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
   permitted failure lacks classification and no positive exclusion is
   established. An empty array establishes no positive exclusion.
   Coverage items and aggregate completeness are independent of these exclusions.
+  A FailureVideo item's `standing` reports production of the promised video. Its
+  `reason`, when present, separately discloses uncovered or unestablished requested
+  footage in produced windows. A missing reason in an older export supplies no
+  coverage evidence.
   A separate boundary-loss trigger for the same failure can still owe video.
   Counts are nullable Int64 `{timeline,index,jobs,triggers,gaps,failureItems}`.
   The first bounded failure page is formed by the same read fold, never a second
