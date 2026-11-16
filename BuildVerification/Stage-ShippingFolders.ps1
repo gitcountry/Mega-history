@@ -454,7 +454,7 @@ $runnerArchiveBytes = [IO.File]::ReadAllBytes($nupkgEarly)
 $sha512 = [Security.Cryptography.SHA512]::Create()
 try { $haveSha512 = [Convert]::ToBase64String($sha512.ComputeHash($runnerArchiveBytes)) }
 finally { $sha512.Dispose() }
-if ($wantSha512 -ne $haveSha512) { Fail "$nupkgEarly does not hash to the SHA-512 its own .sha512 records; nothing was staged" }
+if ($wantSha512 -cne $haveSha512) { Fail "$nupkgEarly does not hash to the SHA-512 its own .sha512 records; nothing was staged" }
 
 if ($EncoderEvidence) {
   if (-not (Test-Path -LiteralPath $EncoderEvidence -PathType Leaf)) { Fail "no encoder evidence file $EncoderEvidence" }
