@@ -1437,6 +1437,37 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Scope:        Verify existing output through the scripted exact decode, without raw frames, a fresh encode
         //◆               or an inferred prior digest.
         [Fact]
+        public void VerifyExisting_UsesTheRecordedLayoutAndRefusesAnUnknownRule()
+        {
+            var clock = new ManualClock();
+            var port = new EncoderPort();
+            var subject = new EncodingAttempt(port, null, null, new EncodeJobSlot(), clock);
+            var cut = new MonotonicCut(0L, TimeSpan.FromSeconds(30));
+            VideoVerificationRequest initial = Verification(cut);
+            var windows = ImmutableArray.Create(Window("w-1", 0, 30000000));
+            var content = new ContentBinding(4096, "accepted-content");
+            var legacy = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
+                initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, VideoRules.Mp4V1RuleId);
+            var current = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
+                initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, VideoRules.Mp4V2RuleId);
+            var unknown = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
+                initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, "unknown-layout");
+
+            DecodeBackOutcome compact = Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 12000));
+            port.WillDecode(compact);
+            Assert.Equal(VideoProcessingStatus.Verified, subject.VerifyExisting(legacy, CancellationToken.None).Status);
+            Assert.Equal(1, port.DecodedExpectedFrames);
+            port.WillDecode(compact);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, subject.VerifyExisting(current, CancellationToken.None).Status);
+            Assert.Equal(2, port.DecodedExpectedFrames);
+            port.WillDecode(Decoded(DecodeBackStatus.Decoded, 2, content, 4000,
+                new DecodedSample(0, 11000), new DecodedSample(11000, 1000)));
+            Assert.Equal(VideoProcessingStatus.Verified, subject.VerifyExisting(current, CancellationToken.None).Status);
+            Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(unknown, CancellationToken.None).Status);
+            Assert.Equal(3, port.DecodeCalls);
+        }
+
+        [Fact]
         public void VerifyExisting_VerifiesExactPublishedOutputWithoutReencodingOrCopyBack()
         {
             var clock = new ManualClock();

@@ -1461,7 +1461,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 "progress:job-1/Completed"), offers.Created[1].Appends);
             QualifiedArtifact recorded = Assert.Single(offers.Created[1].Artifacts);
             Assert.Equal("sha-256-of-the-encoded-output", recorded.Content.Sha256);
-            Assert.Equal(VideoRules.Mp4V1RuleId, recorded.QualificationRule);
+            Assert.Equal(VideoRules.Mp4V2RuleId, recorded.QualificationRule);
             Assert.NotNull(recorded.SourceDigest);
             Assert.NotEqual("profile-digest", recorded.SourceDigest);
         }
@@ -1504,6 +1504,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ProcessVideoRequest encoded = Assert.Single(video.Encodes);
             VideoVerificationRequest first = Assert.Single(video.Verifications);
             Assert.Equal(encoded.AttemptId, first.AttemptId);
+            Assert.Equal(VideoRules.Mp4V2RuleId, first.QualificationRule);
             Assert.Equal("videos/job-1-" + encoded.AttemptId + ".mp4", first.OutputRelativePath);
             Assert.All(offers.Created, course =>
             {
@@ -2635,6 +2636,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             VideoVerificationRequest asked = Assert.Single(video.Verifications);
             Assert.Equal("job-1", asked.Job.JobId);
             Assert.Equal(standing.RelativePath, asked.OutputRelativePath);
+            Assert.Equal(standing.QualificationRule, asked.QualificationRule);
             Assert.False(string.IsNullOrEmpty(asked.AttemptId));
             Assert.NotEqual(lost, asked.AttemptId);
             //◆ Invariant:    One accepted recording keeps one authoritative payload: no second encode, no second

@@ -195,7 +195,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement encoded = outputs[0].GetProperty("artifact");
                 Assert.NotEqual(JsonValueKind.Null, encoded.ValueKind);
                 Assert.Equal(jobId, encoded.GetProperty("jobId").GetString());
-                Assert.Equal(VideoRules.Mp4V1RuleId,
+                Assert.Equal(VideoRules.Mp4V2RuleId,
                     encoded.GetProperty("qualificationRule").GetString());
                 Assert.Equal(output.GetProperty("artifactId").GetString(),
                     encoded.GetProperty("artifactId").GetString());

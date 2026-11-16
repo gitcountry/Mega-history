@@ -9,12 +9,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public enum VideoProcessingStatus { Verified, Pending, Irrecoverable, Busy, Refused, Uncertain, Unavailable, Expired, Cancelled }
 
-    //◆ Invariant:    This persisted rule names one video track with declared Baseline AVC. A changed rule takes a new
-    //◆               id because existing artifacts carry this id.
+    //◆ Invariant:    Both rules require a single Baseline AVC video track. V1 uses one sample per represented
+    //◆               interval. V2 splits a final interval over one second to reserve a closing sample.
     public sealed class VideoRules
     {
         private VideoRules() { }
         public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
+        public const string Mp4V2RuleId = "mp4-mega-encoder-layout-v2";
     }
 
     //◆ BoundInference:
@@ -122,8 +123,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
             VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
             MonotonicCut cut)
+            : this(binding, job, windows, specification, capture, attemptId, outputRelativePath, cut,
+                VideoRules.Mp4V1RuleId) { }
+
+        public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
+            VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
+            MonotonicCut cut, string qualificationRule)
         { Binding = binding; Job = job; Windows = windows; Specification = specification;
-          Capture = capture; AttemptId = attemptId; OutputRelativePath = outputRelativePath; Cut = cut; }
+          Capture = capture; AttemptId = attemptId; OutputRelativePath = outputRelativePath; Cut = cut;
+          QualificationRule = qualificationRule; }
         public ExecutionBinding Binding { get; }
         public VideoJob Job { get; }
         public ImmutableArray<WindowFact> Windows { get; }
@@ -131,6 +139,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public CaptureTerms Capture { get; }
         public string AttemptId { get; }
         public string OutputRelativePath { get; }
+        public string QualificationRule { get; }
         public MonotonicCut Cut { get; }
     }
 }
