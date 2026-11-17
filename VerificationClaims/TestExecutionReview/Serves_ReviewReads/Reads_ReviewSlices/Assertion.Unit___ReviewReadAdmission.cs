@@ -1934,7 +1934,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     Assert.Equal(0, payloads.Reads);
                 }
                 ReviewSlice rows = read.ReadReview(new ReadReviewRequest(root.Binding, ReviewFacts.Unconstrained(),
-                    16, 65536, null, cut), CancellationToken.None);
+                    16, 1048576, null, cut), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, rows.Status);
+                Assert.Equal(ReviewFault.None, rows.Fault);
+                Assert.False(rows.Index.IsDefault);
                 Assert.Equal(2, rows.Index.Length);
                 Assert.Equal(ArtifactRole.VideoOutput, rows.Index[0].Role);
                 Assert.Equal(ArtifactRole.AdmittedStill, rows.Index[1].Role);
