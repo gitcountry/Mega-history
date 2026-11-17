@@ -78,6 +78,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             //◆   From:       DirectoryNotFound before enumeration.
             //◆   Warrants:   The root can be absent. The final cut check still decides whether the observation lapsed.
             catch (DirectoryNotFoundException) { }
+            catch (IOException) { stop = RecordReadStatus.Unavailable; }
+            catch (UnauthorizedAccessException) { stop = RecordReadStatus.Unavailable; }
             finally
             {
                 bool released = enumerator == null || Closed(enumerator);
