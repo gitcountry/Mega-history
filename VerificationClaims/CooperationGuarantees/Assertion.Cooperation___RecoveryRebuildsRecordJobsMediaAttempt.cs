@@ -156,12 +156,54 @@ namespace Mega.Tests.CooperationGuarantees
             QualifiedArtifact kept = Assert.Single(PersistedArtifacts(course, facts), row => row.JobId == null);
             Assert.Equal(StillPath, kept.RelativePath);
             Assert.Equal(ControlledEncoder.Binding(File.ReadAllBytes(still)).Sha256, kept.Content.Sha256);
+            AssertRecoveredStillSelection(course, facts, kept, File.ReadAllBytes(still));
             InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
             Assert.Equal(Disposition.Absent, absence.Absence);
             Assert.Equal(HeldFrameId, absence.FrameId);
             Assert.Equal(completed.JobId, absence.CompletedJobId);
             Assert.False(File.Exists(input), "the eligible frame still stands at " + input);
             Assert.True(File.Exists(still), "the still's own file is gone from " + still);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Review's exact role, representation and rule selection of the still Recovery qualified and
+        //◆               committed through the real Record, followed by retrieval of its actual bytes.
+        //◆   Excludes:   A payload-I/O count, which only the Review owner's controlled port can observe.
+        private static void AssertRecoveredStillSelection(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
+            QualifiedArtifact kept, byte[] expected)
+        {
+            Assert.True(string.IsNullOrEmpty(kept.JobId));
+            ReviewReadsOffer review = course.Reviews(facts.Read);
+            var wrong = new[]
+            {
+                new ArtifactReference(course.Binding, ArtifactRole.VideoOutput, kept.ArtifactId,
+                    kept.Representation, kept.QualificationRule, kept.Content),
+                new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                    kept.Representation + "-foreign", kept.QualificationRule, kept.Content),
+                new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                    kept.Representation, kept.QualificationRule + "-foreign", kept.Content),
+            };
+            foreach (ArtifactReference reference in wrong)
+            {
+                ReviewEvidenceAnswer refused = review.Review.ReadEvidence(new ReviewEvidenceRequest(reference,
+                    0L, expected.LongLength + 1L, course.Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Changed, refused.Status);
+                Assert.Equal(ReviewFault.Changed, refused.Fault);
+                Assert.True(refused.Bytes.IsDefault);
+                Assert.Null(refused.Content);
+                Assert.Null(refused.WholeDigestMatched);
+            }
+
+            var exact = new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                kept.Representation, kept.QualificationRule, kept.Content);
+            ReviewEvidenceAnswer healthy = review.Review.ReadEvidence(new ReviewEvidenceRequest(exact, 0L,
+                expected.LongLength + 1L, course.Cut()), CancellationToken.None);
+            Assert.Equal(PayloadReadStatus.Read, healthy.Status);
+            Assert.Equal(ReviewFault.None, healthy.Fault);
+            Assert.Equal<byte>(expected, healthy.Bytes);
+            Assert.Equal(expected.LongLength, healthy.Content.Length);
+            Assert.Equal(kept.Content.Sha256, healthy.Content.Sha256);
+            Assert.True(healthy.WholeDigestMatched);
         }
 
         //◆ Scope:
