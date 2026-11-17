@@ -16,6 +16,7 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class LocalFrameStreamControl : IFrameStreamControl
     {
         private readonly ImmutableArray<FrameLoss> _losses;
+        internal bool WithholdRetirement { get; set; }
 
         internal LocalFrameStreamControl(FrameLoss loss = null)
         {
@@ -35,6 +36,9 @@ namespace Mega.Tests.CooperationGuarantees
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
         {
+            if (WithholdRetirement)
+                return new FrameRetireAnswer(FrameRetireStatus.Owed, 0L, 0L, FrameOwedStage.Delivery,
+                    default(ImmutableArray<FrameLoss>));
             return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
                 _losses);
         }
