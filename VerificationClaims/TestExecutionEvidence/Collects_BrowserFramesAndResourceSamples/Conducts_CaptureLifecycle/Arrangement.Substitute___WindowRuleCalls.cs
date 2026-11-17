@@ -35,6 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Ends = new List<ObservationTime>();
             HeldAtBoundary = new List<ImmutableArray<ProtectionSpec>>();
             BoundaryObservations = new List<ObservationTime>();
+            BoundaryLeadInFloors = new List<ObservationTime>();
             Merged = new List<ImmutableArray<WindowFact>>();
         }
 
@@ -46,6 +47,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<ObservationTime> Ends { get; }
         internal List<ImmutableArray<ProtectionSpec>> HeldAtBoundary { get; }
         internal List<ObservationTime> BoundaryObservations { get; }
+        internal List<ObservationTime> BoundaryLeadInFloors { get; }
         internal List<ImmutableArray<WindowFact>> Merged { get; }
         internal int OnEndCalls { get { return Ends.Count; } }
         internal int OnExecutionBoundaryCalls { get { return BoundaryObservations.Count; } }
@@ -73,13 +75,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         //◆ BoundInference:
         //◆   From:       The execution-boundary rule call.
-        //◆   Warrants:   The substitute records the protection values and the cause observation capture supplied.
+        //◆   Warrants:   The substitute records the protection values, the cause observation and the lead-in floor
+        //◆               capture supplied, one entry per call.
         //◆   LeavesOpen: Physical custody or the rule's extent arithmetic.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
-            ObservationTime observed)
+            ObservationTime observed, ObservationTime leadInFloor)
         {
             HeldAtBoundary.Add(held);
             BoundaryObservations.Add(observed);
+            BoundaryLeadInFloors.Add(leadInFloor);
             _journal.Note("rules.boundary");
             Action other = _beforeExecutionBoundaryAnswer;
             _beforeExecutionBoundaryAnswer = null;

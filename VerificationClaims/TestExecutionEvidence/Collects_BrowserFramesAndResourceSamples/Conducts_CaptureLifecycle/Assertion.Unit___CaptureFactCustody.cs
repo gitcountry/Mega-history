@@ -3388,6 +3388,57 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ BoundInference:
+        //◆   From:       Three boundaries of one capture under unestablished, known-empty and known-present frame
+        //◆               activity.
+        //◆   Warrants:   Capture reads the activity per boundary and floors the optional leading context only on the
+        //◆               known-present answer. The other two keep the full request, and every window keeps the
+        //◆               requested end.
+        //◆   LeavesOpen: The rule's own extent arithmetic, owned by its unit.
+        [Fact]
+        public void RecordExecutionBoundary_FloorsLeadingContextOnlyAtKnownFrameActivity()
+        {
+            var arrangement = new CaptureLifecycleArrangement("boundary-floor");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                WindowDecision requested = arrangement.Window(2000L, 9000L, false);
+                arrangement.Rules.AnswerOnExecutionBoundary(requested);
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Drive the three producer answers in one capture, unestablished first.
+                //◇   Because:    The floor is read per boundary, so one arrangement distinguishes a per-call read
+                //◇               from a value latched at start.
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-floor-unknown", 9000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Null(Assert.Single(arrangement.Rules.BoundaryLeadInFloors));
+
+                arrangement.Stream.AnswerFirstFrameActivity(null);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-floor-empty", 9100L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Null(arrangement.Rules.BoundaryLeadInFloors[1]);
+
+                FrameReference first = arrangement.Frame(1L, 2000L);
+                arrangement.Stream.AnswerFirstFrameActivity(first.Represented);
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-floor-known", 9200L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+
+                Assert.Same(first.Represented, arrangement.Rules.BoundaryLeadInFloors[2]);
+                Assert.Equal(3, arrangement.Rules.BoundaryLeadInFloors.Count);
+                Assert.Equal(3, arrangement.Record.Windows.Count);
+                for (int at = 0; at < arrangement.Record.Windows.Count; at++)
+                    Assert.Same(requested.To, arrangement.Record.Windows[at].To);
+            });
+        }
+
         [Fact]
         public void RecordExecutionBoundary_ExcludesAnExtentWhoseProtectionAnswerIsStillPending()
         {

@@ -208,7 +208,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
             //◆ Invariant:    A reserved command extent can extend the boundary window only after the pool confirms
             //◆               its hold. The boundary uses the rule's returned extent for its own protection.
-            WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
+            WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed,
+                KnownFirstFrameActivity());
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
                 return Degraded("the window rule established no extent for this execution boundary");
@@ -532,6 +533,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private static SampleAdmissionAnswer Owed()
         {
             return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, null);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A known-present first frame activity.
+        //◆   Warrants:   Frame ingress began there, so no footage of this execution stands before it. A known-empty
+        //◆               or unestablished answer supplies no floor, which keeps an execution boundary's full
+        //◆               requested lead-in rather than collapsing it onto the loss point.
+        private ObservationTime KnownFirstFrameActivity()
+        {
+            ObservationTime first;
+            return _stream.TryReadFirstFrameActivity(_state.Activation.Binding, out first) ? first : null;
         }
 
         //◆ Invariant:    Retain the command's first extent before asking the pool. A duplicate touches no pool, and

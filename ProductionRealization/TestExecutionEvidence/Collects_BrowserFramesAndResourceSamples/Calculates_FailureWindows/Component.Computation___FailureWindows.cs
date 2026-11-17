@@ -68,9 +68,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         }
 
         //◆ BoundInference:
-        //◆   From:       The observation and applicable held protections.
-        //◆   Warrants:   Use the recent lead-in, extending earlier only for an actual held protection covering the
-        //◆               observation. To is the original observation and Clamped is false.
+        //◆   From:       The observation, the supplied lead-in floor and applicable held protections.
+        //◆   Warrants:   Use the recent lead-in, raised to a comparable floor strictly before the observation, and
+        //◆               extend earlier only for an actual held protection covering the observation. To is the
+        //◆               original observation and Clamped is false.
         //◆ BoundInference:
         //◆   From:       Applicable protections tie at the earliest tick, before the recent lead-in.
         //◆   Warrants:   The first received protection supplies From provenance. The tick extent is order-independent,
@@ -78,8 +79,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆ BoundInference:
         //◆   From:       Missing or domainless observation, or unrepresentable lead-in subtraction.
         //◆   Warrants:   Return Unestablished without guessing a bound or inventing an execution start.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Ignore a floor at or after the observation instead of clamping it there.
+        //◇   Because:    Clamping would make From equal To and turn the loss point into an empty request. A boundary
+        //◇               whose frame activity is not yet earlier keeps its meaningful full request.
         public WindowDecision OnExecutionBoundary(CaptureTerms terms, ImmutableArray<ProtectionSpec> held,
-            ObservationTime observed)
+            ObservationTime observed, ObservationTime leadInFloor)
         {
             if (terms == null || observed == null || string.IsNullOrEmpty(observed.ClockDomain))
                 return BoundaryUnestablished(observed);
@@ -88,6 +93,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
                 : leadInTicks < 0 && observed.ReceiptTick > long.MaxValue + leadInTicks;
             if (underflow) return BoundaryUnestablished(observed);
             long fromTick = observed.ReceiptTick - leadInTicks;
+            if (leadInFloor != null && leadInFloor.ClockDomain == observed.ClockDomain
+                && leadInFloor.ReceiptTick < observed.ReceiptTick)
+                fromTick = Math.Max(fromTick, leadInFloor.ReceiptTick);
             ObservationTime from = Derived(observed, fromTick);
             if (!held.IsDefault)
                 for (int i = 0; i < held.Length; i++)
