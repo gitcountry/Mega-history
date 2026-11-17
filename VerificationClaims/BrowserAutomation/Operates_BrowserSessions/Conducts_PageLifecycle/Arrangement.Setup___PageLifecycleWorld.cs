@@ -1,4 +1,4 @@
-//◆ Scope: Compose real PageLifecycle and OutstandingOperations with scripted ports and held calls.
+//◆ Scope: Compose real page lifecycle and operation owners with controlled ports, pattern boundaries and held calls.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -20,7 +20,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
         internal static readonly BrowserLaunchTerms Launch = new BrowserLaunchTerms(@"C:\scripted\chrome.exe", @"C:\scripted\profiles", 1280, 720);
 
-        internal PageLifecycleWorld()
+        internal PageLifecycleWorld(ITextPatternMatch patterns = null)
         {
             Clock = new ArmedTimerClock();
             Log = new CallLog();
@@ -35,16 +35,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var table = new PageTable();
             var losses = new BoundaryLosses();
             Cleanup = new BrowserRetirement(Processes, Chrome, Operations, table, losses, Host, Clock);
-            //◆ Scope:
-            //◆   Covers:     The real stateless local text-pattern mechanism.
-            //◆   Excludes:   A scripted pattern verdict.
-            Patterns = new TextPatternMatch();
+            Patterns = patterns ?? new TextPatternMatch();
             Pages = new PageLifecycle(Host, Frames, Chrome, Patterns, Record, Operations, Cleanup, table, losses, Launch, Clock);
         }
 
         internal ArmedTimerClock Clock { get; }
         internal CallLog Log { get; }
-        internal TextPatternMatch Patterns { get; }
+        internal ITextPatternMatch Patterns { get; }
         internal ScriptedChromeProvider Chrome { get; }
         internal ScriptedHostObservation Host { get; }
         internal ScriptedEffectAuthorization Record { get; }
@@ -143,9 +140,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     internal sealed class PageLifecycleCaseResources : IDisposable
     {
         private readonly List<PageLifecycleWorld> _worlds = new List<PageLifecycleWorld>();
-        internal PageLifecycleWorld World()
+        internal PageLifecycleWorld World(ITextPatternMatch patterns = null)
         {
-            var world = new PageLifecycleWorld();
+            var world = new PageLifecycleWorld(patterns);
             _worlds.Add(world);
             return world;
         }
@@ -158,6 +155,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 catch (Exception failure) { failures.Add(failure); }
             }
             if (failures.Count != 0) throw new AggregateException("controlled browser arrangement cleanup failed", failures);
+        }
+    }
+
+    //◆ Scope: Observe actual engine decisions and withdraw once at a chosen completed decision boundary.
+    internal sealed class ControlledPatternMatch : ITextPatternMatch
+    {
+        private readonly TextPatternMatch _engine = new TextPatternMatch();
+        private readonly List<string> _decisions = new List<string>();
+        internal Action AfterNextDecision { get; set; }
+        internal string[] Decisions { get { return _decisions.ToArray(); } }
+        public bool IsValid(string pattern) { return _engine.IsValid(pattern); }
+        public TextPatternDecision Decide(string pattern, string observed, TimeSpan remaining)
+        {
+            _decisions.Add(pattern);
+            TextPatternDecision answer = _engine.Decide(pattern, observed, remaining);
+            Action after = AfterNextDecision;
+            AfterNextDecision = null;
+            if (after != null) after();
+            return answer;
         }
     }
 

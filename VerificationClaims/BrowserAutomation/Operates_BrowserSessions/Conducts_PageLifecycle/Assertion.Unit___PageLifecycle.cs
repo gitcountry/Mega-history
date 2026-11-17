@@ -1129,35 +1129,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create(".*"), false), CancellationToken.None).Conclusion);
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use real catastrophic backtracking and require healthy follow-up.
-        //◇   Because:    The intended evidence is the result partition, not an elapsed-time benchmark.
-        [Fact]
-        public void PageLifecycle_LeavesASlowPatternUndecided_WithoutAFalsePositiveAndWithAHealthyFollowUp()
-        {
-            var world = World();
-            var page = new ScriptedPage(world.Log, "page1");
-            world.Chrome.Prepare(page);
-            SessionRef session = world.Established();
-            var text = new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
-                ImmutableArray<string>.Empty);
-            const string Catastrophic = "^(a+)+$";
-            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
-                new string('a', 40) + "!");
-
-            foreach (bool negated in new[] { false, true })
-            {
-                EffectFacts slow = world.Pages.Perform(Patterned(world, session, text,
-                    ImmutableArray.Create(Catastrophic), negated), CancellationToken.None);
-                Assert.NotEqual(ObjectiveResultKind.Succeeded, slow.Conclusion);
-            }
-
-            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "ready");
-            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
-                "#status", ImmutableArray.Create("ready"), Budget, selection: text),
-                CancellationToken.None).Conclusion);
-        }
-
         //◆ Invariant:    The pattern engine ceiling expires while the operation budget stays open; no sleep or clock
         //◆               ordinal selects the boundary.
         [Fact]
@@ -1396,24 +1367,39 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RecordsNoMatchForAPositionItNeverAsked_WhenEvaluationStopsPartway()
         {
-            var world = World();
-            var page = new ScriptedPage(world.Log, "page1");
-            world.Chrome.Prepare(page);
-            SessionRef session = world.Established();
-            var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "r1",
-                ImmutableArray.Create("a", "b", "c"));
-            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
-                new string('a', 40) + "!", "second", "third");
+            foreach (bool negated in new[] { false, true })
+            using (var withdrawal = new CancellationTokenSource())
+            {
+                var patterns = new ControlledPatternMatch();
+                var world = _resources.World(patterns);
+                var page = new ScriptedPage(world.Log, "page1");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "r1",
+                    ImmutableArray.Create("a", "b", "c"));
+                page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
+                    negated ? "not-first" : "first", negated ? "not-second" : "second",
+                    negated ? "not-third" : "third");
+                patterns.AfterNextDecision = withdrawal.Cancel;
+                var expected = ImmutableArray.Create("^first$", "^second$", "^third$");
+                var flags = ImmutableArray.Create(true, true, true);
+                EffectFacts partial = world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyCollection, "#table", null, expected, null, TimeSpan.Zero,
+                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, negated, flags), withdrawal.Token);
 
-            EffectFacts partial = world.Pages.Perform(new PerformRequest(session,
-                CommandIntent.VerifyCollection, "#table", null,
-                ImmutableArray.Create("^(a+)+$", "^second$", "^third$"), null, TimeSpan.Zero,
-                world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false,
-                ImmutableArray.Create(true, true, true)), CancellationToken.None);
+                Assert.Equal(new[] { "^first$" }, patterns.Decisions);
+                Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
+                Assert.Null(partial.Conclusion);
+                Assert.False(partial.BudgetExpired);
+                Assert.True(partial.CompletionObserved);
+                Assert.All(Assert.Single(partial.Details).Cells, cell => Assert.False(cell.Matched));
 
-            Assert.NotEqual(ObjectiveResultKind.Succeeded, partial.Conclusion);
-            Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
-            Assert.Null(partial.Conclusion);
+                EffectFacts healthy = world.Pages.Perform(new PerformRequest(session,
+                    CommandIntent.VerifyCollection, "#table", null, expected, null, TimeSpan.Zero,
+                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, negated, flags), CancellationToken.None);
+                Assert.Equal(ObjectiveResultKind.Succeeded, healthy.Conclusion);
+                Assert.Equal(new[] { "^first$", "^first$", "^second$", "^third$" }, patterns.Decisions);
+            }
         }
 
         private static PerformRequest Patterned(PageLifecycleWorld world, SessionRef session,

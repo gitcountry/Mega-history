@@ -35,11 +35,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         //◆               thread joins.
         public void Dispose()
         {
-            _sink.Dispose();
+            _sink.Release();
             _queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000000));
             _loop.Notify();
             SealWithinBound();
             FrameDeliveryStop stop = StopUntilJoined();
+            _sink.Dispose();
             if (!stop.Joined) throw new InvalidOperationException("cleanup: the delivery thread did not join within the bound");
         }
 
@@ -181,8 +182,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 Buffer(FrameSamples.Frame(100));
                 Assert.True(_sink.AwaitOffers(1), "the first frame was not offered");
                 _clock.Advance(FrameSamples.Cadence);
-                Buffer(FrameSamples.Frame(110));
+                Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(110)));
+                FrameEvent due;
+                TimeSpan untilDue;
+                Assert.True(_queue.TryClaimDue(out due, out untilDue));
+                Assert.Equal(IngressAnswer.Accepted, _queue.Admit(due, EncodedFrameSample.Decoded(due.Encoded)));
                 Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000000)));
+                Assert.True(_queue.Close());
+                Assert.True(_queue.IsClosed, "Stop requires the queue to be sealed");
                 Task<FrameDeliveryStop> stopping = Task.Run(() => _loop.Stop());
                 Assert.True(stopping.Wait(WaitBound), "Stop waited for a held sink call");
                 Assert.True(!stopping.Result.Joined && stopping.Result.Delivered == 0, "joined " + stopping.Result.Joined + " delivered " + stopping.Result.Delivered);
@@ -198,7 +205,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.Equal(2, _loop.ReadDelivered());
             Assert.Equal(1, _sink.MostActing);
-            Assert.True(_queue.IsClosed || SealWithinBound(), "the queue sealed after the drain");
+            Assert.True(_queue.IsClosed, "the selected drain does not reopen the sealed queue");
         }
 
         //◇ JustifyNonobviousChoice:

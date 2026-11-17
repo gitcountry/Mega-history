@@ -36,6 +36,98 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             _output = output;
         }
 
+        [Fact]
+        public void ChromeProvider_AssertionFailureStillRetiresItsDriverAndAllowsTheNextPage()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    new RecordingIngress(), TimeProvider.System);
+                ProcessRef driver = null;
+                var primary = new Xunit.Sdk.XunitException("the case failed after opening its real page");
+                Assert.Same(primary, Assert.Throws<Xunit.Sdk.XunitException>(() =>
+                    WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                    {
+                        Opened(provider, launcher);
+                        driver = launcher.Driver;
+                        Assert.NotNull(driver);
+                        throw primary;
+                    })));
+                Assert.NotNull(driver);
+                Assert.False(launcher.DriverPinHeld);
+                Assert.Equal(launcher.Registrations, launcher.Releases);
+                Assert.Equal(0, launcher.ActiveProcesses());
+            }
+            WithReadPage("<p id=ready>ready</p>", page =>
+                Assert.Equal("ready", Actual(Read(page, BrowserReadKind.TextContent, "#ready"))));
+        }
+
+        [Fact]
+        public void DevToolsRelay_PreparationFailureJoinsItsUnpublishedListener()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                DevToolsRelay prepared = null;
+                var primary = new InvalidOperationException("preparation failed before publication");
+                using (var relayed = new RelayedChrome(launcher, relay => { prepared = relay; throw primary; }))
+                {
+                    Assert.Same(primary, Assert.Throws<InvalidOperationException>(() =>
+                        relayed.PrepareRelay(1, "unused-port-file", "/unused-target")));
+                    Assert.Null(relayed.Relay);
+                    Assert.NotNull(prepared);
+                    using (var peer = new System.Net.Sockets.TcpClient())
+                        Assert.ThrowsAny<System.Net.Sockets.SocketException>(() =>
+                            peer.Connect(System.Net.IPAddress.Loopback, prepared.Port));
+                    prepared.Dispose();
+                }
+            }
+        }
+
+        [Fact]
+        public void DevToolsRelay_DisposeJoinsAnAcceptedConnectionBeforeItCanRegisterAnotherSocket()
+        {
+            TimeSpan bound = TimeSpan.FromSeconds(10);
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            using (var peer = new System.Net.Sockets.TcpClient())
+            {
+                var relay = new DevToolsRelay(1, () =>
+                {
+                    entered.Set();
+                    if (!release.Wait(bound)) throw new InvalidOperationException("the case did not release its accepted connection");
+                });
+                Task disposing = null;
+                Exception failure = null;
+                try
+                {
+                    peer.Connect(System.Net.IPAddress.Loopback, relay.Port);
+                    Assert.True(entered.Wait(bound));
+                    disposing = Task.Run(() => relay.Dispose());
+                    Assert.True(Within(() => relay.IsClosing));
+                    Assert.False(disposing.IsCompleted, "cleanup returned while its accepted activity was still held");
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    release.Set();
+                    try
+                    {
+                        if (disposing == null) relay.Dispose();
+                        else
+                        {
+                            Assert.True(disposing.Wait(bound), "relay cleanup did not join after release");
+                            disposing.GetAwaiter().GetResult();
+                        }
+                    }
+                    catch (Exception cleanup)
+                    {
+                        failure = failure == null ? cleanup : new AggregateException("relay case and cleanup failed", failure, cleanup);
+                    }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+        }
+
         //◆ Invariant:    Retain the original assertion if owned cleanup also fails.
         private void WithReadPage(string html, Action<IProviderPage> body)
         {
@@ -547,31 +639,34 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, "data:text/html;charset=utf-8," + Uri.EscapeDataString(html), null, clock.Cut(Budget), CancellationToken.None).Status);
-                int timers = 0;
-                bool jumped = false;
-                clock.AtNextTimer(() =>
+                WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    timers++;
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, "data:text/html;charset=utf-8," + Uri.EscapeDataString(html), null, clock.Cut(Budget), CancellationToken.None).Status);
+                    int timers = 0;
+                    bool jumped = false;
                     clock.AtNextTimer(() =>
                     {
                         timers++;
-                        jumped = true;
-                        clock.Jump(TimeSpan.FromHours(1));
+                        clock.AtNextTimer(() =>
+                        {
+                            timers++;
+                            jumped = true;
+                            clock.Jump(TimeSpan.FromHours(1));
+                        });
                     });
+                    ProviderObservation lapsed = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                    Assert.True(jumped, "the clock jumped at none of the " + timers + " timers armed inside the read");
+                    Assert.Equal(ProviderOperationStatus.Expired, lapsed.Status);
+                    Assert.Empty(lapsed.Details);
+                    ProviderOperationOutcome next = page.Execute(CommandIntent.ActivateTarget, "#nothing", null, clock.Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    Assert.Equal("target-unresolved", next.ProviderCode);
+                    Assert.Equal(ProviderOperationStatus.Expired, next.Status);
+                    Assert.False(next.DeliveryObserved);
+                    ProviderObservation after = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
+                    Assert.Equal("Held", Actual(after));
+                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 });
-                ProviderObservation lapsed = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
-                Assert.True(jumped, "the clock jumped at none of the " + timers + " timers armed inside the read");
-                Assert.Equal(ProviderOperationStatus.Expired, lapsed.Status);
-                Assert.Empty(lapsed.Details);
-                ProviderOperationOutcome next = page.Execute(CommandIntent.ActivateTarget, "#nothing", null, clock.Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
-                Assert.Equal("target-unresolved", next.ProviderCode);
-                Assert.Equal(ProviderOperationStatus.Expired, next.Status);
-                Assert.False(next.DeliveryObserved);
-                ProviderObservation after = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
-                Assert.Equal("Held", Actual(after));
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
             }
         }
 
@@ -973,12 +1068,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        private static string SettlingPage()
-        {
-            const string html = "<div id='tick'>0</div><script>var n = 0; var h = setInterval(function () { n++; document.getElementById('tick').textContent = String(n); if (n >= 32) clearInterval(h); }, 30)</script>";
-            return "data:text/html," + Uri.EscapeDataString(html);
-        }
-
         //◆ Invariant:    Witness actual start and final paints of two document-owned colors.
         private static string TwoStatePage()
         {
@@ -1065,6 +1154,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Thread.Sleep(20);
             }
             return true;
+        }
+
+        //◆ Invariant: Assertion failure still reaches provider/driver and Job cleanup; preserve both failures.
+        private void WithProviderCleanup(ChromeProvider provider, JobLaunchedChrome launcher, TimeProvider clock,
+            Action body)
+        {
+            Exception failure = null;
+            try { body(); }
+            catch (Exception primary) { failure = primary; }
+            try { RetiredWithAccountedCleanup(provider, launcher, clock); }
+            catch (Exception cleanup)
+            {
+                failure = failure == null ? cleanup : new AggregateException("provider case and cleanup failed", failure, cleanup);
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher)
@@ -1242,81 +1346,84 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
-                Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
-                SessionDiagnosticsReading bootstrap = provider.ReadSessionDiagnostics(0);
-                IProviderPage page = Opened(provider, launcher);
-                SessionDiagnosticsReading quiet = provider.ReadSessionDiagnostics(0);
-                Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
-                Assert.Equal(BrowserLaunchContainment.Contained, provider.ReadBrowserLaunchContainment());
-                Assert.True(Within(() => launcher.Observations == 1));
-                ProviderObservation blank = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "body *", Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
-                Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
-                ScreencastOutcome cast = page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60), Session, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Done, cast.Status);
-                Assert.Equal(1, ingress.Begins);
-                page.BeginOperationSpan();
-                ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
-                Assert.True(navigated.DeliveryObserved);
-                Assert.DoesNotContain(navigated.Diagnostics, entry => entry.Kind == "console.log");
-                SessionDiagnosticsReading logged = provider.ReadSessionDiagnostics(0);
-                Assert.Equal(SessionDiagnosticsReadingStatus.Read, logged.Status);
-                Assert.Contains(logged.Events, each => each.Kind == "console.log" && each.Message == "mega-console-fact"
-                    && each.Observed != null && each.Sequence > 0 && each.Session != null);
-                Assert.Equal(DiagnosticsCollection.Observed, logged.Collection);
-                Assert.Equal(DiagnosticsCollection.Observed, navigated.Collection);
-                Assert.True(Within(() => launcher.Observations == 2));
-                FrameEvent frame = ingress.AwaitFrame();
-                //◆ Scope:
-                //◆   Covers:     Real callback transfers base64 and session/receipt facts.
-                //◆   Excludes:   Decoded dimensions or payload verification.
-                Assert.StartsWith("/9j/", frame.Encoded, StringComparison.Ordinal);
-                Assert.True(frame.Encoded.Length % 4 == 0, "a whole base64 quad length: " + frame.Encoded.Length);
-                Assert.Same(Session, frame.Session);
-                Assert.Equal("exec-1", frame.ExecutionId);
-                Assert.Equal(ScriptedHostObservation.Domain, frame.Source.ClockDomain);
-                Assert.False(frame.Source.SourceKnown);
-                ProviderObservation read = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#greeting", Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, read.Status);
-                Assert.Equal("hello", Assert.Single(Assert.Single(read.Details).Cells).ProtectedObserved);
-                ProviderOperationOutcome clicked = page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, clicked.Status);
-                ProviderCloseOutcome unsubscribed = page.Unsubscribe(Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Done, unsubscribed.Status);
-                Assert.Equal(1, ingress.Ends);
-                ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Done, closed.Status);
-                Assert.False(page.ReadPageClosed().Closed);
-                SessionDiagnosticsReading explicitlyClosed = provider.ReadSessionDiagnostics(0);
-                ProviderStatus reopened = provider.Open(Terms(), Scope, new SessionRef("exec-provider", "session-2", 2),
-                    Cut(Budget), CancellationToken.None, out IProviderPage implicitlyClosed,
-                    out ImmutableArray<ProcessRef> newMembers, out _, out _);
-                Assert.Equal(ProviderStatus.Done, reopened);
-                Assert.NotNull(implicitlyClosed);
-                Assert.Empty(newMembers);
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.False(implicitlyClosed.ReadPageClosed().Closed);
-                Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
-                Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                Assert.Equal(0, ingress.LateEnqueues);
-                Assert.Equal(1, launcher.Launches);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
+                    SessionDiagnosticsReading bootstrap = provider.ReadSessionDiagnostics(0);
+                    IProviderPage page = Opened(provider, launcher);
+                    SessionDiagnosticsReading quiet = provider.ReadSessionDiagnostics(0);
+                    Assert.Equal(ProcessContainment.OwnedJob, launcher.Containment);
+                    Assert.Equal(BrowserLaunchContainment.Contained, provider.ReadBrowserLaunchContainment());
+                    Assert.True(Within(() => launcher.Observations == 1));
+                    ProviderObservation blank = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "body *", Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
+                    Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
+                    ScreencastOutcome cast = page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60), Session, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, cast.Status);
+                    Assert.Equal(1, ingress.Begins);
+                    page.BeginOperationSpan();
+                    ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
+                    Assert.True(navigated.DeliveryObserved);
+                    Assert.DoesNotContain(navigated.Diagnostics, entry => entry.Kind == "console.log");
+                    SessionDiagnosticsReading logged = provider.ReadSessionDiagnostics(0);
+                    Assert.Equal(SessionDiagnosticsReadingStatus.Read, logged.Status);
+                    Assert.Contains(logged.Events, each => each.Kind == "console.log" && each.Message == "mega-console-fact"
+                        && each.Observed != null && each.Sequence > 0 && each.Session != null);
+                    Assert.Equal(DiagnosticsCollection.Observed, logged.Collection);
+                    Assert.Equal(DiagnosticsCollection.Observed, navigated.Collection);
+                    Assert.True(Within(() => launcher.Observations == 2));
+                    FrameEvent frame = ingress.AwaitFrame();
+                    //◆ Scope:
+                    //◆   Covers:     Real callback transfers base64 and session/receipt facts.
+                    //◆   Excludes:   Decoded dimensions or payload verification.
+                    Assert.StartsWith("/9j/", frame.Encoded, StringComparison.Ordinal);
+                    Assert.True(frame.Encoded.Length % 4 == 0, "a whole base64 quad length: " + frame.Encoded.Length);
+                    Assert.Same(Session, frame.Session);
+                    Assert.Equal("exec-1", frame.ExecutionId);
+                    Assert.Equal(ScriptedHostObservation.Domain, frame.Source.ClockDomain);
+                    Assert.False(frame.Source.SourceKnown);
+                    ProviderObservation read = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#greeting", Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, read.Status);
+                    Assert.Equal("hello", Assert.Single(Assert.Single(read.Details).Cells).ProtectedObserved);
+                    ProviderOperationOutcome clicked = page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, clicked.Status);
+                    ProviderCloseOutcome unsubscribed = page.Unsubscribe(Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, unsubscribed.Status);
+                    Assert.Equal(1, ingress.Ends);
+                    ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, closed.Status);
+                    Assert.False(page.ReadPageClosed().Closed);
+                    SessionDiagnosticsReading explicitlyClosed = provider.ReadSessionDiagnostics(0);
+                    ProviderStatus reopened = provider.Open(Terms(), Scope, new SessionRef("exec-provider", "session-2", 2),
+                        Cut(Budget), CancellationToken.None, out IProviderPage implicitlyClosed,
+                        out ImmutableArray<ProcessRef> newMembers, out _, out _);
+                    Assert.Equal(ProviderStatus.Done, reopened);
+                    Assert.NotNull(implicitlyClosed);
+                    Assert.Empty(newMembers);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.False(implicitlyClosed.ReadPageClosed().Closed);
+                    Assert.Equal("0/none", Field(provider.ReadRetirementDiagnosis(), "cutFaultsEver"));
+                    Assert.Equal("closed", Field(provider.ReadRetirementDiagnosis(), "evidenceAdmission"));
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    Assert.Equal(1, launcher.Launches);
 
-                SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(0);
-                Assert.Equal(SessionDiagnosticsReadingStatus.Read, bootstrap.Status);
-                Assert.Equal(DiagnosticsCollection.NotApplicable, bootstrap.Collection);
-                Assert.Equal(SessionDiagnosticsReadingStatus.Read, quiet.Status);
-                Assert.Empty(quiet.Events);
-                Assert.Equal(0, quiet.Received);
-                Assert.Equal(0, quiet.Dropped);
-                Assert.Equal(0, quiet.DroppedBytes);
-                Assert.Equal(0, quiet.CallbacksActing);
-                Assert.True(quiet.CountsExact);
-                Assert.False(quiet.Retired);
-                Assert.True(retired.Retired);
-                Assert.Equal(new[] { DiagnosticsCollection.Observed, DiagnosticsCollection.Observed, DiagnosticsCollection.Observed },
-                    new[] { quiet.Collection, explicitlyClosed.Collection, retired.Collection });
+                    SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(0);
+                    Assert.Equal(SessionDiagnosticsReadingStatus.Read, bootstrap.Status);
+                    Assert.Equal(DiagnosticsCollection.NotApplicable, bootstrap.Collection);
+                    Assert.Equal(SessionDiagnosticsReadingStatus.Read, quiet.Status);
+                    Assert.Empty(quiet.Events);
+                    Assert.Equal(0, quiet.Received);
+                    Assert.Equal(0, quiet.Dropped);
+                    Assert.Equal(0, quiet.DroppedBytes);
+                    Assert.Equal(0, quiet.CallbacksActing);
+                    Assert.True(quiet.CountsExact);
+                    Assert.False(quiet.Retired);
+                    Assert.True(retired.Retired);
+                    Assert.Equal(new[] { DiagnosticsCollection.Observed, DiagnosticsCollection.Observed, DiagnosticsCollection.Observed },
+                        new[] { quiet.Collection, explicitlyClosed.Collection, retired.Collection });
+                });
             }
         }
 
@@ -1696,16 +1803,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     var freshIngress = new RecordingIngress();
                     var freshProvider = new ChromeProvider(fresh, new ScriptedHostObservation(TimeProvider.System), freshIngress, TimeProvider.System);
-                    IProviderPage page = Opened(freshProvider, fresh);
-                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
-                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                    AssertFrameForSession(freshIngress.AwaitFrame());
-                    Assert.Equal(ProviderStatus.Done, page.Unsubscribe(Cut(Budget), CancellationToken.None).Status);
-                    Assert.Equal(1, freshIngress.Begins);
-                    Assert.Equal(1, freshIngress.Ends);
-                    RetiredWithAccountedCleanup(freshProvider, fresh);
-                    Assert.Equal(1, freshIngress.Ends);
-                    Assert.Equal(0, freshIngress.LateEnqueues);
+                    WithProviderCleanup(freshProvider, fresh, TimeProvider.System, () =>
+                    {
+                        IProviderPage page = Opened(freshProvider, fresh);
+                        Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                        Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                        AssertFrameForSession(freshIngress.AwaitFrame());
+                        Assert.Equal(ProviderStatus.Done, page.Unsubscribe(Cut(Budget), CancellationToken.None).Status);
+                        Assert.Equal(1, freshIngress.Begins);
+                        Assert.Equal(1, freshIngress.Ends);
+                        RetiredWithAccountedCleanup(freshProvider, fresh);
+                        Assert.Equal(1, freshIngress.Ends);
+                        Assert.Equal(0, freshIngress.LateEnqueues);
+                    });
                 }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
@@ -1725,16 +1835,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                launcher.KillRoot();
-                Assert.True(launcher.RootExited);
-                Eventually(() => provider.ReadDisconnect().Disconnected, "the control loss was never recorded");
-                Assert.NotNull(provider.ReadDisconnect().Received);
-                ProviderOperationOutcome after = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.ConnectionLost, after.Status);
-                Assert.False(after.DeliveryObserved);
-                RetiredWithAccountedCleanup(provider, launcher);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    launcher.KillRoot();
+                    Assert.True(launcher.RootExited);
+                    Eventually(() => provider.ReadDisconnect().Disconnected, "the control loss was never recorded");
+                    Assert.NotNull(provider.ReadDisconnect().Received);
+                    ProviderOperationOutcome after = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.ConnectionLost, after.Status);
+                    Assert.False(after.DeliveryObserved);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                });
             }
         }
 
@@ -1744,15 +1857,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
-                Eventually(() => page.ReadPageClosed().Closed, "the page crash was never recorded");
-                Assert.NotNull(page.ReadPageClosed().Received);
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                Assert.False(launcher.RootExited);
-                Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
-                page.Close(Cut(Budget), CancellationToken.None);
-                RetiredWithAccountedCleanup(provider, launcher);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
+                    Eventually(() => page.ReadPageClosed().Closed, "the page crash was never recorded");
+                    Assert.NotNull(page.ReadPageClosed().Received);
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    Assert.False(launcher.RootExited);
+                    Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
+                    page.Close(Cut(Budget), CancellationToken.None);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                });
             }
         }
 
@@ -1766,20 +1882,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
-                Eventually(() => page.ReadPageClosed().Closed, "the page crash was never recorded");
-                Assert.False(provider.ReadDisconnect().Disconnected);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
+                    Eventually(() => page.ReadPageClosed().Closed, "the page crash was never recorded");
+                    Assert.False(provider.ReadDisconnect().Disconnected);
 
-                ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Done, closed.Status);
-                Assert.Equal(0, closed.CallbacksStillRunning);
+                    ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, closed.Status);
+                    Assert.Equal(0, closed.CallbacksStillRunning);
 
-                Assert.True(page.ReadPageClosed().Closed);
-                Assert.NotNull(page.ReadPageClosed().Received);
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
-                RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.True(page.ReadPageClosed().Closed);
+                    Assert.NotNull(page.ReadPageClosed().Received);
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                });
             }
         }
 
@@ -1960,16 +2079,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
-                var settled = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    Opened(provider, launcher);
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
+                    var settled = new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
 
-                ProviderCloseOutcome unjoined = provider.Retire(Scope, settled, Cut(TimeSpan.Zero), CancellationToken.None);
-                Assert.NotEqual(ProviderStatus.Done, unjoined.Status);
-                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
+                    ProviderCloseOutcome unjoined = provider.Retire(Scope, settled, Cut(TimeSpan.Zero), CancellationToken.None);
+                    Assert.NotEqual(ProviderStatus.Done, unjoined.Status);
+                    Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
 
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
+                });
             }
         }
 
@@ -1983,40 +2105,43 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome { RefusesDriverRegistration = true })
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                Opened(provider, launcher);
-
-                string authenticated = provider.ReadRetirementDiagnosis();
-                Assert.Contains("register:Refused", authenticated);
-                Assert.Contains("adopted none", authenticated);
-                Assert.Contains("custody authenticated", authenticated);
-                Assert.Equal(0, launcher.Registrations);
-                Assert.False(launcher.DriverPinHeld);
-                Assert.Null(launcher.Driver);
-                Assert.True(launcher.RegistrationAsked > 0, "no adoption was ever asked for: " + authenticated);
-
-                using (Process node = Process.GetProcessById(launcher.RegistrationAsked))
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
                 {
-                    Assert.NotEqual(IntPtr.Zero, node.Handle);
-                    Assert.False(node.HasExited);
+                    Opened(provider, launcher);
 
-                    ProviderCloseOutcome unestablished = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
-                    Assert.NotEqual(ProviderStatus.Done, unestablished.Status);
-                    string refused = provider.ReadRetirementDiagnosis();
-                    Assert.Contains("release pin-not-polled:Expired", refused);
-                    Assert.Contains("exitObserved false", refused);
-                    Assert.Contains("custody authenticated", refused);
-
-                    RetiredWithAccountedCleanup(provider, launcher);
-                    string observed = provider.ReadRetirementDiagnosis();
-                    Assert.Contains("release pin-exit-observed", observed);
-                    Assert.Contains("exitObserved true", observed);
-                    Assert.Contains("custody released", observed);
-
-                    Assert.True(node.HasExited);
-
-                    Assert.Equal(0, launcher.Releases);
+                    string authenticated = provider.ReadRetirementDiagnosis();
+                    Assert.Contains("register:Refused", authenticated);
+                    Assert.Contains("adopted none", authenticated);
+                    Assert.Contains("custody authenticated", authenticated);
                     Assert.Equal(0, launcher.Registrations);
-                }
+                    Assert.False(launcher.DriverPinHeld);
+                    Assert.Null(launcher.Driver);
+                    Assert.True(launcher.RegistrationAsked > 0, "no adoption was ever asked for: " + authenticated);
+
+                    using (Process node = Process.GetProcessById(launcher.RegistrationAsked))
+                    {
+                        Assert.NotEqual(IntPtr.Zero, node.Handle);
+                        Assert.False(node.HasExited);
+
+                        ProviderCloseOutcome unestablished = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                        Assert.NotEqual(ProviderStatus.Done, unestablished.Status);
+                        string refused = provider.ReadRetirementDiagnosis();
+                        Assert.Contains("release pin-not-polled:Expired", refused);
+                        Assert.Contains("exitObserved false", refused);
+                        Assert.Contains("custody authenticated", refused);
+
+                        RetiredWithAccountedCleanup(provider, launcher);
+                        string observed = provider.ReadRetirementDiagnosis();
+                        Assert.Contains("release pin-exit-observed", observed);
+                        Assert.Contains("exitObserved true", observed);
+                        Assert.Contains("custody released", observed);
+
+                        Assert.True(node.HasExited);
+
+                        Assert.Equal(0, launcher.Releases);
+                        Assert.Equal(0, launcher.Registrations);
+                    }
+                });
             }
         }
 
@@ -2029,22 +2154,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                bool killedInside = false;
-                clock.AtNextTimer(() =>
+                WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    launcher.KillRoot();
-                    killedInside = true;
-                    Within(() => provider.ReadDisconnect().Disconnected);
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    bool killedInside = false;
+                    clock.AtNextTimer(() =>
+                    {
+                        launcher.KillRoot();
+                        killedInside = true;
+                        Within(() => provider.ReadDisconnect().Disconnected);
+                    });
+                    ProviderCloseOutcome retired = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
+                    Assert.True(killedInside);
+                    Assert.True(launcher.RootExited);
+                    Assert.True(provider.ReadDisconnect().Disconnected);
+                    Assert.NotNull(provider.ReadDisconnect().Received);
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    RetiredWithAccountedCleanup(provider, launcher, clock);
                 });
-                ProviderCloseOutcome retired = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
-                Assert.True(killedInside);
-                Assert.True(launcher.RootExited);
-                Assert.True(provider.ReadDisconnect().Disconnected);
-                Assert.NotNull(provider.ReadDisconnect().Received);
-                Assert.Equal(ProviderStatus.Done, retired.Status);
-                RetiredWithAccountedCleanup(provider, launcher, clock);
             }
         }
 
@@ -2058,21 +2186,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var held = new Hold();
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                ingress.HoldNext(held);
-                held.AwaitEntered();
-                page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
-                Assert.False(page.ReadPageClosed().Closed);
-                clock.AtNextTimer(held.Release);
-                ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
-                Assert.True(held.Entered);
-                Assert.Equal(ProviderStatus.Done, closed.Status);
-                Assert.True(page.ReadPageClosed().Closed);
-                Assert.NotNull(page.ReadPageClosed().Received);
-                Assert.False(provider.ReadDisconnect().Disconnected);
-                RetiredWithAccountedCleanup(provider, launcher, clock);
+                WithProviderCleanup(provider, launcher, clock, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    ingress.HoldNext(held);
+                    held.AwaitEntered();
+                    page.Execute(CommandIntent.Navigate, "chrome://crash", null, Cut(TimeSpan.FromSeconds(10)), CancellationToken.None);
+                    Assert.False(page.ReadPageClosed().Closed);
+                    clock.AtNextTimer(held.Release);
+                    ProviderCloseOutcome closed = page.Close(Cut(Budget), CancellationToken.None);
+                    Assert.True(held.Entered);
+                    Assert.Equal(ProviderStatus.Done, closed.Status);
+                    Assert.True(page.ReadPageClosed().Closed);
+                    Assert.NotNull(page.ReadPageClosed().Received);
+                    Assert.False(provider.ReadDisconnect().Disconnected);
+                    RetiredWithAccountedCleanup(provider, launcher, clock);
+                });
             }
         }
 
@@ -2085,20 +2216,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                IProviderPage page = Opened(provider, launcher);
-                using (var withdraw = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+                WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, BusyPage(), null, clock.Cut(TimeSpan.FromSeconds(30)), withdraw.Token);
-                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, loading.Status);
-                }
-                clock.AtNextTimer(() => clock.Jump(TimeSpan.FromHours(1)));
-                ProviderOperationOutcome click = page.Execute(CommandIntent.ActivateTarget, "#act", null, clock.Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Expired, click.Status);
-                Assert.False(click.DeliveryObserved);
-                ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, after.Status);
-                Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
+                    IProviderPage page = Opened(provider, launcher);
+                    using (var withdraw = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+                    {
+                        ProviderOperationOutcome loading = page.Execute(CommandIntent.Navigate, BusyPage(), null, clock.Cut(TimeSpan.FromSeconds(30)), withdraw.Token);
+                        Assert.Equal(ProviderOperationStatus.CompletionUnknown, loading.Status);
+                    }
+                    clock.AtNextTimer(() => clock.Jump(TimeSpan.FromHours(1)));
+                    ProviderOperationOutcome click = page.Execute(CommandIntent.ActivateTarget, "#act", null, clock.Cut(TimeSpan.FromSeconds(30)), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Expired, click.Status);
+                    Assert.False(click.DeliveryObserved);
+                    ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, after.Status);
+                    Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
+                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
+                });
             }
         }
 
@@ -2113,42 +2247,45 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
-
-                ProviderOperationOutcome ambiguous = page.Execute(CommandIntent.ActivateTarget, "div", null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
-                Assert.Equal("target-duplicate", ambiguous.ProviderCode);
-                Assert.False(ambiguous.DeliveryObserved);
-
-                ProviderOperationOutcome unresolved = page.Execute(CommandIntent.ActivateTarget, "[", null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.CompletionUnknown, unresolved.Status);
-                Assert.Equal("target-unresolved", unresolved.ProviderCode);
-                Assert.False(unresolved.DeliveryObserved);
-
-                bool jumped = false;
-                clock.AtNextTimer(() =>
+                WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    jumped = true;
-                    clock.Jump(TimeSpan.FromHours(1));
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                    ProviderOperationOutcome ambiguous = page.Execute(CommandIntent.ActivateTarget, "div", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Failed, ambiguous.Status);
+                    Assert.Equal("target-duplicate", ambiguous.ProviderCode);
+                    Assert.False(ambiguous.DeliveryObserved);
+
+                    ProviderOperationOutcome unresolved = page.Execute(CommandIntent.ActivateTarget, "[", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, unresolved.Status);
+                    Assert.Equal("target-unresolved", unresolved.ProviderCode);
+                    Assert.False(unresolved.DeliveryObserved);
+
+                    bool jumped = false;
+                    clock.AtNextTimer(() =>
+                    {
+                        jumped = true;
+                        clock.Jump(TimeSpan.FromHours(1));
+                    });
+
+                    MonotonicCut hiddenCut = clock.Cut(NeverActionableBudget);
+                    Assert.False(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                        "the never-actionable target's cut was already lapsed before its call was even made");
+                    ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, hiddenCut, CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Expired, hidden.Status);
+                    Assert.False(hidden.DeliveryObserved);
+                    Assert.True(jumped, "the clock-jump hook never ran, so this leg's Expired answer came from a real race, not the controlled cut");
+                    Assert.True(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
+                        "the call answered Expired but its own original cut has not lapsed, so that answer did not come from this cut");
+
+                    Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
+
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
+
+                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 });
-
-                MonotonicCut hiddenCut = clock.Cut(NeverActionableBudget);
-                Assert.False(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
-                    "the never-actionable target's cut was already lapsed before its call was even made");
-                ProviderOperationOutcome hidden = page.Execute(CommandIntent.ActivateTarget, "#hidden", null, hiddenCut, CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Expired, hidden.Status);
-                Assert.False(hidden.DeliveryObserved);
-                Assert.True(jumped, "the clock-jump hook never ran, so this leg's Expired answer came from a real race, not the controlled cut");
-                Assert.True(hiddenCut.Lapsed(clock.GetElapsedTime(hiddenCut.EntryTimestamp)),
-                    "the call answered Expired but its own original cut has not lapsed, so that answer did not come from this cut");
-
-                Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
-
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
-
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
             }
         }
 
@@ -2159,15 +2296,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome { SlowFrom = 2, SlowObservation = TimeSpan.FromSeconds(10) })
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.True(Within(() => launcher.Observations == 1));
-                Stopwatch navigation = Stopwatch.StartNew();
-                ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
-                navigation.Stop();
-                Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
-                Assert.True(navigation.Elapsed < launcher.SlowObservation, "the Navigate waited " + navigation.Elapsed + " for its observation");
-                Assert.True(Within(() => launcher.Observations == 2));
-                RetiredWithAccountedCleanup(provider, launcher);
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.True(Within(() => launcher.Observations == 1));
+                    Stopwatch navigation = Stopwatch.StartNew();
+                    ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
+                    navigation.Stop();
+                    Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
+                    Assert.True(navigation.Elapsed < launcher.SlowObservation, "the Navigate waited " + navigation.Elapsed + " for its observation");
+                    Assert.True(Within(() => launcher.Observations == 2));
+                    RetiredWithAccountedCleanup(provider, launcher);
+                });
             }
         }
 
@@ -2185,47 +2325,50 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    "data:text/html;charset=utf-8," + Uri.EscapeDataString("<button id='go' onclick=\"console.log('same-text')\">go</button>"),
-                    null, Cut(Budget), CancellationToken.None).Status);
-
-                page.BeginOperationSpan();
-                ProviderDiagnostics ended = page.EndOperationSpan();
-                Assert.DoesNotContain(ended.Entries, each => each.Kind == "console.log");
-                ProviderOperationOutcome idleEmit = page.Execute(CommandIntent.ActivateTarget, "#go", null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Completed, idleEmit.Status);
-                Assert.True(Within(() => provider.ReadSessionDiagnostics(0).Events.Length >= 1));
-
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#go", null, Cut(Budget), CancellationToken.None).Status);
-                Assert.True(Within(() => provider.ReadSessionDiagnostics(0).Events.Length >= 2));
-
-                SessionDiagnosticsReading read = provider.ReadSessionDiagnostics(0);
-                Assert.Equal(SessionDiagnosticsReadingStatus.Read, read.Status);
-                SessionDiagnosticEvent[] same = read.Events.Where(each => each.Message == "same-text").ToArray();
-                Assert.True(same.Length >= 2, "identical console text from two occurrences collapsed into " + same.Length + " event(s)");
-                Assert.NotEqual(same[0].Sequence, same[1].Sequence);
-                Assert.True(same[1].Sequence > same[0].Sequence, "session diagnostics are not in first-observed order");
-                foreach (SessionDiagnosticEvent each in same)
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
                 {
-                    Assert.Equal("console.log", each.Kind);
-                    Assert.NotNull(each.Observed);
-                    Assert.NotNull(each.Session);
-                    Assert.Equal(Session.SessionId, each.Session.SessionId);
-                }
-                Assert.Equal(DiagnosticsCollection.Observed, read.Collection);
-                Assert.False(read.Retired);
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        "data:text/html;charset=utf-8," + Uri.EscapeDataString("<button id='go' onclick=\"console.log('same-text')\">go</button>"),
+                        null, Cut(Budget), CancellationToken.None).Status);
 
-                Assert.Equal(read.Events.Length, provider.ReadSessionDiagnostics(0).Events.Length);
-                SessionDiagnosticsReading afterFirst = provider.ReadSessionDiagnostics(same[0].Sequence);
-                Assert.DoesNotContain(afterFirst.Events, each => each.Sequence <= same[0].Sequence);
-                Assert.Contains(afterFirst.Events, each => each.Sequence == same[1].Sequence);
+                    page.BeginOperationSpan();
+                    ProviderDiagnostics ended = page.EndOperationSpan();
+                    Assert.DoesNotContain(ended.Entries, each => each.Kind == "console.log");
+                    ProviderOperationOutcome idleEmit = page.Execute(CommandIntent.ActivateTarget, "#go", null, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderOperationStatus.Completed, idleEmit.Status);
+                    Assert.True(Within(() => provider.ReadSessionDiagnostics(0).Events.Length >= 1));
 
-                RetiredWithAccountedCleanup(provider, launcher);
-                SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(same[0].Sequence);
-                Assert.Equal(SessionDiagnosticsReadingStatus.Read, retired.Status);
-                Assert.True(retired.Retired);
-                Assert.Contains(retired.Events, each => each.Sequence == same[1].Sequence && each.Message == "same-text");
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#go", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.True(Within(() => provider.ReadSessionDiagnostics(0).Events.Length >= 2));
+
+                    SessionDiagnosticsReading read = provider.ReadSessionDiagnostics(0);
+                    Assert.Equal(SessionDiagnosticsReadingStatus.Read, read.Status);
+                    SessionDiagnosticEvent[] same = read.Events.Where(each => each.Message == "same-text").ToArray();
+                    Assert.True(same.Length >= 2, "identical console text from two occurrences collapsed into " + same.Length + " event(s)");
+                    Assert.NotEqual(same[0].Sequence, same[1].Sequence);
+                    Assert.True(same[1].Sequence > same[0].Sequence, "session diagnostics are not in first-observed order");
+                    foreach (SessionDiagnosticEvent each in same)
+                    {
+                        Assert.Equal("console.log", each.Kind);
+                        Assert.NotNull(each.Observed);
+                        Assert.NotNull(each.Session);
+                        Assert.Equal(Session.SessionId, each.Session.SessionId);
+                    }
+                    Assert.Equal(DiagnosticsCollection.Observed, read.Collection);
+                    Assert.False(read.Retired);
+
+                    Assert.Equal(read.Events.Length, provider.ReadSessionDiagnostics(0).Events.Length);
+                    SessionDiagnosticsReading afterFirst = provider.ReadSessionDiagnostics(same[0].Sequence);
+                    Assert.DoesNotContain(afterFirst.Events, each => each.Sequence <= same[0].Sequence);
+                    Assert.Contains(afterFirst.Events, each => each.Sequence == same[1].Sequence);
+
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    SessionDiagnosticsReading retired = provider.ReadSessionDiagnostics(same[0].Sequence);
+                    Assert.Equal(SessionDiagnosticsReadingStatus.Read, retired.Status);
+                    Assert.True(retired.Retired);
+                    Assert.Contains(retired.Events, each => each.Sequence == same[1].Sequence && each.Message == "same-text");
+                });
             }
         }
 
@@ -2577,71 +2720,74 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 using (var launcher = new JobLaunchedChrome())
                 {
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                    IProviderPage opened = null;
-                    string openedCode = null;
-                    var opening = new Background<ProviderStatus>(() =>
+                    WithProviderCleanup(provider, launcher, clock, () =>
                     {
-                        IProviderPage page;
-                        ImmutableArray<ProcessRef> members;
-                        string code;
-                        ProviderDiagnostics diagnostics;
-                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
-                        opened = page;
-                        openedCode = code;
-                        return answer;
-                    });
-                    Exception failure = null;
-                    try
-                    {
-                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
-                        string identifying = provider.ReadRetirementDiagnosis();
-                        _output.WriteLine("submitted start parked in identification as " + identifying);
-                        string channel = clock.Channel;
-                        Assert.NotNull(channel);
-                        Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
-                        Assert.NotEqual(foreign, channel);
-                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
-                        using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                        IProviderPage opened = null;
+                        string openedCode = null;
+                        var opening = new Background<ProviderStatus>(() =>
                         {
-                            Assert.NotEqual(IntPtr.Zero, node.Handle);
-                            Assert.False(node.HasExited, "the announcing driver had already exited");
-                        }
-                        Assert.NotEqual("none", Field(identifying, "startingDriver"));
-                        Assert.Equal("none", Field(identifying, "adopted"));
-
-                        Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
-                        Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                    }
-                    catch (Exception primary) { failure = primary; }
-                    finally
-                    {
-                        clock.Starter.Release();
+                            IProviderPage page;
+                            ImmutableArray<ProcessRef> members;
+                            string code;
+                            ProviderDiagnostics diagnostics;
+                            ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
+                            opened = page;
+                            openedCode = code;
+                            return answer;
+                        });
+                        Exception failure = null;
                         try
                         {
-                            Assert.Equal(ProviderStatus.Done, opening.Result());
-                            Assert.Equal("opened", openedCode);
-                            Assert.NotNull(opened);
-                            string identified = provider.ReadRetirementDiagnosis();
-                            _output.WriteLine("identified start settled as " + identified);
-                            Assert.StartsWith("registered;", identified);
-                            Assert.NotEqual("none", Field(identified, "adopted"));
-                            Assert.Equal("released", Field(identified, "custody"));
-                            Assert.Equal(1, launcher.Registrations);
-                            Assert.True(launcher.DriverPinHeld);
-                            Assert.False(Directory.Exists(clock.Channel), "the authenticated custody kept its channel: " + clock.Channel);
-
-                            Assert.Equal(ProviderOperationStatus.Completed,
-                                opened.Execute(CommandIntent.Navigate, GreetingPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
-                            Assert.Equal("hello", Actual(Read(opened, BrowserReadKind.TextContent, "#greeting")));
+                            clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                            string identifying = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("submitted start parked in identification as " + identifying);
+                            string channel = clock.Channel;
+                            Assert.NotNull(channel);
+                            Assert.True(Directory.Exists(channel), "the submitted start kept no channel: " + channel);
+                            Assert.NotEqual(foreign, channel);
+                            Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                            using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                            {
+                                Assert.NotEqual(IntPtr.Zero, node.Handle);
+                                Assert.False(node.HasExited, "the announcing driver had already exited");
+                            }
+                            Assert.NotEqual("none", Field(identifying, "startingDriver"));
+                            Assert.Equal("none", Field(identifying, "adopted"));
 
                             Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
                             Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                            RetiredWithAccountedCleanup(provider, launcher, clock);
                         }
-                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("identified start assertion and retirement failed", failure, cleanup); }
-                    }
-                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                        catch (Exception primary) { failure = primary; }
+                        finally
+                        {
+                            clock.Starter.Release();
+                            try
+                            {
+                                Assert.Equal(ProviderStatus.Done, opening.Result());
+                                Assert.Equal("opened", openedCode);
+                                Assert.NotNull(opened);
+                                string identified = provider.ReadRetirementDiagnosis();
+                                _output.WriteLine("identified start settled as " + identified);
+                                Assert.StartsWith("registered;", identified);
+                                Assert.NotEqual("none", Field(identified, "adopted"));
+                                Assert.Equal("released", Field(identified, "custody"));
+                                Assert.Equal(1, launcher.Registrations);
+                                Assert.True(launcher.DriverPinHeld);
+                                Assert.False(Directory.Exists(clock.Channel), "the authenticated custody kept its channel: " + clock.Channel);
+
+                                Assert.Equal(ProviderOperationStatus.Completed,
+                                    opened.Execute(CommandIntent.Navigate, GreetingPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+                                Assert.Equal("hello", Actual(Read(opened, BrowserReadKind.TextContent, "#greeting")));
+
+                                Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                                Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                                RetiredWithAccountedCleanup(provider, launcher, clock);
+                            }
+                            catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("identified start assertion and retirement failed", failure, cleanup); }
+                        }
+                        if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                    });
                 }
             }
             finally { RemoveForeignChannel(foreign); }
@@ -2664,32 +2810,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                IProviderPage page;
-                ImmutableArray<ProcessRef> members;
-                string code;
-                ProviderDiagnostics diagnostics;
-                Assert.Equal(ProviderStatus.Expired,
-                    provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
-                Assert.Equal("driver-not-admitted:Expired", code);
-                Assert.Null(page);
+                WithProviderCleanup(provider, launcher, clock, () =>
+                {
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    ProviderDiagnostics diagnostics;
+                    Assert.Equal(ProviderStatus.Expired,
+                        provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
+                    Assert.Equal("driver-not-admitted:Expired", code);
+                    Assert.Null(page);
 
-                string unsubmitted = provider.ReadRetirementDiagnosis();
-                _output.WriteLine("lapsed start refused submission as " + unsubmitted);
-                Assert.StartsWith("none;", unsubmitted);
-                Assert.Equal("none", Field(unsubmitted, "startingDriver"));
-                Assert.Equal("none", Field(unsubmitted, "custody"));
-                Assert.Equal("none", Field(unsubmitted, "adopted"));
-                Assert.Equal(0, launcher.Registrations);
-                Assert.False(launcher.DriverPinHeld);
+                    string unsubmitted = provider.ReadRetirementDiagnosis();
+                    _output.WriteLine("lapsed start refused submission as " + unsubmitted);
+                    Assert.StartsWith("none;", unsubmitted);
+                    Assert.Equal("none", Field(unsubmitted, "startingDriver"));
+                    Assert.Equal("none", Field(unsubmitted, "custody"));
+                    Assert.Equal("none", Field(unsubmitted, "adopted"));
+                    Assert.Equal(0, launcher.Registrations);
+                    Assert.False(launcher.DriverPinHeld);
 
-                string staged = clock.Channel;
-                Assert.NotNull(staged);
-                Assert.False(Directory.Exists(staged), "the unsubmitted start left its stage behind: " + staged);
-                Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
-                Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                    string staged = clock.Channel;
+                    Assert.NotNull(staged);
+                    Assert.False(Directory.Exists(staged), "the unsubmitted start left its stage behind: " + staged);
+                    Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                    Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
 
-                RetiredWithAccountedCleanup(provider, launcher, clock);
+                    RetiredWithAccountedCleanup(provider, launcher, clock);
+                });
             }
         }
 
@@ -2714,60 +2863,63 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 using (var launcher = new JobLaunchedChrome())
                 {
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                    IProviderPage opened = null;
-                    string openedCode = null;
-                    var opening = new Background<ProviderStatus>(() =>
+                    WithProviderCleanup(provider, launcher, clock, () =>
                     {
-                        IProviderPage page;
-                        ImmutableArray<ProcessRef> members;
-                        string code;
-                        ProviderDiagnostics diagnostics;
-                        ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), withdrawn.Token, out page, out members, out code, out diagnostics);
-                        opened = page;
-                        openedCode = code;
-                        return answer;
-                    });
-                    Exception failure = null;
-                    try
-                    {
-                        clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
-                        string staging = provider.ReadRetirementDiagnosis();
-                        _output.WriteLine("start parked at its staged channel as " + staging);
-                        string staged = clock.Channel;
-                        Assert.NotNull(staged);
-                        Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
-                        Assert.NotEqual(foreign, staged);
-                        Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
-                        Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
-                        Assert.Equal("none", Field(staging, "startingDriver"));
-                        Assert.Equal("none", Field(staging, "custody"));
-                        withdrawn.Cancel();
-                    }
-                    catch (Exception primary) { failure = primary; }
-                    finally
-                    {
-                        clock.Starter.Release();
+                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                        IProviderPage opened = null;
+                        string openedCode = null;
+                        var opening = new Background<ProviderStatus>(() =>
+                        {
+                            IProviderPage page;
+                            ImmutableArray<ProcessRef> members;
+                            string code;
+                            ProviderDiagnostics diagnostics;
+                            ProviderStatus answer = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), withdrawn.Token, out page, out members, out code, out diagnostics);
+                            opened = page;
+                            openedCode = code;
+                            return answer;
+                        });
+                        Exception failure = null;
                         try
                         {
-                            Assert.Equal(ProviderStatus.Unknown, opening.Result());
-                            Assert.Equal("driver-not-admitted:Cancelled", openedCode);
-                            Assert.Null(opened);
-                            string unsubmitted = provider.ReadRetirementDiagnosis();
-                            _output.WriteLine("withdrawn start settled as " + unsubmitted);
-                            Assert.StartsWith("none;", unsubmitted);
-                            Assert.Equal("none", Field(unsubmitted, "startingDriver"));
-                            Assert.Equal("none", Field(unsubmitted, "custody"));
-                            Assert.Equal("none", Field(unsubmitted, "adopted"));
-                            Assert.Equal(0, launcher.Registrations);
-                            Assert.False(Directory.Exists(clock.Channel), "the withdrawn start left its stage behind: " + clock.Channel);
-                            Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
-                            Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
-                            RetiredWithAccountedCleanup(provider, launcher, clock);
+                            clock.Starter.AwaitEntered(() => "driver " + provider.ReadRetirementDiagnosis());
+                            string staging = provider.ReadRetirementDiagnosis();
+                            _output.WriteLine("start parked at its staged channel as " + staging);
+                            string staged = clock.Channel;
+                            Assert.NotNull(staged);
+                            Assert.True(Directory.Exists(staged), "the park left no staged channel: " + staged);
+                            Assert.NotEqual(foreign, staged);
+                            Assert.True(Directory.Exists(foreign), "a channel this process never staged was removed: " + foreign);
+                            Assert.False(File.Exists(Path.Combine(staged, "announce.json")), "this start had already submitted its driver");
+                            Assert.Equal("none", Field(staging, "startingDriver"));
+                            Assert.Equal("none", Field(staging, "custody"));
+                            withdrawn.Cancel();
                         }
-                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("withdrawn start assertion and retirement failed", failure, cleanup); }
-                    }
-                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                        catch (Exception primary) { failure = primary; }
+                        finally
+                        {
+                            clock.Starter.Release();
+                            try
+                            {
+                                Assert.Equal(ProviderStatus.Unknown, opening.Result());
+                                Assert.Equal("driver-not-admitted:Cancelled", openedCode);
+                                Assert.Null(opened);
+                                string unsubmitted = provider.ReadRetirementDiagnosis();
+                                _output.WriteLine("withdrawn start settled as " + unsubmitted);
+                                Assert.StartsWith("none;", unsubmitted);
+                                Assert.Equal("none", Field(unsubmitted, "startingDriver"));
+                                Assert.Equal("none", Field(unsubmitted, "custody"));
+                                Assert.Equal("none", Field(unsubmitted, "adopted"));
+                                Assert.Equal(0, launcher.Registrations);
+                                Assert.False(Directory.Exists(clock.Channel), "the withdrawn start left its stage behind: " + clock.Channel);
+                                Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
+                                Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
+                                RetiredWithAccountedCleanup(provider, launcher, clock);
+                            }
+                            catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("withdrawn start assertion and retirement failed", failure, cleanup); }
+                        }
+                        if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                    });
                 }
             }
             finally { RemoveForeignChannel(foreign); }

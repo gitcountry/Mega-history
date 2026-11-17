@@ -1,6 +1,7 @@
 //◆ Scope: Record delivery calls, script stop standing and hold a wake inside ingress.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
@@ -21,6 +22,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         private int _wakes;
         private int _stops;
         private int _stopsBeforeSeal;
+        private int _actingWakes;
+        private bool _holdTimedOut;
 
         internal ScriptedFrameDelivery(FrameIngressQueue queue) { _queue = queue; }
 
@@ -69,12 +72,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             lock (_gate)
             {
                 _wakes++;
+                _actingWakes++;
                 hold = _holdWake;
                 _holdWake = false;
             }
-            if (!hold) return;
-            _wakeEntered.Set();
-            _wakeRelease.Wait(RecordingFrameSink.HoldBound);
+            try
+            {
+                if (!hold) return;
+                _wakeEntered.Set();
+                if (!_wakeRelease.Wait(RecordingFrameSink.HoldBound))
+                    lock (_gate) _holdTimedOut = true;
+            }
+            finally
+            {
+                lock (_gate) { _actingWakes--; Monitor.PulseAll(_gate); }
+            }
         }
 
         public FrameDeliveryStop Stop()
@@ -92,6 +104,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             lock (_gate) return DeliveredSoFar;
         }
 
-        public void Dispose() { _wakeRelease.Set(); }
+        public void Dispose()
+        {
+            _wakeRelease.Set();
+            var elapsed = Stopwatch.StartNew();
+            lock (_gate)
+            {
+                while (_actingWakes != 0)
+                {
+                    TimeSpan left = WaitBound - elapsed.Elapsed;
+                    if (left <= TimeSpan.Zero) throw new InvalidOperationException("the delivery wake did not return during cleanup");
+                    Monitor.Wait(_gate, left);
+                }
+                if (_holdTimedOut) throw new InvalidOperationException("the held delivery wake reached its watchdog without release");
+            }
+        }
     }
 }
