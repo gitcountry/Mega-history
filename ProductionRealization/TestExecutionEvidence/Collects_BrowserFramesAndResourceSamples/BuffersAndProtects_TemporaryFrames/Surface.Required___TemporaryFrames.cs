@@ -1,5 +1,4 @@
-//◆ Scope: Own native temporary frame writes, one rolling frame removal and selective later-writer cleanup.
-using System.Collections.Immutable;
+//◆ Scope: Own native temporary frame writes and one rolling frame removal.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -39,8 +38,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆               Expired and Cancelled submit nothing. Refused rejects the request.
         CaptureAnswer Remove(ExecutionBinding binding, FrameReference frame, MonotonicCut cut,
             CancellationToken cancellation);
-        CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
-            MonotonicCut cut, CancellationToken cancellation);
         CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation);
     }
 }

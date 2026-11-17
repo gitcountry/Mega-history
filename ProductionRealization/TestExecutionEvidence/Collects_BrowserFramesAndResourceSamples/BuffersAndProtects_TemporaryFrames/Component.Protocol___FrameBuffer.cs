@@ -11,8 +11,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    internal sealed class FrameBuffer : IFrameSink, IFrameProtection, IWindowFrames,
-        IFramePoolRetirement, ITemporaryFrameCleanup
+    internal sealed class FrameBuffer : IFrameSink, IFrameProtection, IWindowFrames, IFramePoolRetirement
     {
         private readonly ITemporaryFrames _files;
         private readonly FramePoolState _state;
@@ -331,20 +330,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         public ImmutableArray<FrameLoss> ReadLosses()
         {
             return _state.ReadLosses();
-        }
-
-        //◆ Precondition:
-        //◆   Requires:   Establish actual native retirement and supply exact promised membership before selective
-        //◆               cleanup.
-        //◆   By:         The caller.
-        public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
-            ImmutableArray<FrameReference> promised,
-            MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (!_state.NativeRetired)
-                return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.PrerequisiteMissing,
-                    "this pool's native frame custody has not ended");
-            return _files.RemoveUnpromised(activation, promised, cut, cancellation);
         }
 
         //◆ Duty:

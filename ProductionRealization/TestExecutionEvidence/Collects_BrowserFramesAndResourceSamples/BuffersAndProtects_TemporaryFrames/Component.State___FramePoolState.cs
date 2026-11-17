@@ -469,14 +469,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        internal bool LatchClosed()
+        internal void LatchClosed()
         {
-            lock (_gate)
-            {
-                bool first = !_closed;
-                _closed = true;
-                return first;
-            }
+            lock (_gate) { _closed = true; }
         }
 
         //◆ Invariant:    Fix final membership and losses only after native retirement is observed and no whole offer
@@ -490,8 +485,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 return true;
             }
         }
-
-        internal bool NativeRetired { get { lock (_gate) { return _nativeRetired; } } }
 
         private int ChargedCount()
         {
