@@ -406,6 +406,7 @@ namespace Mega.Tests.ProductGoals
 
             var admitted = new List<JsonElement>();
             var continuations = new HashSet<string>(StringComparer.Ordinal);
+            string sourcePin = null;
             string after = null;
             int pages = 0;
             while (true)
@@ -422,11 +423,17 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Found", answer.GetProperty("status").GetString());
                     Assert.Equal("None", answer.GetProperty("fault").GetString());
                     Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    string observedPin = BoundSourcePin(answer.GetProperty("source"), runner.DataRoot,
+                        execution, activation);
+                    if (sourcePin == null) sourcePin = observedPin;
+                    else Assert.Equal(sourcePin, observedPin);
                     foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                     {
                         JsonElement command = entry.GetProperty("command");
                         if (command.ValueKind != JsonValueKind.Object) continue;
                         if (command.GetProperty("stage").GetString() != "Admitted") continue;
+                        Assert.Equal(execution, command.GetProperty("admission").GetProperty("reference")
+                            .GetProperty("executionId").GetString());
                         admitted.Add(command.GetProperty("admission").GetProperty("meaning").Clone());
                     }
                     after = answer.GetProperty("after").GetString();
@@ -455,6 +462,26 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(JsonValueKind.Null, meaning.GetProperty("page").ValueKind);
                 Assert.Equal(JsonValueKind.Null, meaning.GetProperty("group").ValueKind);
             }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The pinned command/evidence prefixes and binding of one paged rows selection.
+        //◆   Excludes:   The operational-command tail, which may advance while these pages are read.
+        private static string BoundSourcePin(JsonElement source, string root, string execution, string activation)
+        {
+            var parts = new List<string>();
+            foreach (string stream in new[] { "commands", "evidence" })
+            {
+                JsonElement prefix = source.GetProperty(stream);
+                JsonElement binding = prefix.GetProperty("binding");
+                Assert.Equal(root, binding.GetProperty("root").GetProperty("identity").GetString());
+                Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activation, binding.GetProperty("activationId").GetString());
+                parts.Add(prefix.GetProperty("sourceId").GetString() + "/" + prefix.GetProperty("end").GetString()
+                    + "/" + prefix.GetProperty("lastSequence").GetString() + "/"
+                    + prefix.GetProperty("chainDigest").GetString());
+            }
+            return string.Join("|", parts) + "|" + source.GetProperty("final").GetBoolean();
         }
 
         private static string Message(string cell)

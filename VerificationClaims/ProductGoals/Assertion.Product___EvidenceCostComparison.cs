@@ -686,8 +686,8 @@ namespace Mega.Tests.ProductGoals
 
 
         //◆ BoundInference:
-        //◆   From:       Accepted Failed on a Lifecycle basis, exact duration settings and a raw Deadline timeline
-        //◆               fact, read before Dispose.
+        //◆   From:       Accepted Failed on the exact recorded Deadline's Lifecycle basis and duration settings,
+        //◆               read before Dispose.
         //◆   Warrants:   The deadline mechanism elected the terminal before cleanup. A disabled timer or Dispose-only
         //◆               election cannot supply that witness.
         private static void AssertAcceptedDeadlineTerminal(JsonElement overviewAnswer, JsonElement rowsAnswer,
@@ -704,15 +704,17 @@ namespace Mega.Tests.ProductGoals
                 settings.GetProperty("executionDurationTicks").GetString(), CultureInfo.InvariantCulture));
             JsonElement timeline = rowsAnswer.GetProperty("timeline");
             Assert.NotEqual(JsonValueKind.Null, timeline.ValueKind);
-            bool sawDeadlineFact = false;
+            bool basisNamesDeadline = false;
             foreach (JsonElement entry in timeline.EnumerateArray())
             {
                 JsonElement lifecycle = entry.GetProperty("lifecycle");
                 if (lifecycle.ValueKind != JsonValueKind.Null
-                    && lifecycle.GetProperty("kind").GetString() == "Deadline")
-                    sawDeadlineFact = true;
+                    && lifecycle.GetProperty("kind").GetString() == "Deadline"
+                    && lifecycle.GetProperty("identity").GetString()
+                        == terminal.GetProperty("basis").GetProperty("factId").GetString())
+                    basisNamesDeadline = true;
             }
-            Assert.True(sawDeadlineFact, "no Deadline lifecycle fact was found in the recorded timeline");
+            Assert.True(basisNamesDeadline, "the accepted terminal's basis names no recorded Deadline");
         }
 
         //◆ Scope:
@@ -1145,6 +1147,9 @@ namespace Mega.Tests.ProductGoals
                 var all = new List<JsonElement>();
                 int gapCount = 0;
                 string after = null;
+                string sourcePin = null;
+                var continuations = new HashSet<string>(StringComparer.Ordinal);
+                var ticks = new HashSet<string>(StringComparer.Ordinal);
                 int page = 0;
                 while (true)
                 {
@@ -1163,9 +1168,18 @@ namespace Mega.Tests.ProductGoals
                     JsonDocument document = JsonDocument.Parse(series.Output);
                     pages.Add(document);
                     JsonElement answer = document.RootElement.GetProperty("answer");
+                    string observedPin = BoundSourcePin(answer.GetProperty("source"), runnerCase.DataRoot,
+                        execution, activation);
+                    if (sourcePin == null) sourcePin = observedPin;
+                    else Assert.Equal(sourcePin, observedPin);
                     string status = answer.GetProperty("status").GetString();
                     string fault = answer.GetProperty("fault").GetString();
-                    foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray()) all.Add(sample);
+                    foreach (JsonElement sample in answer.GetProperty("samples").EnumerateArray())
+                    {
+                        string tick = sample.GetProperty("tickId").GetString();
+                        Assert.True(!string.IsNullOrEmpty(tick) && ticks.Add(tick), "a series tick was repeated or unnamed");
+                        all.Add(sample);
+                    }
                     gapCount += answer.GetProperty("gaps").GetArrayLength();
                     JsonElement afterElement = answer.GetProperty("after");
                     after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
@@ -1175,6 +1189,7 @@ namespace Mega.Tests.ProductGoals
                         || (status == "Partial" && fault == "Capacity"),
                         "an intermediate series page was status=" + status + " fault=" + fault);
                     if (after == null) break;
+                    Assert.True(after.Length > 0 && continuations.Add(after), "the series cursor did not advance");
                 }
                 pageCount = page;
                 return AssertMeaningfulResourceSamples(all, host, gapCount);
@@ -1183,6 +1198,26 @@ namespace Mega.Tests.ProductGoals
             {
                 foreach (JsonDocument document in pages) document.Dispose();
             }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The pinned command/evidence prefixes and binding of one paged series selection.
+        //◆   Excludes:   The operational-command tail, which may advance while these pages are read.
+        private static string BoundSourcePin(JsonElement source, string root, string execution, string activation)
+        {
+            var parts = new List<string>();
+            foreach (string stream in new[] { "commands", "evidence" })
+            {
+                JsonElement prefix = source.GetProperty(stream);
+                JsonElement binding = prefix.GetProperty("binding");
+                Assert.Equal(root, binding.GetProperty("root").GetProperty("identity").GetString());
+                Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activation, binding.GetProperty("activationId").GetString());
+                parts.Add(prefix.GetProperty("sourceId").GetString() + "/" + prefix.GetProperty("end").GetString()
+                    + "/" + prefix.GetProperty("lastSequence").GetString() + "/"
+                    + prefix.GetProperty("chainDigest").GetString());
+            }
+            return string.Join("|", parts) + "|" + source.GetProperty("final").GetBoolean();
         }
 
         //◆ Scope:

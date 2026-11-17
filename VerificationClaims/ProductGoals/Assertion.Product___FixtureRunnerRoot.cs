@@ -113,7 +113,8 @@ namespace Mega.Tests.ProductGoals
                 //◆   From:       Distinct native process identities with the expected image (REQ-034).
                 //◆   Warrants:   Each execution used its own host from the same staged image.
                 //◆   LeavesOpen: Private location-acquisition count.
-                Assert.NotEqual(hosts[0].Pid, hosts[1].Pid);
+                Assert.True(hosts[0].Pid != hosts[1].Pid || hosts[0].CreatedTicks != hosts[1].CreatedTicks,
+                    "the two executions used the same native host identity: " + run.Describe());
 
                 AssertEachExecutionFrozeItsOwnTuning(runnerCase, read, firstCadenceMs, firstExpected,
                     Sha256File(runnerCase.SettingsFile));
