@@ -1,10 +1,8 @@
-//◆ Scope: Owns Jenkins-only mechanics: real context, the owned HTTP probe, step accounting, review/report calls.
+//◆ Scope: Owns Jenkins-only mechanics: real context, step accounting, review/report calls.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -111,70 +109,6 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ Scope:
-    //◆   Covers:     One loopback target for T10 with actual 200/500, a browser status marker, and the unrelated
-    //◆               console 500 control.
-    //◆   Excludes:   Routing or a shared listener pool.
-    internal sealed class JenkinsCourseHttpProbe : IDisposable
-    {
-        private HttpListener _listener;
-        private readonly int _status;
-        internal string Url { get; private set; }
-
-        internal JenkinsCourseHttpProbe(int status)
-        {
-            _status = status;
-            Exception last = null;
-            for (int attempt = 0; attempt < 8 && _listener == null; attempt++)
-            {
-                int port = FreeLoopbackPort();
-                string prefix = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/t10-probe/";
-                var candidate = new HttpListener();
-                candidate.Prefixes.Add(prefix);
-                try { candidate.Start(); _listener = candidate; Url = prefix; }
-                catch (HttpListenerException failure) { last = failure; candidate.Close(); }
-            }
-            if (_listener == null) throw new InvalidOperationException("no free loopback probe port was available for the T10 HTTP server", last);
-            _listener.BeginGetContext(OnContext, null);
-        }
-
-        private void OnContext(IAsyncResult result)
-        {
-            HttpListenerContext context;
-            try { context = _listener.EndGetContext(result); }
-            catch (Exception) { return; }
-            try { _listener.BeginGetContext(OnContext, null); }
-            catch (Exception) { }
-            byte[] body = Encoding.UTF8.GetBytes(
-                "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
-                "<p id=\"t10-marker\">t10-probe</p>" +
-                "<script>document.getElementById('t10-marker').textContent = " +
-                "String(performance.getEntriesByType('navigation')[0].responseStatus);</script>" +
-                "<script>console.log('500 (control console text only; never an HTTP fact)');</script>" +
-                "</body></html>");
-            context.Response.StatusCode = _status;
-            context.Response.ContentType = "text/html; charset=utf-8";
-            context.Response.ContentLength64 = body.Length;
-            try { context.Response.OutputStream.Write(body, 0, body.Length); }
-            finally { context.Response.OutputStream.Close(); }
-        }
-
-        private static int FreeLoopbackPort()
-        {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            try { return ((IPEndPoint)probe.LocalEndpoint).Port; }
-            finally { probe.Stop(); }
-        }
-
-        public void Dispose()
-        {
-            if (_listener == null) return;
-            try { _listener.Stop(); }
-            finally { _listener.Close(); }
-        }
-    }
-
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Append one occurrence's lifecycle and rows to its assigned runner and retain every answer index.
     //◇   Because:    The Fact observes the declared per-runner sequence without recomputing offsets.
@@ -245,7 +179,7 @@ namespace Mega.Tests.ProductGoals
 
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Check exit 2 and silent output before decoding JSON.
+        //◇   Choice:     Check successful exit before decoding JSON.
         //◇   Because:    An entry refusal must retain its own classification, raw output and Job receipt.
         private static void RequireReviewSuccess(CommandRun run, string what)
         {

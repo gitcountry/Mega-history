@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -44,8 +45,17 @@ namespace Mega.Tests.ProductGoals
             int probeStatus = green ? 200 : 500;
 
             var stage = new JenkinsCourseStage(env.StageRoot, env.StageManifestSha256, env.SourceCommit);
-            using (var probe = new JenkinsCourseHttpProbe(probeStatus))
+            using (var probe = new LoopbackHttpServer())
             {
+                const string ProbePath = "/t10-probe/";
+                string probeUrl = probe.Origin + ProbePath;
+                probe.Answer(ProbePath, new LoopbackHttpAnswer(probeStatus,
+                    "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>"
+                    + "<p id=\"t10-marker\">t10-probe</p>"
+                    + "<script>document.getElementById('t10-marker').textContent = "
+                    + "String(performance.getEntriesByType('navigation')[0].responseStatus);</script>"
+                    + "<script>console.log('500 (control console text only; never an HTTP fact)');</script>"
+                    + "</body></html>", "text/html; charset=utf-8"));
                 var runner1 = new StockRunnerCase(stage.RunnerSourceFolder, stage.FixtureEntryFolder, stage.RuntimeImage);
                 var runner2 = new StockRunnerCase(stage.RunnerSourceFolder, stage.FixtureEntryFolder, stage.RuntimeImage);
                 var runner3 = new StockRunnerCase(stage.RunnerSourceFolder, stage.FixtureEntryFolder, stage.RuntimeImage);
@@ -72,7 +82,7 @@ namespace Mega.Tests.ProductGoals
                 ScriptOccurrence t08 = green ? Register(occurrences, iteration, BuildT08(steps2, "runner2", runner2.Page)) : null;
 
                 ScriptOccurrence t09 = Register(occurrences, iteration, BuildT09(steps3, "runner3", runner3.Page));
-                ScriptOccurrence t10 = Register(occurrences, iteration, BuildT10(steps3, "runner3", probe.Url, probeStatus));
+                ScriptOccurrence t10 = Register(occurrences, iteration, BuildT10(steps3, "runner3", probeUrl, probeStatus));
                 ScriptOccurrence t02b = green ? Register(occurrences, iteration, BuildT02(steps3, "runner3", runner3.Page)) : null;
                 ScriptOccurrence t04b = green ? Register(occurrences, iteration, BuildT04(steps3, "runner3", runner3.Page)) : null;
 
@@ -173,7 +183,7 @@ namespace Mega.Tests.ProductGoals
                     try
                     {
                         bool coverageHealthy;
-                        retained5xx = CountRetained5xxResponses(t10.Timeline, probe.Url, born3, done3, out coverageHealthy);
+                        retained5xx = CountRetained5xxResponses(t10.Timeline, probeUrl, born3, done3, out coverageHealthy);
                         string copiedRoot = runner3.NewFile("t10-portable-data");
                         string executionFolder = t10.ExecutionId.ToLowerInvariant();
                         string copiedExecution = Path.Combine(copiedRoot, executionFolder);
