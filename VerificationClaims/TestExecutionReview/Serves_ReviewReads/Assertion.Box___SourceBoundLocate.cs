@@ -1,5 +1,6 @@
 //◆ Scope: Checks exact execution occurrence lookup and honest traversal coverage.
 using System;
+using System.IO;
 using System.Threading;
 using Xunit;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -32,6 +33,45 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Assert.Equal(1, throwing.Calls);
             Assert.Equal(1, owing.Calls);
             Assert.Equal(1, healthy.Calls);
+        }
+
+        //◆ Scope:        Classify an actual file used as the folder root; keep absent and healthy traversal distinct.
+        [Fact]
+        public void LocateExecutions_ReturnsUnavailableWhenNativeEnumerationCannotAcquireItsRoot()
+        {
+            new LocateWaitRoot("locate-acquisition").Run(root =>
+            {
+                root.WriteArtifact("exec-file", "not-a-folder", new byte[] { 1 });
+                BoxRecordSource record = new BoxRecordSource();
+                StorageRoot file = new StorageRoot(Path.Combine(root.Physical.Identity, "exec-file", "not-a-folder"));
+                ReviewReadsOffer denied = ReviewReadsBox.Create(file, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(denied.Retirements);
+                ExecutionSelector selector = new ExecutionSelector(null, new ExternalReferences("run-1", null, null));
+                LocateAnswer failed = denied.Locate.LocateExecutions(
+                    new LocateRequest(file, selector, 10, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Unavailable, failed.Status);
+                Assert.False(failed.TraversalComplete);
+                Assert.Empty(failed.Items);
+
+                StorageRoot absent = new StorageRoot(Path.Combine(root.Physical.Identity, "absent"));
+                ReviewReadsOffer missing = ReviewReadsBox.Create(absent, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(missing.Retirements);
+                LocateAnswer empty = missing.Locate.LocateExecutions(
+                    new LocateRequest(absent, selector, 10, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, empty.Status);
+                Assert.True(empty.TraversalComplete);
+                Assert.Empty(empty.Items);
+
+                record.SetDiscovered("exec-file", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                    Activation(root.Physical, "exec-file", "run-1", "test-1", "attempt-1"), null));
+                ReviewReadsOffer healthy = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(healthy.Retirements);
+                LocateAnswer found = healthy.Locate.LocateExecutions(
+                    new LocateRequest(root.Physical, selector, 10, 65536, null, Cut()), CancellationToken.None);
+                Assert.Equal(LocateStatus.Page, found.Status);
+                Assert.True(found.TraversalComplete);
+                Assert.Equal("exec-file", Assert.Single(found.Items).Binding.ExecutionId);
+            });
         }
 
         //◆ Precondition: Construct the cut from the same live clock as the composed subject.

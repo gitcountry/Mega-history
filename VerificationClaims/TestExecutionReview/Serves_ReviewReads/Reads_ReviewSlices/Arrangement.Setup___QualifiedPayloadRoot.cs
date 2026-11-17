@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
@@ -13,6 +15,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     internal sealed class QualifiedPayloadRoot : IDisposable
     {
         private readonly string owned;
+        private readonly List<Func<ReaderCloseAnswer>> retirements = new List<Func<ReaderCloseAnswer>>();
         private bool retainOwnedInputs;
         private bool cleaned;
 
@@ -32,6 +35,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal string ExecutionId { get; }
         internal ExecutionBinding Binding { get; }
         internal string OwnedRoot { get { return this.owned; } }
+
+        internal void RegisterRetirement(Func<ReaderCloseAnswer> retirement) { this.retirements.Add(retirement); }
+
+        internal PayloadCutClock CutClock(string relativePath)
+        {
+            return new PayloadCutClock(Path.Combine(Path.Combine(PhysicalPath, ExecutionId.ToLowerInvariant()),
+                relativePath.Replace('/', '\\')));
+        }
 
         //◆ Duty:
         //◆   Actor:      The setup owner.
@@ -107,7 +118,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             if (this.cleaned) return;
             List<string> failures = new List<string>();
-            if (!this.retainOwnedInputs)
+            foreach (Func<ReaderCloseAnswer> retirement in this.retirements)
+            {
+                try
+                {
+                    ReaderCloseAnswer answer = retirement();
+                    if (answer == null || answer.Status != ReaderCloseStatus.Retired)
+                        failures.Add("payload retirement was not confirmed");
+                }
+                catch (Exception failure) { failures.Add("payload retirement failed: " + failure.Message); }
+            }
+            if (!this.retainOwnedInputs && failures.Count == 0)
             {
                 try { Directory.Delete(this.owned, true); }
                 catch (IOException failure)
@@ -121,6 +142,47 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 throw new InvalidOperationException("payload read cleanup was not confirmed: "
                     + string.Join("; ", failures));
             this.cleaned = true;
+        }
+    }
+
+    //◆ Scope: Advance controlled time upon observed real payload acquisition or release, without holding the handle.
+    internal sealed class PayloadCutClock : TimeProvider
+    {
+        private readonly string path;
+        private long timestamp;
+        private bool expireOnAcquire, expireOnClose, expired;
+        internal PayloadCutClock(string path) { this.path = path; }
+        internal bool SawOpen { get; private set; }
+        internal bool SawClose { get; private set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        internal void Arm(bool onAcquire, bool onClose)
+        {
+            this.expireOnAcquire = onAcquire;
+            this.expireOnClose = onClose;
+            this.expired = false;
+            SawOpen = false;
+            SawClose = false;
+        }
+        public override long GetTimestamp()
+        {
+            bool open = false;
+            try
+            {
+                using (FileStream probe = new FileStream(this.path, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+            }
+            catch (IOException failure)
+            {
+                if ((failure.HResult & 0xFFFF) != 32) throw;
+                open = true;
+            }
+            if (open) SawOpen = true;
+            else if (SawOpen) SawClose = true;
+            if (!this.expired && ((open && this.expireOnAcquire) || (SawClose && this.expireOnClose)))
+            {
+                this.timestamp += TimeSpan.FromSeconds(2).Ticks;
+                this.expired = true;
+            }
+            return this.timestamp;
         }
     }
 }

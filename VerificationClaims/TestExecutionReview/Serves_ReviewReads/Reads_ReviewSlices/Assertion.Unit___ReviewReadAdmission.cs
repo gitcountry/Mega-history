@@ -1887,6 +1887,72 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(source.CommandOpens + source.EvidenceOpens, source.Closes);
         }
 
+        //◆ Scope:        Match every accepted metadata dimension before the counted payload port is asked.
+        [Fact]
+        public void ReadEvidence_RefusesForeignRoleRepresentationAndRuleBeforePayloadIo()
+        {
+            new QualifiedPayloadRoot("payload-metadata").Run(root =>
+            {
+                ContentBinding content = new ContentBinding(1, "accepted-output");
+                QualifiedArtifact video = new QualifiedArtifact("video-1", "job-1", null, "Mp4",
+                    "mp4-mega-encoder-layout-v2", "videos/output.mp4", content, "inputs", null);
+                QualifiedArtifact still = new QualifiedArtifact("still-1", null, null, "Jpeg",
+                    "jpeg-baseline-v1", "stills/output.jpg", content, "inputs", null);
+                CountedRecordSource source = CountedRecordSource.Healthy(
+                    ReviewFacts.Commands(root.Binding, 512, 0), ReviewFacts.Evidence(root.Binding, 1024, 1),
+                    ImmutableArray.Create(ReviewFacts.Activation(0, FrozenSoftFailureMaximum)),
+                    ImmutableArray.Create(
+                        new RecordedEvidence(0, EvidenceFactKind.QualifiedArtifact, null, null, null, null,
+                            null, null, null, video, null),
+                        new RecordedEvidence(1, EvidenceFactKind.QualifiedArtifact, null, null, null, null,
+                            null, null, null, still, null)), FactBytes);
+                CountedPayloadFiles payloads = new CountedPayloadFiles();
+                ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 1048576, 8, 65536);
+                ReviewRetrieval read = new ReviewRetrieval(root.Physical, source, payloads,
+                    new ReadAdmission(limits), new UnconsultedAssessments(), new UnconsultedAssessments(), limits);
+                MonotonicCut cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromMinutes(2));
+                root.RegisterRetirement(() => read.Retire(cut, CancellationToken.None));
+                ArtifactReference[] wrong =
+                {
+                    new ArtifactReference(root.Binding, ArtifactRole.AdmittedStill, video.ArtifactId,
+                        video.Representation, video.QualificationRule, content),
+                    new ArtifactReference(root.Binding, ArtifactRole.VideoOutput, still.ArtifactId,
+                        still.Representation, still.QualificationRule, content),
+                    new ArtifactReference(root.Binding, ArtifactRole.VideoOutput, video.ArtifactId,
+                        "video/mp4", video.QualificationRule, content),
+                    new ArtifactReference(root.Binding, ArtifactRole.VideoOutput, video.ArtifactId,
+                        video.Representation, "mp4-mega-encoder-layout-v1", content)
+                };
+                foreach (ArtifactReference reference in wrong)
+                {
+                    ReviewEvidenceAnswer answer = read.ReadEvidence(new ReviewEvidenceRequest(reference, 0, 1, cut),
+                        CancellationToken.None);
+                    Assert.Equal(PayloadReadStatus.Changed, answer.Status);
+                    Assert.Equal(ReviewFault.Changed, answer.Fault);
+                    Assert.True(answer.Bytes.IsDefault);
+                    Assert.Null(answer.Content);
+                    Assert.Equal(0, payloads.Reads);
+                }
+                ReviewSlice rows = read.ReadReview(new ReadReviewRequest(root.Binding, ReviewFacts.Unconstrained(),
+                    16, 65536, null, cut), CancellationToken.None);
+                Assert.Equal(2, rows.Index.Length);
+                Assert.Equal(ArtifactRole.VideoOutput, rows.Index[0].Role);
+                Assert.Equal(ArtifactRole.AdmittedStill, rows.Index[1].Role);
+                foreach (IndexEntry entry in rows.Index)
+                {
+                    QualifiedArtifact accepted = entry.Artifact;
+                    ArtifactReference reference = new ArtifactReference(root.Binding, entry.Role, accepted.ArtifactId,
+                        accepted.Representation, accepted.QualificationRule, accepted.Content);
+                    ReviewEvidenceAnswer answer = read.ReadEvidence(new ReviewEvidenceRequest(reference, 0, 1, cut),
+                        CancellationToken.None);
+                    Assert.Equal(PayloadReadStatus.Read, answer.Status);
+                    Assert.Equal<byte>(new byte[] { 7 }, answer.Bytes);
+                }
+                Assert.Equal(2, payloads.Reads);
+                Assert.Equal(source.CommandOpens + source.EvidenceOpens, source.Closes);
+            });
+        }
+
         //◆ Scope:        Read real qualified bytes as a full payload and as a middle slice. Check that both ranges
         //◆               verify the accepted whole-file digest.
         [Fact]
@@ -2153,6 +2219,54 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.Equal<byte>(new byte[] { payload[65535], payload[65536] }, healthy.Bytes);
                 Assert.True(healthy.WholeDigestMatched);
                 Assert.Equal(ReaderCloseStatus.Retired, payloads.Retire(ample, CancellationToken.None).Status);
+            });
+        }
+
+        //◆ Scope:        Expire upon observed native acquisition before a mismatching length can be returned.
+        [Fact]
+        public void QualifiedPayloadFiles_AppliesTheOriginalCutAfterAcquireBeforeReadingLength()
+        {
+            CheckPayloadCut(true);
+        }
+
+        //◆ Scope:        Expire upon observed real handle release after successful verification, then read healthily.
+        [Fact]
+        public void QualifiedPayloadFiles_AppliesTheOriginalCutAfterActualCleanup()
+        {
+            CheckPayloadCut(false);
+        }
+
+        private static void CheckPayloadCut(bool afterAcquire)
+        {
+            new QualifiedPayloadRoot("payload-acquire-close-cut").Run(root =>
+            {
+                byte[] bytes = QualifiedPayloadRoot.Pattern(32);
+                ContentBinding accepted = root.WritePayload(PayloadPath, bytes);
+                PayloadCutClock clock = root.CutClock(PayloadPath);
+                QualifiedPayloadFiles payloads = new QualifiedPayloadFiles(clock);
+                root.RegisterRetirement(() => payloads.Retire(
+                    new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None));
+                clock.Arm(afterAcquire, !afterAcquire);
+                MonotonicCut cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                ContentBinding requested = afterAcquire
+                    ? new ContentBinding(accepted.Length + 1, accepted.Sha256) : accepted;
+                PayloadRead expired = payloads.Read(root.Physical, root.Binding, PayloadPath, requested,
+                    0, 32, cut, CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Expired, expired.Status);
+                Assert.True(clock.SawOpen);
+                if (!afterAcquire) Assert.True(clock.SawClose);
+                Assert.Null(expired.Bytes);
+                Assert.Null(expired.Actual);
+                Assert.Null(expired.WholeDigestMatched);
+
+                clock.Arm(false, false);
+                MonotonicCut healthyCut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                PayloadRead healthy = payloads.Read(root.Physical, root.Binding, PayloadPath, accepted,
+                    0, 32, healthyCut, CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Read, healthy.Status);
+                Assert.Equal<byte>(bytes, healthy.Bytes);
+                Assert.True(healthy.WholeDigestMatched);
+                Assert.Equal(ReaderCloseStatus.Retired, payloads.Retire(healthyCut, CancellationToken.None).Status);
             });
         }
 

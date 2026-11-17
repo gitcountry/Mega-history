@@ -5,11 +5,26 @@ using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
+    internal sealed class CountedPayloadFiles : IQualifiedPayloadFiles
+    {
+        internal int Reads;
+        public PayloadRead Read(StorageRoot root, ExecutionBinding binding, string path, ContentBinding expected,
+            long offset, long maximumBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Reads++;
+            return new PayloadRead(PayloadReadStatus.Read, new byte[] { 7 }, expected, true);
+        }
+        public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
+        { return new ReaderCloseAnswer(ReaderCloseStatus.Retired, RecordFault.None); }
+    }
+
     //◆ Scope:        Serve a fixed prefix pair through counted forward-only readers. Bound each page by facts and bytes
     //◆               and refuse stacked opens.
     internal sealed class CountedRecordSource : IRecordRead
