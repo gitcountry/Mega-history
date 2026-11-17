@@ -11,6 +11,29 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     public sealed class SourceBoundLocateTest
     {
+        //◆ Scope:        Inject assertion and retirement failures; retain their diagnostic root and check every exit.
+        [Fact]
+        public void LocateWaitRoot_AttemptsEveryRegisteredRetirementAndPreservesAssertionAndCleanupFailures()
+        {
+            LocateWaitRoot root = new LocateWaitRoot("cleanup-failures");
+            InvalidOperationException primary = new InvalidOperationException("injected assertion");
+            CleanupRetirement throwing = new CleanupRetirement(ReaderCloseStatus.Retired,
+                new InvalidOperationException("injected retirement"));
+            CleanupRetirement owing = new CleanupRetirement(ReaderCloseStatus.Owed);
+            CleanupRetirement healthy = new CleanupRetirement(ReaderCloseStatus.Retired);
+            AggregateException answer = Assert.Throws<AggregateException>(() => root.Run(owned =>
+            {
+                owned.RegisterRetirements(new IReviewRetirement[] { throwing, owing, healthy });
+                throw primary;
+            }));
+            Assert.Same(primary, answer.InnerExceptions[0]);
+            Assert.Contains("injected retirement", answer.InnerExceptions[1].Message);
+            Assert.Contains("Owed", answer.InnerExceptions[1].Message);
+            Assert.Equal(1, throwing.Calls);
+            Assert.Equal(1, owing.Calls);
+            Assert.Equal(1, healthy.Calls);
+        }
+
         //◆ Precondition: Construct the cut from the same live clock as the composed subject.
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private static ReviewReadLimits Limits(int sourcePageFacts)
@@ -39,6 +62,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     Activation(root.Physical, "exec-2", "run-1", SharedTest, "attempt-2"), null));
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionSelector exact = new ExecutionSelector(null, new ExternalReferences("run-1", SharedTest, "attempt-2"));
                 LocateAnswer answer = offer.Locate.LocateExecutions(
                     new LocateRequest(root.Physical, exact, 10, 65536, null, Cut()), CancellationToken.None);
@@ -46,8 +70,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.True(answer.Status == LocateStatus.Page, "locate answered " + answer.Status);
                 Assert.Equal(1, answer.Items.Length);
                 Assert.Equal("exec-2", answer.Items[0].Binding.ExecutionId);
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
@@ -68,6 +90,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                         Activation(root.Physical, name, "run-1", "test-1", name), null));
                 }
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(1), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
                 System.Collections.Generic.List<string> seen = new System.Collections.Generic.List<string>();
@@ -82,8 +105,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     after = answer.After;
                 }
                 Assert.Equal<string>(names, seen);
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
@@ -109,6 +130,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 //◆               the real malformed-for-Record folder this route must still carry as a cursor.
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
                 LocateAnswer first = offer.Locate.LocateExecutions(
@@ -139,8 +161,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("exec2", retried.Items[0].Binding.ExecutionId);
                 Assert.True(retried.TraversalComplete);
                 Assert.Null(retried.After);
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
@@ -160,6 +180,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
                 LocateAnswer answer = offer.Locate.LocateExecutions(
                     new LocateRequest(root.Physical, anyAttempt, 10, 65536, null, Cut()), CancellationToken.None);
@@ -169,8 +190,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal("exec-good", answer.Items[0].Binding.ExecutionId);
                 Assert.Equal(1, answer.UnreadableFolders.Length);
                 Assert.Equal("exec-damaged", answer.UnreadableFolders[0]);
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
@@ -299,6 +318,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 record.SetDiscovered("exec-never", new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, null));
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(16), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
 
                 ExecutionSelector byName = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
                 LocateAnswer byNameAnswer = offer.Locate.LocateExecutions(
@@ -316,8 +336,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(1, byIdAnswer.Items.Length);
                 Assert.Equal("exec-never", byIdAnswer.Items[0].Binding.ExecutionId);
                 Assert.Null(byIdAnswer.Items[0].Activation);
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
     }

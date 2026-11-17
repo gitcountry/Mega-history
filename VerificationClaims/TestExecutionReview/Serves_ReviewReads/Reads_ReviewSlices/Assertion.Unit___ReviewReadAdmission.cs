@@ -790,7 +790,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆               admission and repeated Retired.
         //◆   Excludes:   An Owed native payload close or held payload operation.
         [Fact]
-        public void Retire_RemainsOwedUntilQualifiedPayloadNativeCustodyEnds()
+        public void Retire_ClosesAdmissionAfterASuccessfulQualifiedPayloadRange()
         {
             new QualifiedPayloadRoot("payload-retirement").Run(root =>
             {

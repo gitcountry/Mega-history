@@ -1,4 +1,4 @@
-//◆ Scope: One controlled Record read port, at the exact depth each Box fact actually needs.
+//◆ Scope: Control Record reads and retirement answers at the depth each Box fact actually exercises.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,6 +10,22 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
+    internal sealed class CleanupRetirement : IReviewRetirement
+    {
+        private readonly Exception failure;
+        private readonly ReaderCloseStatus status;
+        internal CleanupRetirement(ReaderCloseStatus status, Exception failure = null)
+        { this.status = status; this.failure = failure; }
+        internal int Calls { get; private set; }
+        public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Calls++;
+            if (this.failure != null) throw this.failure;
+            return new ReaderCloseAnswer(this.status,
+                this.status == ReaderCloseStatus.Retired ? RecordFault.None : RecordFault.IoFailure);
+        }
+    }
+
     //◆ Scope:        Model an absent execution, one running activation, or the caller's exact typed prefixes and rows.
     //◆ Invariant:    Configured sources refuse the wrong physical root and unregistered prefixes. Only SetRunning
     //◆               supplies the single-activation fallback.

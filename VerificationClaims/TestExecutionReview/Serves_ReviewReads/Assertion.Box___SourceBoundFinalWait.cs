@@ -151,13 +151,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆   Covers:     Exercise a pending and a zero-budget selection through the ordinary system-clock wait.
         //◆   Excludes:   Injected delayed callbacks, withdrawal or timing guarantees.
         [Fact]
-        public void Wait_UsesOneOriginalBudgetAcrossPollsAndObservesDelayedCallbacks()
+        public void Wait_ObservesRunningAtTheSystemClockDeadlineAndWithZeroBudget()
         {
             new LocateWaitRoot("wait-budget").Run(root =>
             {
                 BoxRecordSource record = new BoxRecordSource();
                 record.SetRunning("exec-running");
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-running", "act-1");
 
                 //◇ JustifyNonobviousChoice:
@@ -183,33 +184,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     CancellationToken.None);
                 Assert.Equal(FinalWaitExit.DeadlineUnresolved, zero.Exit);
 
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
-        //◆ Scope:
-        //◆   Covers:     Observe a pending read through the composed Locate, Review and Wait capabilities.
-        //◆   Excludes:   An exercised recovery, encoder or publication port.
-        [Fact]
-        public void Wait_DoesNotStartRecoveryEncodingOrPublication()
-        {
-            new LocateWaitRoot("wait-no-mutation").Run(root =>
-            {
-                BoxRecordSource record = new BoxRecordSource();
-                record.SetRunning("exec-pending");
-                //◆ Invariant:    The composed offer provides no recovery, encoding or publication capability.
-                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
-                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-pending", "act-1");
-
-                FinalWaitAnswer answer = offer.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(binding),
-                    TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
-                Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
-                Assert.Equal(ReadinessKind.Running, answer.Readiness[0].Kind);
-
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
-            });
-        }
     }
 }

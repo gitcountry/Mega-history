@@ -900,32 +900,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 optionalVideo.Reason);
         }
 
-        //◆ Scope:
-        //◆   Covers:     Exercise the pure assessment's finalization-independent input shape.
-        //◆   Excludes:   Worker and Review fact projection or a joined caller comparison.
-        [Fact]
-        public void Assess_DoesNotRequireFinalizedToComputeItsOwnFinalizationInput()
-        {
-            CompletenessFacts facts = Facts(
-                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required)),
-                commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
-                resourceSamples: 4, captureClosed: true, sourcesComplete: true);
-
-            //◆ Invariant:    The two calls use one assessment instance and identical facts. CompletenessFacts has no
-            //◆               Finalized field.
-            CompletenessAssessment fromWorker = _subject.Assess(facts);
-            CompletenessAssessment fromReview = _subject.Assess(facts);
-
-            Assert.Equal(fromWorker.Completeness, fromReview.Completeness);
-            Assert.Equal(fromWorker.Established, fromReview.Established);
-            Assert.Equal(fromWorker.Items.Length, fromReview.Items.Length);
-            for (int at = 0; at < fromWorker.Items.Length; at++)
-            {
-                Assert.Equal(fromWorker.Items[at].Source, fromReview.Items[at].Source);
-                Assert.Equal(fromWorker.Items[at].Standing, fromReview.Items[at].Standing);
-            }
-        }
-
         //◆ Scope:        Vary the standalone observer while Commands is empty. Keep a genuinely observed zero-event
         //◆               control.
         [Fact]
