@@ -3595,7 +3595,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆   Warrants:   The independent Commands slot still accepts a new admission.
         //◆   LeavesOpen: Terminal election during that hold or native write completion.
         [Fact]
-        public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
+        public void SessionDiagnostics_HeldAppendLeavesTheAuthoredAdmissionSlotAvailable()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -3609,22 +3609,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Evidence.Held.Reset();
                 System.Threading.Tasks.Task pass = System.Threading.Tasks.Task.Run(
                     () => arranged.Time.TimerAt(1).Fire());
-                Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
+                Exception primary = null, cleanup = null;
+                try
+                {
+                    Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
 
-                CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 800,
-                    EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
-                arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
-                    LifecycleValues.Summary(0, false, 0), null));
-                CommandWriteAnswer admitted = arranged.Subject.Admit(admission,
-                    arranged.CallerCut(CallerBound), CancellationToken.None);
+                    CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 800,
+                        EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
+                    arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
+                        LifecycleValues.Summary(0, false, 0), null));
+                    CommandWriteAnswer admitted = arranged.Subject.Admit(admission,
+                        arranged.CallerCut(CallerBound), CancellationToken.None);
 
-                Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
-                Assert.Single(arranged.Record.Admitted);
-                Assert.NotEqual(RecordFault.Busy, admitted.Write.Fault);
-                Assert.Null(arranged.Standing.ReadPendingCommit());
-
-                arranged.Evidence.Held.Set();
-                Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                    Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
+                    Assert.Single(arranged.Record.Admitted);
+                    Assert.NotEqual(RecordFault.Busy, admitted.Write.Fault);
+                    Assert.Null(arranged.Standing.ReadPendingCommit());
+                }
+                catch (Exception error) { primary = error; }
+                finally
+                {
+                    arranged.Evidence.Held.Set();
+                    try { Assert.True(pass.Wait(TimeSpan.FromSeconds(5)), "the released diagnostics pass did not end"); }
+                    catch (Exception error) { cleanup = error; }
+                }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
             }
