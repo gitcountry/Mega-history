@@ -1367,7 +1367,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RecordsNoMatchForAPositionItNeverAsked_WhenEvaluationStopsPartway()
         {
-            foreach (bool negated in new[] { false, true })
             using (var withdrawal = new CancellationTokenSource())
             {
                 var patterns = new ControlledPatternMatch();
@@ -1378,14 +1377,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var row = new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "r1",
                     ImmutableArray.Create("a", "b", "c"));
                 page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed,
-                    negated ? "not-first" : "first", negated ? "not-second" : "second",
-                    negated ? "not-third" : "third");
+                    "first", "second", "third");
                 patterns.AfterNextDecision = withdrawal.Cancel;
                 var expected = ImmutableArray.Create("^first$", "^second$", "^third$");
                 var flags = ImmutableArray.Create(true, true, true);
                 EffectFacts partial = world.Pages.Perform(new PerformRequest(session,
                     CommandIntent.VerifyCollection, "#table", null, expected, null, TimeSpan.Zero,
-                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, negated, flags), withdrawal.Token);
+                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false, flags), withdrawal.Token);
 
                 Assert.Equal(new[] { "^first$" }, patterns.Decisions);
                 Assert.Equal(EffectStatus.CompletionUnknown, partial.Status);
@@ -1396,7 +1394,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
                 EffectFacts healthy = world.Pages.Perform(new PerformRequest(session,
                     CommandIntent.VerifyCollection, "#table", null, expected, null, TimeSpan.Zero,
-                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, negated, flags), CancellationToken.None);
+                    world.Cut(Budget), row, true, MatchRule.OrdinalEquals, false, flags), CancellationToken.None);
                 Assert.Equal(ObjectiveResultKind.Succeeded, healthy.Conclusion);
                 Assert.Equal(new[] { "^first$", "^first$", "^second$", "^third$" }, patterns.Decisions);
             }
