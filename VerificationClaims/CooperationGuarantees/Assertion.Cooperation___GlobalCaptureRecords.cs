@@ -95,6 +95,10 @@ namespace Mega.Tests.CooperationGuarantees
                     new LocalHostObservation(), new LocalOwnedProcessRead(),
                     new FailLoudJpegFramingRules());
 
+                ObservationTime cutoff = c.Observed(80000000L);
+                TerminalSnapshot terminal = new TerminalSnapshot("term-" + caseName, TerminalOutcome.Failed,
+                    0L, 1L, c.Observed(81000000L), new TerminalBasis(BasisKind.Lifecycle, recordedCause.Identity));
+                c.OwnCapture(offer.Control, terminal, cutoff);
                 MonotonicCut executionCut = c.Cut();
                 CaptureAnswer started = offer.Control.StartCapture(activation, executionCut, c.Cut(),
                     CancellationToken.None);
@@ -102,56 +106,28 @@ namespace Mega.Tests.CooperationGuarantees
                     "the actual producer's StartCapture answered " + (started == null ? "no result"
                         : started.Standing + "/" + started.Fault));
 
-                bool retired = false;
-                try
-                {
-                    ObservationTime cutoff = c.Observed(80000000L);
-                    //◆ Duty:
-                    //◆   Actor:      The lifecycle caller
-                    //◆   Do:         Request nonblocking stop, record the boundary, then retire Capture.
-                    CaptureAnswer stopped = offer.Control.StopCaptureSources(cutoff);
-                    Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
+                //◆ Duty:
+                //◆   Actor:      The lifecycle caller
+                //◆   Do:         Request nonblocking stop, record the boundary, then retire Capture.
+                CaptureAnswer stopped = offer.Control.StopCaptureSources(cutoff);
+                Assert.Equal(CaptureStanding.StopRequested, stopped.Standing);
 
-                    //◆ Precondition: Use a fresh boundary-recording cut after the execution cut is spent.
-                    CaptureAnswer boundary = offer.Control.RecordExecutionBoundary(producedCause, c.Cut(),
-                        CancellationToken.None);
-                    Assert.True(boundary != null && boundary.Standing == CaptureStanding.Recorded,
-                        "the actual producer's RecordExecutionBoundary answered " + (boundary == null
-                            ? "no result" : boundary.Standing + "/" + boundary.Fault));
+                //◆ Precondition: Use a fresh boundary-recording cut after the execution cut is spent.
+                CaptureAnswer boundary = offer.Control.RecordExecutionBoundary(producedCause, c.Cut(),
+                    CancellationToken.None);
+                Assert.True(boundary != null && boundary.Standing == CaptureStanding.Recorded,
+                    "the actual producer's RecordExecutionBoundary answered " + (boundary == null
+                        ? "no result" : boundary.Standing + "/" + boundary.Fault));
 
-                    TerminalSnapshot terminal = new TerminalSnapshot("term-" + caseName, TerminalOutcome.Failed,
-                        0L, 1L, c.Observed(81000000L), new TerminalBasis(BasisKind.Lifecycle, recordedCause.Identity));
-                    CaptureAnswer closedCapture = offer.Control.RetireCapture(terminal, cutoff, c.Cut(),
-                        CancellationToken.None);
-                    Assert.True(closedCapture != null && closedCapture.Standing == CaptureStanding.Retired,
-                        "the actual producer's RetireCapture answered " + (closedCapture == null ? "no result"
-                            : closedCapture.Standing + "/" + closedCapture.Fault));
-                    if (conflict)
-                    {
-                        Assert.DoesNotContain(gapId, closedCapture.Closure.GapIds);
-                        Assert.Contains("capture-gap-disclosure:" + gapId, closedCapture.Closure.GapIds);
-                    }
-                    retired = true;
-                }
-                finally
+                CaptureAnswer closedCapture = offer.Control.RetireCapture(terminal, cutoff, c.Cut(),
+                    CancellationToken.None);
+                Assert.True(closedCapture != null && closedCapture.Standing == CaptureStanding.Retired,
+                    "the actual producer's RetireCapture answered " + (closedCapture == null ? "no result"
+                        : closedCapture.Standing + "/" + closedCapture.Fault));
+                if (conflict)
                 {
-                    //◆ Duty:
-                    //◆   Actor:      The case
-                    //◆   Do:         Attempt source retirement on assertion failure without obscuring the original
-                    //◆               failure.
-                    if (!retired)
-                    {
-                        try { offer.Control.StopCaptureSources(c.Observed(89999999L)); } catch { }
-                        try
-                        {
-                            TerminalSnapshot cleanupTerminal = new TerminalSnapshot("term-cleanup-" + caseName,
-                                TerminalOutcome.Failed, 0L, 1L, c.Observed(89999998L),
-                                new TerminalBasis(BasisKind.Lifecycle, "cleanup"));
-                            offer.Control.RetireCapture(cleanupTerminal, c.Observed(89999999L), c.Cut(),
-                                CancellationToken.None);
-                        }
-                        catch { }
-                    }
+                    Assert.DoesNotContain(gapId, closedCapture.Closure.GapIds);
+                    Assert.Contains("capture-gap-disclosure:" + gapId, closedCapture.Closure.GapIds);
                 }
 
                 //◆ Precondition: Close the fresh V7 Commands and Evidence streams before Review reads the durable pair.
