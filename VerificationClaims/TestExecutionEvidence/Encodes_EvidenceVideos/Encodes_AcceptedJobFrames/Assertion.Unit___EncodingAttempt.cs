@@ -568,6 +568,49 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(retained, slot.ReadActive());
         }
 
+        //◆ Scope:
+        //◆   Covers:     An escaping scratch removal at this attempt's own discard: the exact attempt, its hold and
+        //◆               the owed removal stay, and only a removal that actually returns discharges them.
+        //◆   Excludes:   The physical cause of the escape and real file removal.
+        [Fact]
+        public void ProcessVideo_AnEscapedScratchRemovalKeepsTheAttemptAndItsOwedRemoval_UntilOneActuallyReturns()
+        {
+            var port = new EncoderPort();
+            var admission = new AdmissionPort();
+            var host = new HostObservationPort();
+            var session = new EncoderSessionPort();
+            var slot = new EncodeJobSlot();
+            var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+            MonotonicCut cut = Live();
+            ExclusionAnswer hold = Hold();
+
+            host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+            admission.WillDecide(Start());
+            admission.WillAcquire(hold);
+            port.WillBegin(Outcome(EncodeStatus.Started), session);
+            session.WillSlice(Written(EncodeStatus.Failed, 0, false));
+            port.WillFailRemoveScratch(new InvalidOperationException("the scratch removal failed"));
+
+            VideoProcessingAnswer pending = subject.ProcessVideo(Processing(cut), CancellationToken.None);
+            Assert.Equal(VideoProcessingStatus.Pending, pending.Status);
+            Assert.Equal(VideoPendingReason.NativeTail, pending.Pending);
+            Assert.Equal(CleanupOutcome.Remaining, pending.Scratch);
+            EncodeJob retained = slot.ReadActive();
+            Assert.NotNull(retained);
+            Assert.Equal(Scratch, port.CleanedLocator);
+            Assert.Equal(1, port.CleanupCalls);
+            Assert.Equal(0, admission.ReleaseCalls);
+
+            port.WillRetire(new EncoderRetirement(EncoderRetirementStatus.Retired, null));
+            port.WillRemoveScratch(CleanupOutcome.Removed);
+            VideoRetirement retirement = subject.Retire(cut, CancellationToken.None);
+
+            Assert.Equal(VideoRetirementStatus.Retired, retirement.Status);
+            Assert.Equal(2, port.CleanupCalls);
+            Assert.Same(hold, admission.LastReleased);
+            Assert.Null(slot.ReadActive());
+        }
+
         [Fact]
         public void Retire_RepeatsJoinedNativeFailureWithoutReleasingTheAttempt()
         {
