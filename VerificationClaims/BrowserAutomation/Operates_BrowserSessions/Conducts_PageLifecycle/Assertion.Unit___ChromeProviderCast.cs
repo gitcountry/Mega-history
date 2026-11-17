@@ -83,7 +83,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         "#fill", null, Cut(Budget), CancellationToken.None).Status);
                     Assert.True(Within(() =>
                         Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "final"), ingress.Describe());
-                    //◆ Invariant:    Read the final sample after the cast settles and before the decoder navigations can
+                    //◆ Invariant:    Read the final sample after the cast settles, before decoder navigation can
                     //◆               change it.
                     int atFinal = SettledCount(ingress);
                     FrameEvent finalSample = LastFrameHandedOver(ingress);
