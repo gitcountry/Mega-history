@@ -156,6 +156,39 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        [Fact]
+        public void OfflineReview_AcceptsTheMinimumSignedRepresentedTick_AndRefusesTheValueBelowIt()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun minimum = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    "absent-execution", "--activation", "a1", "--represented-from",
+                    "domain:-9223372036854775808", "--format", "json");
+                Assert.True(minimum.Launch.NormalCompletion && minimum.Launch.SingleProcess, minimum.Describe());
+                Assert.Equal(2, minimum.Launch.ExitCode);
+                Assert.Equal("", minimum.Error);
+                using (JsonDocument document = JsonDocument.Parse(minimum.Output))
+                {
+                    JsonElement coordinate = document.RootElement.GetProperty("request").GetProperty("filter")
+                        .GetProperty("representedFrom");
+                    Assert.Equal("domain", coordinate.GetProperty("clockDomain").GetString());
+                    Assert.True(coordinate.GetProperty("sourceKnown").GetBoolean());
+                    Assert.Equal("-9223372036854775808", coordinate.GetProperty("sourceTick").GetString());
+                    Assert.Equal("Absent", document.RootElement.GetProperty("answer").GetProperty("status")
+                        .GetString());
+                }
+
+                CommandRun below = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    "absent-execution", "--activation", "a1", "--represented-from",
+                    "domain:-9223372036854775809", "--format", "json");
+                Assert.True(below.Launch.NormalCompletion && below.Launch.SingleProcess, below.Describe());
+                Assert.Equal(2, below.Launch.ExitCode);
+                Assert.Equal("", below.Output);
+                Assert.StartsWith("invalid invocation:", below.Error);
+            });
+        }
+
         //◆ Scope:
         //◆   Covers:     An exact empty-locate stdout document, silent stderr and empty operator staging root
         //◆               afterwards.
