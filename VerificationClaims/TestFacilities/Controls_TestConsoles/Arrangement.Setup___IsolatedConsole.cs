@@ -74,10 +74,11 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
     }
 
     //◆ Scope:
-    //◆   Covers:     The facility image's two vectors and the standing reads behind them. report FILE writes the
+    //◆   Covers:     The facility image's vectors and the standing reads behind them. report FILE writes the
     //◆               standing of the console it started on. own CODEPAGE FILE IMAGE [ARGUMENT...] sets the fresh
     //◆               console it alone is on to CODEPAGE, starts IMAGE on that console with its own standard handles,
-    //◆               names the child in FILE.child, and reports the console again after the child ended.
+    //◆               names the child in FILE.child, and reports the console again after the child ended. hold FILE
+    //◆               EVENT reports its identity, then waits for the caller-owned event as a timeout calibration child.
     //◆   Excludes:   Any console another process shares: own refuses it and changes nothing. No vector uses the
     //◆               framework Console, so no read here sets an encoding.
     public static class IsolatedConsole

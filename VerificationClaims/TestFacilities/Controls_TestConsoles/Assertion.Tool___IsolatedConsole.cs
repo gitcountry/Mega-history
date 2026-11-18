@@ -1,4 +1,4 @@
-//◆ Scope: Calibrates the isolated-console launcher's code page, child console, child file and shared refusal.
+//◆ Scope: Calibrates isolated-console ownership, shared refusal and confirmed held-descendant containment.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

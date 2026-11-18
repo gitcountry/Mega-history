@@ -697,6 +697,8 @@ namespace Mega.Tests.ProductGoals
             JsonElement terminal = body.GetProperty("terminal");
             Assert.Equal("Failed", terminal.GetProperty("outcome").GetString());
             Assert.Equal("Lifecycle", terminal.GetProperty("basis").GetProperty("kind").GetString());
+            string basis = terminal.GetProperty("basis").GetProperty("factId").GetString();
+            Assert.False(string.IsNullOrEmpty(basis), "the accepted Lifecycle terminal names no fact");
             JsonElement settings = body.GetProperty("activation").GetProperty("settings");
             Assert.Equal(expectedOverridden, settings.GetProperty("durationOverridden").GetBoolean());
             Assert.Equal(expectedDurationTicks, long.Parse(
@@ -709,8 +711,7 @@ namespace Mega.Tests.ProductGoals
                 JsonElement lifecycle = entry.GetProperty("lifecycle");
                 if (lifecycle.ValueKind != JsonValueKind.Null
                     && lifecycle.GetProperty("kind").GetString() == "Deadline"
-                    && lifecycle.GetProperty("identity").GetString()
-                        == terminal.GetProperty("basis").GetProperty("factId").GetString())
+                    && lifecycle.GetProperty("identity").GetString() == basis)
                     basisNamesDeadline = true;
             }
             Assert.True(basisNamesDeadline, "the accepted terminal's basis names no recorded Deadline");
