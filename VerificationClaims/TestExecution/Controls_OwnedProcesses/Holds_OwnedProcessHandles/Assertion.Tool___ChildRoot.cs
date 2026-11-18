@@ -105,15 +105,26 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         //◆ Duty:
         //◆   Actor:      This test arrangement
-        //◆   Do:         Ask for the kept child's own shutdown first, terminate through this case's handle only when
-        //◆               its release path is gone, and report that termination and any unjoined pin as a refusal, so
-        //◆               no case leaves a child running past its own end.
+        //◆   Do:         Ask for the kept child's own shutdown first, terminate through the handle this case retained
+        //◆               only when its release path is gone, and report that termination, an unestablished exit or an
+        //◆               unjoined pin as a refusal, so no case leaves a child running past its own end. The retained
+        //◆               handle is closed on every path.
         public void Dispose()
         {
             var problems = new List<string>();
-            string emergency = EndKeptChild();
-            if (emergency != null) problems.Add(emergency);
-            if (_kept != null) _kept.Dispose();
+            try
+            {
+                string unaccounted = EndKeptChild();
+                if (unaccounted != null) problems.Add(unaccounted);
+            }
+            finally
+            {
+                if (_kept != null)
+                {
+                    _kept.Dispose();
+                    _kept = null;
+                }
+            }
             foreach (PinnedProcess pin in _pins)
             {
                 if (pin.Handle.IsClosed) continue;
@@ -128,34 +139,60 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
         }
 
-        //◆ Invariant:    Null when the kept child is gone or ended by its own release. Otherwise the exact identity
-        //◆               this case terminated, and whether that exit was observed.
+        //◆ Invariant:    Null only on a positively established exit of the kept child: by itself, or once its hold was
+        //◆               removed. Otherwise the exact identity and what actually happened to it. A refused or
+        //◆               ambiguous answer is reported as unaccounted, never as cleanup success.
         private string EndKeptChild()
         {
-            if (_kept == null || _kept.HasExited) return null;
+            if (_kept == null || Ended(TimeSpan.Zero)) return null;
             if (Directory.Exists(_keptFolder))
             {
                 ChildRoot.EndHold(_keptFolder);
-                if (_kept.WaitForExit((int)Watchdog.TotalMilliseconds)) return null;
+                if (Ended(Watchdog)) return null;
             }
+            string refused = null;
             try { _kept.Kill(); }
-            catch (InvalidOperationException) { return null; }
-            catch (System.ComponentModel.Win32Exception failure) { return _keptIdentity + " could not be terminated through this case's handle: " + failure.Message; }
-            bool ended = _kept.WaitForExit((int)Watchdog.TotalMilliseconds);
-            return _keptIdentity + " was terminated through this case's own handle because its release path was gone"
-                + (ended ? "" : ", and its exit was not observed");
+            catch (InvalidOperationException failure) { refused = failure.Message; }
+            catch (System.ComponentModel.Win32Exception failure) { refused = failure.Message; }
+            bool ended = Ended(Watchdog);
+            if (refused != null) return _keptIdentity + (ended ? " ended while this case requested its termination, which was refused: " : " is unaccounted: its exit was not established and the termination through this case's retained handle was refused: ") + refused;
+            if (ended) return _keptIdentity + " was terminated through this case's own retained handle because its release path was gone";
+            return _keptIdentity + " is unaccounted: it did not end after this case terminated it through its retained handle";
         }
 
-        //◆ Precondition: The published identity names a live process whose birth matches, so the handle can only be
-        //◆               that exact child; a pid that reads another birth is another process and is never touched.
+        //◆ Invariant:    True only on an exit this case actually established through the handle it retained; a refused
+        //◆               or ambiguous read answers false, so the caller reports it instead of passing.
+        private bool Ended(TimeSpan bound)
+        {
+            try { return _kept.WaitForExit((int)bound.TotalMilliseconds); }
+            catch (InvalidOperationException) { return false; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+        }
+
+        //◆ Precondition: A pid lookup is not a handle. This takes the candidate's actual process handle while that pid
+        //◆               is still live, so the kept object owns its own handle and its exit code stays readable after
+        //◆               the process disappears, then establishes the published birth. Only a candidate that passed
+        //◆               both becomes this case's kept child; any other is disposed untouched, so a reused pid
+        //◆               naming a foreign process is never held, joined or terminated here.
         private Process Keep(string folder, int pid, DateTimeOffset birth)
         {
-            Process kept = Process.GetProcessById(pid);
-            Assert.Equal(birth.UtcDateTime, kept.StartTime.ToUniversalTime());
-            _kept = kept;
+            Process candidate = Process.GetProcessById(pid);
+            bool mine = false;
+            try
+            {
+                Assert.NotEqual(IntPtr.Zero, candidate.Handle);
+                Assert.False(candidate.HasExited, "pid " + pid.ToString(CultureInfo.InvariantCulture) + " had already ended when this case opened it");
+                Assert.Equal(birth.UtcDateTime, candidate.StartTime.ToUniversalTime());
+                mine = true;
+            }
+            finally
+            {
+                if (!mine) candidate.Dispose();
+            }
+            _kept = candidate;
             _keptFolder = folder;
             _keptIdentity = "grandchild pid " + pid.ToString(CultureInfo.InvariantCulture) + " born " + birth.UtcDateTime.ToString("o", CultureInfo.InvariantCulture) + " in " + folder;
-            return kept;
+            return candidate;
         }
 
         private ChildRoot Root(string prefix)
