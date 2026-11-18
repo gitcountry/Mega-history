@@ -3012,7 +3012,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
                 TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
                 Assert.NotNull(accepted);
-                int captureCalls = arranged.Cleanup.BoundaryCauses.Count;
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
 
                 arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Read;
                 ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
@@ -3023,12 +3023,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(7L, arranged.Standing.ReadBoundaryCursor());
                 Assert.NotNull(FindBoundary(arranged, 5307));
                 Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
-                Assert.Equal(captureCalls, arranged.Cleanup.BoundaryCauses.Count);
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
             }
         }
 
         [Fact]
-        public void End_RetainsTheExactLateLossUntilAcknowledgement_AndNeverReopensRetiredCapture()
+        public void End_RetainsTheExactLateLossUntilAcknowledgement_AndAdmitsNoWindowAfterCaptureRetires()
         {
             using (var arranged = new LifecycleUnderTest())
             {
@@ -3058,7 +3058,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
                 LifecycleFact original = retained.Lifecycle;
                 TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
-                int captureCalls = arranged.Cleanup.BoundaryCauses.Count;
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
                 arranged.Cleanup.Losses.Add(LifecycleValues.Loss(8, BrowserLossKind.MemberExited,
                     5308, 1800, "session-late", 1));
 
@@ -3072,7 +3072,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Same(original, FindBoundary(arranged, 5307).Fact);
                 Assert.NotNull(FindBoundary(arranged, 5308));
                 Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
-                Assert.Equal(captureCalls, arranged.Cleanup.BoundaryCauses.Count);
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
             }
         }
 

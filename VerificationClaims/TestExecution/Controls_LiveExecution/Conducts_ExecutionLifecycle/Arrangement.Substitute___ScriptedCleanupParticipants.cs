@@ -62,6 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆   Warrants:   Relative order of stop, execution boundary and retirement.
         internal List<string> CaptureJournal { get; } = new List<string>();
         internal List<LifecycleFact> BoundaryCauses { get; } = new List<LifecycleFact>();
+        internal List<LifecycleFact> AdmittedBoundaryCauses { get; } = new List<LifecycleFact>();
         internal List<MonotonicCut> BoundaryCuts { get; } = new List<MonotonicCut>();
         internal CaptureStanding BoundaryStanding { get; set; } = CaptureStanding.Recorded;
         private bool _retired;
@@ -110,6 +111,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp)))
                 return new CaptureAnswer(CaptureStanding.Refused, null, RecordFault.Unestablished,
                     "received cut already lapsed");
+            if (BoundaryStanding == CaptureStanding.Recorded || BoundaryStanding == CaptureStanding.Owed)
+                AdmittedBoundaryCauses.Add(cause);
             return new CaptureAnswer(BoundaryStanding, null, RecordFault.None, null);
         }
 
