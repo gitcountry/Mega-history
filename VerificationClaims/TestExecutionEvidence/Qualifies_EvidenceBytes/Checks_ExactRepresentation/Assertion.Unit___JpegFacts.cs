@@ -1,11 +1,14 @@
-//◆ Scope: Checks exact qualification from supplied JPEG framing, decoder facts and dimension bounds.
-using Mega.SharedPrimitives.Binds_ContentBytes;
+//◆ Scope: Checks qualification from supplied decoder facts and the request's declared dimension bounds.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
+    //◆ Scope:
+    //◆   Covers:     Translation of measured decoder facts into a qualification answer.
+    //◆   Excludes:   Request shape, exact binding and framing admission, judged once at the Protocol's pre-decode
+    //◆               boundary and proved there.
     public sealed class JpegFactsUnitTest
     {
         private static readonly byte[] Framed = QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x06, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9);
@@ -13,7 +16,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Decide_Qualifies_WhenTheDecoderFactsStandWithinTheBounds()
         {
-            QualificationResult result = JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 600), QualificationSpecimen.Request(Framed), AdmittedFraming());
+            QualificationResult result = JpegFacts.Decide(QualificationSpecimen.Decoded(960, 600), QualificationSpecimen.Request(Framed));
             Assert.Equal(QualificationStatus.Qualified, result.Status);
             Assert.Equal(QualificationRefusal.None, result.Refusal);
         }
@@ -23,99 +26,42 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         {
             var bounds = new RepresentationBounds(1024, 960, 600);
             QualificationRequest request = QualificationSpecimen.Request(Framed, bounds);
-            Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 600), request, AdmittedFraming()).Status);
-            Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(1, 1), request, AdmittedFraming()).Status);
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(961, 600), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 601), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(1, 1), QualificationSpecimen.Request(Framed, new RepresentationBounds(1024, 0, 0)), AdmittedFraming()));
+            Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Decoded(960, 600), request).Status);
+            Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Decoded(1, 1), request).Status);
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(961, 600), request));
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(960, 601), request));
+            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(1, 1), QualificationSpecimen.Request(Framed, new RepresentationBounds(1024, 0, 0))));
         }
 
         [Fact]
         public void Decide_RefusesMalformed_ForZeroDimensionsOrUndecodableBytes()
         {
             QualificationRequest request = QualificationSpecimen.Request(Framed);
-            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(0, 600), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), QualificationSpecimen.Decoded(960, 0), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Undecodable, 0, 0, null), request, AdmittedFraming()));
+            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Decoded(0, 600), request));
+            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Decoded(960, 0), request));
+            AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Undecodable, 0, 0, null), request));
         }
 
         [Fact]
         public void Decide_ClaimsNoDefect_WhenTheDecoderEstablishedNoFacts()
         {
             QualificationRequest request = QualificationSpecimen.Request(Framed);
-            CandidateRead read = QualificationSpecimen.Read(Framed);
-            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, null, request, AdmittedFraming()));
-            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unavailable, 960, 600, "jpeg"), request, AdmittedFraming()));
-            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Busy, 960, 600, "jpeg"), request, AdmittedFraming()));
-            AssertAnswer(QualificationStatus.Expired, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Expired, 960, 600, "jpeg"), request, AdmittedFraming()));
-            AssertAnswer(QualificationStatus.Pending, JpegFacts.Decide(read, new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 960, 600, "jpeg"), request, AdmittedFraming()));
+            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(null, request));
+            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Unavailable, 960, 600, "jpeg"), request));
+            AssertAnswer(QualificationStatus.Unavailable, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Busy, 960, 600, "jpeg"), request));
+            AssertAnswer(QualificationStatus.Expired, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Expired, 960, 600, "jpeg"), request));
+            AssertAnswer(QualificationStatus.Pending, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Unfinished, 960, 600, "jpeg"), request));
         }
 
         [Fact]
         public void Decide_RefusesUnsupportedLayout_WhenTheDecoderIdentifiedAnotherFormat()
         {
             QualificationRequest request = QualificationSpecimen.Request(Framed);
-            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "png"), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "JPEG"), request, AdmittedFraming()));
-            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, null), request, AdmittedFraming()));
+            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "png"), request));
+            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, "JPEG"), request));
+            AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, null), request));
         }
 
-        [Fact]
-        public void Decide_JudgesShapeAndBindingBeforeDecoderFacts()
-        {
-            ImageDecodeFacts image = QualificationSpecimen.Decoded(960, 600);
-            QualificationRequest other = QualificationSpecimen.Request(QualificationSpecimen.BindingOf(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), QualificationSpecimen.Roomy);
-            AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, other, AdmittedFraming()));
-            ContentBinding binding = QualificationSpecimen.BindingOf(Framed);
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(binding, new RepresentationBounds(1 << 20, 0, 600)), AdmittedFraming()));
-        }
-
-        [Fact]
-        public void BeforeDecode_JudgesShapeBindingAndFrame_LikeDecide()
-        {
-            byte[] within = Framed;
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.BeforeDecode(null, QualificationSpecimen.Request(QualificationSpecimen.BindingOf(within), new RepresentationBounds(1 << 20, 0, 600)), AdmittedFraming()));
-            AssertRefused(QualificationRefusal.BindingMismatch, JpegFacts.BeforeDecode(QualificationSpecimen.Read(within), QualificationSpecimen.Request(QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xD9)), AdmittedFraming()));
-            byte[] open = QualificationSpecimen.Bytes(0xFF, 0xD8, 0xFF, 0xE0);
-            AssertRefused(QualificationRefusal.Truncated, JpegFacts.BeforeDecode(QualificationSpecimen.Read(open), QualificationSpecimen.Request(open), new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0)));
-        }
-
-        [Fact]
-        public void Decide_CarriesTheSharedFramingRefusal_BeforeDecoderSuccess()
-        {
-            byte[][] candidates =
-            {
-                QualificationSpecimen.Bytes(0x00),
-                QualificationSpecimen.Bytes(0xFF, 0xD8),
-                QualificationSpecimen.Bytes(
-                    0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x28, 0x03, 0xC1, 0x03,
-                    0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
-                    0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00,
-                    0x55, 0xFF, 0xD9)
-            };
-            JpegFrameCheck[] checks =
-            {
-                new JpegFrameCheck(QualificationRefusal.Malformed, false, 0, 0),
-                new JpegFrameCheck(QualificationRefusal.Truncated, false, 0, 0),
-                new JpegFrameCheck(QualificationRefusal.OverBound, true, 961, 40)
-            };
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                byte[] bytes = candidates[i];
-                JpegFrameCheck framing = checks[i];
-                QualificationRequest request = QualificationSpecimen.Request(bytes);
-                AssertRefused(framing.Refusal,
-                    JpegFacts.BeforeDecode(QualificationSpecimen.Read(bytes), request, framing));
-                AssertRefused(framing.Refusal,
-                    JpegFacts.Decide(QualificationSpecimen.Read(bytes), QualificationSpecimen.Decoded(961, 40),
-                        request, framing));
-            }
-        }
-
-        private static JpegFrameCheck AdmittedFraming()
-        {
-            return new JpegFrameCheck(QualificationRefusal.None, false, 0, 0);
-        }
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)
         {
             Assert.NotNull(result);

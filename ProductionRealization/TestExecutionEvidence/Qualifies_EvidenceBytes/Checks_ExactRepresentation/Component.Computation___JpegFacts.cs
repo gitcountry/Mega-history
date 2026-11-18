@@ -1,4 +1,4 @@
-//◆ Scope: Admits JPEGs from bounded headers, measured decoder facts and exact binding.
+//◆ Scope: Admits JPEGs from measured decoder facts within the request's declared dimension bounds.
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
@@ -6,27 +6,16 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     {
         internal const string DecodedFormat = "jpeg";
 
-        //◆ Scope:
-        //◆   Covers:     Admission order and translation of the framing answer.
-        //◆   Excludes:   JPEG marker grammar, owned by IJpegFramingRules.
-        internal static QualificationResult BeforeDecode(CandidateRead read, QualificationRequest request, JpegFrameCheck framing)
-        {
-            QualificationResult refused = RequestShape.Check(request);
-            if (refused != null) return refused;
-            QualificationResult unbound = ExactBinding.Check(read, request);
-            if (unbound != null) return unbound;
-            if (framing.Refusal != QualificationRefusal.None) return QualificationAnswer.Refused(framing.Refusal);
-            return null;
-        }
-
+        //◆ Precondition:
+        //◆   Requires:   The request shape, the read's exact binding and the framing answer already admitted this
+        //◆               candidate, and the decode was submitted after them.
+        //◆   By:         The qualification Protocol, at its one pre-decode validation boundary.
         //◆ BoundInference:
         //◆   From:       Decoder facts after admission.
         //◆   Warrants:   Undecodable establishes Malformed. An unavailable, pending or expired decode establishes no
         //◆               representation defect.
-        internal static QualificationResult Decide(CandidateRead read, ImageDecodeFacts decoded, QualificationRequest request, JpegFrameCheck framing)
+        internal static QualificationResult Decide(ImageDecodeFacts decoded, QualificationRequest request)
         {
-            QualificationResult before = BeforeDecode(read, request, framing);
-            if (before != null) return before;
             if (decoded == null || decoded.Status == ImageDecodeStatus.Unavailable || decoded.Status == ImageDecodeStatus.Busy)
                 return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
             if (decoded.Status == ImageDecodeStatus.Unfinished)
