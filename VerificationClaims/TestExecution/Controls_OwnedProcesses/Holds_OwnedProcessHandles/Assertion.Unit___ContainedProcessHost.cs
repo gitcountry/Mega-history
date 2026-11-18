@@ -172,8 +172,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                 tree.Release();
 
-                Assert.Equal(LaunchedChild.UnjoinedChildExitCode, AwaitExit(host, root).ExitCode);
+                NativeExitOutcome ended = AwaitExit(host, root);
+                Assert.Equal(NativeExitStatus.Exited, ended.Status);
                 Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(grandchild, SystemCut(), CancellationToken.None).Status);
+                Assert.Equal(LaunchedChild.UnjoinedChildExitCode, ended.ExitCode);
             }
             finally
             {
