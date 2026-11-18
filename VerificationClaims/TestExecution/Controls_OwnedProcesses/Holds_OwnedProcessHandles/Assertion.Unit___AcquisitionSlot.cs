@@ -453,25 +453,26 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void LaunchIndependent_TemporaryPinReleaseThrows_KeepsThePinOwed_AndRetirementAnswersOwed()
         {
-            var late = _case.Controlled(ControlledOwnedProcesses.Image);
+            InertTemporaryPinDebt debt = _case.OwnInertTemporaryPinDebt();
+            ControlledOwnedProcesses late = debt.Late;
             PinnedProcess lateProcess = late.Host.NewProcess();
             late.Host.OnCreate = (spec, cut, token) =>
             {
                 late.Lapse();
                 return ScriptedProcessHost.Created(lateProcess);
             };
-            late.Host.OnRelease = process => { throw new InvalidOperationException("release failed"); };
-            var delivered = _case.Controlled(ControlledOwnedProcesses.Image);
-            delivered.Host.OnRelease = process => { throw new InvalidOperationException("release failed"); };
+            ControlledOwnedProcesses delivered = debt.Delivered;
 
             IndependentLaunchResult snapshot = late.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, late.Cut()), CancellationToken.None);
             Assert.Throws<InvalidOperationException>(() => delivered.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, delivered.Cut()), CancellationToken.None));
 
             Assert.Equal(IndependentLaunchDisposition.Expired, snapshot.Disposition);
             Assert.Equal(IndependentCreation.Unknown, snapshot.Creation);
-            Assert.Equal(AcquisitionRetirementStatus.Owed, late.Quiesce());
+            Assert.Equal(AcquisitionRetirementStatus.Owed, debt.QuiesceLate());
             Assert.Same(lateProcess, late.Host.Released.Single());
-            Assert.Equal(AcquisitionRetirementStatus.Owed, delivered.Quiesce());
+            Assert.Equal(AcquisitionRetirementStatus.Owed, debt.QuiesceDelivered());
+            Assert.True(debt.LateJoined);
+            Assert.True(debt.DeliveredJoined);
             Assert.Single(delivered.Host.Released);
             Assert.Equal(0, late.Host.Count("Terminate") + delivered.Host.Count("Terminate"));
         }

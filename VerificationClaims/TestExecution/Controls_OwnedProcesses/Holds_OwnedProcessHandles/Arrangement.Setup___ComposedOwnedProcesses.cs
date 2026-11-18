@@ -114,6 +114,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return owned;
         }
 
+        internal InertTemporaryPinDebt OwnInertTemporaryPinDebt()
+        {
+            var owned = new InertTemporaryPinDebt();
+            _compositions.Add(owned);
+            return owned;
+        }
+
         public void Dispose() { EndCase(null); }
 
         internal void EndCase(Action releaseChildren)
@@ -130,6 +137,107 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 catch (Exception failure) { failures.Add(failure); }
             }
             if (failures.Count > 0) throw new AggregateException("process case cleanup failed", failures);
+        }
+    }
+
+    //◆ Scope:
+    //◆   Covers:     The two independent-launch release-throw courses over zero, non-owning substitute handles.
+    //◆               Their real acquisition and scope-cleanup activities join; retained pin metadata stays Owed.
+    //◆   Excludes:   Native handles, a real release failure and a claim that the logical root retired.
+    internal sealed class InertTemporaryPinDebt : IDisposable
+    {
+        private readonly ControlledOwnedProcesses[] _owned =
+        {
+            new ControlledOwnedProcesses(ControlledOwnedProcesses.Image),
+            new ControlledOwnedProcesses(ControlledOwnedProcesses.Image)
+        };
+        private readonly List<PinnedProcess>[] _pins = { new List<PinnedProcess>(), new List<PinnedProcess>() };
+        private readonly int[] _retirementCallers = new int[2];
+        private readonly int[] _joined = new int[2];
+
+        internal InertTemporaryPinDebt()
+        {
+            for (int at = 0; at < _owned.Length; at++)
+            {
+                int member = at;
+                _owned[at].Host.OnRelease = pin =>
+                {
+                    lock (_pins[member]) _pins[member].Add(pin);
+                    throw new InvalidOperationException("the inert temporary pin's release is refused");
+                };
+                _owned[at].Host.OnSettleUnissued = (course, cut, token) =>
+                {
+                    //◆ Invariant:    Continue on the declared retirement caller follows the slot's actual Join.
+                    //◆               Continue on the acquisition activity's retry path supplies no join witness.
+                    if (course == UnissuedCourse.Continue
+                        && Environment.CurrentManagedThreadId == Volatile.Read(ref _retirementCallers[member]))
+                        Interlocked.Exchange(ref _joined[member], 1);
+                    return new UnissuedSettlement(UnissuedStatus.Settled, 0);
+                };
+            }
+        }
+
+        internal ControlledOwnedProcesses Late { get { return _owned[0]; } }
+        internal ControlledOwnedProcesses Delivered { get { return _owned[1]; } }
+        internal bool LateJoined { get { return Volatile.Read(ref _joined[0]) != 0; } }
+        internal bool DeliveredJoined { get { return Volatile.Read(ref _joined[1]) != 0; } }
+        internal AcquisitionRetirementStatus QuiesceLate() { return Quiesce(0); }
+        internal AcquisitionRetirementStatus QuiesceDelivered() { return Quiesce(1); }
+
+        private AcquisitionRetirementStatus Quiesce(int member)
+        {
+            using (var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                Volatile.Write(ref _retirementCallers[member], Environment.CurrentManagedThreadId);
+                try { return _owned[member].Slot.Retire(_owned[member].Cut(), watchdog.Token); }
+                finally { Volatile.Write(ref _retirementCallers[member], 0); }
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      This one inert-debt fixture.
+        //◆   Do:         Attempt both owners on body failure too. Require scope retirement, a real root join witness
+        //◆               for retained debt, and zero invalid handles from the non-owning substitute factory. Preserve
+        //◆               Owed; never substitute Retired for the slot's permanent metadata debt.
+        public void Dispose()
+        {
+            var failures = new List<Exception>();
+            for (int at = 0; at < _owned.Length; at++)
+            {
+                ControlledOwnedProcesses owned = _owned[at];
+                try
+                {
+                    using (var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+                    {
+                        RetireOwnedResult scope = owned.Processes.Retire(new RetireOwnedRequest(owned.Scope,
+                            owned.Cut()), watchdog.Token);
+                        if (scope.Status != RetireOwnedStatus.Retired)
+                            throw new InvalidOperationException("the inert course's scope cleanup did not retire");
+                    }
+                }
+                catch (Exception failure) { failures.Add(failure); }
+                try
+                {
+                    AcquisitionRetirementStatus root = Quiesce(at);
+                    PinnedProcess[] pins;
+                    lock (_pins[at]) pins = _pins[at].ToArray();
+                    if (pins.Length == 0)
+                    {
+                        if (root != AcquisitionRetirementStatus.Retired)
+                            throw new InvalidOperationException("an inert course without retained debt stayed owed");
+                    }
+                    else
+                    {
+                        if (root != AcquisitionRetirementStatus.Owed || Volatile.Read(ref _joined[at]) == 0)
+                            throw new InvalidOperationException("retained inert debt has no confirmed activity join");
+                        foreach (PinnedProcess pin in pins)
+                            if (!pin.Handle.IsInvalid || pin.Handle.DangerousGetHandle() != IntPtr.Zero)
+                                throw new InvalidOperationException("a retained pin was not the zero inert handle");
+                    }
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count != 0) throw new AggregateException("inert temporary pin debt cleanup failed", failures);
         }
     }
 }
