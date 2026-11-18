@@ -193,7 +193,8 @@ if (-not $failures.Count) {
   $shareConsole = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::LauncherConsoleAttached()
   # xUnit's shadow copy re-roots each test assembly under a long cache path; the longest test assembly names then pass
   # MAX_PATH and xUnit skips them as "could not load dependent assembly", so tests run from their own output folders.
-  $settings = @('xUnit.ShadowCopy=false', 'xUnit.DiagnosticMessages=true', 'xUnit.LongRunningTestSeconds=1') + $(if ($shareConsole) { @('RunConfiguration.CreateNoNewWindow=false') } else { @() })
+  $diagnosticSeconds = [int][Math]::Max(1, [Math]::Min(30, [Math]::Floor(($TimeoutSeconds * 1000 - $budget.ElapsedMilliseconds) / 4000)))
+  $settings = @('xUnit.ShadowCopy=false', 'xUnit.DiagnosticMessages=true', ('xUnit.LongRunningTestSeconds=' + $diagnosticSeconds)) + $(if ($shareConsole) { @('RunConfiguration.CreateNoNewWindow=false') } else { @() })
   $command = '"' + $dotnet + '" vstest ' + ($dlls -join ' ') + ' "--TestAdapterPath:' + $adapter + '" "--logger:trx;LogFileName=' + $trx + '"' + $filter + $(if ($Parallel) { ' --Parallel' } else { '' }) + ' -- ' + ($settings -join ' ')
   [IO.File]::WriteAllText((Join-Path $run 'command.txt'), $command)
   $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; $env:DOTNET_NOLOGO = '1'; $env:MSBUILDDISABLENODEREUSE = '1'; $env:DOTNET_CLI_UI_LANGUAGE = 'en'
