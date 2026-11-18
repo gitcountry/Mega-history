@@ -204,7 +204,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(TimeSpan.FromSeconds(2), test.Host.RetireCuts[1].Bound);
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
                 Assert.NotNull(test.Host.ReturnedHost);
-                Assert.Equal(0, test.Host.InterveneCalls);
                 Assert.Equal(0, test.Host.ReleaseCalls);
             }
         }
@@ -226,7 +225,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.True(test.Host.ReleaseCuts[1].EntryTimestamp > test.Host.ReleaseCuts[0].EntryTimestamp);
                 Assert.Equal(TimeSpan.FromSeconds(2), test.Host.ReleaseCuts[1].Bound);
                 Assert.Equal(0, test.Host.RetireCalls);
-                Assert.Equal(0, test.Host.InterveneCalls);
             }
         }
 
@@ -260,7 +258,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     Assert.Equal(TimeSpan.FromSeconds(2), test.Host.ReleaseCuts[at].Bound);
                 }
                 Assert.Equal(0, test.Host.RetireCalls);
-                Assert.Equal(0, test.Host.InterveneCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
             }
         }
@@ -284,7 +281,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     Assert.NotEqual(first.Host.StartTime, next.Host.StartTime);
                     Assert.Equal(2, test.Host.LaunchCalls);
                     Assert.Equal(0, test.Host.RetireCalls);
-                    Assert.Equal(0, test.Host.InterveneCalls);
                 }
                 finally
                 {
@@ -305,7 +301,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.False(test.Host.Exited);
                 Assert.Equal(1, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-                Assert.Equal(0, test.Host.InterveneCalls);
             }
         }
 
@@ -608,7 +603,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 LaunchCase.Until(() => test.Clock.Joined == 1, "passive retry completion");
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-                Assert.Equal(0, test.Host.InterveneCalls);
             }
         }
 

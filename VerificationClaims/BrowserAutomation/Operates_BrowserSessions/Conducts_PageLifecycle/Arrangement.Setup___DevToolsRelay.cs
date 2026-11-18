@@ -78,10 +78,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return _launched.Register(request, cancellation);
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            return _launched.Intervene(request, cancellation);
-        }
 
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {

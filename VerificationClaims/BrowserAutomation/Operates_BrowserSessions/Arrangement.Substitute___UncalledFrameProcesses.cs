@@ -20,11 +20,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             Interlocked.Increment(ref _calls);
             throw new InvalidOperationException("unexpected process registration");
         }
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            Interlocked.Increment(ref _calls);
-            throw new InvalidOperationException("unexpected process intervention");
-        }
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _calls);

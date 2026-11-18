@@ -47,11 +47,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             throw new InvalidOperationException("the fixture side registers no process");
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            throw new InvalidOperationException("the fixture side never intervenes on a host");
-        }
-
         public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
         {
             throw new InvalidOperationException("the fixture side observes no contained members");
