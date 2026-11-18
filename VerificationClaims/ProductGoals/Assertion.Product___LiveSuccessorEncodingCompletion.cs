@@ -424,7 +424,6 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◇ Private measurement: one recorded input selects all arms of this same overlay binary.
         private const string PrivateReceivingSha256 = "d74116f8b32c7521ceac024997206a02567a012e308e1f456fe3450d0f433942";
 
         private static JsonElement ReadPrivateLoadProof()
@@ -491,7 +490,6 @@ namespace Mega.Tests.ProductGoals
             Console.WriteLine("private-load phase=" + phase + " arm=" + proof.GetProperty("arm").GetString());
         }
 
-        //◇ TransferAcceptance's public raw-still projection owns the surviving set; no new reader.
         private static void AssertPrivateRetainedStills(StockRunnerCase runner, Dictionary<string, string> read,
             string execution, string activation, string heldFrame)
         {
