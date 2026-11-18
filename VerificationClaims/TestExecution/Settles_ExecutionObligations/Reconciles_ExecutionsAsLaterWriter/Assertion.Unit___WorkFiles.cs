@@ -717,9 +717,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Refuse unadmitted rules, foreign or escaping inputs, and missing content or stage bindings.
-        //◆               Verify an admitted copy and the exact JPEG and MP4 identifiers.
+        //◆   Covers:     Refuse unadmitted rules, including the retired layout id, foreign or escaping inputs, and
+        //◆               missing content or stage bindings, each with the retained input still in place. Verify an
+        //◆               admitted copy and the exact JPEG and MP4 identifiers.
         //◆   Excludes:   Detection of semantic changes that keep the same identifier.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spell the retired layout id as a literal, with an otherwise valid binding and stage.
+        //◇   Because:    No constant names it any more, and a prefix written before it was retired can still record
+        //◇               it. This gate is reachable through the public copy with a recorded artifact, whose
+        //◇               constructor restricts no rule, so the encoder's own refusal cannot stand for this one.
         [Fact]
         public void CopyRetainedArtifact_RefusesUnqualifiedForeignOrEscapingPayloads_AndThenCopiesAHealthyOne()
         {
@@ -728,7 +734,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             using (var root = new OwnedWorkRoot())
             {
                 byte[] bytes = Pattern(512);
-                root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
+                string source = root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
                 root.CreateStage();
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
                 var files = new WorkFiles(root.Root, TimeProvider.System);
@@ -737,6 +743,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 {
                     files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, "frame-not-qualified"), root.StageRoot, Healthy(), CancellationToken.None),
                     files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, null), root.StageRoot, Healthy(), CancellationToken.None),
+                    files.CopyRetainedArtifact(root.Activation, Payload(relative, accepted, "mp4-mega-encoder-layout-v1"), root.StageRoot, Healthy(), CancellationToken.None),
                     files.CopyRetainedArtifact(root.Foreign, Payload(relative, accepted, VideoRules.Mp4V2RuleId), root.StageRoot, Healthy(), CancellationToken.None),
                     files.CopyRetainedArtifact(root.Activation, Payload("../escape.mp4", accepted, VideoRules.Mp4V2RuleId), root.StageRoot, Healthy(), CancellationToken.None),
                     files.CopyRetainedArtifact(root.Activation, Payload(relative, null, VideoRules.Mp4V2RuleId), root.StageRoot, Healthy(), CancellationToken.None),
@@ -751,6 +758,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 }
                 Assert.Empty(Directory.GetFileSystemEntries(root.StagePath));
                 Assert.False(Directory.Exists(root.ForeignStagePath));
+                //◆ Invariant:    A refused copy leaves the retained input exactly where it stands: no refusal above
+                //◆               may pass by withdrawing the bytes it would not copy.
+                Assert.True(File.Exists(source));
+                Assert.Equal(bytes, File.ReadAllBytes(source));
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     Payload(relative, accepted, VideoRules.Mp4V2RuleId), root.StageRoot, Healthy(),
                     CancellationToken.None).Standing);

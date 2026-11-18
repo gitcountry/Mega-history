@@ -2748,22 +2748,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     One artifact of this job whose every other field is a produced one's, but whose source
-        //◆               digest names other frames than the job now selects. The pass must complete nothing on it
-        //◆               and encode nothing beside it.
+        //◆   Covers:     Two artifacts of this job, each with every other field of a produced one: one whose source
+        //◆               digest names other frames than the job now selects, one whose rule alone is the retired
+        //◆               layout id. The pass must complete nothing on either, encode nothing beside it and reclaim
+        //◆               no input.
         //◆   Excludes:   Any judgement of which binding is correct, or repair of either.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Change only the source digest on a really produced artifact.
-        //◇   Because:    Key, path, bytes, rule and observation stay exactly as a producer wrote them, so the source
-        //◇               binding is the only fact that can carry this refusal.
+        //◇   Choice:     Change exactly one field of a really produced artifact per arm.
+        //◇   Because:    Key, path, bytes and observation stay as a producer wrote them, so the changed fact is the
+        //◇               only one that can carry each refusal.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spell the retired layout id as a literal.
+        //◇   Because:    No constant names it any more, and a prefix written before it was retired can still record
+        //◇               it. The recorded rule reaches this gate through the fold, which counts the job's artifact
+        //◇               before judging its rule, so the encoder's own refusal cannot stand for this one.
         [Fact]
-        public void ReconcileExecution_CompletesNothingAndEncodesNothing_WhenTheStandingArtifactNamesForeignInputs()
+        public void ReconcileExecution_CompletesNothingAndEncodesNothing_WhenTheStandingArtifactNamesForeignInputsOrTheRetiredRule()
         {
             string lost;
             QualifiedArtifact produced = PublishedByALostAttempt(4242, "a", out lost);
-            var foreign = new QualifiedArtifact(produced.ArtifactId, produced.JobId, null,
-                produced.Representation, produced.QualificationRule, produced.RelativePath, produced.Content,
-                "source-digest-of-frames-this-job-does-not-select", produced.Observed);
+            SettlesNothingOnAnUnusableStandingArtifact(new QualifiedArtifact(produced.ArtifactId, produced.JobId,
+                null, produced.Representation, produced.QualificationRule, produced.RelativePath, produced.Content,
+                "source-digest-of-frames-this-job-does-not-select", produced.Observed));
+            SettlesNothingOnAnUnusableStandingArtifact(new QualifiedArtifact(produced.ArtifactId, produced.JobId,
+                null, produced.Representation, "mp4-mega-encoder-layout-v1", produced.RelativePath,
+                produced.Content, produced.SourceDigest, produced.Observed));
+        }
+
+        //◆ Precondition:
+        //◆   Requires:   One standing artifact whose only unusable fact is the one its caller names.
+        //◆   By:         The calling case.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Script media answers that would let a second encode and a verification happen, then require
+        //◆               that neither did, that no payload was staged or published, that no artifact or progress was
+        //◆               appended and that no input was reclaimed.
+        private static void SettlesNothingOnAnUnusableStandingArtifact(QualifiedArtifact standing)
+        {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
             var video = new ScriptedVideo();
@@ -2772,8 +2793,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             host.ScriptAdvancing();
             video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
                 new ContentBinding(4096, "sha-256-of-a-second-encode")));
-            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", foreign.Content));
-            Settling(read, ArtifactRow(4, foreign));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", standing.Content));
+            Settling(read, ArtifactRow(4, standing));
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
 
@@ -2785,11 +2806,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(video.Encodes);
             Assert.Empty(files.Scratches);
             Assert.Empty(files.PublishedOutputs);
+            //◆ Invariant:    An unusable standing artifact withdraws nothing: its own inputs stay, so the refusal
+            //◆               cannot pass by reclaiming what it would not complete.
+            Assert.Empty(files.Removed);
             Assert.Empty(offers.Created[0].Artifacts);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Equal(Ending(), offers.Created[0].Appends);
         }
-
         //◆ Scope:
         //◆   Covers:     The standing output's bytes no longer match the artifact that names them. The recovered arm
         //◆               must inherit the existing mismatch law: no completion, no rebinding and no re-encode.
