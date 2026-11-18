@@ -127,7 +127,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         {
             return new VideoVerificationRequest(job.Request.Binding, job.Request.Job, job.Request.Windows,
                 job.Request.Specification, job.Request.Capture, job.Request.AttemptId, outputRelativePath,
-                FreshCut(time, TimeSpan.FromSeconds(60)), VideoRules.Mp4V1RuleId);
+                FreshCut(time, TimeSpan.FromSeconds(60)), VideoRules.Mp4V2RuleId);
         }
 
         //◆ Scope:

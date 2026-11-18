@@ -1479,8 +1479,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◆ Scope:        Verify existing output through the scripted exact decode, without raw frames, a fresh encode
         //◆               or an inferred prior digest.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spell the retired layout id as a literal.
+        //◇   Because:    No constant names it any more, and a prefix written before it was retired can still record
+        //◇               it, so the case must establish that this exact recorded id is refused rather than that some
+        //◇               arbitrary string is.
         [Fact]
-        public void VerifyExisting_UsesTheRecordedLayoutAndRefusesAnUnknownRule()
+        public void VerifyExisting_UsesTheCurrentLayout_AndRefusesTheRetiredOrAnUnknownRule()
         {
             var clock = new ManualClock();
             var port = new EncoderPort();
@@ -1489,25 +1494,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             VideoVerificationRequest initial = Verification(cut);
             var windows = ImmutableArray.Create(Window("w-1", 0, 30000000));
             var content = new ContentBinding(4096, "accepted-content");
-            var legacy = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
-                initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, VideoRules.Mp4V1RuleId);
+            var retired = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
+                initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, "mp4-mega-encoder-layout-v1");
             var current = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
                 initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, VideoRules.Mp4V2RuleId);
             var unknown = new VideoVerificationRequest(initial.Binding, initial.Job, windows, initial.Specification,
                 initial.Capture, initial.AttemptId, initial.OutputRelativePath, cut, "unknown-layout");
 
+            Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(retired, CancellationToken.None).Status);
+            Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(unknown, CancellationToken.None).Status);
+            Assert.Equal(0, port.DecodeCalls);
+            Assert.Null(port.DecodedTarget);
+
             DecodeBackOutcome compact = Decoded(DecodeBackStatus.Decoded, 1, content, 4000, new DecodedSample(0, 12000));
-            port.WillDecode(compact);
-            Assert.Equal(VideoProcessingStatus.Verified, subject.VerifyExisting(legacy, CancellationToken.None).Status);
-            Assert.Equal(1, port.DecodedExpectedFrames);
             port.WillDecode(compact);
             Assert.Equal(VideoProcessingStatus.Irrecoverable, subject.VerifyExisting(current, CancellationToken.None).Status);
             Assert.Equal(2, port.DecodedExpectedFrames);
             port.WillDecode(Decoded(DecodeBackStatus.Decoded, 2, content, 4000,
                 new DecodedSample(0, 11000), new DecodedSample(11000, 1000)));
             Assert.Equal(VideoProcessingStatus.Verified, subject.VerifyExisting(current, CancellationToken.None).Status);
-            Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(unknown, CancellationToken.None).Status);
-            Assert.Equal(3, port.DecodeCalls);
+            Assert.Equal(2, port.DecodeCalls);
         }
 
         [Fact]
@@ -2556,17 +2562,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 attemptId, output, cut);
         }
 
-        //◆ Scope:        Arranges a verification request of the v1 layout rule, which these cases verify against.
+        //◆ Scope:        Arranges a verification request of the one supported layout rule.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Name the rule here rather than in each row.
-        //◇   Because:    The rule is a supported one in every row, so each refusal row stays attributable to its own
-        //◇               named fault. The legacy-versus-current layout claim names both ids at its own case.
+        //◇   Because:    The rule is the supported one in every row, so each refusal row stays attributable to its
+        //◇               own named fault. The retired and unknown ids are named at their own case.
         private static VideoVerificationRequest Verification(ExecutionBinding binding, VideoJob job,
             ImmutableArray<WindowFact> windows, VideoSpecification specification, CaptureTerms capture,
             string attemptId, string output, MonotonicCut cut)
         {
             return new VideoVerificationRequest(binding, job, windows, specification, capture, attemptId, output,
-                cut, VideoRules.Mp4V1RuleId);
+                cut, VideoRules.Mp4V2RuleId);
         }
 
         private static DecodeBackOutcome Decoded(DecodeBackStatus status, int frames, ContentBinding binding,

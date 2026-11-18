@@ -3983,7 +3983,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedEvidence ProgressRow(long sequence, string jobId, string attemptId,
             JobStanding standing)
         {
-            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", VideoRules.Mp4V1RuleId,
+            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", VideoRules.Mp4V2RuleId,
                 "video/" + jobId + ".mp4", PublishedBytes(), null,
                 null);
             var progress = new JobProgress(jobId, attemptId, standing, null, null, "its own original reason",
@@ -4095,7 +4095,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             rows[next] = CaptureClosedRow(at++, ImmutableArray.Create(new[] { "window-a" }), StillIds(stills));
             rows[next + 1] = JobRow(at++, Job("job-1", "window-a"));
             rows[next + 2] = ProgressRow(at++, "job-1", "attempt-1", JobStanding.Completed);
-            rows[next + 3] = ArtifactRow(at++, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V1RuleId,
+            rows[next + 3] = ArtifactRow(at++, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V2RuleId,
                 "videos/job-1.mp4");
             rows[next + 4] = ArtifactRow(at++, "artifact-2", null, "Jpeg", RepresentationRules.JpegV1RuleId,
                 "stills/still-1.jpg");

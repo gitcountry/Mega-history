@@ -1802,8 +1802,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (why == null && held == null) return null;
             if (why == null && (!string.Equals(held.Representation, VideoRepresentation, StringComparison.Ordinal)
-                || (held.QualificationRule != VideoRules.Mp4V1RuleId
-                    && held.QualificationRule != VideoRules.Mp4V2RuleId)
+                || held.QualificationRule != VideoRules.Mp4V2RuleId
                 || string.IsNullOrEmpty(held.ArtifactId) || string.IsNullOrEmpty(held.RelativePath)
                 || string.IsNullOrEmpty(held.SourceDigest)
                 || held.Content == null || string.IsNullOrEmpty(held.Content.Sha256)))
