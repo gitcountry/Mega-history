@@ -987,6 +987,9 @@ namespace Mega.Tests.ProductGoals
                 {
                     string tag = ((char)('a' + i)).ToString();
                     facts[i] = ResourceReport(work, tag, failures[i], samples[i], false);
+                    using (JsonDocument admitted = ReadJsonDocument(facts[i]))
+                        Assert.NotEqual(JsonValueKind.Null, admitted.RootElement.GetProperty("occurrences")[0]
+                            .GetProperty("review").GetProperty("aroundFailures")[0].GetProperty("failureObservation").ValueKind);
                     sizes[i] = new FileInfo(facts[i]).Length;
                     string htmlPath = Path.Combine(Path.GetDirectoryName(facts[i]), "occurrences", "occ-growth", "index.html");
                     htmlSizes[i] = new FileInfo(htmlPath).Length;
@@ -1132,13 +1135,14 @@ namespace Mega.Tests.ProductGoals
                     new JsonObject { ["kind"] = "Failed", ["observations"] = null });
                 JsonObject observed = (JsonObject)samples[0]["observed"].DeepClone();
                 observed["sourceTick"] = "200";
-                commands[i]["observations"] = new JsonObject
+                commands[i]["result"]["observations"] = new JsonObject
                 {
                     ["providerCode"] = null, ["details"] = null, ["diagnostics"] = null,
                     ["diagnosticsCollection"] = "NotCollected", ["polls"] = null, ["session"] = null,
                     ["effectStarted"] = null, ["effectObserved"] = true, ["completionObserved"] = true,
                     ["elapsedTicks"] = "1", ["observed"] = observed
                 };
+                commands[i]["observations"] = null;
                 commands[i]["admission"]["started"] = observed.DeepClone();
                 failures.Add(new JsonObject { ["code"] = "check", ["rowSequence"] = sequence,
                     ["expected"] = "saved", ["actual"] = "missing" });

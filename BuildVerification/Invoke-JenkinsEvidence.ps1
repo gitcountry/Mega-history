@@ -576,7 +576,7 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
   $around.Add([ordered]@{rowSequence=$failure['rowSequence'];failureObservation=$anchor;admissionStarted=$started;limits=$limits.ToArray();meaning='Failure anchor only. Sample placement is Unordered unless compatible source domains/precision or disjoint observed UTC brackets establish it; receipt time is not failure time and resource observations do not establish causation'})
  }
  $locators=@($series.ToArray()|ForEach-Object{[ordered]@{sourcePath=$_['sourcePath'];sourceSha256=$_['sourceSha256']}})
- return [ordered]@{lifecycle=$lifecycle.ToArray();gaps=$gaps.ToArray();resourceSeries=$locators;seriesStanding=$seriesStanding;aroundFailures=$around.ToArray();limits='Only returned public pages; raw series remain once in reads, bound by these path/hash locators. Null/default/unavailable and all measured values retained. No process exit or cause inferred from later FoundAt or resource pressure.'}
+ return [ordered]@{lifecycle=$lifecycle.ToArray();gaps=$gaps.ToArray();resourceSeries=$locators;seriesStanding=$seriesStanding;aroundFailures=$around.ToArray();limits='Only returned public pages; path/hash locators bind original raw measured values. Null/default/unavailable retained. No process exit or cause inferred from later FoundAt or resource pressure.'}
 }
 function Resource-Pages($Occurrence) {
  $pages=[Collections.Generic.List[object]]::new()
