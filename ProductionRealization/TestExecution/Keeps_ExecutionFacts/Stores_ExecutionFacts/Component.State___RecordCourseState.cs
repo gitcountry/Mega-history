@@ -20,6 +20,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆   Warrants:   Only that stream becomes unestablished. It refuses further append until a fresh open reads it
         //◆               again. An Evidence open or replay failure alone does not set this standing.
         private bool _commandsUnestablished;
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the Evidence standing with Interlocked while the Commands standing is a plain bool.
+        //◇   Because:    The Evidence standing is read from the Commands slot as well as its own, by the course's
+        //◇               end-unestablished question and by handoff selection, so it crosses slots. The Commands
+        //◇               standing is only read under the Commands slot, whose own begin and end interlocks fence
+        //◇               it. Making them symmetric would add a claim neither read needs.
         private int _evidenceUnestablished;
         //◆ Invariant:    Reflush a known uncertain end before acknowledging Existing for a key accepted under that
         //◆               unproved flush.

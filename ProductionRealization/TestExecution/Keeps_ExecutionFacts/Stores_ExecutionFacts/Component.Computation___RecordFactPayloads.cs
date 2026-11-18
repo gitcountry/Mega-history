@@ -565,9 +565,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && fact.Command.Admission.Reference.AdmissionId != null;
             if (!admitted) return new RecordedCommandDecode(false, fact);
             if (fact.Kind == CommandFactKind.Admission) return new RecordedCommandDecode(true, fact);
-            //◆ Precondition: An issuance row requires its issuance and attempt identity.
             if (fact.Kind == CommandFactKind.Result || fact.Kind == CommandFactKind.Uncertainty)
                 return new RecordedCommandDecode(true, fact);
+            //◆ Precondition: An issuance row requires its issuance and attempt identity.
             return new RecordedCommandDecode(
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
         }

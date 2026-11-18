@@ -73,7 +73,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                     //◆ Invariant:    A later command's healthy state cannot clear an older unresolved delivery or
                     //◆               completion from the aggregate.
                     if (effective.UnresolvedWithoutProviderLossCount > 0
-                        || HasUnresolvedDelivery(facts.PriorCommand) || HasUnresolvedDelivery(facts.SessionEndCommand))
+                        || IsUnresolvedWithoutProviderLoss(facts.PriorCommand)
+                        || IsUnresolvedWithoutProviderLoss(facts.SessionEndCommand))
                         return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
                     if (HasProviderLoss(facts.PriorCommand) || HasProviderLoss(facts.SessionEndCommand))
                         return Terminal(TerminalOutcome.Interrupted, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
@@ -144,9 +145,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 && (command.Uncertainty == UncertaintyKind.DeliveryUnconfirmed
                     || command.Uncertainty == UncertaintyKind.CompletionUnobserved);
         }
-
-        private static bool HasUnresolvedDelivery(OutcomeCommand command)
-        { return IsUnresolvedWithoutProviderLoss(command); }
 
         private static bool HasProviderLoss(OutcomeCommand command)
         { return command != null && command.Uncertainty == UncertaintyKind.ProviderLost; }

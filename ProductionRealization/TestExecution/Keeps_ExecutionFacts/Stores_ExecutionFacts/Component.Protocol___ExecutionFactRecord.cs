@@ -22,7 +22,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private IRecordFile _commandsFile;
         //◆ Invariant:    Evidence owns no handle or close obligation before an actual Evidence operation acquires it.
         private IRecordFile _evidenceFile;
-        //◆ Invariant:    Lazy Evidence acquisition uses this tenure's accepted Open purpose.
+        //◆ Invariant:    Lazy Evidence acquisition uses this tenure's accepted Open purpose. Close returns it with
+        //◆               the other tenure state, so no retired purpose can grant authority to a later operation.
         private RecordOpenPurpose _purpose;
         //◆ Invariant:    The accepted binding is immutable for this tenure and is published before Opened. Evidence can
         //◆               validate command ownership from it without Commands I/O.
@@ -74,6 +75,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     _commandsFile = null;
                     _evidenceFile = null;
                     _binding = null;
+                    _purpose = RecordOpenPurpose.Live;
                     _state.MarkRetired();
                     return answer;
                 }
@@ -568,7 +570,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
             {
-                if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
                 if (!Recorded(EvidenceFactKind.Window, closure.WindowIds)
@@ -605,7 +606,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
             {
-                if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
                 RecordRow closureRow = _state.CaptureClosureRow;
@@ -645,7 +645,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
             {
-                if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
                 if (_state.EvidenceRow(EvidenceKey(EvidenceFactKind.Job, progress.JobId)) == null)
@@ -692,7 +691,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!_state.TryBegin(RecordStream.Evidence)) return Answer(FactWriteStatus.Refused, RecordFault.Busy);
             try
             {
-                if (!_state.Opened) return Answer(FactWriteStatus.Refused, RecordFault.Closed);
                 FactWriteAnswer ready = EvidenceReady(cut, cancellation);
                 if (ready != null) return ready;
                 RecordRow terminal = _state.EvidenceRow(
@@ -1092,7 +1090,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             {
                 var staged = new ExecutionBinding(stage, prefix.Binding.ExecutionId, prefix.Binding.ActivationId);
                 IRecordFile destination;
-                FileOpenAnswer opened = _files.Open(staged, stream, _purpose, true, cut, cancellation,
+                //◆ Precondition: The stage destination is a fresh file this copy writes whole, so it carries no
+                //◆               repair authority. The purpose named here is the handle's own, never a tenure's:
+                //◆               this copy runs without an open tenure, so reading one would grant a capability
+                //◆               from an unrelated earlier Open.
+                FileOpenAnswer opened = _files.Open(staged, stream, RecordOpenPurpose.Live, true, cut, cancellation,
                     out destination);
                 if (opened.Standing != FileIoStanding.Completed)
                 {
@@ -1330,6 +1332,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 return Unopened(OpenStatusOf(commandsOpen.Standing, commandsOpen.Fault), commandsOpen.Fault);
             FileIoStanding standing;
             RecordFault fault;
+            //◆ Invariant:    Facts accompany a prefix. Created publishes them with its head, Scan publishes them at
+            //◆               the walk's end, and a repair reuses the walk's own trusted prefix, which Scan only
+            //◆               produces together with them. Returning a prefix for any other stop would read null
+            //◆               here.
             ScanFacts facts;
             RecordPrefix trusted = null;
             bool unsupportedFormat = false;

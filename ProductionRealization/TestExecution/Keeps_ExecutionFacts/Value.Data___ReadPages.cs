@@ -63,8 +63,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             //◆ Invariant:    The reserved format slot remains empty so later kinds keep their codes.
             TailRepair,
             Finalized,
-            Publication,
-            InputAbsence }
+            Publication }
 
     public sealed class RecordedCommand
     {
@@ -103,6 +102,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public HandoffFact Handoff { get; }
         public FinalizedFact Finalized { get; }
         public PublicationFact Publication { get; }
+        //◆ Invariant:    Always null. An input absence is an Evidence fact, written and read as
+        //◆               EvidenceFactKind.InputAbsence; no Commands row kind carries one.
         public InputAbsence InputAbsence { get; }
     }
 

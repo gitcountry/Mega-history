@@ -38,13 +38,17 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         internal ImmutableArray<byte> Payload { get; }
     }
 
+    //◆ BoundInference:
+    //◆   From:       A built frame.
+    //◆   Warrants:   Its bytes are the complete frame to append and its chain digest continues the stream's chain.
+    //◆   LeavesOpen: The payload's own canonical identity, which the appending owner takes from
+    //◆               RecordFraming.PayloadDigest where it keys a row or a source.
     internal sealed class BuiltFrame
     {
-        internal BuiltFrame(ImmutableArray<byte> bytes, string chainDigest, string payloadDigest)
-        { Bytes = bytes; ChainDigest = chainDigest; PayloadDigest = payloadDigest; }
+        internal BuiltFrame(ImmutableArray<byte> bytes, string chainDigest)
+        { Bytes = bytes; ChainDigest = chainDigest; }
         internal ImmutableArray<byte> Bytes { get; }
         internal string ChainDigest { get; }
-        internal string PayloadDigest { get; }
     }
 
     //◆ BoundInference:
