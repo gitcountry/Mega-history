@@ -100,6 +100,11 @@ public static class JobLaunch
     }
 
     //◆ Scope: Uses the same owned Job and explicit inherited handles on a new hidden console.
+    //◇ JustifyNonobviousChoice:
+    //◇   Choice:     Observe the whole Job's natural exit inside the original cut for this mode.
+    //◇   Because:    Its requested console can still have a live system-started host when the root exits. This mode
+    //◇               accepts any exact member that ends inside that cut. Use ordinary Run when nothing may outlive
+    //◇               the root; executable names never authorize this difference.
     public static JobLaunchResult RunOnFreshConsole(string commandLine, string workingDirectory,
         string stdoutPath, string stderrPath, int timeoutMs)
     {
@@ -212,7 +217,8 @@ public static class JobLaunch
                             if (ResumeThread(process.hThread) == 0xFFFFFFFF) rootFailure = "root could not be resumed (error " + Marshal.GetLastWin32Error() + ")";
                             else rootResumed = true;
                         }
-                        uint wait = rootFailure == null ? WaitForSingleObject(process.hProcess, (uint)timeoutMs) : 0xFFFFFFFF;
+                        uint rootWaitMs = freshConsole ? (uint)Math.Max(0L, (long)timeoutMs - watch.ElapsedMilliseconds) : (uint)timeoutMs;
+                        uint wait = rootFailure == null ? WaitForSingleObject(process.hProcess, rootWaitMs) : 0xFFFFFFFF;
                         if (wait == 0x102)
                         {
                             result.TimedOut = true;
@@ -245,7 +251,9 @@ public static class JobLaunch
             //◆   From:       The deciding Job observation with the exact root held.
             //◆   Warrants:   Live or unestablished members fail the run. Later observations can confirm containment,
             //◆               not change the verdict.
-            JobObservation verdict = Observe(job, result.ChildPid, result.ChildCreatedUtc);
+            JobObservation verdict = freshConsole && result.RootExitEstablished && !result.TimedOut && rootFailure == null
+                ? AwaitFreshConsoleJob(job, result, watch, timeoutMs)
+                : Observe(job, result.ChildPid, result.ChildCreatedUtc);
             result.TotalProcesses = verdict.Total; result.AccountedActive = verdict.Active; result.Members = verdict.Members; result.LiveMembers = verdict.Live; result.MembershipChanged = verdict.Changed;
             result.Unestablished = rootFailure ?? verdict.Unestablished;
             if (verdict.Live > 0 || result.Unestablished != null)
@@ -281,6 +289,83 @@ public static class JobLaunch
         finally { if (rootHandle != IntPtr.Zero) CloseHandle(rootHandle); if (job != IntPtr.Zero) CloseHandle(job); }
         result.ElapsedMs = watch.ElapsedMilliseconds;
         return result;
+    }
+
+    //◆ Invariant:    One entry stopwatch bounds the root and every exact member wait. A later clean census cannot
+    //◆               turn an expired cut or unknown observation into normal completion.
+    private static JobObservation AwaitFreshConsoleJob(IntPtr job, JobLaunchResult result, Stopwatch watch,
+        int timeoutMs)
+    {
+        while (true)
+        {
+            JobObservation current = Observe(job, result.ChildPid, result.ChildCreatedUtc);
+            if (current.Unestablished != null) return current;
+            if (result.TimedOut || watch.ElapsedMilliseconds >= timeoutMs)
+            {
+                result.TimedOut = true;
+                return current;
+            }
+            if (current.Live == 0) return current;
+            JobMember live = null;
+            foreach (JobMember member in current.Members)
+                if (member.State == "live") { live = member; break; }
+            if (live == null)
+            {
+                current.Unestablished = "the Job's live count names no observed live member";
+                return current;
+            }
+            IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, live.Pid);
+            if (handle == IntPtr.Zero)
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == 87) continue;
+                current.Unestablished = "pid " + live.Pid + " could not be opened for its wait (error " + error + ")";
+                return current;
+            }
+            try
+            {
+                bool inJob;
+                if (!IsProcessInJob(handle, job, out inJob))
+                {
+                    current.Unestablished = "membership of pid " + live.Pid + " could not be revalidated (error " + Marshal.GetLastWin32Error() + ")";
+                    return current;
+                }
+                if (inJob)
+                {
+                    long created, exited, kernel, user;
+                    if (!GetProcessTimes(handle, out created, out exited, out kernel, out user))
+                    {
+                        current.Unestablished = "times of pid " + live.Pid + " could not be revalidated (error " + Marshal.GetLastWin32Error() + ")";
+                        return current;
+                    }
+                    if (DateTime.FromFileTimeUtc(created) == live.CreatedUtc)
+                    {
+                        long left = (long)timeoutMs - watch.ElapsedMilliseconds;
+                        if (left <= 0) result.TimedOut = true;
+                        else
+                        {
+                            uint waited = WaitForSingleObject(handle, (uint)left);
+                            if (waited != 0 && waited != 0x102)
+                                current.Unestablished = "wait for pid " + live.Pid + " returned " + waited;
+                            else if (waited == 0x102 || watch.ElapsedMilliseconds >= timeoutMs)
+                                result.TimedOut = true;
+                        }
+                    }
+                    //◆ Invariant: A changed creation time establishes reuse, not permission to wait on that process.
+                }
+                //◆ Invariant: An opened PID outside this Job establishes that its old member is gone. Only a fresh
+                //◆            census may supply another identity to wait on.
+            }
+            finally
+            {
+                if (!CloseHandle(handle))
+                {
+                    string failure = "wait handle of pid " + live.Pid + " did not close";
+                    current.Unestablished = current.Unestablished == null ? failure : current.Unestablished + "; " + failure;
+                }
+            }
+            if (current.Unestablished != null) return current;
+        }
     }
 
     public static bool LauncherConsoleAttached() { return GetConsoleProcessList(new uint[1], 1) > 0; }

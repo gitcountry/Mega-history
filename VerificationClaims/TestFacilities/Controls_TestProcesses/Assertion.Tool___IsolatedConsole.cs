@@ -163,6 +163,171 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             }
         }
 
+        //◆ Scope: After exact root exit, fresh mode owns the remaining Job lifetime within one cut; ordinary mode
+        //◆        treats the same held child as a leftover. The released arm must progress before the cut.
+        [Fact]
+        public void RunOnFreshConsole_AfterRootExit_WaitsForChildExitWithinTheOriginalCut_WhileOrdinaryRunForcesTheHeldChild()
+        {
+            try
+            {
+                PostRootChild(freshConsole: true, releaseBeforeCut: false);
+                PostRootChild(freshConsole: true, releaseBeforeCut: true);
+                PostRootChild(freshConsole: false, releaseBeforeCut: false);
+            }
+            catch (Exception failure)
+            {
+                _retain = true;
+                throw new AggregateException("post-root console calibration failed; retained " + _root, failure);
+            }
+        }
+
+        private void PostRootChild(bool freshConsole, bool releaseBeforeCut)
+        {
+            const int CutMs = 12000;
+            string arm = freshConsole ? (releaseBeforeCut ? "fresh-released" : "fresh-held") : "ordinary-held";
+            string directory = Path.Combine(_root, arm);
+            Directory.CreateDirectory(directory);
+            string report = Path.Combine(directory, "root.txt"), ready = Path.Combine(directory, "child.txt");
+            string token = Guid.NewGuid().ToString("N");
+            string childEvent = "Local\\mega-console-child-" + token, rootEvent = "Local\\mega-console-root-" + token;
+            var failures = new List<Exception>();
+            Process root = null, child = null;
+            using (var releaseChild = new EventWaitHandle(false, EventResetMode.ManualReset, childEvent))
+            using (var exitRoot = new EventWaitHandle(false, EventResetMode.ManualReset, rootEvent))
+            {
+                string arguments = "leave-held " + JobLaunch.Quote(report) + " " + JobLaunch.Quote(ready)
+                    + " " + JobLaunch.Quote(childEvent) + " " + JobLaunch.Quote(rootEvent);
+                var age = Stopwatch.StartNew();
+                Task<JobLaunchResult> launch = Task.Factory.StartNew(() => freshConsole
+                    ? IsolatedConsole.RunOnFreshConsole(arguments, directory, CutMs)
+                    : JobLaunch.Run(JobLaunch.Quote(IsolatedConsole.ExecutablePath) + " " + arguments, directory,
+                        Path.Combine(directory, "ordinary.out"), Path.Combine(directory, "ordinary.err"),
+                        CutMs, IntPtr.Zero), TaskCreationOptions.LongRunning);
+                try
+                {
+                    string childFile = IsolatedConsole.ChildFile(report);
+                    while (!File.Exists(report) || !File.Exists(childFile) || !File.Exists(ready))
+                    {
+                        Assert.False(launch.IsCompleted, arm + " ended before its complete identity reports");
+                        Assert.True(age.ElapsedMilliseconds < CutMs, arm + " did not publish both identities");
+                        Thread.Sleep(10);
+                    }
+                    Dictionary<string, string> parent = IsolatedConsole.ReadReport(report);
+                    Dictionary<string, string> entered = IsolatedConsole.ReadReport(ready);
+                    Assert.Equal(4, parent.Count);
+                    Assert.Equal(2, entered.Count);
+                    string[] named = File.ReadAllText(childFile).Trim().Split(' ');
+                    Assert.Equal(2, named.Length);
+                    Assert.Equal(parent["child"], string.Join(" ", named));
+                    Assert.Equal(entered["pid"], named[0]);
+                    Assert.Equal(entered["created"], named[1]);
+                    root = Process.GetProcessById(int.Parse(parent["pid"], CultureInfo.InvariantCulture));
+                    child = Process.GetProcessById(int.Parse(entered["pid"], CultureInfo.InvariantCulture));
+                    Assert.NotEqual(IntPtr.Zero, root.Handle);
+                    Assert.NotEqual(IntPtr.Zero, child.Handle);
+                    Assert.Equal(long.Parse(parent["created"], CultureInfo.InvariantCulture),
+                        root.StartTime.ToUniversalTime().Ticks);
+                    Assert.Equal(long.Parse(entered["created"], CultureInfo.InvariantCulture),
+                        child.StartTime.ToUniversalTime().Ticks);
+                    Assert.False(root.WaitForExit(0), arm + " root escaped its exit gate");
+                    Assert.False(child.WaitForExit(0), arm + " child was not positively held before root exit");
+
+                    if (freshConsole && !releaseBeforeCut)
+                    {
+                        //◇ JustifyNonobviousChoice:
+                        //◇   Choice:     Spend eight seconds of this call with the positively gated root still alive.
+                        //◇   Because:    A new twelve-second post-root cut then exceeds the original cut plus the
+                        //◇               owner's existing five-second cleanup confirmation allowance.
+                        Assert.False(root.WaitForExit(8000), "the gated root exited during its hold");
+                    }
+                    Assert.False(launch.IsCompleted, arm + " ended while its root and child were held");
+                    exitRoot.Set();
+                    Assert.True(root.WaitForExit(Left(age, CutMs)), arm + " root did not exit after its gate opened");
+                    Assert.Equal(0, root.ExitCode);
+                    if (freshConsole)
+                    {
+                        Assert.False(child.WaitForExit(0), arm + " did not retain its living child after root exit");
+                        Assert.False(launch.IsCompleted, arm + " answered before its held child ended or the cut");
+                        if (releaseBeforeCut)
+                        {
+                            Assert.True(age.ElapsedMilliseconds < CutMs / 2, "no early-release opportunity remained");
+                            releaseChild.Set();
+                            Assert.True(launch.Wait(Left(age, CutMs / 2)), "released child did not progress before half the original cut");
+                        }
+                        else
+                            Assert.True(launch.Wait(Left(age, CutMs + 5000)), "post-root waiting restarted the original cut");
+                    }
+                    else
+                    {
+                        //◆ Invariant: Ordinary force may win the post-root observation race. The already established
+                        //◆            held entry and the deciding exact-member census supply this arm's witness.
+                        Assert.True(launch.Wait(Left(age, CutMs)), "ordinary leftover-child cleanup waited until the cut");
+                    }
+
+                    JobLaunchResult ended = launch.GetAwaiter().GetResult();
+                    Assert.True(ended.RootExitEstablished && ended.ExitCode == 0 && ended.CleanupConfirmed, ended.Describe());
+                    Assert.Equal(root.Id, ended.ChildPid);
+                    Assert.Equal(root.StartTime.ToUniversalTime(), ended.ChildCreatedUtc);
+                    Assert.Null(ended.Unestablished);
+                    if (releaseBeforeCut)
+                    {
+                        Assert.True(ended.NormalCompletion, ended.Describe());
+                        Assert.False(ended.TimedOut || ended.ForcedCleanup, ended.Describe());
+                        Assert.True(ended.ElapsedMs < CutMs / 2, "released work waited instead of returning when it ended");
+                    }
+                    else
+                    {
+                        Assert.True(ended.ForcedCleanup && !ended.NormalCompletion, ended.Describe());
+                        Assert.Equal(freshConsole, ended.TimedOut);
+                        if (freshConsole)
+                            Assert.True(ended.ElapsedMs >= CutMs, "fresh mode abandoned its still-live original cut");
+                        else
+                            Assert.Contains(ended.Members, member => member.Pid == child.Id
+                                && member.CreatedUtc == child.StartTime.ToUniversalTime() && member.State == "live");
+                    }
+                    Assert.True(child.WaitForExit(5000), arm + " exact child did not join after completion");
+                    if (releaseBeforeCut) Assert.Equal(0, child.ExitCode);
+                }
+                catch (Exception failure) { failures.Add(failure); }
+                try { exitRoot.Set(); }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try { releaseChild.Set(); }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try
+                {
+                    if (!launch.Wait(CutMs + 20000))
+                        throw new InvalidOperationException(arm + " launch remained unjoined after release");
+                }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try
+                {
+                    if (root != null && !root.WaitForExit(5000))
+                        throw new InvalidOperationException(arm + " root remained unjoined");
+                }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try
+                {
+                    if (child != null && !child.WaitForExit(5000))
+                        throw new InvalidOperationException(arm + " child remained unjoined");
+                }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try { if (root != null) root.Dispose(); }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try { if (child != null) child.Dispose(); }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+            }
+            if (failures.Count != 0)
+            {
+                _retain = true;
+                throw new AggregateException(arm + " post-root course failed; retained " + directory, failures);
+            }
+        }
+
+        private static int Left(Stopwatch age, int boundMs)
+        {
+            return (int)Math.Max(0L, boundMs - age.ElapsedMilliseconds);
+        }
+
         public void Dispose()
         {
             if (!_retain) Directory.Delete(_root, true);
