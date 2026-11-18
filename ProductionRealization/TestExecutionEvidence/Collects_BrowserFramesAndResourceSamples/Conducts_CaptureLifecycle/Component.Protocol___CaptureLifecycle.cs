@@ -254,6 +254,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
                 }
+                if (Withdrawn(wrote))
+                    return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
+                        "this boundary window's ask was withdrawn, so its original stays owed under its own cut");
                 if (!Unwritten(wrote))
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's append or custody is unestablished");
@@ -812,6 +815,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this window stays owed for its retry";
             }
+            //◆ Duty:
+            //◆   When:       This ask was withdrawn.
+            //◆   Actor:      Capture.
+            //◆   Do:         Keep the exact original and its own cut owed for a later ask, as for a busy slot. One
+            //◆               withdrawn ask establishes no elapsed original cut and no settled loss.
+            if (Withdrawn(wrote))
+            {
+                _state.CountOwedWindowUnwritten(window);
+                unknown = true;
+                return "this window's ask was withdrawn, so its original stays owed under its own cut";
+            }
             if (!Unwritten(wrote))
             {
                 unknown = true;
@@ -937,6 +951,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _state.CountOwedStillUnwritten(still);
                 unknown = true;
                 return "the record's evidence slot was busy, so this still stays owed for its retry";
+            }
+            if (Withdrawn(wrote))
+            {
+                _state.CountOwedStillUnwritten(still);
+                unknown = true;
+                return "this verification still's ask was withdrawn, so its original stays owed under its own cut";
             }
             if (!Unwritten(wrote))
             {
@@ -1518,6 +1538,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private static bool Contended(FactWriteAnswer wrote)
         {
             return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A Cancelled reply.
+        //◆   Warrants:   This ask wrote nothing because its own token was withdrawn. The original value's cut has
+        //◆               not been observed to end, so a later ask under that same cut can still establish the fact.
+        //◆   LeavesOpen: Whether any later ask will reach the Record at all.
+        private static bool Withdrawn(FactWriteAnswer wrote)
+        {
+            return wrote != null && wrote.Status == FactWriteStatus.Cancelled;
         }
 
         //◆ BoundInference:
