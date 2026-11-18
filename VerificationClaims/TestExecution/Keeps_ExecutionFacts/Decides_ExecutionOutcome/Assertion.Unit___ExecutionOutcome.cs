@@ -227,6 +227,50 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             Assert.Equal(TerminalOutcome.Interrupted, interrupted.Terminal.Outcome);
         }
 
+        //◆ Scope:
+        //◆   Covers:     Make the remembered successful end probe the deciding input at a normal end, with the
+        //◆               selected final probe healthy and the aggregate count clear.
+        //◆   Excludes:   Which probe the ending owner selects, which is its own decision.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep PriorCommand healthy in both cases.
+        //◇   Because:    Every other normal-end case carries its unresolved or provider-lost state on PriorCommand
+        //◇               or in the summary, so only a healthy prior establishes that SessionEndCommand is consulted
+        //◇               at all.
+        [Fact]
+        public void Propose_AtNormalEndElectsFailedAndInterruptedFromTheSessionEndProbeAlone()
+        {
+            LifecycleFact normalEnd = MakeLifecycle("end-session-probe", LifecycleFactKind.NormalEnd);
+            OutcomeCommand healthyPrior = MakeCommand("prior-healthy", EffectiveClassification.ContinuationPermitted,
+                CommandStage.Completed, ObjectiveResultKind.Succeeded, sequence: 1);
+
+            OutcomeCommand undeliveredEnd = MakeCommand("end-undelivered",
+                EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain, null,
+                UncertaintyKind.DeliveryUnconfirmed, sequence: 2);
+            OutcomeFacts undeliveredFacts = MakeFacts(MakeSummary(), priorCommand: healthyPrior,
+                sessionEndCommand: undeliveredEnd);
+            ExecutionDecision undelivered = _subject.Propose(undeliveredFacts, null, normalEnd);
+            Assert.Equal(ContinuationKind.Stop, undelivered.Continuation);
+            Assert.Equal(TerminalOutcome.Failed, undelivered.Terminal.Outcome);
+            Assert.Equal("end-session-probe", undelivered.Terminal.Basis.FactId);
+            Assert.Equal(0, undelivered.NextCommands.UnresolvedWithoutProviderLossCount);
+
+            OutcomeCommand lostEnd = MakeCommand("end-lost", EffectiveClassification.ContinuationPermitted,
+                CommandStage.Uncertain, null, UncertaintyKind.ProviderLost, sequence: 2);
+            OutcomeFacts lostFacts = MakeFacts(MakeSummary(), priorCommand: healthyPrior,
+                sessionEndCommand: lostEnd);
+            ExecutionDecision lost = _subject.Propose(lostFacts, null, normalEnd);
+            Assert.Equal(ContinuationKind.Stop, lost.Continuation);
+            Assert.Equal(TerminalOutcome.Interrupted, lost.Terminal.Outcome);
+            Assert.Equal("end-session-probe", lost.Terminal.Basis.FactId);
+
+            //◆ BoundInference:
+            //◆   From:       Succeeded with the same healthy prior and no end probe.
+            //◆   Warrants:   Both verdicts above came from SessionEndCommand and from nothing else in these facts.
+            ExecutionDecision clean = _subject.Propose(MakeFacts(MakeSummary(), priorCommand: healthyPrior), null,
+                normalEnd);
+            Assert.Equal(TerminalOutcome.Succeeded, clean.Terminal.Outcome);
+        }
+
         //◆ Invariant:    A healthy later command cannot erase an older unresolved accepted command.
         [Fact]
         public void Propose_AtNormalEndUsesAggregateUnresolvedCountNotJustFinalProbes()

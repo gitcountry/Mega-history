@@ -20,7 +20,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void RecordWindow_PreservesTheAcceptedFramePromiseAndExactProvenance()
         {
-            using (var arrangement = new BoxArrangement("record-window"))
+            var arrangement = new BoxArrangement("record-window");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -30,7 +31,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordWindow(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                WindowFact read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                WindowFact read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Window && f.Window.WindowId == "win-1").Window;
                 AssertWindow(baseline, read);
 
@@ -64,14 +65,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.True(FactWriteStatus.Conflict == answer.Status,
                         mutation.Key + " expected Conflict but was " + answer.Status);
                 }
-            }
+            });
         }
 
         //◆ Scope:        Round-trip resource dispositions, boundary process identity and unassigned observations.
         [Fact]
         public void RecordSample_PreservesCpuMemoryProcessAndMissingReadingFacts()
         {
-            using (var arrangement = new BoxArrangement("record-sample"))
+            var arrangement = new BoxArrangement("record-sample");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -81,7 +83,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordSample(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                ResourceSample read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                ResourceSample read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.ResourceSample && f.ResourceSample.TickId == "tick-1")
                     .ResourceSample;
                 AssertSample(baseline, read);
@@ -107,14 +109,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.True(FactWriteStatus.Conflict == answer.Status,
                         mutation.Key + " expected Conflict but was " + answer.Status);
                 }
-            }
+            });
         }
 
         //◆ Invariant:    A gap is distinct from an observed empty interval or qualified artifact.
         [Fact]
         public void RecordGap_PreservesDeclaredCoverageLossWithoutFalseVideoSuccess()
         {
-            using (var arrangement = new BoxArrangement("record-gap"))
+            var arrangement = new BoxArrangement("record-gap");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -124,7 +127,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordGap(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                RecordedEvidence recorded = ReadEvidence(arrangement, offer, arrangement.Binding)
+                RecordedEvidence recorded = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Gap && f.Gap.Identity == "gap-1");
                 Assert.Equal(EvidenceFactKind.Gap, recorded.Kind);
                 Assert.Null(recorded.Job);
@@ -145,7 +148,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 FactWriteAnswer changedKind = offer.Capture.RecordGap(Gap(arrangement, "gap-1",
                     kind: GapKind.Unknown), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changedKind.Status);
-            }
+            });
         }
 
         //◆ Scope:        Reject a closed-set origin code the reader cannot decode. Preserve explicit unestablished
@@ -153,7 +156,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void RecordGap_RefusesAnOriginOutsideTheDeclaredSet_AndKeepsAnUnestablishedOneWritable()
         {
-            using (var arrangement = new BoxArrangement("record-gap-origin"))
+            var arrangement = new BoxArrangement("record-gap-origin");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -169,19 +173,20 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordGap(unestablished, arrangement.Cut(), CancellationToken.None).Status);
 
-                RecordedEvidence[] rows = ReadEvidence(arrangement, offer, arrangement.Binding)
+                RecordedEvidence[] rows = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Where(f => f.Kind == EvidenceFactKind.Gap).ToArray();
                 Assert.Single(rows);
                 Assert.Equal("gap-unestablished", rows[0].Gap.Identity);
                 Assert.Null(rows[0].Gap.Origin);
-            }
+            });
         }
 
         //◆ Invariant:    Capture closure is required before defining a job, and a changed closure conflicts.
         [Fact]
         public void CloseCapture_LatchesItsFinalBoundaryAndConvergesExactRetry()
         {
-            using (var arrangement = new BoxArrangement("close-capture"))
+            var arrangement = new BoxArrangement("close-capture");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -225,7 +230,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordGap(Gap(arrangement, "gap-after"), arrangement.Cut(), CancellationToken.None)
                         .Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -234,7 +239,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void DefineRecoveredJob_PreservesCanonicalClosedWindowIdsWithoutASecondFrameCatalog()
         {
-            using (var arrangement = new BoxArrangement("define-job"))
+            var arrangement = new BoxArrangement("define-job");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -256,7 +262,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                VideoJob read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                VideoJob read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-1").Job;
                 Assert.Equal<string>(baseline.WindowIds, read.WindowIds);
 
@@ -271,13 +277,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, empty.Status);
                 Assert.Equal(RecordFault.Invalid, empty.Fault);
-            }
+            });
         }
 
         [Fact]
         public void DefineRecoveredJob_PreservesProfileClockExtentAndWindowOrderAcrossReadback()
         {
-            using (var arrangement = new BoxArrangement("define-job-fields"))
+            var arrangement = new BoxArrangement("define-job-fields");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -294,7 +301,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Work.DefineRecoveredJob(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                VideoJob read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                VideoJob read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-X").Job;
                 Assert.Equal("profile-A", read.ProfileDigest);
                 Assert.Equal("clock-A", read.ClockDomain);
@@ -327,14 +334,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.True(FactWriteStatus.Conflict == answer.Status,
                         mutation.Key + " expected Conflict but was " + answer.Status);
                 }
-            }
+            });
         }
 
         //◆ Scope:        Reopen accepted bytes and test exact and changed job-definition retries.
         [Fact]
         public void DefineRecoveredJob_ConvergesAfterLostReplyWithoutDuplicatingQueuedWork()
         {
-            using (var arrangement = new BoxArrangement("define-job-retry"))
+            var arrangement = new BoxArrangement("define-job-retry");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer first = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, first.Control.Open(arrangement.Binding,
@@ -357,14 +365,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing,
                     second.Work.DefineRecoveredJob(retry, arrangement.Cut(), CancellationToken.None).Status);
 
-                ImmutableArray<RecordedEvidence> facts = ReadEvidence(arrangement, second, arrangement.Binding);
+                ImmutableArray<RecordedEvidence> facts = arrangement.ReadBackEvidence(second, arrangement.Binding);
                 Assert.Equal(1, facts.Count(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-Y"));
 
                 FactWriteAnswer changed = second.Work.DefineRecoveredJob(
                     new VideoJob("job-Y", "profile-2", "clock-1", 10L, 20L, ImmutableArray.Create("win-1")),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
-            }
+            });
         }
 
         private static ExecutionFactsOffer OpenRecovery(BoxArrangement arrangement, ExecutionFactsOffer live)
@@ -383,7 +391,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void RecordStill_PreservesRetainedDispositionAcrossRetryAndReadback()
         {
-            using (var arrangement = new BoxArrangement("record-still"))
+            var arrangement = new BoxArrangement("record-still");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -393,7 +402,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordStill(baseline, arrangement.Cut(), CancellationToken.None).Status);
 
-                StillFact read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                StillFact read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.Still && f.Still.StillId == "still-1").Still;
                 AssertStill(baseline, read);
 
@@ -411,14 +420,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 FactWriteAnswer changedFrame = offer.Capture.RecordStill(
                     Still(arrangement, "still-1", frameSequence: 7L), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changedFrame.Status);
-            }
+            });
         }
 
         //◆ Scope:        Check durable execution-wide diagnostic readings without inventing command attribution.
         [Fact]
         public void RecordSessionDiagnostics_PreservesUnknownActivityAndExactSessionWithoutCommandAttribution()
         {
-            using (var arrangement = new BoxArrangement("session-diagnostics"))
+            var arrangement = new BoxArrangement("session-diagnostics");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding,
@@ -430,7 +440,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     offer.Capture.RecordSessionDiagnostics(baseline, arrangement.Cut(), CancellationToken.None)
                         .Status);
 
-                UnassignedDiagnostics read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                UnassignedDiagnostics read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.SessionDiagnostics
                         && f.SessionDiagnostics.Identity == "diag-1").SessionDiagnostics;
                 Assert.Equal(baseline.Session.SessionId, read.Session.SessionId);
@@ -445,7 +455,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed,
                     offer.Capture.RecordSessionDiagnostics(empty, arrangement.Cut(), CancellationToken.None)
                         .Status);
-                UnassignedDiagnostics emptyRead = ReadEvidence(arrangement, offer, arrangement.Binding)
+                UnassignedDiagnostics emptyRead = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.SessionDiagnostics
                         && f.SessionDiagnostics.Identity == "diag-2").SessionDiagnostics;
                 Assert.Null(emptyRead.Session);
@@ -463,7 +473,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Diagnostics(arrangement, "diag-1", new ObservedSession("session-1", 1), 1300L, 30L, 4096L, true,
                         4), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
-            }
+            });
         }
 
         private static UnassignedDiagnostics Diagnostics(BoxArrangement arrangement, string identity,
@@ -631,19 +641,5 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return new VideoJob(jobId, "profile-1", "clock-1", 1000L, 2000L, windowIds);
         }
 
-        private static ImmutableArray<RecordedEvidence> ReadEvidence(BoxArrangement arrangement,
-            ExecutionFactsOffer offer, ExecutionBinding binding)
-        {
-            SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, sources.Status);
-            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
-            EvidencePage page = reader.ReadNext(50, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, page.Status);
-            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            return page.Facts;
-        }
     }
 }

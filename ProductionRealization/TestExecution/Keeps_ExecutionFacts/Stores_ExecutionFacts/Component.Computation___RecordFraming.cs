@@ -26,8 +26,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Precondition: The previous chain digest is exactly 64 lowercase hexadecimal characters.
         internal static BuiltFrame Build(string previousChainDigest, long sequence, ImmutableArray<byte> payload)
         {
-            byte[] payloadBytes = new byte[payload.Length];
-            for (int i = 0; i < payload.Length; i++) payloadBytes[i] = payload[i];
             byte[] head;
             using (var buffer = new MemoryStream())
             using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), true))
@@ -39,30 +37,33 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 head = buffer.ToArray();
             }
             byte[] previous = DigestOf(previousChainDigest);
-            byte[] chained = new byte[previous.Length + head.Length + payloadBytes.Length];
+            byte[] chained = new byte[previous.Length + head.Length + payload.Length];
             for (int i = 0; i < previous.Length; i++) chained[i] = previous[i];
             for (int i = 0; i < head.Length; i++) chained[previous.Length + i] = head[i];
-            for (int i = 0; i < payloadBytes.Length; i++) chained[previous.Length + head.Length + i] = payloadBytes[i];
+            for (int i = 0; i < payload.Length; i++) chained[previous.Length + head.Length + i] = payload[i];
             byte[] chain;
             using (var sha = new SHA256Managed()) { chain = sha.ComputeHash(chained); }
-            byte[] frame = new byte[head.Length + payloadBytes.Length + chain.Length];
+            byte[] frame = new byte[head.Length + payload.Length + chain.Length];
             for (int i = 0; i < head.Length; i++) frame[i] = head[i];
-            for (int i = 0; i < payloadBytes.Length; i++) frame[head.Length + i] = payloadBytes[i];
-            for (int i = 0; i < chain.Length; i++) frame[head.Length + payloadBytes.Length + i] = chain[i];
-            return new BuiltFrame(ImmutableArray.Create(frame), HexText.Of(chain), PayloadDigest(payload));
+            for (int i = 0; i < payload.Length; i++) frame[head.Length + i] = payload[i];
+            for (int i = 0; i < chain.Length; i++) frame[head.Length + payload.Length + i] = chain[i];
+            return new BuiltFrame(ImmutableArray.Create(frame), HexText.Of(chain));
         }
 
         //◆ BoundInference:
         //◆   From:       The payload digest.
         //◆   Warrants:   It identifies canonical payload independently of chain position. An exact retry of the same
         //◆               key converges, and changed payload conflicts.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Copy the payload here and hash through the shared byte-array digest.
+        //◇   Because:    A caller that already holds the exact payload array calls that digest directly, and the
+        //◇               authenticating read path does, so this copy is only paid where the payload arrives
+        //◇               immutable.
         internal static string PayloadDigest(ImmutableArray<byte> payload)
         {
             byte[] payloadBytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) payloadBytes[i] = payload[i];
-            byte[] hash;
-            using (var sha = new SHA256Managed()) { hash = sha.ComputeHash(payloadBytes); }
-            return HexText.Of(hash);
+            return HexText.Sha256Of(payloadBytes);
         }
 
         //◆ Invariant:    An empty fixed head is End, a short head is torn, and bad magic, negative fields or oversize
@@ -97,9 +98,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             using (var sha = new SHA256Managed()) { chain = sha.ComputeHash(chained); }
             for (int i = 0; i < DigestBytes; i++)
                 if (chain[i] != tail[payloadLength + i]) return Scanned(FrameScanOutcome.Corrupt);
-            var payload = ImmutableArray.Create(payloadBytes);
-            return new FrameScan(FrameScanOutcome.Frame, Int64At(head, 8), HexText.Of(chain), PayloadDigest(payload),
-                payload);
+            return new FrameScan(FrameScanOutcome.Frame, Int64At(head, 8), HexText.Of(chain),
+                HexText.Sha256Of(payloadBytes), ImmutableArray.Create(payloadBytes));
         }
 
         //◆ BoundInference:
@@ -117,10 +117,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (tail.IsDefault || tail.Length < row.PayloadLength) return Scanned(FrameScanOutcome.Incomplete);
             byte[] payloadBytes = new byte[row.PayloadLength];
             for (int i = 0; i < row.PayloadLength; i++) payloadBytes[i] = tail[i];
-            var payload = ImmutableArray.Create(payloadBytes);
-            string digest = PayloadDigest(payload);
+            string digest = HexText.Sha256Of(payloadBytes);
             if (!string.Equals(digest, row.PayloadDigest)) return Scanned(FrameScanOutcome.Corrupt);
-            return new FrameScan(FrameScanOutcome.Frame, row.Sequence, null, digest, payload);
+            return new FrameScan(FrameScanOutcome.Frame, row.Sequence, null, digest,
+                ImmutableArray.Create(payloadBytes));
         }
 
         private static FrameScan Scanned(FrameScanOutcome outcome)

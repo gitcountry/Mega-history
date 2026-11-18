@@ -20,7 +20,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadActivation_ReturnsTheFrozenFailureTailFromDurableBytes()
         {
-            using (var arrangement = new RecordCourseArrangement("read-failure-tail"))
+            var arrangement = new RecordCourseArrangement("read-failure-tail");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -36,14 +37,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(1L, stored.Commands.LastSequence);
                 Assert.Equal(activation.Policy.Digest, stored.Activation.Policy.Digest);
                 Assert.Equal(TimeSpan.FromMilliseconds(1500), stored.Activation.Policy.Terms.Capture.FailureTail);
-            }
+            });
         }
 
         //◆ Scope:        Round-trip a full admitted command through durable write, bounded read and confirmed close.
         [Fact]
         public void Course_RoundTripsActivationAdmissionIssuanceAndResultThroughABoundedAuthenticatedRead()
         {
-            using (var arrangement = new RecordCourseArrangement("roundtrip"))
+            var arrangement = new RecordCourseArrangement("roundtrip");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 RecordOpenAnswer opened = control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -145,7 +147,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
-            }
+            });
         }
 
         //◆ Scope:        Exercise single-writer exclusion using real courses and handles rather than a canned Busy
@@ -153,7 +155,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Open_IsBusyForARealCompetingCourseAndRecoversForAHealthySuccessorAfterRelease()
         {
-            using (var arrangement = new RecordCourseArrangement("contender"))
+            var arrangement = new RecordCourseArrangement("contender");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl first, out IRecordCommands firstCommands,
                     out IRecordRead firstRead);
@@ -184,14 +187,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing, reactivated.Status);
                 Assert.Equal(FactWriteStatus.Committed, secondCommands.Admit(arrangement.Admission("adm-9", 1L,
                     "#next"), arrangement.Cut(), CancellationToken.None).Write.Status);
-            }
+            });
         }
 
         //◆ Invariant:    Use a distinct value-equal snapshot so convergence cannot depend on reference identity.
         [Fact]
         public void Activate_ConvergesForAValueEqualRetryAndConflictsForAChangedFrozenField()
         {
-            using (var arrangement = new RecordCourseArrangement("converge"))
+            var arrangement = new RecordCourseArrangement("converge");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -219,13 +223,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(2L, sources.Commands.LastSequence);
-            }
+            });
         }
 
         [Fact]
         public void Issue_PermitsDispatchOnceAndAnswersExistingForEveryLaterRequest()
         {
-            using (var arrangement = new RecordCourseArrangement("issue-once"))
+            var arrangement = new RecordCourseArrangement("issue-once");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -322,13 +327,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(IssueStatus.Refused, foreignAfterResult.Status);
                 Assert.Equal(RecordFault.ForeignBinding, foreignAfterResult.Write.Fault);
                 Assert.Null(foreignAfterResult.ExistingResult);
-            }
+            });
         }
 
         [Fact]
         public void ReadNext_BoundsThePrefixAndContinuesFromTheExactBoundaryRow()
         {
-            using (var arrangement = new RecordCourseArrangement("bounded-read"))
+            var arrangement = new RecordCourseArrangement("bounded-read");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -375,14 +381,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.Capacity, refused.Fault);
                 Assert.Empty(refused.Facts);
                 tight.Close(arrangement.Cut(), CancellationToken.None);
-            }
+            });
         }
 
         //◆ Scope:        Use byte-level framing mutations at independently computed frame boundaries.
         [Fact]
         public void Open_SeparatesATornUnacknowledgedTailFromCompleteCommittedDamage()
         {
-            using (var arrangement = new RecordCourseArrangement("damage"))
+            var arrangement = new RecordCourseArrangement("damage");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -427,7 +434,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
                 Assert.Equal("meaning-F", reopened.Activation.MeaningDigest);
-            }
+            });
         }
 
         //◆ Invariant:    Keep an independently reached unavailable case so generic unavailability cannot stand in for
@@ -435,7 +442,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Open_SeparatesARefusedSourceFromAnUnavailableOne()
         {
-            using (var arrangement = new RecordCourseArrangement("open-status"))
+            var arrangement = new RecordCourseArrangement("open-status");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -466,14 +474,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
                 Assert.Equal("meaning-L", reopened.Activation.MeaningDigest);
-            }
+            });
         }
 
         //◆ Invariant:    Construct a lapsed cut directly to establish elapsed-first behavior without waiting.
         [Fact]
         public void Write_RefusesANewSubmissionAfterTheOriginalCutWhileOwnedCloseStillCompletes()
         {
-            using (var arrangement = new RecordCourseArrangement("elapsed"))
+            var arrangement = new RecordCourseArrangement("elapsed");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
@@ -510,7 +519,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordCloseAnswer retired = control.Close(arrangement.Lapsed(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:
@@ -520,7 +529,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Write_AnswersUncertainUntilAnExactRetryReflushesTheSubmittedPrefix()
         {
-            using (var arrangement = new RecordCourseArrangement("uncertain-reflush"))
+            var arrangement = new RecordCourseArrangement("uncertain-reflush");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -568,7 +578,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(2L, again.Commands.LastSequence);
                 Assert.Equal(FactWriteStatus.Existing, reopenedCommands.Admit(arrangement.Admission("adm-6", 1L,
                     "#user"), arrangement.Cut(), CancellationToken.None).Write.Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -578,7 +588,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordLifecycle_AnswersTheFirstLatchedTerminalOnEveryAcceptedWrite()
         {
-            using (var arrangement = new RecordCourseArrangement("lifecycle-latch-answer"))
+            var arrangement = new RecordCourseArrangement("lifecycle-latch-answer");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -614,7 +625,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, conflicting.Status);
                 Assert.Null(conflicting.Terminal);
-            }
+            });
         }
 
         //◆ Scope:
@@ -624,7 +635,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordLifecycle_CarriesNoTerminalWhileUncertainAndTheLatchOnceItsRetryConverges()
         {
-            using (var arrangement = new RecordCourseArrangement("lifecycle-latch-uncertain"))
+            var arrangement = new RecordCourseArrangement("lifecycle-latch-uncertain");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -655,7 +667,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing, converged.Status);
                 AssertLatchedLifecycle(converged.Terminal);
                 Assert.Equal(appendsBefore + 1, ports.Appends);
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -678,7 +690,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Issue_SettlesTheUnprovedPrefixBeforeAnsweringExistingFromAnAcceptedRow()
         {
-            using (var arrangement = new RecordCourseArrangement("issue-settle"))
+            var arrangement = new RecordCourseArrangement("issue-settle");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -739,7 +752,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:
@@ -748,7 +761,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Close_IsRefusedBusyWhileThisCoursesOwnCommandsOperationIsInFlight()
         {
-            using (var arrangement = new RecordCourseArrangement("close-in-flight"))
+            var arrangement = new RecordCourseArrangement("close-in-flight");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -770,14 +784,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
-            }
+            });
         }
 
         //◆ Scope:        Use isolated physical copies to omit, damage or swap a stream without changing the origin.
         [Fact]
         public void ReadSources_KeepsValidCommandsAndSeparatesAbsentEvidenceFromDamagedEvidence()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-tuple"))
+            var arrangement = new RecordCourseArrangement("evidence-tuple");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -850,7 +865,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, origin.Status);
                 Assert.Equal(whole.Evidence.SourceId, origin.Evidence.SourceId);
                 Assert.Equal(whole.Evidence.End, origin.Evidence.End);
-            }
+            });
         }
 
         //◆ Scope:
@@ -859,7 +874,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordResult_RecordsResultsWithAndWithoutAnEffectIssuanceAgainstTheirAdmission()
         {
-            using (var arrangement = new RecordCourseArrangement("no-issuance"))
+            var arrangement = new RecordCourseArrangement("no-issuance");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -978,13 +994,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(3, storedRead.Command.Result.Observations.Polls.Length);
                 Assert.Equal("Owner", storedRead.Command.Result.Observations.Details[0].Cells[1].Column);
                 Assert.Equal("attempt-7", page.Facts[5].Command.Issuance.AttemptId);
-            }
+            });
         }
 
         [Fact]
         public void RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult()
         {
-            using (var arrangement = new RecordCourseArrangement("uncertainty"))
+            var arrangement = new RecordCourseArrangement("uncertainty");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -1067,14 +1084,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     storedUnknown.Command.Observations.DiagnosticsCollection);
                 Assert.Equal(CommandFactKind.Result, page.Facts[4].Kind);
                 Assert.Equal(CommandStage.Completed, page.Facts[4].Command.Stage);
-            }
+            });
         }
 
         //◆ Scope:        Observe origin release with an actual deny-writer file open rather than a release flag.
         [Fact]
         public void BindHandoff_BindsAcceptedEvidenceAndOnlyAnOriginProbeWitnessesRelease()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff"))
+            var arrangement = new RecordCourseArrangement("handoff");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -1223,7 +1241,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, successor.Open(next, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.True(File.Exists(Path.Combine(nextFolder, "commands.mrf")));
-            }
+            });
         }
 
         //◆ Scope:
@@ -1233,7 +1251,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_SelectsTheHeldEvidencePrefixWhenOnlyACommandsHistoryReadFails()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-history-fault"))
+            var arrangement = new RecordCourseArrangement("handoff-history-fault");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1273,7 +1292,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, stored.EvidenceFault);
                 AssertSameEvidence(sampled.Prefix, stored.Evidence);
                 Assert.Equal("capture-1", stored.Capture.Identity);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1283,7 +1302,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_DisclosesUnestablishedAndKeepsTheFlushDebtWhenAKnownEvidenceEndIsUnproved()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-unproved-flush"))
+            var arrangement = new RecordCourseArrangement("handoff-unproved-flush");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1324,7 +1344,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(stored.Evidence);
                 Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
                 Assert.Equal("capture-HU", stored.Capture.Identity);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1333,7 +1353,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_DisclosesUnestablishedWhenAnEvidenceAppendLeavesItsEndUnknown()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-unknown-end"))
+            var arrangement = new RecordCourseArrangement("handoff-unknown-end");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands,
                     out IRecordCapture capture, out IRecordRead read);
@@ -1370,7 +1391,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(stored.Evidence);
                 Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
                 Assert.Null(stored.Capture);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1380,7 +1401,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_SelectsTheLaterLawfulEvidencePrefixAndKeepsTheCaptureClosureAsItsOwnFact()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-healthy-held"))
+            var arrangement = new RecordCourseArrangement("handoff-healthy-held");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1410,7 +1432,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, stored.EvidenceFault);
                 AssertSameEvidence(later.Prefix, stored.Evidence);
                 Assert.Equal("capture-HS", stored.Capture.Identity);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1420,7 +1442,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_DisclosesUnestablishedWithoutAnEvidenceProbeWhenNoHandleIsEstablished()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-never-established"))
+            var arrangement = new RecordCourseArrangement("handoff-never-established");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1445,41 +1468,42 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
                 Assert.Null(stored.Evidence);
                 Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
-            }
+            });
 
-            using (var arrangement = new RecordCourseArrangement("handoff-reopened-without-handle"))
+            var withoutHandle = new RecordCourseArrangement("handoff-reopened-without-handle");
+            withoutHandle.Run(() =>
             {
-                arrangement.Course(out IRecordControl first, out IRecordCommands firstCommands,
+                withoutHandle.Course(out IRecordControl first, out IRecordCommands firstCommands,
                     out IRecordCapture firstCapture, out IRecordRead firstRead);
-                Assert.Equal(RecordOpenStatus.Opened, first.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None).Status);
-                firstCommands.Activate(arrangement.Activation("meaning-HR"), arrangement.Cut(),
+                Assert.Equal(RecordOpenStatus.Opened, first.Open(withoutHandle.Binding, RecordOpenPurpose.Live,
+                    withoutHandle.Cut(), CancellationToken.None).Status);
+                firstCommands.Activate(withoutHandle.Activation("meaning-HR"), withoutHandle.Cut(),
                     CancellationToken.None);
-                Assert.Equal(FactWriteStatus.Committed, firstCapture.RecordSample(arrangement.Sample("tick-HR", 6.5),
-                    arrangement.Cut(), CancellationToken.None).Status);
-                Assert.True(first.Close(arrangement.Cut(), CancellationToken.None).EvidenceClosed);
-                Assert.True(File.Exists(arrangement.EvidencePath));
+                Assert.Equal(FactWriteStatus.Committed, firstCapture.RecordSample(withoutHandle.Sample("tick-HR", 6.5),
+                    withoutHandle.Cut(), CancellationToken.None).Status);
+                Assert.True(first.Close(withoutHandle.Cut(), CancellationToken.None).EvidenceClosed);
+                Assert.True(File.Exists(withoutHandle.EvidencePath));
 
-                var ports = new RecordFilePorts(arrangement.Clock);
-                arrangement.InstrumentedCourse(ports, out IRecordControl reopened, out IRecordCommands commands,
+                var ports = new RecordFilePorts(withoutHandle.Clock);
+                withoutHandle.InstrumentedCourse(ports, out IRecordControl reopened, out IRecordCommands commands,
                     out IRecordRead read);
-                Assert.Equal(RecordOpenStatus.Opened, reopened.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None).Status);
-                FactWriteAnswer bound = commands.BindHandoff(arrangement.Handoff("handoff-HR", null,
-                    RecordFault.None, null, 7731, arrangement.Observed(92345670L)), arrangement.Cut(),
+                Assert.Equal(RecordOpenStatus.Opened, reopened.Open(withoutHandle.Binding, RecordOpenPurpose.Live,
+                    withoutHandle.Cut(), CancellationToken.None).Status);
+                FactWriteAnswer bound = commands.BindHandoff(withoutHandle.Handoff("handoff-HR", null,
+                    RecordFault.None, null, 7731, withoutHandle.Observed(92345670L)), withoutHandle.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, bound.Status);
                 Assert.Equal(0, ports.EvidenceOpens);
                 Assert.Empty(ports.EvidenceReads);
-                Assert.True(reopened.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                Assert.True(reopened.Close(withoutHandle.Cut(), CancellationToken.None).CommandsClosed);
 
                 //◆ BoundInference:
                 //◆   From:       Null with Unestablished although an earlier Evidence file exists.
                 //◆   Warrants:   A null handle yields no Missing, no Corrupt and no trusted extent.
-                HandoffFact stored = ReleasedHandoff(arrangement, read, bound.Prefix);
+                HandoffFact stored = ReleasedHandoff(withoutHandle, read, bound.Prefix);
                 Assert.Null(stored.Evidence);
                 Assert.Equal(RecordFault.Unestablished, stored.EvidenceFault);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1490,7 +1514,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void BindHandoff_AnswersARetryFromTheAcceptedRowWithoutTheCurrentEvidence()
         {
-            using (var arrangement = new RecordCourseArrangement("handoff-retry"))
+            var arrangement = new RecordCourseArrangement("handoff-retry");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1583,7 +1608,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, stored.EvidenceFault);
                 AssertSameEvidence(selected.Prefix, stored.Evidence);
                 Assert.Equal(1, HandoffRows(arrangement, read));
-            }
+            });
         }
 
         private static void AssertSameEvidence(RecordPrefix expected, RecordPrefix actual)
@@ -1633,7 +1658,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Close_RetainsAHandleAnsweredOwedUntilItsOwnCleanupObservesTheEnd()
         {
-            using (var arrangement = new RecordCourseArrangement("owed-custody"))
+            var arrangement = new RecordCourseArrangement("owed-custody");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -1677,14 +1703,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
                 Assert.Equal(2L, again.Commands.LastSequence);
                 Assert.Equal("meaning-P", again.Activation.MeaningDigest);
-            }
+            });
         }
 
         //◆ Scope:        Use real files to distinguish lazy Evidence absence from the first actual Evidence write.
         [Fact]
         public void RecordSample_EstablishesEvidenceLazilyAndRoundTripsEveryObservedQuantity()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-lazy"))
+            var arrangement = new RecordCourseArrangement("evidence-lazy");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -1868,7 +1895,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.Capacity, refused.Fault);
                 Assert.Empty(refused.Facts);
                 tight.Close(arrangement.Cut(), CancellationToken.None);
-            }
+            });
         }
 
         //◆ Scope:        Occupy the exact Evidence file path with a directory, then check usable Commands and sibling
@@ -1876,7 +1903,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordSample_KeepsAnEvidenceOnlyPathFaultOutOfTheCommandsCourse()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-fault"))
+            var arrangement = new RecordCourseArrangement("evidence-fault");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -1928,7 +1956,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(4L, sources.Commands.LastSequence);
                 Assert.Null(sources.Evidence);
                 Assert.NotEqual(RecordFault.None, sources.Fault);
-            }
+            });
         }
 
         //◆ Scope:
@@ -1938,7 +1966,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Close_IsRefusedWhileThisCoursesOwnEvidenceCustodyIsUnsettled()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-custody"))
+            var arrangement = new RecordCourseArrangement("evidence-custody");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -2022,7 +2051,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Opened, again.Status);
                 Assert.Equal("meaning-T", again.Activation.MeaningDigest);
                 Assert.Equal(2L, again.Commands.LastSequence);
-            }
+            });
         }
 
         //◆ Scope:
@@ -2037,7 +2066,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Close_KeepsCommandsExclusionWhileItsLiveEvidenceCloseIsUnacknowledged()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-before-commands"))
+            var arrangement = new RecordCourseArrangement("evidence-before-commands");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -2076,13 +2106,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.None, retired.Fault);
                 Assert.Equal(RecordOpenStatus.Opened, contender.Open(arrangement.Binding, RecordOpenPurpose.Live,
                     arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void RecordWindow_RoundTripsEveryPromisedFrameFieldAndConvergesOnItsOwnKey()
         {
-            using (var arrangement = new RecordCourseArrangement("window-roundtrip"))
+            var arrangement = new RecordCourseArrangement("window-roundtrip");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -2206,13 +2237,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void CloseCapture_BindsTheSuppliedSetsAndSealsNewWindowAndStillPromisesOnly()
         {
-            using (var arrangement = new RecordCourseArrangement("capture-seal"))
+            var arrangement = new RecordCourseArrangement("capture-seal");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -2322,7 +2354,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(EvidenceFactKind.ResourceSample, page.Facts[6].Kind);
                 Assert.Equal("tick-b", page.Facts[6].ResourceSample.TickId);
                 reader.Close(arrangement.Cut(), CancellationToken.None);
-            }
+            });
         }
 
         //◆ Scope:        Exercise the fixture policy's maximum-sized window and a known oversized frame set against the
@@ -2330,7 +2362,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordWindow_AnswersCapacityForAFrameSetBeyondTheDeclaredRowBound()
         {
-            using (var arrangement = new RecordCourseArrangement("window-capacity"))
+            var arrangement = new RecordCourseArrangement("window-capacity");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -2392,7 +2425,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(399L, page.Facts[0].Window.Frames[399].Sequence);
                 Assert.Equal("window-small", page.Facts[1].Window.WindowId);
                 whole.Close(arrangement.Cut(), CancellationToken.None);
-            }
+            });
         }
 
         private static void OpenRecovery(RecordCourseArrangement arrangement, ref IRecordControl control,
@@ -2408,7 +2441,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void DefineRecoveredJob_PersistsTheCanonicalJobAfterClosureAndConvergesOnItsOwnKey()
         {
-            using (var arrangement = new RecordCourseArrangement("define-job"))
+            var arrangement = new RecordCourseArrangement("define-job");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -2496,13 +2530,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void DefineRecoveredJob_RefusesABeforeClosureUnrecordedOrShapelessDefinition()
         {
-            using (var arrangement = new RecordCourseArrangement("define-job-refusals"))
+            var arrangement = new RecordCourseArrangement("define-job-refusals");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -2587,7 +2622,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("job-ok", page.Facts[2].Job.JobId);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Use the live owner's close-then-handoff order, keeping independent Evidence writes and actual
@@ -2595,7 +2630,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void CloseRecording_StillAdmitsTheHandoffItHandsOverWhileRefusingNewRecordingFacts()
         {
-            using (var arrangement = new RecordCourseArrangement("closed-handoff"))
+            var arrangement = new RecordCourseArrangement("closed-handoff");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -2711,14 +2747,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(evidence.SourceId, page.Facts[3].Handoff.Evidence.SourceId);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Invariant:    All progress observations use a fixed time so distinct payload meaning drives identity.
         [Fact]
         public void RecordProgress_KeepsEveryObservationAndExactlyOneTerminalPerJob()
         {
-            using (var arrangement = new RecordCourseArrangement("job-progress"))
+            var arrangement = new RecordCourseArrangement("job-progress");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -2841,13 +2878,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void RecordArtifactAndAbsence_RequireOnlyTheirActualWithinRecordPrerequisites()
         {
-            using (var arrangement = new RecordCourseArrangement("work-prerequisites"))
+            var arrangement = new RecordCourseArrangement("work-prerequisites");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -2956,7 +2994,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(EvidenceFactKind.ResourceSample, page.Facts[9].Kind);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Round-trip command and lifecycle references independently and together, including both absent
@@ -2964,7 +3002,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordWindow_CarriesItsLifecycleCauseOrItsCommandWithoutInventingEither()
         {
-            using (var arrangement = new RecordCourseArrangement("window-cause"))
+            var arrangement = new RecordCourseArrangement("window-cause");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -3066,7 +3105,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("adm-110", both.Command.AdmissionId);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Refuse a boundary window's flush at the file port, then verify same-prefix retry and exact
@@ -3074,7 +3113,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordWindow_KeepsTheOriginalCauseWhenItsReplyIsUnknownAndRetried()
         {
-            using (var arrangement = new RecordCourseArrangement("window-cause-uncertain"))
+            var arrangement = new RecordCourseArrangement("window-cause-uncertain");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -3123,19 +3163,36 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(Cause, page.Facts[1].Window.LifecycleFactIdentity);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
-        //◆ Invariant:    Insert a V7 pattern vector after the retained meaning's comparison polarity without changing
-        //◆               the surrounding meaning bytes.
+        //◆ Invariant:    The hand-authored admission payload ends its meaning with the stored single-observation
+        //◆               flag, the four-byte match rule and the negated flag, and the admission's own effective
+        //◆               classification follows. The pattern vector belongs between them.
+        private const int HandAuthoredSingleObservationOffset = 127;
+        private const int HandAuthoredMatchOffset = 128;
+        private const int HandAuthoredNegatedOffset = 132;
+        private const int HandAuthoredPatternVectorOffset = 133;
+
+        //◆ Invariant:    Insert a pattern vector after the hand-authored meaning's comparison polarity without
+        //◆               changing any surrounding byte.
+        //◆ Precondition: Locate the insertion point against the payload's own stored polarity and the classification
+        //◆               that follows it, so a changed corpus or offset fails here instead of splicing into the
+        //◆               middle of another field.
         private static byte[] WithPatternVector(byte[] retained, int flags)
         {
+            Assert.Equal(0x01, retained[HandAuthoredSingleObservationOffset]);
+            Assert.Equal((int)MatchRule.Contains, BitConverter.ToInt32(retained, HandAuthoredMatchOffset));
+            Assert.Equal(0x01, retained[HandAuthoredNegatedOffset]);
+            Assert.Equal((int)EffectiveClassification.ContinuationPermitted,
+                BitConverter.ToInt32(retained, HandAuthoredPatternVectorOffset));
             var built = new byte[retained.Length + 1 + 4 + flags];
-            Array.Copy(retained, 0, built, 0, 133);
-            built[133] = 1;
-            BitConverter.GetBytes(flags).CopyTo(built, 134);
-            for (int at = 0; at < flags; at++) built[138 + at] = 1;
-            Array.Copy(retained, 133, built, 138 + flags, retained.Length - 133);
+            Array.Copy(retained, 0, built, 0, HandAuthoredPatternVectorOffset);
+            built[HandAuthoredPatternVectorOffset] = 1;
+            BitConverter.GetBytes(flags).CopyTo(built, HandAuthoredPatternVectorOffset + 1);
+            for (int at = 0; at < flags; at++) built[HandAuthoredPatternVectorOffset + 5 + at] = 1;
+            Array.Copy(retained, HandAuthoredPatternVectorOffset, built,
+                HandAuthoredPatternVectorOffset + 5 + flags, retained.Length - HandAuthoredPatternVectorOffset);
             return built;
         }
 
@@ -3174,12 +3231,76 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Extend an Evidence stream an earlier course closed, from a recovery course, and check that
+        //◆               the accepted bytes stay an exact prefix and that every row still reads back with its own
+        //◆               stated origin.
+        //◆   Excludes:   Repairing a torn tail, which has its own cases.
+        [Fact]
+        public void RecordGap_ExtendsAnAcceptedEvidenceStreamAsAnExactPrefixAndReadsEveryRowBack()
+        {
+            var arrangement = new RecordCourseArrangement("evidence-exact-prefix-append");
+            arrangement.Run(() =>
+            {
+                GapFact first = arrangement.Gap("gap-accepted", GapKind.Missing, "the series did not run", null,
+                    EvidenceSourceKind.ResourceSeries);
+                arrangement.Course(out IRecordControl author, out IRecordCommands authorCommands,
+                    out IRecordCapture authorCapture, out _);
+                RecordCloseAnswer authored;
+                try
+                {
+                    Assert.Equal(RecordOpenStatus.Opened, author.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                        arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed, authorCommands.Activate(
+                        arrangement.Activation("meaning-EP"), arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        authorCapture.RecordGap(first, arrangement.Cut(), CancellationToken.None).Status);
+                }
+                finally { authored = author.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(authored.EvidenceClosed, "the authored Evidence stream was not released");
+                byte[] accepted = BytesAfter("the authoring course released it", arrangement.EvidencePath);
+
+                GapFact appended = arrangement.Gap("gap-appended", GapKind.Unknown, "the source was not read",
+                    null, EvidenceSourceKind.BrowserFrames);
+                arrangement.Course(out IRecordControl recovery, out _, out IRecordCapture recoveryCapture, out _);
+                RecordCloseAnswer closed;
+                try
+                {
+                    Assert.Equal(RecordOpenStatus.Opened, recovery.Open(arrangement.Binding,
+                        RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        recoveryCapture.RecordGap(appended, arrangement.Cut(), CancellationToken.None).Status);
+                }
+                finally { closed = recovery.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(closed.EvidenceClosed, "the reopened Evidence stream was not released");
+
+                byte[] extended = BytesAfter("the reopened append", arrangement.EvidencePath);
+                Assert.True(extended.Length > accepted.Length, "nothing was appended");
+                for (int i = 0; i < accepted.Length; i++) Assert.Equal(accepted[i], extended[i]);
+
+                arrangement.Course(out _, out _, out _, out IRecordRead reopened);
+                ImmutableArray<RecordedEvidence> rows = EvidenceRows(arrangement, reopened, arrangement.Binding);
+                Assert.Equal(2, rows.Length);
+                Assert.Equal("gap-accepted", rows[0].Gap.Identity);
+                Assert.Equal(GapKind.Missing, rows[0].Gap.Kind);
+                Assert.Equal("the series did not run", rows[0].Gap.Reason);
+                Assert.Equal("window-3", rows[0].Gap.WindowId);
+                Assert.Equal(EvidenceRequirement.Required, rows[0].Gap.Obligation.Requirement);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, rows[0].Gap.Origin);
+                Assert.Equal("gap-appended", rows[1].Gap.Identity);
+                Assert.Equal(GapKind.Unknown, rows[1].Gap.Kind);
+                Assert.Equal("the source was not read", rows[1].Gap.Reason);
+                Assert.Equal(EvidenceSourceKind.BrowserFrames, rows[1].Gap.Origin);
+            });
+        }
+
         //◆ Scope:        Copy an older accepted pair after the actual origin grows. Check exact staged bytes, original
         //◆               provenance, ordinary readback and idempotent retry.
         [Fact]
         public void CopyStablePrefixes_WritesTheExactPrefixPairAndProvesItFromTheCopy()
         {
-            using (var arrangement = new RecordCourseArrangement("source-copy"))
+            var arrangement = new RecordCourseArrangement("source-copy");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -3261,13 +3382,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     (int)new FileInfo(arrangement.StagedPath(stage, "commands.mrf")).Length);
                 Assert.Equal(stagedEvidence.Length,
                     (int)new FileInfo(arrangement.StagedPath(stage, "evidence.mrf")).Length);
-            }
+            });
         }
 
         [Fact]
         public void CopyStablePrefixes_KeepsAbsentEvidenceAbsentAndRefusesWhatItCannotProve()
         {
-            using (var arrangement = new RecordCourseArrangement("source-copy-refusals"))
+            var arrangement = new RecordCourseArrangement("source-copy-refusals");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -3343,7 +3465,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(accepted.Commands.ChainDigest, good.Commands.ChainDigest);
                 Assert.Equal((int)accepted.Commands.End,
                     (int)new FileInfo(arrangement.StagedPath(healthy, "commands.mrf")).Length);
-            }
+            });
         }
 
         //◆ Scope:
@@ -3354,7 +3476,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void CopyStablePrefixes_RefusesAPairFromTwoOriginsBeforeStagingAndStillCopiesEachOriginsOwnPair()
         {
-            using (var arrangement = new RecordCourseArrangement("source-copy-two-origins"))
+            var arrangement = new RecordCourseArrangement("source-copy-two-origins");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -3448,7 +3571,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(second.Commands.ChainDigest, secondStaged.Commands.ChainDigest);
                 Assert.Equal(second.Evidence.ChainDigest, secondStaged.Evidence.ChainDigest);
                 Assert.Equal(second.Evidence.End, secondStaged.Evidence.End);
-            }
+            });
         }
 
         //◆ Scope:
@@ -3458,7 +3581,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void CopyStablePrefixes_HoldsThisCourseWhileItActsAndLeavesAnotherExecutionAlone()
         {
-            using (var arrangement = new RecordCourseArrangement("source-copy-custody"))
+            var arrangement = new RecordCourseArrangement("source-copy-custody");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -3500,7 +3624,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
-            }
+            });
         }
 
         //◆ Scope:        Inject expiry between real copied frames at the file port. Check physical partial stage,
@@ -3508,7 +3632,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void CopyStablePrefixes_LeavesAnHonestPartialStageOnMidCopyExpiryThenRecoversAfterTheCallerClearsIt()
         {
-            using (var arrangement = new RecordCourseArrangement("source-copy-midlapse"))
+            var arrangement = new RecordCourseArrangement("source-copy-midlapse");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -3563,7 +3688,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 for (int i = 0; i < partial.Length; i++) Assert.Equal(origin[i], partial[i]);
                 Assert.Equal(origin.Length, restaged.Length);
                 for (int i = 0; i < origin.Length; i++) Assert.Equal(origin[i], restaged[i]);
-            }
+            });
         }
 
         //◆ Scope:        Inject a proven torn tail and require exclusive recovery authority and exact observed length
@@ -3571,7 +3696,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void TruncateIncomplete_DropsOnlyTheProvenTornTailAndLetsTheRecordReopen()
         {
-            using (var arrangement = new RecordCourseArrangement("tail-repair"))
+            var arrangement = new RecordCourseArrangement("tail-repair");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -3692,7 +3818,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("adm-142", page.Facts[1].Command.Admission.Reference.AdmissionId);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -3702,7 +3828,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecoveredFacts_NeedTheExclusiveRecoveryCourseAndNeverReplaceAnAcceptedTerminal()
         {
-            using (var arrangement = new RecordCourseArrangement("recovered-writes"))
+            var arrangement = new RecordCourseArrangement("recovered-writes");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -3860,7 +3987,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Existing, laterCommands.RecordLifecycle(ended, proposed,
                     arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -3871,7 +3998,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordRecoveredLifecycle_AppendsInertParticipantsAfterClosureAndRefusesEveryOtherShapeOrEntry()
         {
-            using (var arrangement = new RecordCourseArrangement("operational-participant"))
+            var arrangement = new RecordCourseArrangement("operational-participant");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -4146,7 +4274,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("final-OP", page.Facts[8].Finalized.Identity);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         private static void RefusesAfterClosure(RecordCourseArrangement arrangement, IRecordWork work,
@@ -4162,7 +4290,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Finalize_BindsTheAcceptedEvidencePrefixAndSealsEveryLaterEvidenceAppend()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize"))
+            var arrangement = new RecordCourseArrangement("finalize");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -4273,7 +4402,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Invariant:    Local and configured publication remain separate facts across a tail append. A configured
@@ -4281,7 +4410,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordPublication_KeepsVerifiedLocalReadinessApartFromAFailedConfiguredCopy()
         {
-            using (var arrangement = new RecordCourseArrangement("publication"))
+            var arrangement = new RecordCourseArrangement("publication");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -4417,13 +4547,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(arrangement.RootPath, aliasRow.Publication.Commands.Binding.Root.Identity);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     aliasReader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void Finalize_RefusesACompleteClaimOverAnEmptySourceAndStillFinalizesItHonestly()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-empty"))
+            var arrangement = new RecordCourseArrangement("finalize-empty");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -4485,7 +4616,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(sources.Finalized.Evidence);
                 Assert.Equal(5L, sources.FinalizedCommands.LastSequence);
                 Assert.True(sources.Commands.End > sources.FinalizedCommands.End);
-            }
+            });
         }
 
         //◆ Scope:        Exercise public exclusive recovery repair with real torn bytes. Contrast complete damage and
@@ -4493,7 +4624,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Open_RepairsOnlyTheRecoveryCoursesOwnTornTailAndNeverCommittedDamage()
         {
-            using (var arrangement = new RecordCourseArrangement("recovery-open"))
+            var arrangement = new RecordCourseArrangement("recovery-open");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -4580,14 +4712,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordOpenStatus.Refused, mismatched.Status);
                 Assert.Equal(RecordFault.ForeignBinding, mismatched.Fault);
                 Assert.Equal((long)torn, new FileInfo(arrangement.CommandsPath).Length);
-            }
+            });
         }
 
         //◆ Scope:        Reach the same repair on first actual Evidence use, independently of the Commands open.
         [Fact]
         public void RecordSample_RepairsATornEvidenceTailOnlyForTheRecoveryCourse()
         {
-            using (var arrangement = new RecordCourseArrangement("recovery-evidence"))
+            var arrangement = new RecordCourseArrangement("recovery-evidence");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -4651,7 +4784,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("tick-AV3", page.Facts[1].ResourceSample.TickId);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     evidenceReader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Acquire a departed writer's existing Evidence for a recovery course: drop its proven torn
@@ -4660,7 +4793,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_DropsTheProvenTornTailAndAppendsNothing_LeavingTheAcceptedRowsExact()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-torn"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-torn");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -4728,7 +4862,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal("tick-XE1", page.Facts[0].ResourceSample.TickId);
                 Assert.Equal("tick-XE3", page.Facts[1].ResourceSample.TickId);
                 Assert.Equal(ReaderCloseStatus.Retired, rows.Close(cut, token).Status);
-            }
+            });
         }
 
         //◆ Scope:        Refuse a missing Evidence file, and refuse a zero-length one on the single read that
@@ -4736,7 +4870,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_CreatesNothingWhenAbsent_AndRefusesAZeroLengthStreamAsDamage()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-absent"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-absent");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -4789,7 +4924,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(0L, new FileInfo(arrangement.EvidencePath).Length);
                 Released(arrangement, 0L);
                 Assert.True(empty.Close(cut, token).CommandsClosed);
-            }
+            });
         }
 
         //◆ Scope:        Answer a held Evidence writer from the course's own accepted state, and refuse an unknown
@@ -4797,7 +4932,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_AnswersTheHeldWriterWithoutFileWork_AndRefusesAnUnknownEndOrOwedFlush()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-held"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-held");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -4878,7 +5014,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 Assert.Equal(RecordFault.Unestablished, owedFlush);
                 Assert.True(owed.Close(cut, token).EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Refuse every existing Evidence state this operation cannot authenticate or is not
@@ -4886,7 +5022,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_RefusesAnUnauthenticatedForeignOrDamagedStream_AndReleasesTheHandle()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-refused"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-refused");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -4944,7 +5081,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(lapsed.Close(cut, token).CommandsClosed);
                 Assert.Equal(healthy.Length, File.ReadAllBytes(arrangement.EvidencePath).Length);
                 Released(arrangement, healthy.Length);
-            }
+            });
         }
 
         //◆ Scope:        Read an empty Commands stream with no supplied binding: damage, not a created header and
@@ -4952,7 +5089,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void DiscoverActivation_ReadsAnEmptyCommandsStreamAsDamage_AndKeepsAbsenceAndATornHeadDistinct()
         {
-            using (var arrangement = new RecordCourseArrangement("read-empty-commands"))
+            var arrangement = new RecordCourseArrangement("read-empty-commands");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5018,7 +5156,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(1L, new FileInfo(arrangement.CommandsPath).Length);
                 Assert.Equal(0, ports.Appends);
                 Assert.Equal(0, ports.Flushes);
-            }
+            });
         }
 
         //◆ Scope:
@@ -5028,7 +5166,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ExecutionFolderKey_FoldsAValidIdToItsFolderName_AndGivesNoKeyForAnInvalidId()
         {
-            using (var arrangement = new RecordCourseArrangement("folder-key"))
+            var arrangement = new RecordCourseArrangement("folder-key");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5059,7 +5198,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 foreach (string folder in Directory.GetDirectories(root)) created.Add(Path.GetFileName(folder));
                 Assert.Contains(read.ExecutionFolderKey(upper), created);
                 Assert.DoesNotContain(upper, created);
-            }
+            });
         }
 
         //◆ Scope:        Read an empty Evidence stream beside valid Commands as damage, keeping the accepted
@@ -5067,7 +5206,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadSources_ReadsAnEmptyEvidenceStreamAsDamage_AndKeepsTheAcceptedCommandsPrefix()
         {
-            using (var arrangement = new RecordCourseArrangement("read-empty-evidence"))
+            var arrangement = new RecordCourseArrangement("read-empty-evidence");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5097,16 +5237,18 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(0, ports.EvidenceFlushes);
                 Assert.Equal(0L, new FileInfo(arrangement.EvidencePath).Length);
                 Released(arrangement, 0L);
-            }
+            });
         }
 
-        //◆ Scope:        Keep both acquiring writers' head-creation failure answers and their healthy next try. An
-        //◆               interrupted append leaves its stream empty; an unproved flush leaves behind the head its
-        //◆               own retry authenticates, so only the first stream is untouched.
+        //◆ Scope:        Keep both acquiring writers' head-creation failure answers and their healthy next try. A
+        //◆               head append that meets the ended cut keeps that elapsed standing and leaves its stream
+        //◆               empty; an unproved flush leaves behind the head its own retry authenticates, so only the
+        //◆               first stream is untouched.
         [Fact]
         public void HeadCreation_KeepsItsInterruptedAndUnprovedAnswers_AndSucceedsOnTheHealthyRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("head-creation-failure"))
+            var arrangement = new RecordCourseArrangement("head-creation-failure");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5133,7 +5275,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 RecordOpenAnswer stopped = interrupted.Open(interruptedBinding, RecordOpenPurpose.Live, cut, token);
 
-                Assert.Equal(RecordOpenStatus.Unavailable, stopped.Status);
+                //◆ BoundInference:
+                //◆   From:       Expired with fault None.
+                //◆   Warrants:   The head append met the ended cut, so the acquisition reports its own elapsed
+                //◆               standing. It is not infrastructure uncertainty, and it carries no permission.
+                Assert.Equal(RecordOpenStatus.Expired, stopped.Status);
                 Assert.Equal(RecordFault.None, stopped.Fault);
                 Assert.Null(stopped.Commands);
                 Assert.Equal(0L, new FileInfo(interruptedPath).Length);
@@ -5184,7 +5330,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(1L, committed.Prefix.LastSequence);
                 Assert.Equal(1, retryPorts.EvidenceAppends);
                 Assert.True(File.Exists(unprovedPath));
-            }
+            });
         }
 
         //◆ Scope:        Keep an existing-only walk's own elapsed standing when this operation's cut ends inside
@@ -5192,7 +5338,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_KeepsAnElapsedWalksOwnStanding_AndAcquiresOnTheHealthyRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-elapsed"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-elapsed");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5201,24 +5348,32 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 InterruptedWalk(arrangement, healthy, true, RecordOpenStatus.Expired);
 
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Pin the ordinary lazy create-mode answer for the same interrupted walk here.
-                //◇   Because:    This case's subject is the existing-only disposition, so the create path's own
-                //◇               answer must be seen to stay exactly as it is, on the identical stimulus.
-                var createPorts = new RecordFilePorts(arrangement.Clock);
-                arrangement.InstrumentedCourse(createPorts, out IRecordControl creating,
-                    out IRecordCommands creatingCommands, out IRecordCapture creatingCapture,
-                    out IRecordWork creatingWork, out IRecordRead creatingRead);
-                Assert.Equal(RecordOpenStatus.Opened,
-                    creating.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
-                createPorts.ExpireReadAt(RecordStream.Evidence, 0L);
-                FactWriteAnswer lazy = creatingCapture.RecordSample(arrangement.Sample("tick-XE9", 99.0), cut,
-                    token);
-                Assert.Equal(FactWriteStatus.Unavailable, lazy.Status);
-                Assert.Equal(RecordFault.None, lazy.Fault);
-                Assert.Equal(0, createPorts.EvidenceAppends);
-                Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
-                Assert.True(creating.Close(cut, token).EvidenceClosed);
-            }
+                //◇   Choice:     Observe the ordinary lazy create-mode answer for the same interrupted walk here.
+                //◇   Because:    This case's subject is the existing-only disposition, and create mode is the
+                //◇               branch that used to ask for a repair it could never be granted and so reported the
+                //◇               elapsed walk as unestablished. Judging both on the identical stimulus is what
+                //◇               establishes that the acquisition mode does not decide the standing.
+                foreach (bool elapse in new[] { true, false })
+                {
+                    var createPorts = new RecordFilePorts(arrangement.Clock);
+                    arrangement.InstrumentedCourse(createPorts, out IRecordControl creating,
+                        out IRecordCommands creatingCommands, out IRecordCapture creatingCapture,
+                        out IRecordWork creatingWork, out IRecordRead creatingRead);
+                    Assert.Equal(RecordOpenStatus.Opened,
+                        creating.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                    if (elapse) createPorts.ExpireReadAt(RecordStream.Evidence, 0L);
+                    else createPorts.CancelReadAt(RecordStream.Evidence, 0L);
+                    FactWriteAnswer lazy = creatingCapture.RecordSample(arrangement.Sample("tick-XE9", 99.0), cut,
+                        token);
+                    Assert.Equal(elapse ? FactWriteStatus.Expired : FactWriteStatus.Cancelled, lazy.Status);
+                    Assert.Equal(RecordFault.None, lazy.Fault);
+                    Assert.Equal(0, createPorts.EvidenceAppends);
+                    Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
+                    Assert.True(creating.Close(cut, token).EvidenceClosed);
+                    Assert.Equal(healthy, BytesAfter("the interrupted create-mode acquisition",
+                        arrangement.EvidencePath));
+                }
+            });
         }
 
         //◆ Scope:        Keep an existing-only walk's own cancelled standing when cancellation reaches the native
@@ -5226,14 +5381,159 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void EstablishExistingEvidence_KeepsACancelledWalksOwnStanding_AndAcquiresOnTheHealthyRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-cancelled"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-cancelled");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
                 byte[] healthy = AuthoredEvidence(arrangement, "meaning-XC1", cut, token);
 
                 InterruptedWalk(arrangement, healthy, false, RecordOpenStatus.Cancelled);
-            }
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Answer every meaning shape this layout cannot express inside the write contract, with no
+        //◆               byte written, and keep admitting healthy work afterwards.
+        //◆   Excludes:   Whether the browser owner should ever author such a meaning, which is its own rule.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Judge the public Admit answer rather than the encoder's refusal.
+        //◇   Because:    The encoder's own refusals are proved at the codec seam, where they cannot escape. This
+        //◇               case establishes what the box answers, which is the contract a caller binds.
+        [Fact]
+        public void Admit_RefusesAMeaningThisLayoutCannotExpress_AndAppendsNothing()
+        {
+            var arrangement = new RecordCourseArrangement("admit-unencodable-meaning");
+            arrangement.Run(() =>
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Activate(arrangement.Activation("meaning-UE"), cut, token).Status);
+                int appendsAfterActivation = ports.Appends;
+                long afterActivation = new FileInfo(arrangement.CommandsPath).Length;
+
+                var malformed = new List<KeyValuePair<string, CommandAdmission>>
+                {
+                    new KeyValuePair<string, CommandAdmission>("a key element on a kind that is no table row",
+                        arrangement.CollectingAdmission("adm-ue1", 1L, "#grid",
+                            new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                                ImmutableArray<string>.Empty, "id", keyElement: "text=\"Ada\""))),
+                    new KeyValuePair<string, CommandAdmission>("one side of a text probe",
+                        arrangement.CollectingAdmission("adm-ue2", 2L, "#grid",
+                            new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                                ImmutableArray<string>.Empty, null, "it's"))),
+                    new KeyValuePair<string, CommandAdmission>("a present but empty pattern vector",
+                        EmptyPatternAdmission(arrangement, "adm-ue3", 3L)),
+                    new KeyValuePair<string, CommandAdmission>("a declared request on another intent",
+                        arrangement.DeclaringAdmission("adm-ue4", 4L, "#name",
+                            new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                                TimeSpan.FromMilliseconds(1500)), CommandIntent.EnterText)),
+                };
+                foreach (KeyValuePair<string, CommandAdmission> shape in malformed)
+                {
+                    CommandWriteAnswer refused = commands.Admit(shape.Value, cut, token);
+                    Assert.True(FactWriteStatus.Refused == refused.Write.Status,
+                        shape.Key + " expected Refused but was " + refused.Write.Status);
+                    Assert.Equal(RecordFault.Invalid, refused.Write.Fault);
+                    Assert.Null(refused.Write.Prefix);
+                    Assert.Null(refused.Command);
+                    Assert.Equal(appendsAfterActivation, ports.Appends);
+                    Assert.Equal(afterActivation, new FileInfo(arrangement.CommandsPath).Length);
+                }
+
+                //◆ BoundInference:
+                //◆   From:       Committed for an ordinary admission on the same course afterwards.
+                //◆   Warrants:   The refusals left the course open, its prefix intact and its next sequence usable,
+                //◆               so the answer is about the meaning and not about the tenure.
+                CommandWriteAnswer healthy = commands.Admit(arrangement.Admission("adm-ue5", 5L, "#user"), cut,
+                    token);
+                Assert.Equal(FactWriteStatus.Committed, healthy.Write.Status);
+                Assert.Equal(appendsAfterActivation + 1, ports.Appends);
+                Assert.True(control.Close(cut, token).CommandsClosed);
+            });
+        }
+
+        //◆ Scope:        Supply a present but empty expected-pattern vector, which no arrangement builder produces.
+        private static CommandAdmission EmptyPatternAdmission(RecordCourseArrangement arrangement,
+            string admissionId, long sequence)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 20,
+                CommandIntent.VerifyProperty, "VerifyProperty", "#code", "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage", ImmutableArray.Create("VerifyProperty", "#code"), null,
+                TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None, true, MatchRule.OrdinalEquals,
+                false, ImmutableArray<bool>.Empty);
+            return new CommandAdmission(new CommandReference(arrangement.ExecutionId, admissionId, sequence),
+                meaning, EffectiveClassification.ContinuationPermitted, arrangement.Observed(22345685L), 4L);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Keep the Commands walk's own elapsed or cancelled standing when the acquiring Open's cut
+        //◆               ends inside its native read, for both open purposes, and leave the stream openable by its
+        //◆               next healthy try.
+        //◆   Excludes:   A torn tail, whose repair has its own cases.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Judge both purposes.
+        //◇   Because:    Recovery is the purpose that may repair a tail, so it is the one whose repair request used
+        //◇               to overwrite this walk's standing; Live never could. The same answer for both is what
+        //◇               establishes that the purpose does not decide it either.
+        [Fact]
+        public void Open_KeepsTheCommandsWalksOwnElapsedOrCancelledStanding_AndOpensOnTheHealthyRetry()
+        {
+            var arrangement = new RecordCourseArrangement("commands-open-interrupted");
+            arrangement.Run(() =>
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                arrangement.Course(out IRecordControl live, out IRecordCommands commands, out _);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    live.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Activate(arrangement.Activation("meaning-CO1"), cut, token).Status);
+                Assert.True(live.Close(cut, token).CommandsClosed);
+                byte[] healthy = BytesAfter("the authoring course released it", arrangement.CommandsPath);
+
+                foreach (RecordOpenPurpose purpose in
+                    new[] { RecordOpenPurpose.Live, RecordOpenPurpose.Recovery })
+                    foreach (bool elapse in new[] { true, false })
+                    {
+                        var ports = new RecordFilePorts(arrangement.Clock);
+                        arrangement.InstrumentedCourse(ports, out IRecordControl interrupted, out _, out _);
+                        //◆ Invariant:    Arm the fault at the head frame's own offset, so only this acquisition's
+                        //◆               first Commands read can consume it.
+                        if (elapse) ports.ExpireReadAt(RecordStream.Commands, 0L);
+                        else ports.CancelReadAt(RecordStream.Commands, 0L);
+
+                        RecordOpenAnswer stopped = interrupted.Open(arrangement.Binding, purpose, cut, token);
+
+                        Assert.Equal(elapse ? RecordOpenStatus.Expired : RecordOpenStatus.Cancelled,
+                            stopped.Status);
+                        Assert.Equal(RecordFault.None, stopped.Fault);
+                        Assert.False(stopped.UnsupportedFormat);
+                        Assert.Null(stopped.Commands);
+                        Assert.Null(stopped.Activation);
+                        Assert.Equal(0, ports.Appends);
+                        Assert.Equal(healthy, BytesAfter("the interrupted " + purpose + " open",
+                            arrangement.CommandsPath));
+
+                        //◆ BoundInference:
+                        //◆   From:       Opened on the next ask by the same course, with the armed fault spent.
+                        //◆   Warrants:   The interrupted acquisition installed nothing and kept no handle, so the
+                        //◆               identical stream remains openable and still names its accepted activation.
+                        RecordOpenAnswer retried = interrupted.Open(arrangement.Binding, purpose, cut, token);
+                        Assert.Equal(RecordOpenStatus.Opened, retried.Status);
+                        Assert.Equal("meaning-CO1", retried.Activation.MeaningDigest);
+                        Assert.Equal((long)healthy.Length, retried.Commands.End);
+                        Assert.Equal(0, ports.Appends);
+                        Assert.True(interrupted.Close(cut, token).CommandsClosed);
+                        Assert.Equal(healthy, BytesAfter("the healthy retry", arrangement.CommandsPath));
+                    }
+            });
         }
 
         //◆ Scope:        Author one accepted Evidence row through a live course and return the exact closed bytes.
@@ -5297,7 +5597,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordFilesOpen_SeparatesAnAbsentStreamFromAnUnreachableOrigin_AndOnlyCreatesInCreateMode()
         {
-            using (var arrangement = new RecordCourseArrangement("existing-evidence-open"))
+            var arrangement = new RecordCourseArrangement("existing-evidence-open");
+            arrangement.Run(() =>
             {
                 MonotonicCut cut = arrangement.Cut();
                 CancellationToken token = CancellationToken.None;
@@ -5358,7 +5659,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(0L, existing.Length);
                 Assert.NotNull(existingClose);
                 Assert.Equal(ReaderCloseStatus.Retired, existingClose.Status);
-            }
+            });
         }
 
         //◆ Scope:        Open one recovery course over the already-written Evidence bytes, ask once, and establish
@@ -5431,7 +5732,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordSessionDiagnostics_EstablishesEvidenceLazilyAndRoundTripsNonAsciiIdentityAndExactSession()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -5496,13 +5798,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(stored.ResourceSample);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         [Fact]
         public void EvidenceEndObservation_WitnessesAnUnknownNativeAppendEndUntilTheCourseCloses()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-append-end"))
+            var arrangement = new RecordCourseArrangement("evidence-append-end");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands,
                     out IRecordCapture capture, out IRecordRead read);
@@ -5543,13 +5846,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(sample.Prefix.End, sources.Evidence.End);
                 Assert.Equal(sample.Prefix.ChainDigest, sources.Evidence.ChainDigest);
                 Assert.Equal(2L, sources.Commands.LastSequence);
-            }
+            });
         }
 
         [Fact]
         public void EvidenceEndObservation_DoesNotTreatAnUnknownCommandsAppendAsAnEvidenceFailure()
         {
-            using (var arrangement = new RecordCourseArrangement("commands-append-end"))
+            var arrangement = new RecordCourseArrangement("commands-append-end");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands,
                     out IRecordCapture capture, out IRecordRead read);
@@ -5574,13 +5878,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
                 Assert.Equal(RecordReadStatus.Read, read.ReadSources(arrangement.Root, arrangement.Binding,
                     cut, token).Status);
-            }
+            });
         }
 
         [Fact]
         public void CloseCapture_AcceptsTheOriginalGapAfterItsUncertainAppendIsReflushed()
         {
-            using (var arrangement = new RecordCourseArrangement("capture-gap-uncertain"))
+            var arrangement = new RecordCourseArrangement("capture-gap-uncertain");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -5614,7 +5919,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     control.Close(arrangement.Cut(), CancellationToken.None);
                 }
-            }
+            });
         }
 
         //◆ Scope:        Inject an unproved diagnostics flush at the file port. Check exact retry and preserved
@@ -5622,7 +5927,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordSessionDiagnostics_KeepsTheOriginalBatchWhenItsReplyIsUnknownAndRetried()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics-uncertain"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics-uncertain");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -5672,7 +5978,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(2, page.Facts[1].SessionDiagnostics.CallbacksActing);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Invariant:    Session diagnostics stays writable after capture closure. Finalization seals new Evidence,
@@ -5680,7 +5986,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordSessionDiagnostics_StaysWritableAfterCaptureClosedButSealedAfterFinalization()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics-boundaries"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics-boundaries");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -5725,7 +6032,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal("final-AY", sources.Finalized.Identity);
                 Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -5735,7 +6042,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Finalize_ExactRetryAfterPublicationAcksTheCurrentPrefixNotTheStableBoundary()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-retry-after-publication"))
+            var arrangement = new RecordCourseArrangement("finalize-retry-after-publication");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -5782,14 +6090,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(stableBoundary.LastSequence, sources.FinalizedCommands.LastSequence);
                 Assert.Equal(stableBoundary.ChainDigest, sources.FinalizedCommands.ChainDigest);
                 Assert.NotEqual(sources.Commands.End, sources.FinalizedCommands.End);
-            }
+            });
         }
 
         //◆ Invariant:    Zero-event diagnostics and absent session can carry exact or inexact observed coverage.
         [Fact]
         public void RecordSessionDiagnostics_PersistsDurableCoverageOnAZeroEventNullSessionReading()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics-coverage-only"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics-coverage-only");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -5836,14 +6145,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(3, stored.CallbacksActing);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Vary each negative diagnostic scalar independently and verify no row was accepted.
         [Fact]
         public void RecordSessionDiagnostics_RefusesEveryNegativeCoverageScalarThenAcceptsTheHealthyFollowUp()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics-negative"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics-negative");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordRead read);
@@ -5885,7 +6195,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(57L, page.Facts[0].SessionDiagnostics.Received);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         private static RecordPrefix StagedOriginal(RecordCourseArrangement arrangement, string mark,
@@ -5929,7 +6239,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Finalize_SealsAnExistingEvidenceStreamThisCourseNeverWrote()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-evidence"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-evidence");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BA", true, out basis);
@@ -5965,13 +6276,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
                 Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
                 Assert.Equal(evidence.LastSequence, sources.Evidence.LastSequence);
-            }
+            });
         }
 
         [Fact]
         public void Finalize_RefusesCompleteOverAnExistingEvidenceStreamWhoseCaptureWasNeverSealed()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-unsealed"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-unsealed");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BB", false, out basis);
@@ -5996,7 +6308,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, disclosed.Status);
                 Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
-            }
+            });
         }
 
         //◆ Scope:        Require the whole current Evidence extent for a fresh seal. Contrast a shorter authenticated
@@ -6004,7 +6316,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Finalize_RefusesAnEvidenceExtentThatIsNotTheStreamsWholeCurrentOneOrWhoseReadStaysOwed()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-extent"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-extent");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
                     out IRecordWork work, out IRecordRead read);
@@ -6057,13 +6370,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, settled.Status);
                 Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
-            }
+            });
         }
 
         [Fact]
         public void Finalize_CreatesNothingForAnAbsentOriginEvidenceOrAnEndedCut()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-absent"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-absent");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BD", true, out basis);
@@ -6093,13 +6407,14 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(RecordFault.Missing, absent.Fault);
                 Assert.False(File.Exists(arrangement.EvidencePath));
                 Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
-            }
+            });
         }
 
         [Fact]
         public void Finalize_ConvergesOnItsAcceptedRowWhenTheOriginEvidenceIsGoneBeforeTheRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-lost-ack"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-lost-ack");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BE", true, out basis);
@@ -6129,7 +6444,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Refused, second.Status);
                 Assert.Equal(RecordFault.Closed, second.Fault);
                 Assert.False(File.Exists(arrangement.EvidencePath));
-            }
+            });
         }
 
         //◆ Scope:        Feed real torn and corrupt Evidence to read-only finalization. Neither can authorize repair or
@@ -6137,7 +6452,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Finalize_RefusesASuppliedExtentWhoseOwnLastFrameNoLongerAuthenticates()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-torn"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-torn");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BF", true, out basis);
@@ -6172,7 +6488,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 byte[] afterRefusal = File.ReadAllBytes(arrangement.EvidencePath);
                 Assert.Equal(torn.Length, afterRefusal.Length);
                 for (int i = 0; i < torn.Length; i++) Assert.Equal(torn[i], afterRefusal[i]);
-            }
+            });
         }
 
         //◆ Scope:        Verify that the read-only seal supplies the handoff's accepted prefix and the finalized row's
@@ -6183,7 +6499,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void HandoffAndPublication_BindTheSealedEvidenceExtentOnACourseHoldingNoEvidenceHandle()
         {
-            using (var arrangement = new RecordCourseArrangement("finalize-existing-consumers"))
+            var arrangement = new RecordCourseArrangement("finalize-existing-consumers");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BG", true, out basis);
@@ -6241,7 +6558,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(evidence.End, publicationRow.Publication.Evidence.End);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Reopen an already finalized source. Publish the accepted row's bound pair, test exact retry
@@ -6254,7 +6571,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Publication_BindsTheFinalizedRowsOwnEvidenceExtentAndRefusesEveryOther_OnAReopenedFinalizedRecord()
         {
-            using (var arrangement = new RecordCourseArrangement("publication-reopened-finalized"))
+            var arrangement = new RecordCourseArrangement("publication-reopened-finalized");
+            arrangement.Run(() =>
             {
                 TerminalBasis basis;
                 RecordPrefix evidence = StagedOriginal(arrangement, "BH", true, out basis);
@@ -6401,7 +6719,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(evidence.ChainDigest, readConfigured.Evidence.ChainDigest);
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -6411,7 +6729,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Publication_StillAdmitsOnlyAnAbsentEvidencePrefix_WhenTheReopenedFinalizedRowBoundNone()
         {
-            using (var arrangement = new RecordCourseArrangement("publication-reopened-no-evidence"))
+            var arrangement = new RecordCourseArrangement("publication-reopened-no-evidence");
+            arrangement.Run(() =>
             {
                 arrangement.Course(out IRecordControl original, out IRecordCommands originalCommands,
                     out IRecordCapture originalCapture, out IRecordWork originalWork, out IRecordRead originalRead);
@@ -6467,7 +6786,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordCloseAnswer closed = fresh.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed);
                 Assert.True(closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Inject a refusal at the next Commands frame's offset. Check retained facts and exact
@@ -6475,7 +6794,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadNext_PreservesTheAcceptedCommandsPageAcrossANamedReadFaultThenResumesExactlyOnAHealthyRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("read-fault-commands"))
+            var arrangement = new RecordCourseArrangement("read-fault-commands");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -6545,7 +6865,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(2L, resumedAfterCancel.Facts[0].Sequence);
                 Assert.Equal(5L, resumedAfterCancel.NextSequence);
                 cancelling.Close(cut, CancellationToken.None);
-            }
+            });
         }
 
         //◆ Scope:        Inject a refusal at the next Evidence frame's offset. Check retained samples and exact
@@ -6553,7 +6873,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadNext_PreservesTheAcceptedEvidencePageAcrossANamedReadFaultThenResumesExactlyOnAHealthyRetry()
         {
-            using (var arrangement = new RecordCourseArrangement("read-fault-evidence"))
+            var arrangement = new RecordCourseArrangement("read-fault-evidence");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -6624,7 +6945,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(2, resumedAfterCancel.Facts.Length);
                 Assert.Equal(4L, resumedAfterCancel.NextSequence);
                 cancelling.Close(cut, CancellationToken.None);
-            }
+            });
         }
 
         //◆ Invariant:    Compute mutation offsets by walking the fixed frame head, independently of the production

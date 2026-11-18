@@ -20,6 +20,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private readonly List<ICommandFactReader> _commandReaders = new List<ICommandFactReader>();
         private readonly List<IEvidenceFactReader> _evidenceReaders = new List<IEvidenceFactReader>();
         private readonly string _base;
+        private bool _retainOwnedInputs;
 
         internal RecordCourseArrangement(string caseName)
         {
@@ -42,6 +43,39 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         internal string CommandsPath { get { return Path.Combine(RootPath, ExecutionId, "commands.mrf"); } }
         internal string EvidencePath { get { return Path.Combine(RootPath, ExecutionId, "evidence.mrf"); } }
+
+        internal string OwnedRoot { get { return _base; } }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Request diagnostic retention when it observes a failure the arrangement cannot see.
+        internal void RetainOwnedInputs() { _retainOwnedInputs = true; }
+
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Run the case body and then dispose. On a body failure retain the owned Record bytes, and
+        //◆               report the body failure together with a cleanup failure rather than letting either
+        //◆               replace the other.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Rethrow the body failure unchanged when cleanup did confirm.
+        //◇   Because:    Combining unconditionally would bury every ordinary assertion failure in this lane one
+        //◇               level deeper, while the hazard is only the double failure.
+        internal void Run(Action body)
+        {
+            try { body(); }
+            catch (Exception primary)
+            {
+                RetainOwnedInputs();
+                try { Dispose(); }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException("the case failed and its owned cleanup was not confirmed; its "
+                        + "owned inputs are retained at " + _base, primary, cleanup);
+                }
+                throw;
+            }
+            Dispose();
+        }
 
         internal FileStream HoldAppendRange(RecordStream stream, long end, long length)
         {
@@ -591,10 +625,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             _commandReaders.Clear();
             _evidenceReaders.Clear();
             _courses.Clear();
-            try { Directory.Delete(_base, true); }
-            catch (IOException failure) { failures.Add("owned root removal failed: " + failure.Message); }
-            catch (UnauthorizedAccessException failure)
-            { failures.Add("owned root removal failed: " + failure.Message); }
+            //◆ Invariant:    Remove the owned root only after confirmed cleanup with no retention request. A failed
+            //◆               case keeps the exact Record bytes its framing or durability failure needs.
+            if (failures.Count == 0 && !_retainOwnedInputs)
+            {
+                try { Directory.Delete(_base, true); }
+                catch (IOException failure)
+                { failures.Add("owned root removal failed, retained at " + _base + ": " + failure.Message); }
+                catch (UnauthorizedAccessException failure)
+                { failures.Add("owned root removal failed, retained at " + _base + ": " + failure.Message); }
+            }
+            else if (failures.Count > 0) failures.Add("owned root retained for diagnosis at " + _base);
             if (failures.Count > 0)
                 throw new InvalidOperationException("Owned record cleanup was not confirmed: "
                     + string.Join("; ", failures));
