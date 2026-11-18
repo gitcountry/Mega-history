@@ -56,13 +56,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void HarnessCleanup_ReportsActingTransportWithoutReplacingThePrimaryFailure()
+        public void HarnessCleanup_ReportsAnUnjoinedStopWithoutReplacingThePrimaryFailure()
         {
             Run(new Harness(), h =>
             {
                 h.Start();
                 var primary = new InvalidOperationException("primary case failure");
                 h.Transport.CloseDefault = TransportCloseStatus.Acting;
+                h.StopWait = TimeSpan.Zero;
                 try
                 {
                     AggregateException combined = Assert.Throws<AggregateException>(() =>
@@ -71,7 +72,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Assert.Contains(combined.Flatten().InnerExceptions,
                         error => error.Message.StartsWith("connection cleanup remains owed", StringComparison.Ordinal));
                 }
-                finally { h.Transport.CloseDefault = TransportCloseStatus.Closed; }
+                finally
+                {
+                    h.Transport.CloseDefault = TransportCloseStatus.Closed;
+                    h.StopWait = ScriptedTransport.Watchdog;
+                }
             });
         }
 
@@ -95,7 +100,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(receipt, only.Receipt);
                 Assert.Equal(receipt, h.Transport.WriteCuts[0].EntryTimestamp);
                 Assert.Equal(Harness.ExchangeBudget, h.Transport.WriteCuts[0].Bound);
-                Assert.True(h.AwaitRecorded("r1"));
                 ConnectionStop stop = h.StopWithin();
                 Assert.True(stop.Joined);
                 Assert.Equal(ConnectionActivity.None, stop.Acting);
@@ -252,9 +256,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(ConnectionLossKind.WriteFailed, loss.Kind);
                 Assert.Equal(failure, loss.ReceiptTimestamp);
                 Assert.NotEqual(h.Dispatched[0].Receipt, loss.ReceiptTimestamp);
-                TransportStatus recorded;
-                Assert.True(h.Requests.TryReadWrite("r1", out recorded));
-                Assert.Equal(TransportStatus.Disconnected, recorded);
                 Assert.True(h.StopWithin().Joined);
             });
         }
@@ -288,9 +289,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
                 Assert.Equal(ConnectionLossKind.WriteFailed, Assert.Single(h.Losses).Kind);
-                TransportStatus recorded;
-                Assert.True(h.Requests.TryReadWrite("r1", out recorded));
-                Assert.Equal(TransportStatus.Disconnected, recorded);
                 Assert.True(h.StopWithin().Joined);
             });
         }
@@ -592,6 +590,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly ManualResetEventSlim LossSeen = new ManualResetEventSlim(false);
             internal Action<ChannelFrame> OnDispatch;
             internal Action Release;
+            internal TimeSpan StopWait = ScriptedTransport.Watchdog;
             private Exception _holdFailure;
 
             internal Harness()
@@ -619,8 +618,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇   Because:    The controlled clock is unmoved, so its cut cannot lapse.
             internal ConnectionStop StopWithin()
             {
-                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                using (var watchdog = new CancellationTokenSource())
                 {
+                    if (StopWait == TimeSpan.Zero) watchdog.Cancel();
+                    else watchdog.CancelAfter(StopWait);
                     return Subject.Stop(new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromHours(1)), watchdog.Token);
                 }
             }
@@ -639,18 +640,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     stop = Subject.Stop(Lapsed(), CancellationToken.None);
                 }
                 return stop;
-            }
-
-            internal bool AwaitRecorded(string requestId)
-            {
-                Stopwatch waited = Stopwatch.StartNew();
-                TransportStatus outcome;
-                while (waited.Elapsed < ScriptedTransport.Watchdog)
-                {
-                    if (Requests.TryReadWrite(requestId, out outcome)) return outcome == TransportStatus.Done;
-                    Thread.Sleep(5);
-                }
-                return false;
             }
 
             internal List<Dispatched> Dispatched { get { lock (_gate) return new List<Dispatched>(_dispatched); } }

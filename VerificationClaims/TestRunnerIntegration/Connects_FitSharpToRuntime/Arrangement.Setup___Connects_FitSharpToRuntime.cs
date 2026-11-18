@@ -110,7 +110,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             _serving.Start();
             _servingStarted = true;
             Assert.True(_ready.Wait(Budget));
-            StartRuntimeAnswer started = Fixture.StartOwnedRuntime(new StartRuntimeRequest("script-d2", Budget, Bootstrap), CancellationToken.None);
+            StartRuntimeAnswer started = Fixture.StartOwnedRuntime(new StartRuntimeRequest(Budget, Bootstrap), CancellationToken.None);
             Assert.True(_serving.Join(Budget));
             if (_serveFailure != null) ExceptionDispatchInfo.Capture(_serveFailure).Throw();
             Assert.Equal(ServeAnswer.Serving, _served);

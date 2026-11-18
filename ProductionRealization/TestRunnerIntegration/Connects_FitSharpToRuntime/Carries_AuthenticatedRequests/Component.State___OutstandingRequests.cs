@@ -13,11 +13,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Invariant:    Each admission takes the next identity of its own, distinct from the peer's frame-ID string,
     //◆               which the peer may repeat, and meaningful only while that admission is the open one. An
     //◆               admission names at most one dispatched operation, by invocation or by binding.
-    //◆ BoundInference:
-    //◆   From:       The most recent recorded write.
-    //◆   Warrants:   One bounded diagnostic that a later refusal can replace. The runner witnesses a received
-    //◆               End terminal by naming it in AwaitRelease.
-    //◆   LeavesOpen: Whether that transport write delivered an answer.
     internal sealed class OutstandingRequests
     {
         private readonly object _gate = new object();
@@ -38,11 +33,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private QueuedReply _refusal;
         private long _refusalOrder;
         private long _order;
-        private bool _hasTaken;
-        private string _takenId;
-        private bool _hasWritten;
-        private string _writtenId;
-        private TransportStatus _writtenOutcome;
 
         //◆ Invariant:    A Busy refusal occupies the sole refusal position as OverBound with an empty payload and the
         //◆               supplied cut. An occupied refusal position yields Full.
@@ -206,8 +196,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     _refusal = null;
                 }
                 else return false;
-                _hasTaken = true;
-                _takenId = reply.Reply.RequestId;
                 return true;
             }
         }
@@ -220,27 +208,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             _openId = null;
             _dispatchedInvocationId = null;
             _dispatchedBinding = null;
-        }
-
-        internal void RecordWrite(string requestId, TransportStatus outcome)
-        {
-            lock (_gate)
-            {
-                if (!_hasTaken || !string.Equals(_takenId, requestId)) return;
-                _hasTaken = false;
-                _hasWritten = true;
-                _writtenId = requestId;
-                _writtenOutcome = outcome;
-            }
-        }
-
-        internal bool TryReadWrite(string requestId, out TransportStatus outcome)
-        {
-            lock (_gate)
-            {
-                outcome = _writtenOutcome;
-                return _hasWritten && string.Equals(_writtenId, requestId);
-            }
         }
 
         //◆ Invariant:    Closure reads the same latch under the state lock.

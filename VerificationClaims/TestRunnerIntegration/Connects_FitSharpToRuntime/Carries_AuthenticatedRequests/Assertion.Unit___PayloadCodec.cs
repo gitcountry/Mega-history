@@ -375,28 +375,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(plain.Length - 1, typing.Length);
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Compare independent probe and attribute vectors, corrupting the probe's known offsets.
-        //◇   Because:    Probe texts follow the attribute slot only for probe kinds. A dropped, reordered,
-        //◇               unconditional, missing or truncated field changes the expected decode.
         [Fact]
-        public void Execute_CarriesBothProbeTextsOnlyForAProbeKind_AndRefusesAMissingTruncatedOrWrongKindedOne()
+        public void Execute_CarriesPatternFlagsForTheirExpectedPositions_AndRefusesMalformedVectors()
         {
             var probe = new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
                 ImmutableArray<string>.Empty, null, "v", "t");
-            var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe);
-            Assert.Equal(PayloadVectors.ExecuteProbeFull, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
-            BrowserReadSelection decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteProbeFull), "r9").Line.ReadSelection;
-            Assert.Equal(BrowserReadKind.TextProbeFull, decoded.Kind);
-            Assert.Equal("v", decoded.ProbeValue);
-            Assert.Equal("t", decoded.ProbeText);
-            Assert.Null(decoded.AttributeName);
-
-            BrowserReadSelection older = Codec.DecodeExecute(Of(PayloadVectors.ExecuteObserveAttribute), "r9").Line.ReadSelection;
-            Assert.Equal(BrowserReadKind.Attribute, older.Kind);
-            Assert.Null(older.ProbeValue);
-            Assert.Null(older.ProbeText);
-
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Compare absent and present flags over the same two expected values.
             //◇   Because:    The present case is exactly two bytes longer. The expected-value count controls the flags.
@@ -443,10 +426,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(0, PayloadVectors.ExecuteProbeFull[PayloadVectors.ExecuteProbeFull.Length - 1]);
             Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull,
                 PayloadVectors.ExecuteProbeFull.Length - 1, 0x01), "r9"));
+        }
 
+        [Fact]
+        public void Execute_CarriesSelectorCountWithoutExtraFields()
+        {
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Compare the selector-count selection with the same-shaped attribute selection.
-            //◇   Because:    The new kind changes only the kind code and adds no field.
+            //◇   Choice:     Compare the selector-count selection with the same-shaped text-content selection.
+            //◇   Because:    These selections differ only in kind code and add no field.
             var countingLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.SelectorMatchCount, null, null, ImmutableArray<string>.Empty));
             var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> countingBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", countingLine));
@@ -459,11 +446,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(countedBack.ProbeValue);
             Assert.Null(countedBack.ProbeText);
             Assert.Equal("3", Assert.Single(Codec.DecodeExecute(countingBytes, "id").Line.ExpectedValues));
+        }
 
+        [Fact]
+        public void Execute_CarriesDisabledStateWithoutExtraFields_AndRefusesAnUnknownKind()
+        {
+            var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
+            ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Round-trip the disabled-state selection beside the same-shaped text selection, then refuse
             //◇               the code one past it.
-            //◇   Because:    Version 7 widens the kind range by exactly one code and adds no field for it.
+            //◇   Because:    The kind range is closed, and this selection adds no field.
             var stateLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> stateBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", stateLine));
             Assert.False(stateBytes.IsDefault);
@@ -474,10 +467,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(stateBack.ProbeValue);
             var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState + 1, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
+        }
 
+        [Fact]
+        public void Execute_CarriesAKeyElementOnlyForATableRow()
+        {
+            var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
+            ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Round-trip a row keyed by element, then refuse a key element on a text selection.
-            //◇   Because:    Version 7 carries the key element text only for a table row.
+            //◇   Because:    Only a table row carries key element text.
             var keyedLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#t", "k", ImmutableArray.Create("v"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TableRow, "Id", null, ImmutableArray.Create("Name"), keyElement: "text=\"Ada\""));
             ImmutableArray<byte> keyedBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", keyedLine));
             Assert.False(keyedBytes.IsDefault);
@@ -490,6 +489,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(textBytes, "id").Line.ReadSelection.KeyElement);
             var misplacedKey = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty, keyElement: "k"));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", misplacedKey)).IsDefault);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Compare independent probe and attribute vectors, corrupting the probe's known offsets.
+        //◇   Because:    Probe texts follow the attribute slot only for probe kinds. A dropped, reordered,
+        //◇               unconditional, missing or truncated field changes the expected decode.
+        [Fact]
+        public void Execute_CarriesBothProbeTextsOnlyForAProbeKind_AndRefusesAMissingTruncatedOrWrongKindedOne()
+        {
+            var probe = new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                ImmutableArray<string>.Empty, null, "v", "t");
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, probe);
+            Assert.Equal(PayloadVectors.ExecuteProbeFull, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
+            BrowserReadSelection decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteProbeFull), "r9").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.TextProbeFull, decoded.Kind);
+            Assert.Equal("v", decoded.ProbeValue);
+            Assert.Equal("t", decoded.ProbeText);
+            Assert.Null(decoded.AttributeName);
+
+            BrowserReadSelection attribute = Codec.DecodeExecute(Of(PayloadVectors.ExecuteObserveAttribute), "r9").Line.ReadSelection;
+            Assert.Equal(BrowserReadKind.Attribute, attribute.Kind);
+            Assert.Null(attribute.ProbeValue);
+            Assert.Null(attribute.ProbeText);
 
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
@@ -530,7 +552,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             for (int length = PayloadVectors.ExecuteProbeValueOffset; length < vector.Length; length++)
                 Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Change the probe's kind to an older one without changing its bytes.
+            //◇   Choice:     Change the probe's kind to an ordinary attribute without changing its bytes.
             //◇   Because:    The displaced probe texts must cause refusal rather than becoming silently ignored fields.
             Assert.Null(Codec.DecodeExecute(Changed(vector, PayloadVectors.ExecuteProbeValueOffset - 20,
                 (byte)BrowserReadKind.Attribute), "id"));

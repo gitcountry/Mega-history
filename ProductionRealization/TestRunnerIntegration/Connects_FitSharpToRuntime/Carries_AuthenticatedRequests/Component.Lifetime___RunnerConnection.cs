@@ -473,7 +473,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         TransportStatus written;
                         try { written = _transport.Write(ChannelEnvelope.EncodeReply(next.Reply), next.Cut, token).Status; }
                         catch (Exception) { written = TransportStatus.Disconnected; }
-                        _requests.RecordWrite(next.Reply.RequestId, written);
                         if (written == TransportStatus.Done || written == TransportStatus.Expired) continue;
                         Lose(ConnectionLossKind.WriteFailed, _time.GetTimestamp());
                         return;

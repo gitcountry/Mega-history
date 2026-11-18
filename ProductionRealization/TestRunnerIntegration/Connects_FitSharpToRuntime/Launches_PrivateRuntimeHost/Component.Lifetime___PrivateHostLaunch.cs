@@ -74,7 +74,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
             _time = time;
         }
 
-        public RuntimeLaunchAnswer Start(string scriptIdentity, LaunchBootstrap bootstrap, MonotonicCut cut, CancellationToken cancellation)
+        public RuntimeLaunchAnswer Start(LaunchBootstrap bootstrap, MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
             {

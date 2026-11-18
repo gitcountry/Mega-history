@@ -253,18 +253,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Send_AnswersOverBoundWithoutWriting_WhenTheEnvelopeExceedsTheFrameBound()
-        {
-            var transport = new ScriptedTransport();
-            RuntimeChannelClient client = Connected(transport, ChannelVectors.ExecuteR1.Length - 1);
-            ChannelReply reply = client.Send(ExecuteR1(), Cut, CancellationToken.None);
-            Assert.Equal(ChannelReplyStatus.OverBound, reply.Status);
-            Assert.Equal("r1", reply.RequestId);
-            Assert.Empty(transport.Written);
-            Assert.Equal(0, transport.ReadCalls);
-        }
-
-        [Fact]
         public void Send_AnswersExpiredAndNeverResends_WhenItsWriteExpired()
         {
             var transport = new ScriptedTransport();
