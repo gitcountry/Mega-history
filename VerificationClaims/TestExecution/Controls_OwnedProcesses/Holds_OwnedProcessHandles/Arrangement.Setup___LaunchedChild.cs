@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal const string GrandchildFolder = "grandchild";
         private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan Joined = TimeSpan.FromSeconds(10);
 
         internal static string Executable
         {
@@ -125,6 +126,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return "none 234";
         }
 
+        //◆ Duty:
+        //◆   Actor:      The tree worker
+        //◆   Do:         Keep the process it started through its own course, release that child after its own release
+        //◆               arrives, then establish the child's own exit within Joined and require the worker code. A
+        //◆               child whose end it did not establish, or that ended with another code, answers
+        //◆               UnjoinedChildExitCode: this worker never reports its own 29 for a descendant still running.
         private static int TreeWorker(string root)
         {
             string staged = Path.Combine(root, FirstJobFile + ".tmp");
@@ -132,12 +139,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             File.Move(staged, Path.Combine(root, FirstJobFile));
             string grandchild = GrandchildOf(root);
             Directory.CreateDirectory(grandchild);
-            using (Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
+            using (Process child = Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
             {
+                int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
+                ReleaseGrandchild(root);
+                if (!child.WaitForExit((int)Joined.TotalMilliseconds) || child.ExitCode != WorkerExitCode) return UnjoinedChildExitCode;
+                return code;
             }
-            int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
-            ReleaseGrandchild(root);
-            return code;
         }
 
         //◆ Duty:

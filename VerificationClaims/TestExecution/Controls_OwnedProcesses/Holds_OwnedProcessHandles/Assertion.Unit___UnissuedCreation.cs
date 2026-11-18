@@ -543,18 +543,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             _watched.Remove(watched);
         }
 
-        //◆ Precondition: Only a handle that can actually answer is kept, so cleanup never skips an unobservable one as
-        //◆               if it were clean: an invalid handle is disposed and refused here, with its pid, instead of
-        //◆               being stored and then silently passed over.
+        //◆ Duty:
+        //◆   Actor:      This fixture
+        //◆   Do:         Take every acquired watch into this list before judging it, a refused acquisition included.
+        //◆               A watch that cannot answer leaves that process's exit unknown, which this fixture still
+        //◆               owes: its cleanup then reports it and the trees keep their release files. A refused
+        //◆               acquisition is never read as that process being absent.
         private SafeWaitHandle Watch(int pid)
         {
             SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);
-            if (watched.IsInvalid)
-            {
-                watched.Dispose();
-                throw new InvalidOperationException("pid " + pid + " could not be watched, so its exit cannot be established");
-            }
             _watched.Add(watched);
+            Assert.False(watched.IsInvalid, "pid " + pid + " could not be watched");
             return watched;
         }
 
