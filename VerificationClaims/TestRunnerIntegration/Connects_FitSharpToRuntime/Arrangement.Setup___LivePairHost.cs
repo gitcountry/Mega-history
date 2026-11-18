@@ -255,7 +255,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 catch (Exception failure) { failures.Add("Evidence reader close threw: " + failure.Message); }
             }
             bool retired = false;
-            try { retired = Served.Retire(new RunRetireRequest(Cut()), CancellationToken.None).Status == RunRetireStatus.Retired; }
+            try
+            {
+                var request = new RunRetireRequest(Cut());
+                while (true)
+                {
+                    RunRetireAnswer answer = Served.Retire(request, CancellationToken.None);
+                    if (answer.Status == RunRetireStatus.Retired) { retired = true; break; }
+                    if (!Served.ReleaseObserved || !ReferenceEquals(_time, TimeProvider.System)
+                        || answer.Status != RunRetireStatus.Owed
+                        || request.Cut.Lapsed(_time.GetElapsedTime(request.Cut.EntryTimestamp)))
+                    {
+                        failures.Add("run retirement=" + answer.Status + "; releaseObserved=" + Served.ReleaseObserved);
+                        break;
+                    }
+                    Thread.Yield();
+                }
+            }
             catch (Exception failure) { failures.Add("run retire threw: " + failure.Message); }
             if (!retired) failures.Add("run retirement remains owed");
             if (retired && _readers.Count == 0 && _evidenceReaders.Count == 0)
@@ -305,6 +321,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly Action<BoundaryObservationRequest, ObservationAnswer> _observeBoundary;
         private EndAnswer _endAnswer;
         private ReleaseAnswer _lastReleaseAnswer;
+        private bool _releaseObserved;
 
         internal ObservedRunControl(IRunControl real,
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null)
@@ -318,6 +335,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<EndRequest> Ends { get; } = new List<EndRequest>();
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
         internal bool ObserveRelease { get; set; }
+        internal bool ReleaseObserved { get { lock (_gate) return _releaseObserved; } }
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record every authored line that reaches run control.
         //◇   Because:    Count dispatch even when completion is unestablished, including detection of replay.
@@ -349,6 +367,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         {
             lock (_gate) Ends.Add(request);
             EndAnswer answer = _real.End(request, cancellation);
+            if (answer != null && answer.Status == EndStatus.TerminalReported && answer.Terminal != null
+                && !answer.ReleaseOwed)
+                lock (_gate) _releaseObserved = true;
             if (ObserveRelease)
                 lock (_gate) _endAnswer = answer;
             return answer;
@@ -358,6 +379,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         {
             lock (_gate) Releases.Add(request);
             ReleaseAnswer answer = _real.AwaitRelease(request, cancellation);
+            if (answer != null && answer.Status == ReleaseStatus.Released)
+                lock (_gate) _releaseObserved = true;
             if (ObserveRelease)
                 lock (_gate) _lastReleaseAnswer = answer;
             return answer;

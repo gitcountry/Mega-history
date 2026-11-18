@@ -315,6 +315,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(TerminalOutcome.Succeeded, terminal.Outcome);
                     if (withhold)
                     {
+                        Exception primaryAssertion = null;
                         try
                         {
                             Assert.True(disclosure.Withheld.IsSet);
@@ -330,7 +331,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 blocked.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
                             Assert.Equal(0, held.Opens.OpenCalls);
                         }
-                        finally
+                        catch (Exception failure) { primaryAssertion = failure; }
+                        try
                         {
                             disclosure.HoldNextEnabledWrite(Budget);
                             disclosure.Enable();
@@ -342,15 +344,34 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 ReleaseAnswer firstRelease = opened.Served.AwaitRelease(request, CancellationToken.None);
                                 Assert.Equal(ReleaseStatus.Owed, firstRelease.Status);
                                 Assert.Empty(firstRelease.Blockers);
-                                Assert.Equal(ReleaseStatus.Released, firstRelease.Status);
+                                disclosure.ReleaseForwarding();
+                                while (firstRelease.Status == ReleaseStatus.Owed
+                                    && !request.Cut.Lapsed(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp)))
+                                {
+                                    Thread.Yield();
+                                    firstRelease = opened.Served.AwaitRelease(request, CancellationToken.None);
+                                }
+                                Assert.True(firstRelease.Status == ReleaseStatus.Released,
+                                    "enabled capture disclosure did not release: " + firstRelease.Status
+                                        + " [" + string.Join(",", firstRelease.Blockers) + "]");
                             }
                             finally { disclosure.ReleaseForwarding(); }
                         }
-                        return;
+                        catch (Exception cleanup)
+                        {
+                            if (primaryAssertion != null)
+                                throw new AggregateException(primaryAssertion, cleanup);
+                            throw;
+                        }
+                        if (primaryAssertion != null) ExceptionDispatchInfo.Capture(primaryAssertion).Throw();
                     }
-
-                    Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
-                    Assert.False(disclosure.Withheld.IsSet);
+                    else
+                    {
+                        Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
+                        Assert.False(disclosure.Withheld.IsSet);
+                    }
+                    commands = opened.ReadCommandFacts(Opening);
+                    evidence = opened.ReadEvidenceFacts(Opening);
                     Assert.Single(evidence.Where(row => row.Gap?.Identity == disclosureId));
                     CaptureClosure closure = evidence.Single(row => row.Kind == EvidenceFactKind.CaptureClosed).CaptureClosed;
                     Assert.DoesNotContain(gapId, closure.GapIds);
@@ -358,6 +379,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     HandoffFact handoff = commands.Single(fact => fact.Kind == CommandFactKind.Handoff).Handoff;
                     Assert.Equal(terminal.Basis.FactId, handoff.Terminal.FactId);
                     Assert.Equal(closure.Identity, handoff.Capture.Identity);
+                    if (withhold) return;
 
                     LivePairHost admitted = Host(hosts, "capture-gap-successor");
                     ChannelPairing next = pairings.Create(runner, admitted.Served);
