@@ -3054,6 +3054,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 PendingCommandCommit retained = arranged.Standing.ReadPendingCommit();
                 Assert.NotNull(retained);
                 Assert.Equal(7L, retained.BoundarySequence);
+                Assert.Null(retained.Decision);
                 Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
                 LifecycleFact original = retained.Lifecycle;
                 TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
