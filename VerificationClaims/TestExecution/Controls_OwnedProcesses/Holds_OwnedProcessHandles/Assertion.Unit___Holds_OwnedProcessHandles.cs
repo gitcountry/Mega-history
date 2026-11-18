@@ -17,9 +17,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Scope:        NativeOwnedProcessesUnitTest owns register/intervene/retire/passive-release cases; Stop/OwnedPipes
-    //◆               remain owed. Outer test Jobs are watchdog containment, distinct from product-owned Jobs in
-    //◆               OwnedJob cases.
+    //◆ Scope:        NativeOwnedProcessesUnitTest covers registration and retirement. Outer test Jobs are watchdog
+    //◆               containment, distinct from product-owned Jobs in OwnedJob cases.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use the owned Job’s observed completion as the termination discriminator.
     //◇   Because:    Normal Job completion distinguishes product termination from forced cleanup naming a left-running
