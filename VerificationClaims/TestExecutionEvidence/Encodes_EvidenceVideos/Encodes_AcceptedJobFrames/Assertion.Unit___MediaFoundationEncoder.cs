@@ -3408,7 +3408,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var subject = new EncodingAttempt(port, null, null, slot, clock);
                     VideoVerificationRequest Request(MonotonicCut cut, string attempt) =>
                         new VideoVerificationRequest(job.Binding, job.Job, job.Windows, job.Specification, job.Capture,
-                            attempt, locator, cut);
+                            attempt, locator, cut, VideoRules.Mp4V2RuleId);
 
                     port.ExpireNextDecode();
                     Assert.Equal(VideoProcessingStatus.Expired,

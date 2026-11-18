@@ -260,7 +260,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, video.Missing);
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
                 Assert.Equal(EvidenceCompleteness.Complete, overall);
-                Assert.Equal("Requested footage incomplete (1 of 1 produced windows with recorded uncovered intervals).",
+                Assert.Equal("Requested footage incomplete (1 of 1 produced windows with recorded uncovered intervals). "
+                    + "Requested interval example: no borrowable frame covers the lead-in",
                     video.Reason);
             });
         }

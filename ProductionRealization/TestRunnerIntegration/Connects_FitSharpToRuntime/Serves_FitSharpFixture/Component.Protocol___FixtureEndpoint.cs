@@ -69,7 +69,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (_startAttempted) return new StartRuntimeAnswer(StartRuntimeStatus.Failed, _host);
             _startAttempted = true;
             MonotonicCut cut = Stamp(request.Budget);
-            RuntimeLaunchAnswer launched = _launch.Start(request.ScriptIdentity, request.Bootstrap, cut, cancellation);
+            RuntimeLaunchAnswer launched = _launch.Start(request.Bootstrap, cut, cancellation);
             if (launched == null || launched.Status != RuntimeLaunchStatus.Started || launched.Binding == null || launched.Host == null || launched.Runner == null)
             {
                 ProcessRef known = launched == null ? null : launched.Host;

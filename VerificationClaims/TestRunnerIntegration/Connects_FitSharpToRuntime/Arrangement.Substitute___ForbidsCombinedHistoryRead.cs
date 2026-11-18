@@ -1,4 +1,5 @@
-//◆ Scope: Fails only the combined history read with a Commands-only fault and forwards every other Record read.
+//◆ Scope: Refuses an unexpected combined history read while forwarding named Record reads and cursors.
+using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -10,21 +11,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
     //◆   Covers:     The lifecycle's reader. Named activation and command probes, release reads and cursors stay
     //◆               real.
     //◆   Excludes:   The Record writer, settlement's reader and the case's own reads.
-    internal sealed class CommandsHistoryReadFault : IRecordRead
+    internal sealed class ForbidsCombinedHistoryRead : IRecordRead
     {
         private readonly IRecordRead _record;
         private int _sourceReads;
 
-        internal CommandsHistoryReadFault(IRecordRead record) { _record = record; }
+        internal ForbidsCombinedHistoryRead(IRecordRead record) { _record = record; }
 
         internal int SourceReads { get { return Volatile.Read(ref _sourceReads); } }
 
-        //◆ Invariant:    Answer as the real combined read does when its Commands walk fails: neither extent.
         public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut,
             CancellationToken cancellation)
         {
             Interlocked.Increment(ref _sourceReads);
-            return new SourceRead(RecordReadStatus.Unavailable, RecordFault.IoFailure, null, null, null, null);
+            throw new InvalidOperationException("the lifecycle unexpectedly requested combined Commands/Evidence history");
         }
 
         public string ExecutionFolderKey(string executionId) { return _record.ExecutionFolderKey(executionId); }

@@ -831,7 +831,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             Emit("{\"disposition\":"); JStr(value.Disposition.ToString());
             Emit(",\"unit\":"); JStr(unit);
-            Emit(",\"recordedValue\":"); Emit(value.Value.ToString("G17", CultureInfo.InvariantCulture) == null ? "null" : "\"" + FormatDouble(value.Value) + "\"");
+            Emit(",\"recordedValue\":"); Emit("\"" + FormatDouble(value.Value) + "\"");
             Emit("}");
         }
         private static string FormatDouble(double value)

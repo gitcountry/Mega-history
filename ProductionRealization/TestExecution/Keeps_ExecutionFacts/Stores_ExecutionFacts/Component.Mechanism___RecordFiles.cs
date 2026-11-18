@@ -174,6 +174,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             private readonly bool _writable;
             private readonly bool _repairable;
             //◆ Invariant:    A submitted operation remains active until it returns. Close while active stays Owed.
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Let this be a gauge the operations set and clear, not a claim they must win.
+            //◇   Because:    IRecordFile declares that its caller serializes reads, appends, flushes, truncation and
+            //◇               close, and the owning course honours that: it takes both stream slots before draining,
+            //◇               and its owed set only ever holds handles it has already stopped using. A claim here
+            //◇               would not make a Close that raced an in-flight native call safe anyway, because
+            //◇               disposing the stream under that call raises ObjectDisposedException, which this
+            //◇               component's IOException guards do not catch.
             private int _acting;
             private bool _retired;
             //◆ BoundInference:
@@ -211,6 +219,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         if (got == 0) break;
                         at += got;
                     }
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Hand back the read buffer itself when the read filled it.
+                    //◇   Because:    want is already clamped to the remaining extent, so a healthy read returns
+                    //◇               exactly that many bytes and the trimming copy was the whole buffer again, on
+                    //◇               two reads per frame of every scan, replay and page. A short read still gets
+                    //◇               its own exact array, because the buffer's tail would otherwise be reported as
+                    //◇               read bytes.
+                    if (at == want)
+                        return new FileReadAnswer(FileIoStanding.Completed, RecordFault.None, length,
+                            ImmutableArray.Create(bytes));
                     byte[] exact = new byte[at];
                     for (int i = 0; i < at; i++) exact[i] = bytes[i];
                     return new FileReadAnswer(FileIoStanding.Completed, RecordFault.None, length,

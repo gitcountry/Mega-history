@@ -6,7 +6,6 @@
     <ProjectReference Include="..\Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
-    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="..\..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
   </ItemGroup>

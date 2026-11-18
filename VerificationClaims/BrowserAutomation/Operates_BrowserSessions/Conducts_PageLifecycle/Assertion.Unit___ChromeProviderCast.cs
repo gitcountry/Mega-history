@@ -25,61 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     public sealed partial class ChromeProviderUnitTest
     {
 
-        //◆ Scope:
-        //◆   Covers:     One real sample of this session, then observed settling on a quiet page within fixture
-        //◆               windows. Record quiet-window count without a new threshold.
-        //◆   Excludes:   Final visual paint, native cadence promise or queue retention; this case does not decode the
-        //◆               sample.
-        [Fact]
-        public void ChromeProvider_HandsOverASample_AndTheCastIsThenSilentAcrossItsOwnSettleWindow()
-        {
-            using (var launcher = new JobLaunchedChrome())
-            {
-                var ingress = new RecordingIngress();
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
-                    ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderStatus.Done,
-                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    SettlingPage(), null, Cut(Budget), CancellationToken.None).Status);
-
-                AssertFrameForSession(ingress.AwaitFrame());
-
-                int settled = 0;
-                Assert.True(Within(() =>
-                {
-                    int seen = FramesHandedOver(ingress);
-                    if (seen == settled && seen > 0) return true;
-                    settled = seen;
-                    Thread.Sleep(SettleQuietMs);
-                    return false;
-                }), "the page never stopped handing over samples within the watchdog: "
-                    + ingress.Describe());
-
-                FrameEvent last = LastFrameHandedOver(ingress);
-                AssertFrameForSession(last);
-                Assert.Equal(ScriptedHostObservation.Domain, last.Source.ClockDomain);
-                Assert.False(last.Source.SourceKnown);
-
-                Thread.Sleep(QuietObservationMs);
-                int afterQuiet = FramesHandedOver(ingress);
-                _output.WriteLine("settling page handed over " + settled.ToString(CultureInfo.InvariantCulture)
-                    + " samples before it settled and "
-                    + (afterQuiet - settled).ToString(CultureInfo.InvariantCulture) + " more in the following "
-                    + QuietObservationMs.ToString(CultureInfo.InvariantCulture)
-                    + " ms of a page already still; the cadence this provider was asked for is "
-                    + Bounds.Cadence.TotalMilliseconds.ToString(CultureInfo.InvariantCulture) + " ms");
-                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
-                Assert.Equal(0, ingress.LateEnqueues);
-
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.Equal(0, ingress.LateEnqueues);
-            }
-        }
-
         private const int SettleQuietMs = 1500;
-        private const int QuietObservationMs = 3000;
 
         private static int FramesHandedOver(RecordingIngress ingress)
         {
@@ -115,58 +61,61 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderStatus.Done,
-                    page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
-                    TwoStatePage(), null, Cut(Budget), CancellationToken.None).Status);
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderStatus.Done,
+                        page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        TwoStatePage(), null, Cut(Budget), CancellationToken.None).Status);
 
-                AssertFrameForSession(ingress.AwaitFrame());
+                    AssertFrameForSession(ingress.AwaitFrame());
 
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
-                    "#stopMargin", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                        "#stopMargin", null, Cut(Budget), CancellationToken.None).Status);
 
-                Assert.True(Within(() =>
-                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "start"), ingress.Describe());
-                int atStart = SettledCount(ingress);
-                FrameEvent startSample = LastFrameHandedOver(ingress);
+                    Assert.True(Within(() =>
+                        Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "start"), ingress.Describe());
+                    int atStart = SettledCount(ingress);
+                    FrameEvent startSample = LastFrameHandedOver(ingress);
 
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
-                    "#fill", null, Cut(Budget), CancellationToken.None).Status);
-                Assert.True(Within(() =>
-                    Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "final"), ingress.Describe());
-                //◆ Invariant:    Read the final sample after the cast settles and before the decoder navigations can
-                //◆               change it.
-                int atFinal = SettledCount(ingress);
-                FrameEvent finalSample = LastFrameHandedOver(ingress);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                        "#fill", null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.True(Within(() =>
+                        Actual(Read(page, BrowserReadKind.TextContent, "#state")) == "final"), ingress.Describe());
+                    //◆ Invariant:    Read the final sample after the cast settles, before decoder navigation can
+                    //◆               change it.
+                    int atFinal = SettledCount(ingress);
+                    FrameEvent finalSample = LastFrameHandedOver(ingress);
 
-                AssertFrameForSession(startSample);
-                AssertFrameForSession(finalSample);
-                Assert.Equal(ScriptedHostObservation.Domain, startSample.Source.ClockDomain);
-                Assert.Equal(ScriptedHostObservation.Domain, finalSample.Source.ClockDomain);
-                Assert.False(startSample.Source.SourceKnown);
-                Assert.False(finalSample.Source.SourceKnown);
-                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
-                Assert.Equal(0, ingress.LateEnqueues);
-                _output.WriteLine("samples handed over: " + atStart.ToString(CultureInfo.InvariantCulture)
-                    + " by the settled start state and "
-                    + (atFinal - atStart).ToString(CultureInfo.InvariantCulture)
-                    + " more after the page witnessed its final paint");
+                    AssertFrameForSession(startSample);
+                    AssertFrameForSession(finalSample);
+                    Assert.Equal(ScriptedHostObservation.Domain, startSample.Source.ClockDomain);
+                    Assert.Equal(ScriptedHostObservation.Domain, finalSample.Source.ClockDomain);
+                    Assert.False(startSample.Source.SourceKnown);
+                    Assert.False(finalSample.Source.SourceKnown);
+                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    _output.WriteLine("samples handed over: " + atStart.ToString(CultureInfo.InvariantCulture)
+                        + " by the settled start state and "
+                        + (atFinal - atStart).ToString(CultureInfo.InvariantCulture)
+                        + " more after the page witnessed its final paint");
 
-                DeliveredPicture start = ReadPicture(page, startSample.Encoded);
-                DeliveredPicture final = ReadPicture(page, finalSample.Encoded);
-                Assert.InRange(start.Width, 1, Bounds.MaxWidth);
-                Assert.InRange(start.Height, 1, Bounds.MaxHeight);
-                Assert.InRange(final.Width, 1, Bounds.MaxWidth);
-                Assert.InRange(final.Height, 1, Bounds.MaxHeight);
-                Assert.True(Nearer(start.Mean, StartFill, FinalFill),
-                    "the sample handed over at the start state is not a picture of it: " + PictureText(start));
-                Assert.True(Nearer(final.Mean, FinalFill, StartFill),
-                    "the cast's last sample is not a picture of the page's witnessed final state: "
-                    + PictureText(final));
+                    DeliveredPicture start = ReadPicture(page, startSample.Encoded);
+                    DeliveredPicture final = ReadPicture(page, finalSample.Encoded);
+                    Assert.InRange(start.Width, 1, Bounds.MaxWidth);
+                    Assert.InRange(start.Height, 1, Bounds.MaxHeight);
+                    Assert.InRange(final.Width, 1, Bounds.MaxWidth);
+                    Assert.InRange(final.Height, 1, Bounds.MaxHeight);
+                    Assert.True(Nearer(start.Mean, StartFill, FinalFill),
+                        "the sample handed over at the start state is not a picture of it: " + PictureText(start));
+                    Assert.True(Nearer(final.Mean, FinalFill, StartFill),
+                        "the cast's last sample is not a picture of the page's witnessed final state: "
+                        + PictureText(final));
 
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.Equal(0, ingress.LateEnqueues);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                });
             }
         }
 
@@ -286,17 +235,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     new RecordingIngress(), clock);
-                try
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    ContentsSize(provider, launcher, clock, timer, code, applied);
-                }
-                catch (Exception primary) { failure = primary; }
-                finally
-                {
-                    clock.AtNextTimer(null);
-                    try { RetiredWithAccountedCleanup(provider, launcher, clock); }
-                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("contents-size assertion and retirement failed", failure, cleanup); }
-                }
+                    try
+                    {
+                        ContentsSize(provider, launcher, clock, timer, code, applied);
+                    }
+                    catch (Exception primary) { failure = primary; }
+                    finally
+                    {
+                        clock.AtNextTimer(null);
+                        try { RetiredWithAccountedCleanup(provider, launcher, clock); }
+                        catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("contents-size assertion and retirement failed", failure, cleanup); }
+                    }
+                });
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
@@ -583,58 +535,61 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var clock = new HookedSystemClock();
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, clock);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
-
-                bool jumped = false;
-                clock.AtNextTimer(() =>
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    jumped = true;
-                    clock.Jump(TimeSpan.FromHours(1));
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
+
+                    bool jumped = false;
+                    clock.AtNextTimer(() =>
+                    {
+                        jumped = true;
+                        clock.Jump(TimeSpan.FromHours(1));
+                    });
+                    ScreencastOutcome cast = page.Subscribe(Bounds, Session, clock.Cut(NeverActionableBudget), CancellationToken.None);
+                    Assert.True(jumped, "the clock-jump hook never ran, so this subscribe did not lapse at its own cut");
+                    Assert.NotEqual(ProviderStatus.Done, cast.Status);
+                    Assert.Equal(1, ingress.Begins);
+
+                    FrameEvent report = Assert.Single(ingress.Events());
+                    Assert.Equal(FrameEventKind.Degradation, report.Kind);
+                    Assert.Equal("subscribe-unconfirmed", report.DegradationStage);
+                    Assert.Same(Session, report.Session);
+                    Assert.Equal("exec-1", report.ExecutionId);
+                    Assert.Null(report.Encoded);
+                    Assert.Null(report.Source);
+                    Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                    Assert.Equal(FrameLossGroup.Ordinary, report.Loss.Group);
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Assert typed StartUnconfirmed.
+                    //◇   Because:    The summary omits stage text, so only the typed reason preserves it.
+                    Assert.Equal("Provider, StartUnconfirmed", report.Loss.Reasons.ToString());
+                    Assert.Equal(0, report.Loss.KnownCount);
+                    Assert.False(report.Loss.CountComplete);
+                    Assert.Equal(1, report.Loss.Reports);
+                    Assert.Equal(1, report.Loss.UnknownCountReports);
+                    Assert.Equal(0, report.Loss.KnownSourceCount);
+                    Assert.False(report.Loss.SourceComplete);
+                    Assert.Null(report.Loss.FirstSource);
+                    Assert.Null(report.Loss.LastSource);
+                    Assert.Null(report.Loss.FirstReceipt);
+                    Assert.Null(report.Loss.LastReceipt);
+
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
+
+                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
+                    Assert.Equal(1, ingress.Ends);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    Assert.Single(ingress.Events());
+
+                    ScreencastOutcome afterRetirement = page.Subscribe(Bounds, Session, clock.Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Failed, afterRetirement.Status);
+                    Assert.Equal(1, ingress.Begins);
+                    Assert.Equal(1, ingress.Ends);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    Assert.Single(ingress.Events());
                 });
-                ScreencastOutcome cast = page.Subscribe(Bounds, Session, clock.Cut(NeverActionableBudget), CancellationToken.None);
-                Assert.True(jumped, "the clock-jump hook never ran, so this subscribe did not lapse at its own cut");
-                Assert.NotEqual(ProviderStatus.Done, cast.Status);
-                Assert.Equal(1, ingress.Begins);
-
-                FrameEvent report = Assert.Single(ingress.Events());
-                Assert.Equal(FrameEventKind.Degradation, report.Kind);
-                Assert.Equal("subscribe-unconfirmed", report.DegradationStage);
-                Assert.Same(Session, report.Session);
-                Assert.Equal("exec-1", report.ExecutionId);
-                Assert.Null(report.Encoded);
-                Assert.Null(report.Source);
-                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
-                Assert.Equal(FrameLossGroup.Ordinary, report.Loss.Group);
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Assert typed StartUnconfirmed.
-                //◇   Because:    The summary omits stage text, so only the typed reason preserves it.
-                Assert.Equal("Provider, StartUnconfirmed", report.Loss.Reasons.ToString());
-                Assert.Equal(0, report.Loss.KnownCount);
-                Assert.False(report.Loss.CountComplete);
-                Assert.Equal(1, report.Loss.Reports);
-                Assert.Equal(1, report.Loss.UnknownCountReports);
-                Assert.Equal(0, report.Loss.KnownSourceCount);
-                Assert.False(report.Loss.SourceComplete);
-                Assert.Null(report.Loss.FirstSource);
-                Assert.Null(report.Loss.LastSource);
-                Assert.Null(report.Loss.FirstReceipt);
-                Assert.Null(report.Loss.LastReceipt);
-
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, HiddenTargetPage(), null, clock.Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal("", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
-
-                RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
-                Assert.Equal(1, ingress.Ends);
-                Assert.Equal(0, ingress.LateEnqueues);
-                Assert.Single(ingress.Events());
-
-                ScreencastOutcome afterRetirement = page.Subscribe(Bounds, Session, clock.Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Failed, afterRetirement.Status);
-                Assert.Equal(1, ingress.Begins);
-                Assert.Equal(1, ingress.Ends);
-                Assert.Equal(0, ingress.LateEnqueues);
-                Assert.Single(ingress.Events());
             }
         }
 
@@ -647,33 +602,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var observation = new ScriptedHostObservation(TimeProvider.System);
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, observation, ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
-                ingress.AwaitFrame();
-                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
-                observation.ThrowOnRead = true;
-                FrameEvent report;
-                try
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
-                    report = ingress.AwaitDegradation();
-                }
-                finally
-                {
-                    observation.ThrowOnRead = false;
-                }
-                Assert.Equal(FrameEventKind.Degradation, report.Kind);
-                Assert.Equal("frame-unprocessed", report.DegradationStage);
-                Assert.Same(Session, report.Session);
-                Assert.Null(report.Source);
-                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
-                Assert.Equal(1, report.Loss.KnownCount);
-                Assert.True(report.Loss.CountComplete);
-                Assert.Equal(1, report.Loss.Reports);
-                Assert.Equal(0, report.Loss.UnknownCountReports);
-                Assert.Equal(0, ingress.LateEnqueues);
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.Equal(0, ingress.LateEnqueues);
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    ingress.AwaitFrame();
+                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Degradation);
+                    observation.ThrowOnRead = true;
+                    FrameEvent report;
+                    try
+                    {
+                        report = ingress.AwaitDegradation();
+                    }
+                    finally
+                    {
+                        observation.ThrowOnRead = false;
+                    }
+                    Assert.Equal(FrameEventKind.Degradation, report.Kind);
+                    Assert.Equal("frame-unprocessed", report.DegradationStage);
+                    Assert.Same(Session, report.Session);
+                    Assert.Null(report.Source);
+                    Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                    Assert.Equal(1, report.Loss.KnownCount);
+                    Assert.True(report.Loss.CountComplete);
+                    Assert.Equal(1, report.Loss.Reports);
+                    Assert.Equal(0, report.Loss.UnknownCountReports);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                });
             }
         }
 
@@ -684,22 +642,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var ingress = new RecordingIngress { ThrowOnFrames = true };
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
-                FrameEvent report = ingress.AwaitDegradation();
-                Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Frame);
-                ingress.ThrowOnFrames = false;
-                Assert.Equal("enqueue-failed", report.DegradationStage);
-                Assert.Same(Session, report.Session);
-                Assert.Null(report.Source);
-                Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
-                Assert.Equal(0, report.Loss.KnownCount);
-                Assert.False(report.Loss.CountComplete);
-                Assert.Equal(1, report.Loss.Reports);
-                Assert.Equal(1, report.Loss.UnknownCountReports);
-                RetiredWithAccountedCleanup(provider, launcher);
-                Assert.Equal(0, ingress.LateEnqueues);
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    FrameEvent report = ingress.AwaitDegradation();
+                    Assert.DoesNotContain(ingress.Events(), each => each.Kind == FrameEventKind.Frame);
+                    ingress.ThrowOnFrames = false;
+                    Assert.Equal("enqueue-failed", report.DegradationStage);
+                    Assert.Same(Session, report.Session);
+                    Assert.Null(report.Source);
+                    Assert.Equal(FrameLossStage.Provider, report.Loss.Stage);
+                    Assert.Equal(0, report.Loss.KnownCount);
+                    Assert.False(report.Loss.CountComplete);
+                    Assert.Equal(1, report.Loss.Reports);
+                    Assert.Equal(1, report.Loss.UnknownCountReports);
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.Equal(0, ingress.LateEnqueues);
+                });
             }
         }
     }

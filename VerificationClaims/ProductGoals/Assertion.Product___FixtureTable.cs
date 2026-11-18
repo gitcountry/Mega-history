@@ -59,6 +59,10 @@ namespace Mega.Tests.ProductGoals
                 new[] { new[] { "BeginExecution", "one-cell-short" }, SlimTableCarriage.EndRow() },
                 new[] { Begin("too-many").Concat(new[] { "120" }).ToArray(), SlimTableCarriage.EndRow() },
                 new[] { Spelled("no-duration", "BeginExecutionWithDuration"), SlimTableCarriage.EndRow() },
+                new[] { new[] { "BeginExecution", "old-attempt", "", "old-invocation", "old-run", "old-test",
+                    "", "", "" }, SlimTableCarriage.EndRow() },
+                new[] { new[] { "BeginExecutionWithDuration", "old-attempt", "", "old-invocation", "old-run",
+                    "old-test", "", "", "", "30" }, SlimTableCarriage.EndRow() },
                 new[] { Begin("wide-end"), new[] { "EndExecution", "" } },
             };
             string[] expected =
@@ -67,9 +71,11 @@ namespace Mega.Tests.ProductGoals
                 "row 0 is neither BeginExecution nor BeginExecutionWithDuration",
                 "row 1 is a second BeginExecution",
                 "row 1 is EndExecution but is not the last row",
-                "row 0 BeginExecution needs exactly 9 cells, not 2",
-                "row 0 BeginExecution needs exactly 9 cells, not 10",
-                "row 0 BeginExecutionWithDuration needs exactly 10 cells, not 9",
+                "row 0 BeginExecution needs exactly 5 cells, not 2",
+                "row 0 BeginExecution needs exactly 5 cells, not 6",
+                "row 0 BeginExecutionWithDuration needs exactly 6 cells, not 5",
+                "row 0 BeginExecution needs exactly 5 cells, not 9",
+                "row 0 BeginExecutionWithDuration needs exactly 6 cells, not 10",
                 "row 1 EndExecution needs exactly 1 cell, not 2",
             };
 
@@ -239,15 +245,18 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     Successive tables with distinct fixtures on one runner and no Dispose between them, plus a
-        //◆               reused fixture refused by the one-start rule.
-        //◆   Excludes:   Observing the short-lived first host's exit after its table call. A separate pinned watch owns
-        //◆               that observation.
+        //◆               reused fixture refused by the one-start rule. A prearmed watch confirms the first table's
+        //◆               exact recorded host exited with code zero.
         [Fact]
         public void FixtureTable_RetiresItsOwnFixtureAndLetsTheNextTableBegin_InOneRunnerProcess()
         {
             var runner = new StockRunnerCase();
 
-            var steps = new List<string> { StockRunnerCase.Step("make-as", "one") };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("watch-host-exit", SiblingPackageImage(runner.Deployment), "60000"),
+                StockRunnerCase.Step("make-as", "one"),
+            };
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("first")));
             steps.Add(StockRunnerCase.Step("call-as", "one", "ExecutionIdentity"));
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("again")));
@@ -285,35 +294,33 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain(SlimException, run.Answers[6], StringComparison.Ordinal);
             Assert.NotEqual(run.Answers[2], run.Answers[6]);
 
-            AssertTheRetiredHostWasObservedToExit(runner);
+            AssertTheRetiredHostWasObservedToExit(runner, run, run.Answers[2]);
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Start the pin observer before the sole table that both starts and retires a host.
-        //◇   Because:    Only one host can exist. Require a positive pin with creation time and exit 0 on that same
-        //◇               handle, instead of inferring exit from absence.
-        private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner)
+        //◇   Choice:     Bind the prearmed watch's pinned identity to the first table's public activation.
+        //◇   Because:    A later host exiting cannot establish that the first table's own host retired.
+        private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner, SlimRun run, string execution)
         {
-            string derived = SiblingPackageImage(runner.Deployment);
-            var steps = new List<string>
-            {
-                StockRunnerCase.Step("watch-host-exit", derived, "60000"),
-                StockRunnerCase.Step("make-as", "retired"),
-            };
-            steps.AddRange(SlimTableCarriage.Steps("retired", Lifecycle("retired")));
-            SlimRun run = runner.Run(steps.ToArray());
-            AssertSlimRan(run, 2);
-
-            string[][] ended = SlimTableCarriage.Rows(run.Answers[1]);
-            Assert.NotNull(ended);
-            Assert.Equal(Reported, SlimTableCarriage.Verdict(ended[3][0]));
-            Assert.Contains("Released", ended[3][0], StringComparison.Ordinal);
-
             string[] exit = Assert.Single(run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))).Split(' ');
             Assert.Equal("exited", ChildText.Decode(exit[4]));
             Assert.Equal("0", ChildText.Decode(exit[5]));
             Assert.True(long.Parse(ChildText.Decode(exit[1]), CultureInfo.InvariantCulture) > 0, run.Describe());
             Assert.True(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture) > 0, run.Describe());
+            CommandRun located = runner.Command(runner.CompleteEnvironment(), "--mega-review", "locate",
+                "--execution", execution, "--max-items", "2", "--format", "json");
+            Assert.True(located.Launch.NormalCompletion && located.Launch.ExitCode == 0, located.Describe());
+            using (JsonDocument document = JsonDocument.Parse(located.Output))
+            {
+                JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items")
+                    .EnumerateArray());
+                Assert.Equal(execution, item.GetProperty("binding").GetProperty("executionId").GetString());
+                JsonElement host = item.GetProperty("activation").GetProperty("host");
+                Assert.Equal(int.Parse(ChildText.Decode(exit[1]), CultureInfo.InvariantCulture),
+                    host.GetProperty("pid").GetInt32());
+                Assert.Equal(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture),
+                    host.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
+            }
         }
 
         private static string[][] Lifecycle(string label)
@@ -406,6 +413,7 @@ namespace Mega.Tests.ProductGoals
 
             var admitted = new List<JsonElement>();
             var continuations = new HashSet<string>(StringComparer.Ordinal);
+            string sourcePin = null;
             string after = null;
             int pages = 0;
             while (true)
@@ -422,11 +430,17 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("Found", answer.GetProperty("status").GetString());
                     Assert.Equal("None", answer.GetProperty("fault").GetString());
                     Assert.Equal("0", answer.GetProperty("unknownExcluded").GetString());
+                    string observedPin = BoundSourcePin(answer.GetProperty("source"), runner.DataRoot,
+                        execution, activation);
+                    if (sourcePin == null) sourcePin = observedPin;
+                    else Assert.Equal(sourcePin, observedPin);
                     foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                     {
                         JsonElement command = entry.GetProperty("command");
                         if (command.ValueKind != JsonValueKind.Object) continue;
                         if (command.GetProperty("stage").GetString() != "Admitted") continue;
+                        Assert.Equal(execution, command.GetProperty("admission").GetProperty("reference")
+                            .GetProperty("executionId").GetString());
                         admitted.Add(command.GetProperty("admission").GetProperty("meaning").Clone());
                     }
                     after = answer.GetProperty("after").GetString();
@@ -455,6 +469,28 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(JsonValueKind.Null, meaning.GetProperty("page").ValueKind);
                 Assert.Equal(JsonValueKind.Null, meaning.GetProperty("group").ValueKind);
             }
+        }
+
+        //◆ Scope:
+        //◆   Covers:     The pinned command/evidence prefixes and binding of one paged rows selection.
+        //◆   Excludes:   The operational-command tail, which may advance while these pages are read.
+        private static string BoundSourcePin(JsonElement source, string root, string execution, string activation)
+        {
+            var parts = new List<string>();
+            foreach (string stream in new[] { "commands", "evidence" })
+            {
+                JsonElement prefix = source.GetProperty(stream);
+                if (stream == "evidence" && prefix.ValueKind == JsonValueKind.Null)
+                { parts.Add("evidence:null"); continue; }
+                JsonElement binding = prefix.GetProperty("binding");
+                Assert.Equal(root, binding.GetProperty("root").GetProperty("identity").GetString());
+                Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+                Assert.Equal(activation, binding.GetProperty("activationId").GetString());
+                parts.Add(prefix.GetProperty("sourceId").GetString() + "/" + prefix.GetProperty("end").GetString()
+                    + "/" + prefix.GetProperty("lastSequence").GetString() + "/"
+                    + prefix.GetProperty("chainDigest").GetString());
+            }
+            return string.Join("|", parts) + "|" + source.GetProperty("final").GetBoolean();
         }
 
         private static string Message(string cell)

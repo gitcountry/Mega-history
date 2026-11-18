@@ -143,8 +143,8 @@ namespace Mega.Tests.ProductGoals
                     course.BeginHeldCourse(live, new[]
                     {
                         StockRunnerCase.Step("make-as", "original"),
-                        StockRunnerCase.Step("call-as", "original", "BeginExecution", OriginalAttempt, "",
-                            "lsc-invocation-1", "lsc-runner-1", "lsc-script-1", "", "", ""),
+                        StockRunnerCase.Step("call-as", "original", "BeginExecution", OriginalAttempt,
+                            "lsc-invocation-1", "lsc-runner-1", "lsc-script-1"),
                         StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", OriginalPage, "1", CourseGroup,
                             "SetOperationTimeout", "\t" + SessionBoundMs),
@@ -165,8 +165,8 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("call-as", "original", "EndExecution"),
                         StockRunnerCase.Step("call-as", "original", "Dispose"),
                         StockRunnerCase.Step("make-as", "successor"),
-                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", SuccessorAttempt, "",
-                            "lsc-invocation-2", "lsc-runner-2", "lsc-script-2", "", "", ""),
+                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", SuccessorAttempt,
+                            "lsc-invocation-2", "lsc-runner-2", "lsc-script-2"),
                         StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", SuccessorPage, "1",
                             CourseGroup, "SetOperationTimeout", "\t" + HeldSessionBoundMs),
@@ -187,8 +187,7 @@ namespace Mega.Tests.ProductGoals
                             + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
                     Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
 
-                    CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                        OriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                    CommandRun located = LocateAttempt(runnerCase, read, OriginalAttempt);
                     Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
                     Assert.Equal(0, located.Launch.ExitCode);
                     using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -327,8 +326,7 @@ namespace Mega.Tests.ProductGoals
 
                 AssertDurableNormalEnd(runnerCase, read, execution, activation, "Failed");
 
-                CommandRun successorLocated = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                    SuccessorAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                CommandRun successorLocated = LocateAttempt(runnerCase, read, SuccessorAttempt);
                 Assert.True(successorLocated.Launch.NormalCompletion && successorLocated.Launch.SingleProcess,
                     successorLocated.Describe());
                 Assert.Equal(0, successorLocated.Launch.ExitCode);
@@ -446,8 +444,8 @@ namespace Mega.Tests.ProductGoals
                     course.BeginDeniedDeleteCourse(live, new[]
                     {
                         StockRunnerCase.Step("make-as", "original"),
-                        StockRunnerCase.Step("call-as", "original", "BeginExecution", HeldOriginalAttempt, "",
-                            "hir-invocation-1", "hir-runner-1", "hir-script-1", "", "", ""),
+                        StockRunnerCase.Step("call-as", "original", "BeginExecution", HeldOriginalAttempt,
+                            "hir-invocation-1", "hir-runner-1", "hir-script-1"),
                         StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", HeldOriginalPage, "1",
                             CourseGroup, "SetOperationTimeout", "\t" + SessionBoundMs),
@@ -463,8 +461,8 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("call-as", "original", "EndExecution"),
                         StockRunnerCase.Step("call-as", "original", "Dispose"),
                         StockRunnerCase.Step("make-as", "successor"),
-                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", HeldSuccessorAttempt, "",
-                            "hir-invocation-2", "hir-runner-2", "hir-script-2", "", "", ""),
+                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", HeldSuccessorAttempt,
+                            "hir-invocation-2", "hir-runner-2", "hir-script-2"),
                         StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", HeldSuccessorPage, "1",
                             CourseGroup, "SetOperationTimeout", "\t" + HeldSessionBoundMs),
@@ -482,8 +480,7 @@ namespace Mega.Tests.ProductGoals
                             + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
                     Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
 
-                    CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                        HeldOriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                    CommandRun located = LocateAttempt(runnerCase, read, HeldOriginalAttempt);
                     Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
                     Assert.Equal(0, located.Launch.ExitCode);
                     using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -577,7 +574,7 @@ namespace Mega.Tests.ProductGoals
                 //◆   Covers:     One named shipping recovery of the exact binding, with natural end of its watched
                 //◆               cohort.
                 //◆   Excludes:   Using worker exit 0 or 1 as proof of settlement. Readiness, file absence and output
-                //◆               digest establish it.
+                //◆               unchanged recorded descriptor and physical bytes establish it.
                 string watchFolder = runnerCase.NewFile("held-input-recovery-watch");
                 Directory.CreateDirectory(watchFolder);
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(watchFolder, live, RecoveryWatchMs,
@@ -674,8 +671,7 @@ namespace Mega.Tests.ProductGoals
                     new[]
                     {
                         StockRunnerCase.Step("make-as", "original"),
-                        StockRunnerCase.Step("call-as", "original", "BeginExecutionWithDuration", ReleasedAttempt,
-                            "", "ucr-invocation-1", ReleasedRunner, "ucr-script-1", "", "", "",
+                        StockRunnerCase.Step("call-as", "original", "BeginExecutionWithDuration", ReleasedAttempt, "ucr-invocation-1", ReleasedRunner, "ucr-script-1",
                             ReleasedDurationSeconds),
                         StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ReleasedPage, "1",
@@ -696,8 +692,7 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, ReleasedHostExitBoundMs),
                         StockRunnerCase.Step("await-marker", marker, nonce, ReleaseMarkerBoundMs),
                         StockRunnerCase.Step("make-as", "successor"),
-                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", ReleasedSuccessorAttempt,
-                            "", "ucr-invocation-2", ReleasedRunner, "ucr-script-2", "", "", ""),
+                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", ReleasedSuccessorAttempt, "ucr-invocation-2", ReleasedRunner, "ucr-script-2"),
                         StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", ReleasedSuccessorPage,
                             "1", CourseGroup, "SetOperationTimeout", "\t" + SessionBoundMs),
@@ -822,16 +817,16 @@ namespace Mega.Tests.ProductGoals
                     new[]
                     {
                         StockRunnerCase.Step("make-as", "starter"),
-                        StockRunnerCase.Step("call-as", "starter", "BeginExecution", ConcludedStarterAttempt, "",
-                            "ccr-invocation-0", ConcludedRunner, "ccr-script-0", "", "", ""),
+                        StockRunnerCase.Step("call-as", "starter", "BeginExecution", ConcludedStarterAttempt,
+                            "ccr-invocation-0", ConcludedRunner, "ccr-script-0"),
                         StockRunnerCase.Step("call-as", "starter", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "starter", "ExecuteAuthoredRow", ConcludedStarterPage, "1",
                             CourseGroup, "SetOperationTimeout", "\t" + SessionBoundMs),
                         StockRunnerCase.Step("call-as", "starter", "EndExecution"),
                         StockRunnerCase.Step("call-as", "starter", "Dispose"),
                         StockRunnerCase.Step("make-as", "original"),
-                        StockRunnerCase.Step("call-as", "original", "BeginExecution", ConcludedAttempt, "",
-                            "ccr-invocation-1", ConcludedRunner, "ccr-script-1", "", "", ""),
+                        StockRunnerCase.Step("call-as", "original", "BeginExecution", ConcludedAttempt,
+                            "ccr-invocation-1", ConcludedRunner, "ccr-script-1"),
                         StockRunnerCase.Step("call-as", "original", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "original", "ExecuteAuthoredRow", ConcludedPage, "1",
                             CourseGroup, "SetOperationTimeout", "\t" + SessionBoundMs),
@@ -846,8 +841,7 @@ namespace Mega.Tests.ProductGoals
                         StockRunnerCase.Step("call-as", "original", "EndExecution"),
                         StockRunnerCase.Step("await-marker", marker, nonce, ReleaseMarkerBoundMs),
                         StockRunnerCase.Step("make-as", "successor"),
-                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", ConcludedSuccessorAttempt,
-                            "", "ccr-invocation-2", ConcludedRunner, "ccr-script-2", "", "", ""),
+                        StockRunnerCase.Step("call-as", "successor", "BeginExecution", ConcludedSuccessorAttempt, "ccr-invocation-2", ConcludedRunner, "ccr-script-2"),
                         StockRunnerCase.Step("call-as", "successor", "ExecutionIdentity"),
                         StockRunnerCase.Step("call-as", "successor", "ExecuteAuthoredRow", ConcludedSuccessorPage,
                             "1", CourseGroup, "SetOperationTimeout", "\t" + SessionBoundMs),
@@ -948,8 +942,7 @@ namespace Mega.Tests.ProductGoals
         private static void Located(StockRunnerCase runnerCase, Dictionary<string, string> read, string attempt,
             out string execution, out string activation)
         {
-            CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt", attempt,
-                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            CommandRun located = LocateAttempt(runnerCase, read, attempt);
             Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
             Assert.Equal(0, located.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -1154,8 +1147,7 @@ namespace Mega.Tests.ProductGoals
         private static void AssertOwedReadiness(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string held, string phase)
         {
-            CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                HeldOriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            CommandRun located = LocateAttempt(runnerCase, read, HeldOriginalAttempt);
             Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
             Assert.Equal(0, located.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -1275,6 +1267,12 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(outcome, repeated.GetProperty("outcome").GetString());
                 }
             }
+        }
+
+        private static CommandRun LocateAttempt(StockRunnerCase runner, Dictionary<string, string> read, string attempt)
+        {
+            return runner.Command(read, "--mega-review", "locate", "--attempt", attempt,
+                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
         }
 
         private static string RequiredContinuedFailureVideo(StockRunnerCase runnerCase, string admissionScope = null)

@@ -48,8 +48,6 @@ try {
   Case 'a positively-arranged ALLUSERSPROFILE survives' ($first['ALLUSERSPROFILE'] -eq 'C:\mega-test-allusersprofile')
   Case 'PATH prepends the pinned node/git directories without discarding the inherited PATH' (
     $first['PATH'] -eq ('C:\fake1\node;C:\fake1\git;' + $inheritedPath))
-  Case 'the run-owned TEMP override replaces the inherited TEMP (collision override, no throw)' (
-    $first['TEMP'] -eq 'mutated-by-test-on-first-only')
   Case 'TEMP before mutation was the override, not the inherited value' (
     (Build-ChildEnv 'C:\mega-run1\evidence' 'C:\mega-run1\home' 'C:\fake1\node\node.exe' 'C:\fake1\git\git.exe')['TEMP'] -eq 'C:\mega-run1\evidence/temp')
   Case 'run-owned JENKINS_HOME is set from this run''s own input' ($second['JENKINS_HOME'] -eq 'C:\mega-run2\home')

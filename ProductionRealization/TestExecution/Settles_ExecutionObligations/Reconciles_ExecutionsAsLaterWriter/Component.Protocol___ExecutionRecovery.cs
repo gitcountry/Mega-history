@@ -136,7 +136,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             //◇   Because:    An invocation label is the page author's and can be reused once the folder is gone, so the
             //◇               binding alone does not name one physical execution. A missing or different host opens the
             //◇               course like any other.
-            if (_custody.TryReadReleased(request.Binding, out ParticipantIdentity released, out _)
+            if (_custody.MarkerStandsUnheld(request.Binding, out ParticipantIdentity released, out _)
                 && Matched(released, request.ActivatedHost))
                 return Answer(ReconcileStatus.Settled, false, "this worker concluded this execution and gave its"
                     + " course back; its frame sweep stays owed until this worker retires");
@@ -198,7 +198,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     return Answer(Reported(opened.Status), true,
                         "this execution's record course did not open; its own standing is this answer's status");
                 _custody.AcceptOpen(binding, control, opened);
-                Rehosted(binding, opened);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Read the marker's host here and ignore the unheld standing.
+                //◇   Because:    This pass holds the course it has just opened, so no marker of this execution can
+                //◇               stand unheld. Honouring the standing would keep every re-held course's marker and
+                //◇               drop the foreign-host check this answer depends on.
+                KeptMarkerNamingTheOpenedHost(binding, opened);
             }
             //◆ Precondition: Use only the activation supplied by this course's accepted open. An open without one
             //◆               authorizes no fold.
@@ -212,9 +217,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Classified(binding, control, work, opened, cut, cancellation, tenure);
         }
 
-        private bool Rehosted(ExecutionBinding binding, RecordOpenAnswer opened)
+        //◆ Invariant:    A released course's marker is kept only while an accepted open names the host it was released
+        //◆               under. A marker naming another host is forgotten, so that execution is reconciled as an
+        //◆               ordinary course.
+        private bool KeptMarkerNamingTheOpenedHost(ExecutionBinding binding, RecordOpenAnswer opened)
         {
-            _custody.TryReadReleased(binding, out ParticipantIdentity released, out _);
+            _custody.MarkerStandsUnheld(binding, out ParticipantIdentity released, out _);
             if (released == null || Matched(released, opened.Activation?.Host)) return true;
             _custody.ForgetReleased(binding, false);
             return false;
@@ -1794,8 +1802,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             }
             if (why == null && held == null) return null;
             if (why == null && (!string.Equals(held.Representation, VideoRepresentation, StringComparison.Ordinal)
-                || (held.QualificationRule != VideoRules.Mp4V1RuleId
-                    && held.QualificationRule != VideoRules.Mp4V2RuleId)
+                || held.QualificationRule != VideoRules.Mp4V2RuleId
                 || string.IsNullOrEmpty(held.ArtifactId) || string.IsNullOrEmpty(held.RelativePath)
                 || string.IsNullOrEmpty(held.SourceDigest)
                 || held.Content == null || string.IsNullOrEmpty(held.Content.Sha256)))

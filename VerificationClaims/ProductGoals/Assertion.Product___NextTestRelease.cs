@@ -45,18 +45,18 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make-as", "a"),
-                StockRunnerCase.Step("call-as", "a", "BeginExecution", "ntr-attempt-1", "", "ntr-invocation-1",
-                    "ntr-runner-1", "ntr-script-1", "", "", ""),
+                StockRunnerCase.Step("call-as", "a", "BeginExecution", "ntr-attempt-1", "ntr-invocation-1",
+                    "ntr-runner-1", "ntr-script-1"),
                 StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
                 StockRunnerCase.Step("make-as", "b"),
-                StockRunnerCase.Step("call-as", "b", "BeginExecution", "ntr-attempt-2", "", "ntr-invocation-2",
-                    "ntr-runner-2", "ntr-script-2", "", "", ""),
+                StockRunnerCase.Step("call-as", "b", "BeginExecution", "ntr-attempt-2", "ntr-invocation-2",
+                    "ntr-runner-2", "ntr-script-2"),
                 StockRunnerCase.Step("call-as", "b", "Dispose"),
                 StockRunnerCase.Step("call-as", "a", "EndExecution"),
                 StockRunnerCase.Step("call-as", "a", "Dispose"),
                 StockRunnerCase.Step("make-as", "c"),
-                StockRunnerCase.Step("call-as", "c", "BeginExecution", "ntr-attempt-3", "", "ntr-invocation-3",
-                    "ntr-runner-3", "ntr-script-3", "", "", ""),
+                StockRunnerCase.Step("call-as", "c", "BeginExecution", "ntr-attempt-3", "ntr-invocation-3",
+                    "ntr-runner-3", "ntr-script-3"),
                 StockRunnerCase.Step("call-as", "c", "ExecutionIdentity"),
                 StockRunnerCase.Step("call-as", "c", "EndExecution"),
                 StockRunnerCase.Step("call-as", "c", "Dispose"));
@@ -117,8 +117,8 @@ namespace Mega.Tests.ProductGoals
                     //◇               host for a further 45-second wait.
                     //◇   Because:    The planned ordering leaves the launch still owed while the host lives and
                     //◇               separates loss from deadline. The 20-minute default would exceed this course.
-                    StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt, "",
-                        "ntl-invocation-1", Runner, RetiredTest, "", "", "", DurationSeconds),
+                    StockRunnerCase.Step("call-as", "a", "BeginExecutionWithDuration", RetiredAttempt,
+                        "ntl-invocation-1", Runner, RetiredTest, DurationSeconds),
                     StockRunnerCase.Step("call-as", "a", "ExecutionIdentity"),
                     //◇ CiteReliedOnFact:
                     //◇   Source:     The case's abandonment stimulus.
@@ -131,16 +131,16 @@ namespace Mega.Tests.ProductGoals
                     //◇               host.
                     StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, HostExitBoundMs),
                     StockRunnerCase.Step("make-as", "b"),
-                    StockRunnerCase.Step("call-as", "b", "BeginExecution", AdmittedAttempt, "", "ntl-invocation-2",
-                        Runner, AdmittedTest, "", "", ""),
+                    StockRunnerCase.Step("call-as", "b", "BeginExecution", AdmittedAttempt, "ntl-invocation-2",
+                        Runner, AdmittedTest),
                     StockRunnerCase.Step("call-as", "b", "ExecutionIdentity"),
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Kill the admitted test's own host before it ends.
                     //◇   Because:    The refusal control needs an extent with neither a terminal nor a handoff.
                     StockRunnerCase.Step("kill-host", runnerCase.RuntimeImage),
                     StockRunnerCase.Step("make-as", "c"),
-                    StockRunnerCase.Step("call-as", "c", "BeginExecution", RefusedAttempt, "", "ntl-invocation-3",
-                        Runner, RefusedTest, "", "", ""));
+                    StockRunnerCase.Step("call-as", "c", "BeginExecution", RefusedAttempt, "ntl-invocation-3",
+                        Runner, RefusedTest));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
@@ -322,8 +322,8 @@ namespace Mega.Tests.ProductGoals
                 //◇   Because:    The host armed its cut inside that interval, allowing an independent lower bound for
                 //◇               deadline expiry.
                 StockRunnerCase.Step("observe-clock", "activating"),
-                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "rl-attempt-1", "", "rl-invocation-1",
-                    "rl-runner-1", "rl-script-1", "", "", "", "20"),
+                StockRunnerCase.Step("call", "BeginExecutionWithDuration", "rl-attempt-1", "rl-invocation-1",
+                    "rl-runner-1", "rl-script-1", "20"),
                 StockRunnerCase.Step("observe-clock", "activated"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("observe"),

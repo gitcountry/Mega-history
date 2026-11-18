@@ -422,24 +422,37 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 : pendingCount > 0 ? CoverageStanding.Pending : CoverageStanding.Complete;
             return new CoverageItem(EvidenceSourceKind.FailureVideo, triggerClass, expected, present, missing,
                 pendingCount, unknownCount, obligation.Requirement, standing,
-                DescribeRequestedFootage(pool, facts.JobProgress, facts.Finalized));
+                DescribeRequestedFootage(pool, facts.JobProgress, facts.Finalized, facts.Gaps));
         }
 
         //◆ Invariant:    Count windows, since one completed video job can cover several windows. An omitted
         //◆               extent list leaves requested footage unestablished; an empty list records no shortage.
         private static string DescribeRequestedFootage(WindowCoverage[] windows, ImmutableArray<JobProgress> progress,
-            bool finalized)
+            bool finalized, ImmutableArray<GapFact> gaps)
         {
             int produced = 0, incomplete = 0, unknown = 0;
+            string firstReason = null, endingReason = null;
             foreach (WindowCoverage window in windows)
             {
                 if (window.SelectedFrames.GetValueOrDefault() <= 0
                     || WindowJobStanding(window, progress, finalized) != CoverageStanding.Complete) continue;
                 produced++;
                 if (window.Missing.IsDefault) unknown++;
-                else if (window.Missing.Length != 0) incomplete++;
+                else
+                {
+                    if (window.Missing.Length != 0) incomplete++;
+                    foreach (MissingExtent extent in window.Missing)
+                    {
+                        if (extent == null || string.IsNullOrEmpty(extent.Reason)) continue;
+                        if (firstReason == null) firstReason = extent.Reason;
+                        if (endingReason == null && extent.To != null && window.To != null
+                            && !string.IsNullOrEmpty(window.To.ClockDomain)
+                            && extent.To.ClockDomain == window.To.ClockDomain
+                            && extent.To.ReceiptTick == window.To.ReceiptTick)
+                            endingReason = extent.Reason;
+                    }
+                }
             }
-            if (incomplete == 0 && unknown == 0) return null;
             string total = produced.ToString(CultureInfo.InvariantCulture);
             string incompleteText = incomplete == 0 ? null : "Requested footage incomplete ("
                 + incomplete.ToString(CultureInfo.InvariantCulture) + " of " + total
@@ -447,8 +460,19 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             string unknownText = unknown == 0 ? null : "Requested footage unknown ("
                 + unknown.ToString(CultureInfo.InvariantCulture) + " of " + total
                 + " produced windows with no established extent list).";
-            return incompleteText == null ? unknownText
+            string description = incompleteText == null ? unknownText
                 : unknownText == null ? incompleteText : incompleteText + " " + unknownText;
+            string received = endingReason ?? firstReason;
+            if (received != null)
+                description = (description == null ? "" : description + " ") + "Requested interval example: " + received;
+            foreach (GapFact gap in gaps)
+            {
+                if (gap.Origin != EvidenceSourceKind.BrowserFrames || string.IsNullOrEmpty(gap.Reason)) continue;
+                foreach (WindowCoverage window in windows)
+                    if (FrameLossReach(gap, window.From, window.To) != CoverageStanding.Complete)
+                        return (description == null ? "" : description + " ") + "Recorded browser-frame gap: " + gap.Reason;
+            }
+            return description;
         }
 
         //◆ Invariant:    An established window needs a selected count and both bounds. SourceKnown says how a bound was
@@ -474,19 +498,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             CoverageStanding standing = CoverageStanding.Complete;
             foreach (GapFact gap in gaps)
             {
-                if (gap.Kind == GapKind.Withdrawn) continue;
-                CoverageStanding fromGap;
-                if (UnestablishedFrameLoss(gap)) fromGap = CoverageStanding.Unknown;
-                else if (gap.Origin != EvidenceSourceKind.BrowserFrames) continue;
-                //◆ BoundInference:
-                //◆   From:       An Unknown-kind loss extent.
-                //◆   Warrants:   This is its receipt bracket. Its source loss cannot be placed and remains relevant to
-                //◆               every frame consumer.
-                else if (gap.Kind == GapKind.Unknown) fromGap = CoverageStanding.Unknown;
-                else fromGap = PlacedAgainst(gap.Extent, from, to, false);
+                CoverageStanding fromGap = FrameLossReach(gap, from, to);
                 if (Severity(fromGap) > Severity(standing)) standing = fromGap;
             }
             return standing;
+        }
+
+        private static CoverageStanding FrameLossReach(GapFact gap, ObservationTime from, ObservationTime to)
+        {
+            if (gap.Kind == GapKind.Withdrawn) return CoverageStanding.Complete;
+            if (UnestablishedFrameLoss(gap)) return CoverageStanding.Unknown;
+            if (gap.Origin != EvidenceSourceKind.BrowserFrames) return CoverageStanding.Complete;
+            //◆ BoundInference:
+            //◆   From:       An Unknown-kind loss extent.
+            //◆   Warrants:   Its receipt bracket cannot place the source loss and remains relevant to every consumer.
+            if (gap.Kind == GapKind.Unknown) return CoverageStanding.Unknown;
+            return PlacedAgainst(gap.Extent, from, to, false);
         }
 
         //◆ Invariant:    Known loss uses observed envelope endpoints. An endpoint inside the member span establishes

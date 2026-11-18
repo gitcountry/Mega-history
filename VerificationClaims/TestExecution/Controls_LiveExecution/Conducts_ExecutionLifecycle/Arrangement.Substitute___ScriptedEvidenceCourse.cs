@@ -50,7 +50,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Submissions.Add(diagnostics);
             SubmittedCuts.Add(cut);
             Entered.Set();
-            Held.Wait();
+            if (!Held.Wait(TimeSpan.FromSeconds(10)))
+                throw new InvalidOperationException("the held diagnostics append was never released");
             if (Throws != null) throw Throws;
             FactWriteStatus status = _scripted.Count > 0 ? _scripted.Dequeue() : FactWriteStatus.Committed;
             //◆ Invariant:    An exact retry of an already stored batch answers Existing regardless of the remaining
@@ -91,7 +92,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             Gaps.Add(gap);
             Entered.Set();
-            Held.Wait();
+            if (!Held.Wait(TimeSpan.FromSeconds(10)))
+                throw new InvalidOperationException("the held gap append was never released");
             FactWriteStatus status = _scripted.Count > 0 ? _scripted.Dequeue() : FactWriteStatus.Committed;
             if (status == FactWriteStatus.Committed && gap != null && Stored.Contains(gap.Identity))
                 status = FactWriteStatus.Existing;

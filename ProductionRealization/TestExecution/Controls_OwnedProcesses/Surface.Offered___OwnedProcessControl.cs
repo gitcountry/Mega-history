@@ -36,14 +36,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         //◆               denied.
         RegisterResult Register(RegisterRequest request, CancellationToken cancellation);
 
-        //◆ InterveneOwnedProcess [REQ-014, REQ-021]
-        //◆ Duty:
-        //◆   Actor:      The owned-process box
-        //◆   Do:         Stop or kill only through the exact retained handle and report observed, failed or unknown.
-        //◆               Never reopen by PID or release the pin here. Retire or ReleaseExited still owes its release.
-        //◆               The current Stop request refuses Unsupported before native submission.
-        InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation);
-
         //◆ RetireOwnedProcesses [REQ-023, REQ-034]
         //◆ Duty:
         //◆   Actor:      The owned-process box

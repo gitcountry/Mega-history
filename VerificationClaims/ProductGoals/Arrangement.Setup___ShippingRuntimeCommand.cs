@@ -283,7 +283,9 @@ namespace Mega.Tests.ProductGoals
             FailureEvidenceRoot = evidence;
             Console.Error.WriteLine("shipping command failed evidence: " + evidence + "; original case: " + _root);
             File.WriteAllText(Path.Combine(evidence, "roots.txt"), _root + Environment.NewLine +
-                string.Join(Environment.NewLine, _publicationRoots));
+                string.Join(Environment.NewLine, _publicationRoots)
+                + (_ownStage == null ? "" : Environment.NewLine + _ownStage
+                    + Environment.NewLine + DerivedSettingsFile));
             CopyRoot(_root, Path.Combine(evidence, "case"));
             for (int index = 0; index < _publicationRoots.Count; index++)
                 CopyRoot(_publicationRoots[index], Path.Combine(evidence, "publication-" + index));

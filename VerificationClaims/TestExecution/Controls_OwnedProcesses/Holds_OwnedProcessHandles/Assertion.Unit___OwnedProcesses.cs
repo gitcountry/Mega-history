@@ -12,16 +12,19 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    public sealed class OwnedProcessesUnitTest
+    public sealed class OwnedProcessesUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+        public void Dispose() { _case.Dispose(); }
+
         [Fact]
         public void Construction_CallsNoPort()
         {
             var host = new ScriptedProcessHost();
             var clock = new ControlledClock();
 
-            new ComposedOwnedProcesses(host, clock);
-            new ComposedOwnedProcesses(host, clock, ControlledOwnedProcesses.Image);
+            _case.Compose(host, clock);
+            _case.Compose(host, clock, ControlledOwnedProcesses.Image);
 
             Assert.Empty(host.Calls);
             Assert.Equal(0, clock.ArmedTimers);
@@ -33,8 +36,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var host = new ScriptedProcessHost();
             var clock = new ControlledClock();
             var scope = new OwnedScope("exec-1", OwnedScopeKind.Execution);
-            var unused = new ComposedOwnedProcesses(host, clock);
-            var used = new ControlledOwnedProcesses();
+            var unused = _case.Compose(host, clock);
+            var used = _case.Controlled();
             Assert.Equal(LaunchStatus.Launched, used.LaunchNow().Status);
             int armedByTheLaunch = used.Clock.ArmedTimers;
 
@@ -57,7 +60,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_AnswersLaunched_WhenAdmittedWithinTheCut()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
             MonotonicCut requested = o.Cut();
@@ -78,7 +81,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReadMembers_ObservesSelfAtEachRead_AndListsMembersWithoutRetiringThem()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchNow();
 
             OwnedMembers first = o.Processes.ReadMembers(o.Scope);
@@ -98,7 +101,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReadMembers_SelfAbsent_WhenOwnStartTimeUnreadable_MembersStillListed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchNow();
             o.Host.OnObserveSelf = () => new NativeSelf(NativeSelfStatus.Unavailable, ScriptedProcessHost.SelfPid, default(DateTimeOffset), 5);
 
@@ -114,7 +117,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_AnswersExpired_WhenCreateReturnsAfterTheCut_WithTimerCallbacksHeld()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) =>
             {
@@ -141,7 +144,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_AnswersCancelled_WhenTheCallerCancelsDuringCreate()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 PinnedProcess created = o.Host.NewProcess();
@@ -166,7 +169,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_RetainsTheUnpublishedProcess_WhenCleanupObservesNoExit_ThenRetireSettlesItOnce()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) =>
             {
@@ -196,7 +199,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_ClosesHeldHandleOnce_WhenExitObserved()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
 
             RetireOwnedResult retired = o.Retire();
@@ -214,7 +217,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_KeepsAnUnexitedMemberOwed_AndNeverReleasesIt()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
 
@@ -229,7 +232,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_RefusesAClosedScope_BeforeCreate()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
 
             LaunchResult refused = o.LaunchNow();
@@ -243,7 +246,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_ReleasesALatePin_WithoutTerminatingIt()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnPin = (pid, cut, token) =>
             {
                 o.Lapse();
@@ -264,7 +267,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnotherStartTimeAtThePid_AnswersAlreadyExited_ReleasingThatProcessUntouched()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
 
             RegisterResult replaced = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), o.Cut()), CancellationToken.None);
 
@@ -286,7 +289,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnAbsentPid_AnswersAlreadyExited_WhileADeniedOrUnreadPinStaysUnavailable()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var answers = new Queue<NativePin>(new[]
             {
                 ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87),
@@ -321,13 +324,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AbsenceOrAnotherStartTimeFoundAsTheCutLapses_AnswersExpired()
         {
-            var absent = new ControlledOwnedProcesses();
+            var absent = _case.Controlled();
             absent.Host.OnPin = (pid, cut, token) =>
             {
                 absent.Lapse();
                 return ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87);
             };
-            var replaced = new ControlledOwnedProcesses();
+            var replaced = _case.Controlled();
             replaced.Host.OnRelease = process => replaced.Lapse();
 
             RegisterResult lateAbsence = absent.Processes.Register(absent.Register(77, ScriptedProcessHost.StartOf, absent.Cut()), CancellationToken.None);
@@ -343,7 +346,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnUnestablishedExpectedStartTime_IsRefusedInvalid_BeforeAnyPin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
 
             RegisterResult unestablished = o.Processes.Register(o.Register(77, default(DateTimeOffset), o.Cut()), CancellationToken.None);
             RegisterResult early = o.Processes.Register(o.Register(77, new DateTimeOffset(1600, 12, 31, 0, 0, 0, TimeSpan.Zero), o.Cut()), CancellationToken.None);
@@ -362,7 +365,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_APidNotAboveZero_IsRefusedInvalid_BeforeAnyPin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87);
 
             RegisterResult zero = o.Processes.Register(o.Register(0, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
@@ -378,7 +381,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AdmitsTheExactProcess_IntoItsScopeOnly()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             MonotonicCut requested = o.Cut();
             using (var token = new CancellationTokenSource())
             {
@@ -399,88 +402,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
-        public void Intervene_KillsTheExactMemberThroughItsRetainedHandle_AndKeepsItsPin()
-        {
-            var o = new ControlledOwnedProcesses();
-            PinnedProcess created = o.Host.NewProcess();
-            o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
-            PinnedProcess killed = null;
-            o.Host.OnTerminate = (process, cut, token) =>
-            {
-                killed = process;
-                return ScriptedProcessHost.Exited();
-            };
-            LaunchResult launched = o.LaunchNow();
-
-            InterveneResult observed = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None);
-
-            Assert.Equal(InterventionStatus.Observed, observed.Status);
-            Assert.Equal(Disposition.Observed, observed.ExitObserved.UtcDisposition);
-            Assert.Equal(ScriptedProcessHost.StartOf, observed.ExitObserved.UtcBefore);
-            Assert.Same(created, killed);
-            Assert.Empty(o.Host.Released);
-            Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
-            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
-            Assert.Same(created, o.Host.Released.Single());
-        }
-
-        [Fact]
-        public void Intervene_RefusesStopAsUnsupported_AndAForeignOrMalformedRequest_BeforeAnyNativeCall()
-        {
-            var o = new ControlledOwnedProcesses();
-            LaunchResult launched = o.LaunchNow();
-            var foreign = new ProcessRef(launched.Process.Pid, launched.Process.StartTime.AddTicks(1), o.Scope);
-
-            InterveneResult stop = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Stop, o.Cut()), CancellationToken.None);
-            InterveneResult other = o.Processes.Intervene(new InterveneRequest(foreign, InterventionKind.Kill, o.Cut()), CancellationToken.None);
-            InterveneResult malformed = o.Processes.Intervene(null, CancellationToken.None);
-
-            Assert.Equal(InterventionStatus.Refused, stop.Status);
-            Assert.Equal(OwnedRefusal.Unsupported, stop.Refusal);
-            Assert.Equal(InterventionStatus.Refused, other.Status);
-            Assert.Equal(OwnedRefusal.Foreign, other.Refusal);
-            Assert.Equal(InterventionStatus.Refused, malformed.Status);
-            Assert.Equal(OwnedRefusal.Invalid, malformed.Refusal);
-            Assert.Equal(0, o.Host.Count("Terminate"));
-            Assert.Equal(InterventionStatus.Observed, o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None).Status);
-        }
-
-        [Fact]
-        public void Intervene_ReportsFailedOrUnknown_DecidesElapsedFirstAfterTheKill_AndNeverReleases()
-        {
-            var o = new ControlledOwnedProcesses();
-            LaunchResult launched = o.LaunchNow();
-            Func<InterveneResult> intervene = () => o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None);
-
-            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.Outcome(NativeExitStatus.Failed);
-            Assert.Equal(InterventionStatus.Failed, intervene().Status);
-            o.Host.OnTerminate = (process, cut, token) => ScriptedProcessHost.StillRunning();
-            Assert.Equal(InterventionStatus.Unknown, intervene().Status);
-            o.Host.OnTerminate = (process, cut, token) =>
-            {
-                o.Lapse();
-                return ScriptedProcessHost.Exited();
-            };
-            InterveneResult lapsed = intervene();
-            Assert.Equal(InterventionStatus.Expired, lapsed.Status);
-            Assert.Equal(Disposition.Unavailable, lapsed.ExitObserved.UtcDisposition);
-            using (var withdrawal = new CancellationTokenSource())
-            {
-                o.Host.OnTerminate = (process, cut, token) =>
-                {
-                    withdrawal.Cancel();
-                    return ScriptedProcessHost.Exited();
-                };
-                Assert.Equal(InterventionStatus.Cancelled, o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), withdrawal.Token).Status);
-            }
-            Assert.Empty(o.Host.Released);
-            Assert.Equal(1, o.Processes.ReadMembers(o.Scope).Members.Length);
-        }
-
-        [Fact]
         public void Launch_RefusesMalformedOrUnsupportedRequests_BeforeCreate_WhileEachCorrectedTwinLaunches()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             ImmutableArray<EnvironmentEntry> empty = ImmutableArray<EnvironmentEntry>.Empty;
             Func<string, ImmutableArray<string>, ImmutableArray<EnvironmentEntry>, StdioInheritance, LaunchResult> launch = (path, arguments, environment, stdio) => o.Processes.Launch(new LaunchRequest(o.Scope, path, arguments, environment, stdio, ProcessContainment.None, o.Cut()), CancellationToken.None);
@@ -509,8 +433,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_AndLaunchIndependent_CarryTheCreationErrorOnlyWhenTheAnswerIsFailed()
         {
-            var o = new ControlledOwnedProcesses();
-            BoundedOwnedProcesses independent = new ComposedOwnedProcesses(o.Host, o.Clock, ControlledOwnedProcesses.Image).Processes;
+            var o = _case.Controlled();
+            BoundedOwnedProcesses independent = _case.Compose(o.Host, o.Clock, ControlledOwnedProcesses.Image).Processes;
             bool lapse = false;
             o.Host.OnCreate = (spec, cut, token) =>
             {

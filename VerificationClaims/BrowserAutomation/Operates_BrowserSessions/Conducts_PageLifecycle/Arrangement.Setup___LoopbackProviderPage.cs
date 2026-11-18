@@ -123,37 +123,52 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             if (_disposed) return;
             _disposed = true;
-            var failures = new List<string>();
+            var failures = new List<Exception>();
             ProviderCloseOutcome retired = null;
-            for (int pass = 0; pass < RetirePasses; pass++)
+            try
             {
-                retired = Provider.Retire(null, null, Cut(pass == 0 ? Budget : PassBudget), CancellationToken.None);
-                if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
-                if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
-                Thread.Sleep(100);
+                for (int pass = 0; pass < RetirePasses; pass++)
+                {
+                    retired = Provider.Retire(null, null, Cut(pass == 0 ? Budget : PassBudget), CancellationToken.None);
+                    if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                    if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                    Thread.Sleep(100);
+                }
+                if (retired == null || retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                    throw new InvalidOperationException("provider retirement answered " + (retired == null ? "nothing" : retired.Status + " with "
+                        + retired.CallbacksStillRunning + " callbacks") + " (" + Diagnosis() + ")");
             }
-            if (retired == null || retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
-                failures.Add("provider retirement answered " + (retired == null ? "nothing" : retired.Status + " with "
-                    + retired.CallbacksStillRunning + " callbacks") + " (" + Diagnosis() + ")");
-            RetireOwnedStatus job = _launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None)
-                .Status;
-            if (job != RetireOwnedStatus.Retired) failures.Add("Job retirement answered " + job);
-            DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
-            while (_launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-            if (_launcher.ActiveProcesses() != 0) failures.Add("Job members are still active");
+            catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                RetireOwnedStatus job = _launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status;
+                if (job != RetireOwnedStatus.Retired) throw new InvalidOperationException("Job retirement answered " + job);
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+                while (_launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+                if (_launcher.ActiveProcesses() != 0) throw new InvalidOperationException("Job members are still active");
+            }
+            catch (Exception failure) { failures.Add(failure); }
             if (failures.Count == 0)
             {
-                ImmutableArray<BrowserProfileCleanup> after = Provider.RemoveOwnedProfiles();
-                if (after.IsDefault) failures.Add("owned profile cleanup answered nothing");
-                else
+                try
+                {
+                    ImmutableArray<BrowserProfileCleanup> after = Provider.RemoveOwnedProfiles();
+                    if (after.IsDefault) throw new InvalidOperationException("owned profile cleanup answered nothing");
                     foreach (BrowserProfileCleanup leaf in after)
                         if (leaf == null || leaf.Status != BrowserProfileCleanupStatus.Removed
                             && leaf.Status != BrowserProfileCleanupStatus.AlreadyAbsent
                             && leaf.Status != BrowserProfileCleanupStatus.Retained)
-                            failures.Add("an owned profile leaf never settled");
+                            failures.Add(new InvalidOperationException("an owned profile leaf never settled"));
+                }
+                catch (Exception failure) { failures.Add(failure); }
             }
-            _launcher.Dispose();
-            if (failures.Count != 0) throw new InvalidOperationException(string.Join("; ", failures));
+            try { _launcher.Dispose(); }
+            catch (Exception failure) { failures.Add(failure); }
+            if (failures.Count != 0) throw new AggregateException("loopback provider cleanup failed", failures);
         }
 
         private string Diagnosis()

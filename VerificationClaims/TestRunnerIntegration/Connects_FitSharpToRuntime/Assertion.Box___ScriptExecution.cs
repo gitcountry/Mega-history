@@ -34,7 +34,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                 Assert.Equal(ScriptActivateStatus.Activated, pairing.Fixture.Activate(Activation("inv-neutral-box"), CancellationToken.None).Status);
                 pairing.Run.QueueLine(new LineAnswer(LineStatus.Neutral, "condition expired", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
-                ScriptRowAnswer neutral = pairing.Fixture.Execute(Row(1, "WaitCondition", "#hidden", "Neutral", "visible/v1"), CancellationToken.None);
+                ScriptRowAnswer neutral = pairing.Fixture.Execute(Row(1, "WaitCondition", "#hidden", "Neutral", "visible"), CancellationToken.None);
                 Assert.Equal(ScriptRowStatus.Neutral, neutral.Status);
                 Assert.False(neutral.Passed);
                 Assert.True(neutral.ContinueScript);

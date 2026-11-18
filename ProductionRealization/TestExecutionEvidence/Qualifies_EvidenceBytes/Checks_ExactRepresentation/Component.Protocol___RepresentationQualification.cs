@@ -56,23 +56,24 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆   Actor:      RepresentationQualification.
         //◆   Do:         Submit the bounded byte array to framing. If framing accepts and the original cut and
         //◆               cancellation permit, submit that same array once to native decode.
+        //◆ Invariant:    This is the one pre-decode validation boundary of an immutable candidate: the request shape
+        //◆               was judged before the read, and the read's exact binding and the framing answer are each
+        //◆               judged once here before any decode is submitted.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Share the one byte array with both ports.
-        //◇   Because:    Framing only borrows it. An unfinished decode can retain it while native work still acts.
+        //◇   Because:    Framing only borrows it, and the decoder takes its own copy of the bytes it keeps while
+        //◇               native work still acts.
         private QualificationResult Jpeg(CandidateRead read, QualificationRequest request, CancellationToken cancellation)
         {
-            QualificationResult shape = RequestShape.Check(request);
-            if (shape != null) return shape;
             QualificationResult unbound = ExactBinding.Check(read, request);
             if (unbound != null) return unbound;
             JpegFrameCheck framing = _jpeg.Inspect(read.Bytes, request.Bounds);
-            QualificationResult before = JpegFacts.BeforeDecode(read, request, framing);
-            if (before != null) return before;
+            if (framing.Refusal != QualificationRefusal.None) return QualificationAnswer.Refused(framing.Refusal);
             if (Ended(request.Cut, cancellation) != CutEnd.None)
                 return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
             ImageDecodeFacts decoded = _images.Decode(read.Bytes, request.Binding, request.Receipt, request.Cut,
                 cancellation);
-            return Carried(JpegFacts.Decide(read, decoded, request, framing), decoded == null ? null : decoded.Receipt);
+            return Carried(JpegFacts.Decide(decoded, request), decoded == null ? null : decoded.Receipt);
         }
 
         //◆ Duty:

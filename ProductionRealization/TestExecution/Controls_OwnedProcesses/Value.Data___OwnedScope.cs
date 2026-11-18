@@ -20,7 +20,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public OwnedScope Scope { get; }
     }
 
-    //◆ Invariant:    A closed scope refuses new admission with RetiredScope. Stop and OwnedPipes are Unsupported before
+    //◆ Invariant:    A closed scope refuses new admission with RetiredScope. OwnedPipes is Unsupported before
     //◆               submission. AcquisitionBusy and AcquisitionClosed both submit nothing, with the earlier busy
     //◆               acquisition still owned.
     public enum OwnedRefusal { None, Invalid, ForeignScope, InvalidImage, Foreign, RetiredScope, Unsupported, AcquisitionBusy, AcquisitionClosed }

@@ -16,7 +16,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadNext_DeliversEachAuthenticatedPrefixByteOnceAcrossManyCommandFacts()
         {
-            using (var arrangement = new RecordCourseArrangement("read-work"))
+            var arrangement = new RecordCourseArrangement("read-work");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -99,7 +100,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:
@@ -108,7 +109,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ReadNext_UsesLinearForwardFileWorkAcrossManyEvidenceWindows()
         {
-            using (var arrangement = new RecordCourseArrangement("evidence-read-work"))
+            var arrangement = new RecordCourseArrangement("evidence-read-work");
+            arrangement.Run(() =>
             {
                 var ports = new RecordFilePorts(arrangement.Clock);
                 arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
@@ -249,7 +251,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
                 Assert.Equal(RecordFault.None, retired.Fault);
-            }
+            });
         }
     }
 }

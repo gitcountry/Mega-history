@@ -11,8 +11,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    internal sealed class FrameBuffer : IFrameSink, IFrameProtection, IWindowFrames,
-        IFramePoolRetirement, ITemporaryFrameCleanup
+    internal sealed class FrameBuffer : IFrameSink, IFrameProtection, IWindowFrames, IFramePoolRetirement
     {
         private readonly ITemporaryFrames _files;
         private readonly FramePoolState _state;
@@ -333,20 +332,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return _state.ReadLosses();
         }
 
-        //◆ Precondition:
-        //◆   Requires:   Establish actual native retirement and supply exact promised membership before selective
-        //◆               cleanup.
-        //◆   By:         The caller.
-        public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
-            ImmutableArray<FrameReference> promised,
-            MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (!_state.NativeRetired)
-                return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.PrerequisiteMissing,
-                    "this pool's native frame custody has not ended");
-            return _files.RemoveUnpromised(activation, promised, cut, cancellation);
-        }
-
         //◆ Duty:
         //◆   Actor:      The pool.
         //◆   Do:         Reserve before allocation. Retry the exact owed removal first, then atomically select an
@@ -411,8 +396,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
             else if (last != null && last.ReceiptTick < window.To.ReceiptTick)
             {
+                //◆ BoundInference:
+                //◆   From:       The trailing extent's reason.
+                //◆   Warrants:   This window's own selection, under its extent and admission mark, holds no image
+                //◆               later than its last selected one for this span.
+                //◆   LeavesOpen: Whether a later image was received, admitted or remains on disk, and what an
+                //◆               overlapping window's selection contributes to the merged video over this span.
                 missing[count] = new MissingExtent(last, window.To,
-                    "no borrowable frame covers this window's end");
+                    "this window selected no later image for this span");
                 count++;
             }
             var exact = new MissingExtent[count];

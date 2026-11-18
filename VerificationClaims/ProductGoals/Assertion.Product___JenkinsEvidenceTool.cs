@@ -972,24 +972,285 @@ namespace Mega.Tests.ProductGoals
         }
 
 
+        //◆ Scope:        Preserve one raw series and failure anchors while independently growing both input dimensions.
+        [Fact]
+        public void Report_StoresResourcesOnceAndReopensItsOutputsWithAdditiveFailureAndSampleGrowth()
+        {
+            RunInOwnedWork(work =>
+            {
+                int[] failures = { 4, 40, 4, 40 };
+                int[] samples = { 8, 8, 80, 80 };
+                long[] sizes = new long[4];
+                long[] htmlSizes = new long[4];
+                string[] facts = new string[4];
+                for (int i = 0; i < facts.Length; i++)
+                {
+                    string tag = ((char)('a' + i)).ToString();
+                    facts[i] = ResourceReport(work, tag, failures[i], samples[i], false);
+                    using (JsonDocument admitted = ReadJsonDocument(facts[i]))
+                        Assert.NotEqual(JsonValueKind.Null, admitted.RootElement.GetProperty("occurrences")[0]
+                            .GetProperty("review").GetProperty("aroundFailures")[0].GetProperty("failureObservation").ValueKind);
+                    sizes[i] = new FileInfo(facts[i]).Length;
+                    string htmlPath = Path.Combine(Path.GetDirectoryName(facts[i]), "occurrences", "occ-growth", "index.html");
+                    htmlSizes[i] = new FileInfo(htmlPath).Length;
+                    Console.WriteLine("resource-growth F={0} S={1} canonical={2} html={3}",
+                        failures[i], samples[i], sizes[i], htmlSizes[i]);
+                    string html = System.Net.WebUtility.HtmlDecode(File.ReadAllText(htmlPath));
+                    Assert.Equal(samples[i], System.Text.RegularExpressions.Regex.Matches(html, "\"tickId\"\\s*:").Count);
+                    Assert.Equal(samples[i], System.Text.RegularExpressions.Regex.Matches(html, "\"relativeToFailure\"\\s*:").Count);
+                    Assert.Contains("first displayed failure in this export, recorded row sequence 0", html);
+                    foreach (string order in new[] { "Before", "After", "Unordered" })
+                        Assert.Contains("\"relativeToFailure\":\"" + order + "\"", html);
+                    using (JsonDocument canonical = ReadJsonDocument(facts[i]))
+                    {
+                        Assert.Equal(samples[i], CountResourceSamples(canonical.RootElement));
+                        Assert.Equal(2, canonical.RootElement.GetProperty("schemaVersion").GetInt32());
+                        JsonElement review = canonical.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                        Assert.Equal(failures[i], review.GetProperty("aroundFailures").GetArrayLength());
+                        Assert.False(review.GetProperty("resourceSeries")[0].TryGetProperty("answer", out _));
+                        foreach (JsonElement anchor in review.GetProperty("aroundFailures").EnumerateArray())
+                            Assert.False(anchor.TryGetProperty("samples", out _));
+                    }
+                    using (JsonDocument query = RunTool(work,
+                        "-Mode Query " + Arg("FactsFile", facts[i]) + " " + JsonAssetArgs(work), true))
+                    {
+                        JsonElement result = query.RootElement.GetProperty("result");
+                        Assert.Equal(2, result.GetProperty("schemaVersion").GetInt32());
+                        Assert.Equal(samples[i], CountResourceSamples(result));
+                        JsonElement page = result.GetProperty("matches")[0].GetProperty("review")
+                            .GetProperty("resourceSeries")[0].GetProperty("answer");
+                        JsonElement sample = page.GetProperty("samples")[0];
+                        Assert.Equal("Observed", sample.GetProperty("cpuPercent").GetProperty("disposition").GetString());
+                        Assert.Equal("NaN", sample.GetProperty("cpuPercent").GetProperty("recordedValue").GetString());
+                        Assert.Equal("Unavailable", page.GetProperty("samples")[1].GetProperty("memoryInUseBytes")
+                            .GetProperty("disposition").GetString());
+                        JsonElement own = sample.GetProperty("own")[0];
+                        Assert.Equal(4242, own.GetProperty("process").GetProperty("pid").GetInt32());
+                        Assert.Equal("2026-11-06T16:00:00.0000000+00:00",
+                            own.GetProperty("process").GetProperty("startTime").GetString());
+                        Assert.Equal("9223372036854775807", own.GetProperty("ioReadBytes").GetProperty("recordedValue").GetString());
+                        Assert.Equal("sample interval unavailable", page.GetProperty("gaps")[0].GetProperty("reason").GetString());
+                    }
+                }
+                Assert.True(sizes[1] > sizes[0]);
+                Assert.True(sizes[2] > sizes[0]);
+                Assert.Equal(sizes[1] - sizes[0], sizes[3] - sizes[2]);
+                Assert.Equal(htmlSizes[1] - htmlSizes[0], htmlSizes[3] - htmlSizes[2]);
+                string missingAnchor = ResourceReport(work, "z", 1, 8, true);
+                using (JsonDocument missing = ReadJsonDocument(missingAnchor))
+                {
+                    JsonElement anchor = missing.RootElement.GetProperty("occurrences")[0].GetProperty("review")
+                        .GetProperty("aroundFailures")[0];
+                    Assert.Equal(JsonValueKind.Null, anchor.GetProperty("failureObservation").ValueKind);
+                    Assert.Contains("failure-row-missing-or-ambiguous",
+                        anchor.GetProperty("limits").EnumerateArray().Select(value => value.GetString()));
+                }
+                string unordered = System.Net.WebUtility.HtmlDecode(File.ReadAllText(Path.Combine(
+                    Path.GetDirectoryName(missingAnchor), "occurrences", "occ-growth", "index.html")));
+                Assert.Contains("\"relativeToFailure\":\"Unordered\"", unordered);
+                Assert.DoesNotContain("\"relativeToFailure\":\"Before\"", unordered);
+                Assert.DoesNotContain("\"relativeToFailure\":\"After\"", unordered);
+                using (JsonDocument compared = RunTool(work, "-Mode Compare " + Arg("FactsFile", facts[3]) + " "
+                    + Arg("BaselineFactsFile", facts[0]) + " " + JsonAssetArgs(work), true))
+                {
+                    JsonElement result = compared.RootElement.GetProperty("result");
+                    Assert.Equal(2, result.GetProperty("schemaVersion").GetInt32());
+                    Assert.Equal(88, CountResourceSamples(result));
+                    Assert.Equal("1", result.GetProperty("groups")[0].GetProperty("priorResources")[0]
+                        .GetProperty("summary").GetProperty("cpuPercent").GetProperty("unsupportedObservedCount").GetString());
+                }
+                JsonObject old = JsonNode.Parse(File.ReadAllText(facts[0])).AsObject();
+                old["schemaVersion"] = 1;
+                string oldPath = Path.Combine(work, "old-facts.json");
+                WriteJson(oldPath, old);
+                ToolRun refused = RunToolRaw(work, "-Mode Query " + Arg("FactsFile", oldPath) + " " + JsonAssetArgs(work));
+                Assert.Equal(2, refused.ExitCode);
+                Assert.Contains("unsupported-archived-facts", refused.Stderr);
+            });
+        }
+
+        private static int CountResourceSamples(JsonElement value)
+        {
+            int count = 0;
+            if (value.ValueKind == JsonValueKind.Object)
+                foreach (JsonProperty property in value.EnumerateObject())
+                    count += property.Name == "tickId" ? 1 : CountResourceSamples(property.Value);
+            else if (value.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement member in value.EnumerateArray()) count += CountResourceSamples(member);
+            return count;
+        }
+
+        private static string ResourceReport(string work, string tag, int failureCount, int sampleCount, bool missingAnchor)
+        {
+            string folder = Path.Combine(work, tag);
+            Directory.CreateDirectory(folder);
+            JsonArray samples = new JsonArray();
+            for (int i = 0; i < sampleCount; i++)
+            {
+                JsonObject sample = RealShapedResourceSample("tick-" + i.ToString(CultureInfo.InvariantCulture));
+                sample["observed"]["sourceTick"] = (100L + i * 200L).ToString(CultureInfo.InvariantCulture);
+                sample["observed"]["precisionTicks"] = "1";
+                sample["observed"]["utcDisposition"] = "Absent";
+                if (i == 2) sample["observed"]["clockDomain"] = "DifferentDomain";
+                if (i == 0)
+                {
+                    sample["cpuPercent"]["recordedValue"] = "NaN";
+                    sample["own"] = new JsonArray(new JsonObject
+                    {
+                        ["process"] = new JsonObject { ["pid"] = 4242,
+                            ["startTime"] = "2026-11-06T16:00:00.0000000+00:00", ["role"] = "Self" },
+                        ["cpuPercentOfMachine"] = sample["cpuPercent"].DeepClone(),
+                        ["processorTime"] = sample["cpuBusyTime"].DeepClone(),
+                        ["privateBytes"] = sample["memoryInUseBytes"].DeepClone(),
+                        ["ioReadBytes"] = new JsonObject { ["disposition"] = "Observed", ["unit"] = "byte",
+                            ["recordedValue"] = "9223372036854775807" },
+                        ["ioWriteBytes"] = sample["freeDiskBytes"].DeepClone()
+                    });
+                }
+                if (i == 1)
+                {
+                    sample["memoryInUseBytes"]["disposition"] = "Unavailable";
+                    sample["memoryInUseBytes"]["recordedValue"] = "0";
+                }
+                samples.Add(sample);
+            }
+            JsonObject series = SeriesPageEnvelope("exec-growth", "act-growth", "A", null, "Found", "None", null,
+                null, samples);
+            JsonNode gapTime = samples[0]["observed"];
+            series["answer"]["gaps"] = new JsonArray(new JsonObject
+            {
+                ["identity"] = "gap-resource", ["source"] = "resource", ["origin"] = "ResourceSeries",
+                ["kind"] = "Missing", ["reason"] = "sample interval unavailable", ["command"] = null,
+                ["windowId"] = null, ["extent"] = new JsonObject { ["from"] = gapTime.DeepClone(),
+                    ["to"] = gapTime.DeepClone(), ["reason"] = "sample interval unavailable" },
+                ["obligation"] = new JsonObject { ["source"] = "ResourceSeries", ["requirement"] = "Required",
+                    ["triggerClass"] = null }, ["observed"] = gapTime.DeepClone()
+            });
+            JsonObject[] commands = new JsonObject[failureCount];
+            JsonArray failures = new JsonArray();
+            for (int i = 0; i < failureCount; i++)
+            {
+                string sequence = i.ToString(CultureInfo.InvariantCulture);
+                commands[i] = CommandPhase("exec-growth", "admission-" + sequence, sequence, "Completed",
+                    new JsonObject { ["kind"] = "Failed", ["observations"] = null });
+                JsonObject observed = (JsonObject)samples[0]["observed"].DeepClone();
+                observed["sourceTick"] = "200";
+                commands[i]["result"]["observations"] = new JsonObject
+                {
+                    ["providerCode"] = null, ["details"] = null, ["diagnostics"] = null,
+                    ["diagnosticsCollection"] = "NotCollected", ["polls"] = null, ["session"] = null,
+                    ["effectStarted"] = null, ["effectObserved"] = true, ["completionObserved"] = true,
+                    ["elapsedTicks"] = "1", ["observed"] = observed
+                };
+                commands[i]["observations"] = null;
+                commands[i]["admission"]["started"] = observed.DeepClone();
+                failures.Add(new JsonObject { ["code"] = "check", ["rowSequence"] = sequence,
+                    ["expected"] = "saved", ["actual"] = "missing" });
+            }
+            JsonObject occurrence = Occurrence("occ-growth", "Resource Growth Case", "profile-growth", "Failed",
+                "1", "exec-growth", "act-growth", new JsonArray(
+                    WriteExportAndRead(folder, "rows.json", CommandRowsEnvelope("exec-growth", "act-growth", commands)),
+                    WriteExportAndRead(folder, "series.json", series)));
+            occurrence["assertion"]["failures"] = failures;
+            if (missingAnchor) failures[0]["rowSequence"] = null;
+            string manifest = Path.Combine(folder, "manifest.json");
+            WriteJson(manifest, Manifest(FullContext("run-" + tag, "1", "job-growth"), occurrence));
+            string output = Path.Combine(folder, "output");
+            Directory.CreateDirectory(output);
+            RunReportExpectSuccess(manifest, output, folder);
+            return Path.Combine(output, "run", "run-" + tag, "facts.json");
+        }
+
+        //◆ Scope:        Admit reordered equal phases; refuse admission, issuance and result value mutations.
+        [Fact]
+        public void PublicCommandPhases_IgnoreObjectPropertyOrderButRefuseChangedAdmissionIssuanceOrResult()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject first = CommandPhase("exec-order", "admission-order", "1", "Completed",
+                    new JsonObject { ["kind"] = "Succeeded", ["observations"] = null });
+                first["admission"]["classification"] = "Neutral";
+                first["admission"]["started"] = null;
+                first["admission"]["revision"] = "1";
+                first["issuance"] = new JsonObject
+                {
+                    ["attemptId"] = "attempt-1", ["reason"] = "First",
+                    ["justification"] = null, ["issuedRevision"] = "1"
+                };
+                JsonObject reordered = (JsonObject)ReverseObjectProperties(first);
+                string manifest = PhaseManifest(work, "equal", (JsonObject)first.DeepClone(), reordered);
+                string equalOutput = Path.Combine(work, "out-equal");
+                Directory.CreateDirectory(equalOutput);
+                RunReportExpectSuccess(manifest, equalOutput, work);
+                using (JsonDocument result = ReadJsonDocument(Path.Combine(equalOutput, "run", "run-equal", "facts.json")))
+                {
+                    JsonElement row = Assert.Single(result.RootElement.GetProperty("occurrences")[0]
+                        .GetProperty("http").GetProperty("commands").EnumerateArray());
+                    JsonElement command = row.GetProperty("command");
+                    Assert.Equal("1", command.GetProperty("admission").GetProperty("revision").GetString());
+                    Assert.Equal("1", command.GetProperty("issuance").GetProperty("issuedRevision").GetString());
+                    Assert.Equal("Succeeded", command.GetProperty("result").GetProperty("kind").GetString());
+                    Assert.Equal(1, row.GetProperty("phases").EnumerateObject().Count());
+                    Assert.Equal(2, row.GetProperty("sources").GetArrayLength());
+                }
+                string[] mutations = { "admission", "issuance", "result" };
+                foreach (string mutation in mutations)
+                {
+                    JsonObject changed = (JsonObject)ReverseObjectProperties(first);
+                    if (mutation == "admission") changed["admission"]["revision"] = "2";
+                    else if (mutation == "issuance") changed["issuance"]["issuedRevision"] = "2";
+                    else changed["result"]["kind"] = "Failed";
+                    string conflicting = PhaseManifest(work, mutation, (JsonObject)first.DeepClone(), changed);
+                    string output = Path.Combine(work, "out-" + mutation);
+                    Directory.CreateDirectory(output);
+                    AssertReportRefused(conflicting, output, work, "conflicting-command-reference");
+                }
+            });
+        }
+
+        private static JsonNode ReverseObjectProperties(JsonNode value)
+        {
+            if (value == null) return null;
+            JsonObject original = value as JsonObject;
+            if (original != null)
+            {
+                JsonObject reversed = new JsonObject();
+                foreach (KeyValuePair<string, JsonNode> pair in original.Reverse())
+                    reversed.Add(pair.Key, ReverseObjectProperties(pair.Value));
+                return reversed;
+            }
+            JsonArray array = value as JsonArray;
+            if (array != null)
+                return new JsonArray(array.Select(ReverseObjectProperties).ToArray());
+            return value.DeepClone();
+        }
+
+        private static string PhaseManifest(string work, string tag, params JsonObject[] phases)
+        {
+            JsonObject read = WriteExportAndRead(work, "phase-" + tag + ".json",
+                CommandRowsEnvelope("exec-order", "act-order", phases));
+            JsonObject occurrence = Occurrence("occ-" + tag, "Property Order Case", "profile-order", "Passed",
+                "1", "exec-order", "act-order", new JsonArray(read));
+            string path = Path.Combine(work, "manifest-" + tag + ".json");
+            WriteJson(path, Manifest(FullContext("run-" + tag, "1", "job-order"), occurrence));
+            return path;
+        }
+
         //◆ Duty:
         //◆   Actor:      Case cleanup.
-        //◆   Do:         Combine cleanup failure with any primary assertion failure.
+        //◆   Do:         Retain failed-case diagnostics; report unsuccessful healthy-case removal with its exact path.
         private static void RunInOwnedWork(Action<string> body)
         {
             string work = OwnedWorkDirectory();
-            Exception primary = null;
             try { body(work); }
-            catch (Exception failure) { primary = failure; throw; }
-            finally
+            catch (Exception failure)
             {
-                try { Directory.Delete(work, true); }
-                catch (Exception cleanupFailure)
-                {
-                    if (primary == null)
-                        throw new IOException("owned work directory cleanup failed for " + work, cleanupFailure);
-                }
+                throw new InvalidOperationException("Jenkins evidence assertion failed; owned work retained at "
+                    + work, failure);
             }
+            try { Directory.Delete(work, true); }
+            catch (Exception cleanupFailure)
+            { throw new IOException("owned work directory cleanup failed; retained at " + work, cleanupFailure); }
         }
 
         private void AssertRefusedBeforeFrontDoor(Func<string, JsonObject> buildOccurrence, string expectedReason)

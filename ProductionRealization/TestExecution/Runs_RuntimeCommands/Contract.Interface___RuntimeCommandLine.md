@@ -231,17 +231,16 @@ dependency, not as two independently chosen numbers.
 ### Changing Mega versions
 
 Change builds between executions, after the old run has stopped and its
-writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Stores_ExecutionFacts/Value.Data___RecordFraming.cs)
-names the new-stream format and which older streams this build can read.
+writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Stores_ExecutionFacts/Component.Computation___RecordFactPayloads.cs)
+names the one format this build reads, extends and writes: V8.
 
-For an incomplete execution in a supported older format, use the newer build's
-recovery route with the original execution and activation IDs. Use final wait
-on that same binding for readiness. Live refuses to reopen an older stream for
-writing. Recovery appends in the stream's existing format.
+An authenticated head naming another version of this family is refused before
+any row is read or any byte changed. Live open answers the incompatible-format
+refusal. Exact review reads return exit 2 with `Corrupt` and the unsupported-format
+message. Recover an incomplete older execution with its pinned build.
 
-To roll back, give the older build a fresh compatible data root and retain the
-newer root for the build that can read it. Keep both roots separate for review
-and recovery.
+Across format changes, use a fresh compatible data root in either direction.
+Keep each old root for the build that supports it; there is no migration.
 
 ## Root and exit ownership
 

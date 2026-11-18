@@ -14,9 +14,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆   Do:         Make the priority decision under the State lock and release it before appending to Record.
         //◆ BoundInference:
         //◆   From:       The sample admission answer.
-        //◆   Warrants:   Written establishes append of this exact sample. Refused means it will never be taken.
+        //◆   Warrants:   Written establishes append of this exact sample. Refused means it will never be taken. Owed
+        //◆               carrying no write answer establishes no port answer at all, so that sample's custody stays
+        //◆               unknown and no later answer makes its interval a known miss.
         //◆ Duty:
-        //◆   When:       A write is Uncertain, the call throws, or no answer arrives.
+        //◆   When:       A write is Uncertain, the answer is Owed with no write, the call throws, or no answer
+        //◆               arrives.
         //◆   Actor:      The series.
         //◆   Do:         Offer the same frozen sample under its original cut.
         SampleAdmissionAnswer Admit(ResourceSample sample, MonotonicCut originalCut, CancellationToken cancellation);

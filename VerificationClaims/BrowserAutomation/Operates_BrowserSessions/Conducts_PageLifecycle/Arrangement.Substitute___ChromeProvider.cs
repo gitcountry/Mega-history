@@ -74,6 +74,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly object _gate = new object();
         private readonly Queue<ScriptedPage> _prepared = new Queue<ScriptedPage>();
         private readonly List<ScriptedPage> _opened = new List<ScriptedPage>();
+        private readonly List<ScriptedPage> _owned = new List<ScriptedPage>();
         private readonly List<int> _retireThreads = new List<int>();
         private readonly List<int> _joinThreads = new List<int>();
         private readonly List<MonotonicCut> _joinCuts = new List<MonotonicCut>();
@@ -100,7 +101,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnJoinOwnPagesThenDetach { get; set; }
         internal ProviderCloseOutcome JoinOwnPagesThenDetachOutcome { get; set; } = new ProviderCloseOutcome(ProviderStatus.Done, 0);
-        internal ProviderCloseOutcome CloseOwnPagesOutcome { get; set; } = new ProviderCloseOutcome(ProviderStatus.Done, 0);
         //◆ Invariant:    Record the exact relayed scope and answer references, including null, to test the real
         //◆               composition’s relay.
         internal OwnedScope LastRelayedScope { get { lock (_gate) return _lastRelayedScope; } }
@@ -165,6 +165,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) return _opened[index];
         }
 
+        internal void OwnUnpublished(ScriptedPage page)
+        {
+            lock (_gate) _owned.Add(page);
+        }
+
+        internal void AllowPageCleanup()
+        {
+            ScriptedPage[] pages;
+            lock (_gate) pages = _owned.ToArray();
+            foreach (ScriptedPage page in pages)
+            {
+                page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                page.OnUnsubscribe = call => new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            }
+        }
+
         internal void Disconnect(Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime received)
         {
             lock (_gate) _disconnect = new ProviderDisconnect(true, received);
@@ -183,6 +199,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 ScriptedPage next = _prepared.Count > 0 ? _prepared.Dequeue() : new ScriptedPage(Log, "page" + (_opened.Count + 1));
                 _opened.Add(next);
+                _owned.Add(next);
                 page = next;
             }
             return status;
@@ -190,6 +207,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
+            ProviderCloseOutcome pages = CloseOwnPages(cut, cancellation);
             Log.Add("Retire");
             lock (_gate)
             {
@@ -198,21 +216,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 _lastRelayedScope = retiredScope;
                 _lastRelayedResult = retired;
             }
-            return OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
+            ProviderCloseOutcome answer = OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
+            return answer.Status == ProviderStatus.Done && pages.Status != ProviderStatus.Done ? pages : answer;
         }
 
-        //◆ Invariant:    Record the exact cut and token each caller joined its own pages with, per calling thread, so
-        //◆               a composed order and the caller's own cut can be checked without a production hook.
+        //◆ Invariant:    Own every acquired page, including unpublished setup, and continue closure after a page fault.
         public ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add("CloseOwnPages");
-            return CloseOwnPagesOutcome;
+            ScriptedPage[] pages;
+            lock (_gate) pages = _owned.ToArray();
+            var failures = new List<Exception>();
+            ProviderCloseOutcome pending = null;
+            foreach (ScriptedPage page in pages)
+            {
+                try
+                {
+                    ProviderCloseOutcome closed = page.CloseOwn(cut, cancellation);
+                    if (closed.Status != ProviderStatus.Done || closed.CallbacksStillRunning != 0) pending = closed;
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count != 0) throw new AggregateException("scripted provider page closure failed", failures);
+            if (pending != null) return pending;
+            return new ProviderCloseOutcome(ProviderStatus.Done, 0);
         }
 
         //◆ Invariant:    Record the exact cut and token of the joined stage, per calling thread, so a composed order
         //◆               and the caller's own cut can be checked without a production hook.
         public ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation)
         {
+            ProviderCloseOutcome pages = CloseOwnPages(cut, cancellation);
             Log.Add("JoinOwnPagesThenDetach");
             lock (_gate)
             {
@@ -220,7 +254,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 _joinCuts.Add(cut);
                 _joinTokens.Add(cancellation);
             }
-            return OnJoinOwnPagesThenDetach == null ? JoinOwnPagesThenDetachOutcome : OnJoinOwnPagesThenDetach(cut, cancellation);
+            ProviderCloseOutcome answer = OnJoinOwnPagesThenDetach == null ? JoinOwnPagesThenDetachOutcome : OnJoinOwnPagesThenDetach(cut, cancellation);
+            return answer.Status == ProviderStatus.Done && pages.Status != ProviderStatus.Done ? pages : answer;
         }
 
         internal MonotonicCut[] JoinsOn(int thread)
@@ -254,6 +289,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
     internal sealed class ScriptedPage : IProviderPage
     {
+        private readonly object _closeGate = new object();
+        private bool _closeActing;
+        private bool _closeJoined;
         private int _executes;
         private int _observes;
         private DiagnosticsCollection _collection = DiagnosticsCollection.NotCollected;
@@ -373,8 +411,33 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public ProviderCloseOutcome Close(MonotonicCut cut, CancellationToken cancellation)
         {
-            Log.Add(Name + ".Close");
-            return OnClose(new PageCall(CommandIntent.EndSession, null, null, cut, cancellation, 1));
+            lock (_closeGate)
+            {
+                if (_closeJoined) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                if (_closeActing) return new ProviderCloseOutcome(ProviderStatus.Unknown, 1);
+                _closeActing = true;
+            }
+            try
+            {
+                Log.Add(Name + ".Close");
+                ProviderCloseOutcome answer = OnClose(new PageCall(CommandIntent.EndSession, null, null, cut, cancellation, 1));
+                lock (_closeGate) _closeJoined = answer.Status == ProviderStatus.Done && answer.CallbacksStillRunning == 0;
+                return answer;
+            }
+            finally { lock (_closeGate) _closeActing = false; }
+        }
+
+        internal ProviderCloseOutcome CloseOwn(MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_closeGate) if (_closeJoined) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            Exception failure = null;
+            try { Unsubscribe(cut, cancellation); }
+            catch (Exception fault) { failure = fault; }
+            ProviderCloseOutcome closed = null;
+            try { closed = Close(cut, cancellation); }
+            catch (Exception fault) { failure = failure == null ? fault : new AggregateException(failure, fault); }
+            if (failure != null) throw failure;
+            return closed;
         }
 
         public ProviderPageClosure ReadPageClosed()

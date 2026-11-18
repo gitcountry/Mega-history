@@ -27,8 +27,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               and its eventual release. Cancellation registration only notifies and does not run native
         //◆               completion, disposal, waiting or caller work.
         //◆ Invariant:    Resume a held partial read before another frame, and finish a held write before starting a
-        //◆               later one. Expired leaves the held frame intact. A read beyond maxFrameBytes reports
-        //◆               OverBound. A default write frame is refused before native submission.
+        //◆               later one. Expired leaves the held frame intact and does not establish non-delivery: a write
+        //◆               may already have fully completed. A read beyond maxFrameBytes reports OverBound. A default
+        //◆               write frame is refused before native submission.
         //◆ BoundInference:
         //◆   From:       A cancelled operation, peer end or failed native operation.
         //◆   Warrants:   Disconnected closes admission. An elapsed cut takes precedence as Expired.

@@ -12,7 +12,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
         //◆   Do:         Reserve startup and cleanup before resources can appear. Before publishing Started, clean only
         //◆               the failed launch's exact child. After publishing Started, retain passive exact-pin release
         //◆               and keep driving it even without a later fixture call or Dispose.
-        RuntimeLaunchAnswer Start(string scriptIdentity, LaunchBootstrap bootstrap, MonotonicCut cut, CancellationToken cancellation);
+        RuntimeLaunchAnswer Start(LaunchBootstrap bootstrap, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Duty:
         //◆   Actor:      Launch owner.

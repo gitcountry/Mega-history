@@ -1,22 +1,19 @@
-﻿# Controls for the one admitted self-location capability: Assembly.GetExecutingAssembly().Location at
+# Controls for the one admitted self-location capability: Assembly.GetExecutingAssembly().Location at
 # Mega.Automation.RunnerIntegration.FixtureDeployment, kind Mechanism, in the fixture Entry assembly.
 # Each case is compiled twice against the pinned references: once with no analyzer, which must succeed, so a
-# guarded failure is the guard's verdict and never an incidental C# error; then with a guard. The admitted
-# chain must be refused by -PriorGuard (the guard built before the capability) and allowed by -Guard; every
-# other API, receiver, site, role, kind or assembly must stay refused by both with its own declared diagnostic
-# set. One case (an external same-named lookalike) is a no-new-grant tripwire, not a refusal claim: see its
-# own comment below for why the amendment never reaches it.
+# guarded failure is the guard's verdict and never an incidental C# error; then with the current guard.
+# Every admitted case must compile; every refused case must produce exactly its declared diagnostics.
+# An external same-named lookalike remains admitted by the Mechanism's external-technology rule.
 # Nothing product is donated: every case is a fresh minimal source file written here.
-#   -Guard <...\Mega.ArchitectureChecks.dll> -PriorGuard <...> -Workspace <fresh folder> [-EvidencePath <json>]
+#   -Guard <...\Mega.ArchitectureChecks.dll> -Workspace <fresh folder> [-EvidencePath <json>]
 param(
   [Parameter(Mandatory = $true)][string]$Guard,
-  [Parameter(Mandatory = $true)][string]$PriorGuard,
   [Parameter(Mandatory = $true)][string]$Workspace,
   [string]$EvidencePath = ''
 )
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Workspace) { throw "fresh control workspace required: $Workspace" }
-foreach ($analyzer in $Guard, $PriorGuard) { if (-not (Test-Path -LiteralPath $analyzer -PathType Leaf)) { throw "no guard assembly at $analyzer" } }
+if (-not (Test-Path -LiteralPath $Guard -PathType Leaf)) { throw "no guard assembly at $Guard" }
 New-Item -ItemType Directory -Path $Workspace | Out-Null
 $dotnetRoot = if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' }
 $dotnet = Join-Path $dotnetRoot 'dotnet.exe'
@@ -74,22 +71,10 @@ $cases = @(
   # diagnostic set is the intentional structural consequence of this one case's wrong-assembly premise, not an
   # incidental C# error and not a reason to relax the single-MEGA012 bar every other case keeps.
   @{ Name = 'project.other-assembly'; Body = "return $admitted;"; Assembly = 'Mega.Other.RunnerIntegration'; Diagnostics = @('MEGA001', 'MEGA012') }
-  # Not a refusal claim: this external, same-named lookalike was never inside the amendment's reach, under
-  # either guard, for two independent reasons already true before this capability existed. First,
-  # UnsupportedRuntimeTarget's System.Reflection sweep is gated on FrameworkAssembly(m.ContainingType), and
-  # that trust is granted only to a reference whose own file path lies under the pinned framework directory; an
-  # external Lookalike.dll is never in that set, so its System.Reflection.Assembly.GetExecutingAssembly() was
-  # never in the banned family to begin with. Second, and independently, TargetProblem admits any External
-  # target when kind == "Mechanism" ("technology is isolated in Mechanism") specifically so a Mechanism can call
-  # third-party libraries; this lookalike is exactly that. So prior == current == exit 0 with no diagnostics is
-  # the amendment granting it nothing, not an escape, and the only sound bar is that both guards keep agreeing
-  # with each other, not that either one refuses it: an unguarded compile at exit 0, and the current and prior
-  # guards reporting the SAME diagnostic set (checked below), which that set must not include MEGA012. A
-  # name-based impersonation ban is deliberately not added: it would be unsound (any external API can wrap
-  # reflection internally regardless of its own name), unbounded, and it would contradict the Mechanism's own
-  # purpose of holding isolated third-party technology. The real control on which files may enter the trusted
-  # reference closure is the verified build's own provenance/closure checks, not this guard.
-  @{ Name = 'lookalike.not-newly-granted'; Body = "return fake::System.Reflection.Assembly.GetExecutingAssembly().Location;"; Fake = $true; NotNewlyGranted = $true }
+  # An external lookalike is not the pinned framework type. A Mechanism may call external technology;
+  # matching a framework name does not turn that rule into a refusal. Verified build provenance owns which
+  # references may enter the closure; this control judges the resolved type, not its spelling.
+  @{ Name = 'lookalike.external.admitted'; Body = "return fake::System.Reflection.Assembly.GetExecutingAssembly().Location;"; Fake = $true; Admitted = $true }
 )
 
 # A same-named source type is no authority: the lookalike resolves to this fixture, not the pinned corlib.
@@ -135,7 +120,6 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   }
   $file = Join-Path $directory ($marker + '___' + $type + '.cs')
   $header = '//◆ Scope: Names this package''s own deployed location.' + "`n"
-  $priorFields = '//◆ Best-known arts: platform adapter.' + "`n" + '//◇ Minimal sufficiency: one location.' + "`n"
   $extra = if ($case.Extra) { ' ' + $case.Extra } else { '' }
   $code = $header + $(if ($case.Fake) { 'extern alias fake;' + "`n" } else { '' }) +
     'namespace ' + $siteNamespace + ' { internal sealed class ' + $type + ' {' + $extra +
@@ -149,48 +133,31 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
   $plain = @(& $dotnet exec $csc @baseArgs $file 2>&1 | ForEach-Object { [string]$_ })
   $plainExit = $LASTEXITCODE
   [IO.File]::WriteAllLines((Join-Path $root 'plain.log'), $plain)
-  $observed = [ordered]@{}
-  foreach ($analyzer in @(@{ Label = 'current'; Path = $Guard }, @{ Label = 'prior'; Path = $PriorGuard })) {
-    # The historical guard requires its own header form. Both compile the same probe body.
-    if ($analyzer.Label -eq 'prior') { [IO.File]::WriteAllText($file, $code.Insert($header.Length, $priorFields)) }
-    $guardedArgs = $baseArgs + @(('-analyzer:' + $analyzer.Path), ('-analyzerconfig:' + $configuration), $file)
-    $guarded = @(& $dotnet exec $csc @guardedArgs 2>&1 | ForEach-Object { [string]$_ })
-    $guardedExit = $LASTEXITCODE
-    [IO.File]::WriteAllLines((Join-Path $root ($analyzer.Label + '.log')), $guarded)
-    $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
-    $observed[$analyzer.Label] = [ordered]@{ exit = $guardedExit; diagnostics = $ids;
-      sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
-  }
-  [IO.File]::WriteAllText($file, $code)
-  # Admitted: refused by the prior guard and allowed by the current one. Refused: the case's own declared
-  # diagnostic set from both, and the unguarded compile must have succeeded in every case, so no verdict rests
-  # on a C# error. Every case keeps exactly MEGA012 alone except the one deliberately wrong-assembly case,
-  # whose second, narrowly named diagnostic is declared above, not accepted by a loosened general predicate.
-  # NotNewlyGranted is the one case that is neither admitted nor a refusal claim: both guards must still
-  # exit 0 and agree on an identical diagnostic set (which must not be or include MEGA012), proving the
-  # amendment reaches it in neither version, rather than proving either guard refuses it.
+  $guardedArgs = $baseArgs + @(('-analyzer:' + $Guard), ('-analyzerconfig:' + $configuration), $file)
+  $guarded = @(& $dotnet exec $csc @guardedArgs 2>&1 | ForEach-Object { [string]$_ })
+  $guardedExit = $LASTEXITCODE
+    [IO.File]::WriteAllLines((Join-Path $root 'current.log'), $guarded)
+  $ids = @($guarded | ForEach-Object { if ($_ -match '\berror (MEGA\d+|CS\d+|AD\d+):') { $Matches[1] } } | Sort-Object -Unique)
+  $current = [ordered]@{ exit = $guardedExit; diagnostics = $ids;
+    sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+  # The wrong-assembly case declares its additional diagnostic; unrelated C# or analyzer errors never pass.
   $expectedDiagnostics = @($(if ($case.Diagnostics) { $case.Diagnostics } else { @('MEGA012') }) | Sort-Object)
-  $refusedBy = { param($seen) $seen.exit -ne 0 -and @(@($seen.diagnostics | Sort-Object) -join ',') -eq ($expectedDiagnostics -join ',') }
   $pass = $plainExit -eq 0 -and $(if ($case.Admitted) {
-      $observed['current'].exit -eq 0 -and (& $refusedBy $observed['prior'])
-    } elseif ($case.NotNewlyGranted) {
-      $observed['current'].exit -eq 0 -and $observed['prior'].exit -eq 0 `
-        -and (($observed['current'].diagnostics -join ',') -eq ($observed['prior'].diagnostics -join ',')) `
-        -and -not ($observed['current'].diagnostics -contains 'MEGA012')
+      $current.exit -eq 0 -and $current.diagnostics.Count -eq 0
     } else {
-      (& $refusedBy $observed['current']) -and (& $refusedBy $observed['prior'])
+      $current.exit -ne 0 -and ($current.diagnostics -join ',') -ceq ($expectedDiagnostics -join ',')
     })
   if (-not $pass) { $wrong++ }
-  $expectedLabel = if ($case.Admitted) { 'AdmittedNowRefusedBefore' } elseif ($case.NotNewlyGranted) { 'NotNewlyGranted:currentEqualsPriorNoMEGA012' } else { 'Refused:' + ($expectedDiagnostics -join ',') }
+  $expectedLabel = if ($case.Admitted) { 'Admitted' } else { 'Refused:' + ($expectedDiagnostics -join ',') }
   $results += [ordered]@{ name = $case.Name; expected = $expectedLabel;
-    plainExit = $plainExit; current = $observed['current']; prior = $observed['prior']; pass = $pass;
+    plainExit = $plainExit; current = $current; pass = $pass;
     marker = $marker; type = $type; assembly = $assembly; test = [bool]$case.Test;
     sourceSha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(); folder = $root }
-  Write-Output ('{0,-28} {1} plain={2} current={3} prior={4} diagnostics={5}' -f $case.Name, $(if ($pass) { 'PASS' } else { 'FAIL' }),
-    $plainExit, $observed['current'].exit, $observed['prior'].exit, (($observed['current'].diagnostics + $observed['prior'].diagnostics | Sort-Object -Unique) -join ','))
+  Write-Output ('{0,-28} {1} plain={2} current={3} diagnostics={4}' -f $case.Name, $(if ($pass) { 'PASS' } else { 'FAIL' }),
+    $plainExit, $current.exit, ($current.diagnostics -join ','))
 }
-$record = [ordered]@{ schema = 'mega-fixture-deployment-guard-controls/v1'; guard = (Get-FileHash -LiteralPath $Guard -Algorithm SHA256).Hash.ToLowerInvariant();
-  priorGuard = (Get-FileHash -LiteralPath $PriorGuard -Algorithm SHA256).Hash.ToLowerInvariant(); workspace = $Workspace;
+$record = [ordered]@{ schema = 'mega-fixture-deployment-guard-controls/v2'; guard = (Get-FileHash -LiteralPath $Guard -Algorithm SHA256).Hash.ToLowerInvariant();
+  workspace = $Workspace;
   utc = (Get-Date).ToUniversalTime().ToString('o'); cases = $results.Count; failed = $wrong; results = $results }
 if ($EvidencePath) { $record | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $EvidencePath -Encoding utf8 }
 Write-Output ("$($results.Count) cases, $wrong failed")

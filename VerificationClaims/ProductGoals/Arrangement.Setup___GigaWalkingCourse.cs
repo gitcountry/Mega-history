@@ -431,8 +431,8 @@ namespace Mega.Tests.ProductGoals
         {
             var build = new Builder();
             build.Make();
-            build.Call("BeginExecution", "giga-attempt-" + runIdentity, "", "giga-invocation-" + runIdentity,
-                "giga-runner-" + runIdentity, "giga-script-" + runIdentity, "", "", "");
+            build.Call("BeginExecution", "giga-attempt-" + runIdentity, "giga-invocation-" + runIdentity,
+                "giga-runner-" + runIdentity, "giga-script-" + runIdentity);
             build.Row("SetOperationTimeout", "", Number(SessionBoundMs));
             build.Row("EstablishSession", applicationUri);
             build.Observe();
@@ -443,23 +443,23 @@ namespace Mega.Tests.ProductGoals
             build.Row("EnterText", Css("login-username"), GigaWalkingTruth.User);
             build.Row("EnterText", Css("login-password"), GigaWalkingTruth.Password);
             build.Row("ActivateTarget", Css("login-submit"));
-            build.Row("WaitCondition", Css("open-payroll"), "Verification", "visible/v1");
+            build.Row("WaitCondition", Css("open-payroll"), "Verification", "visible");
             build.Row("ActivateTarget", Css("open-payroll"));
-            build.Row("WaitCondition", LoadPayRun, "Verification", "visible/v1");
+            build.Row("WaitCondition", LoadPayRun, "Verification", "visible");
             build.Row("ActivateTarget", LoadPayRun);
-            build.Row("WaitCondition", Css("loaded-pay-run-id"), "Verification", "text_equals/v1", GigaWalkingTruth.PayRun);
+            build.Row("WaitCondition", Css("loaded-pay-run-id"), "Verification", "text_equals", GigaWalkingTruth.PayRun);
             build.Row("VerifyProperty", Css("loaded-pay-run-id"), "text", GigaWalkingTruth.PayRun);
             build.Row("ActivateTarget", Css("open-quick-entry"));
-            build.Row("WaitCondition", Css("visible-save-count"), "Verification", "text_equals/v1", GigaWalkingTruth.VisibleSaveLabels);
+            build.Row("WaitCondition", Css("visible-save-count"), "Verification", "text_equals", GigaWalkingTruth.VisibleSaveLabels);
             build.Row("VerifyProperty", Css("visible-save-count"), "text", GigaWalkingTruth.VisibleSaveLabels);
             build.Row("ActivateTarget", InQuickEntry(Css("choose-employee") + "[data-employee-id='" + GigaWalkingTruth.Employee + "']"));
-            build.Row("WaitCondition", Css("selected-employee"), "Verification", "text_equals/v1", GigaWalkingTruth.Employee);
+            build.Row("WaitCondition", Css("selected-employee"), "Verification", "text_equals", GigaWalkingTruth.Employee);
             build.Row("ActivateTarget", InQuickEntry(Css("choose-code") + "[data-code-id='" + GigaWalkingTruth.Code + "']"));
-            build.Row("WaitCondition", Css("selected-code"), "Verification", "text_equals/v1", GigaWalkingTruth.Code);
+            build.Row("WaitCondition", Css("selected-code"), "Verification", "text_equals", GigaWalkingTruth.Code);
             build.Row("EnterText", InQuickEntry(Css("hours-input")), GigaWalkingTruth.Hours);
             build.Idle(DraftIdleMs);
             build.Row("ActivateTarget", InQuickEntry(Css("quick-entry-save")));
-            build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals/v1", GigaWalkingTruth.Toast);
+            build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals", GigaWalkingTruth.Toast);
             build.Row("VerifyProperty", Css("save-toast"), "text", GigaWalkingTruth.Toast);
             build.Row("VerifyProperty", Css("grid-row-count"), "text", GigaWalkingTruth.GridRows);
             build.Row("VerifyProperty", Css("save-attempt-count"), "text", GigaWalkingTruth.SaveAttempts);
@@ -471,7 +471,7 @@ namespace Mega.Tests.ProductGoals
             build.Row("VerifyProperty", Css("grid-code"), "text", GigaWalkingTruth.Code);
             build.Row("VerifyProperty", Css("grid-hours"), "text", GigaWalkingTruth.Hours);
             build.Row("ActivateTarget", Css("logout"));
-            build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals/v1", GigaWalkingTruth.SessionState);
+            build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals", GigaWalkingTruth.SessionState);
             build.Row("VerifyProperty", Css("session-state"), "text", GigaWalkingTruth.SessionState);
             build.Row("VerifyProperty", Css("completion-state"), "text", GigaWalkingTruth.Completion);
             build.Row("EndSession", "");
@@ -492,8 +492,8 @@ namespace Mega.Tests.ProductGoals
         {
             var build = new Builder();
             build.Make();
-            build.Call("BeginExecution", "giga-attempt-" + runIdentity, "", "giga-invocation-" + runIdentity,
-                "giga-runner-" + runIdentity, "giga-script-" + runIdentity, "", "", "");
+            build.Call("BeginExecution", "giga-attempt-" + runIdentity, "giga-invocation-" + runIdentity,
+                "giga-runner-" + runIdentity, "giga-script-" + runIdentity);
             build.Row("SetOperationTimeout", "", Number(SessionBoundMs));
             build.Row("EstablishSession", applicationUri);
             build.Observe();
@@ -503,29 +503,29 @@ namespace Mega.Tests.ProductGoals
             build.Row("EnterText", Css("login-username"), GigaWalkingTruth.User);
             build.Row("EnterText", Css("login-password"), GigaWalkingTruth.Password);
             build.Row("ActivateTarget", Css("login-submit"));
-            build.Row("WaitCondition", Css("open-payroll"), "Verification", "visible/v1");
+            build.Row("WaitCondition", Css("open-payroll"), "Verification", "visible");
             build.Row("ActivateTarget", Css("open-payroll"));
-            build.Row("WaitCondition", LoadPayRun, "Verification", "visible/v1");
+            build.Row("WaitCondition", LoadPayRun, "Verification", "visible");
             build.Row("ActivateTarget", LoadPayRun);
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Use Neutral for loaded pay-run and form readiness.
             //◇   Because:    These waits synchronize the course without adding a wiki business assertion.
-            build.Row("WaitCondition", Css("loaded-pay-run-id"), "Neutral", "text_equals/v1", GigaWalkingTruth.PayRun);
+            build.Row("WaitCondition", Css("loaded-pay-run-id"), "Neutral", "text_equals", GigaWalkingTruth.PayRun);
             build.Row("ActivateTarget", Css("open-quick-entry"));
-            build.Row("WaitCondition", Css("quick-entry-form"), "Neutral", "visible/v1");
+            build.Row("WaitCondition", Css("quick-entry-form"), "Neutral", "visible");
             build.Row("ActivateTarget", InQuickEntry(Css("choose-employee") + "[data-employee-id='" + GigaWalkingTruth.Employee + "']"));
-            build.Row("WaitCondition", Css("selected-employee"), "Neutral", "text_equals/v1", GigaWalkingTruth.Employee);
+            build.Row("WaitCondition", Css("selected-employee"), "Neutral", "text_equals", GigaWalkingTruth.Employee);
             build.Row("ActivateTarget", InQuickEntry(Css("choose-code") + "[data-code-id='" + GigaWalkingTruth.Code + "']"));
-            build.Row("WaitCondition", Css("selected-code"), "Neutral", "text_equals/v1", GigaWalkingTruth.Code);
+            build.Row("WaitCondition", Css("selected-code"), "Neutral", "text_equals", GigaWalkingTruth.Code);
             build.Row("EnterText", InQuickEntry(Css("hours-input")), GigaWalkingTruth.Hours);
             build.Idle(DraftIdleMs);
             build.Row("ActivateTarget", InQuickEntry(Css("quick-entry-save")));
-            build.Row("WaitCondition", Css("save-effect-count"), "Neutral", "text_equals/v1", GigaWalkingTruth.SaveEffects);
+            build.Row("WaitCondition", Css("save-effect-count"), "Neutral", "text_equals", GigaWalkingTruth.SaveEffects);
             build.Row("VerifyProperty", Css("grid-row-count"), "text", GigaWalkingTruth.GridRows);
             build.Row("VerifyProperty", Css("save-effect-count"), "text", GigaWalkingTruth.SaveEffects);
             build.ObserveClock("soft-confirmation-wait-start");
             build.Row("SetOperationTimeout", "", Number(SoftConfirmationOperationTimeoutMs));
-            build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals/v1", GigaWalkingTruth.Toast);
+            build.Row("WaitCondition", Css("save-toast"), "Verification", "text_equals", GigaWalkingTruth.Toast);
             build.ObserveClock("soft-confirmation-wait-elapsed");
             build.Row("ResetOperationTimeout", "");
             //◇ CiteReliedOnFact:
@@ -535,7 +535,7 @@ namespace Mega.Tests.ProductGoals
             build.Row("VerifyProperty", Css("save-toast"), "text", GigaWalkingTruth.SoftToast);
             build.Row("VerifyProperty", Css("grid-run-identity"), "text", runIdentity);
             build.Row("ActivateTarget", Css("logout"));
-            build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals/v1", GigaWalkingTruth.SessionState);
+            build.Row("WaitCondition", Css("session-state"), "Verification", "text_equals", GigaWalkingTruth.SessionState);
             build.Row("VerifyProperty", Css("session-state"), "text", GigaWalkingTruth.SessionState);
             build.Row("EndSession", "");
             build.Call("EndExecution");

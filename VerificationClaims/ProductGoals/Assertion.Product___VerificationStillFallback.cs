@@ -40,8 +40,8 @@ namespace Mega.Tests.ProductGoals
                 //◇   Because:    No redraw follows on the static page, so its initial frame lies outside the lead-in.
                 SlimRun run = runner.Run(
                     StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecution", attempt, "", "sf-invocation", runId,
-                        scriptId, "", "", ""),
+                    StockRunnerCase.Step("call", "BeginExecution", attempt, "sf-invocation", runId,
+                        scriptId),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", page, "1", group,
                         "EstablishSession", server.Origin + "/static"),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", page, "2", group,

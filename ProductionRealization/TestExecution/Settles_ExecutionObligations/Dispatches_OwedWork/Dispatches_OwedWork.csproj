@@ -6,7 +6,6 @@
     <ProjectReference Include="..\Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
-    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />

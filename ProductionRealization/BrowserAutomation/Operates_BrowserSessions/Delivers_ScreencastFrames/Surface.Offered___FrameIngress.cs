@@ -36,6 +36,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆               the pending claim cannot serve it. The claim can serve its own due point even if late.
         //◆               Oversampling and a quiet page give no loss.
         //◆               Cutoff ends the last interval immediately without adding a missed point.
+        //◆ Invariant:    Closing cadence inference uses the associated producing clock and actual comparable cutoff.
+        //◆               Missing clock association preserves established Full charges and reports UnorderedCutoff
+        //◆               with unestablished count and source instead of claiming another lost frame.
         //◆ Duty:
         //◆   Actor:      Delivery activity
         //◆   Do:         Claim one due candidate per cadence point, decode it outside the gate, and admit and offer its

@@ -152,10 +152,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ BoundInference:
-        //◆   From:       A Chrome boundary write that latched Interrupted, then an End election proposing Succeeded.
-        //◆   Warrants:   End reports and installs the Record's first latched terminal, never the election's proposal.
+        //◆   From:       A Chrome boundary acknowledged with Interrupted before End.
+        //◆   Warrants:   Standing retains that receipt immediately. End neither re-elects nor asks policy for the
+        //◆               subsequent seal and handoff.
         [Fact]
-        public void End_ReportsTheRecordsFirstLatchedTerminal_WhenTheElectionProposesAnother()
+        public void End_UsesTheAlreadyAcknowledgedTerminalWithoutAnotherOutcomeDecision()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -170,18 +171,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     CancellationToken.None));
                 TerminalSnapshot latched = arranged.Record.Latched;
                 Assert.NotNull(latched);
-                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Same(latched, arranged.Standing.ReadAcceptedTerminal());
 
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                int beforeEnd = arranged.Outcomes.Proposals.Count;
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                LifecycleSubmission election = FindElection(arranged);
-                Assert.NotNull(election);
-                Assert.Equal(TerminalOutcome.Succeeded, election.Terminal.Outcome);
-                Assert.Equal("end", election.Terminal.Basis.FactId);
+                Assert.Null(FindElection(arranged));
+                Assert.Equal(beforeEnd, arranged.Outcomes.Proposals.Count);
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Same(latched, ended.Terminal);
                 Assert.Same(latched, arranged.Standing.ReadAcceptedTerminal());
@@ -245,11 +245,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Require both the retained retry and the re-election.
-                //◇   Because:    The retained retry's answer carries the latch, but standing confirmation ignores
-                //◇               it. End installs the latch from the re-election's Existing answer.
-                Assert.Equal(2, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
+                Assert.Equal(1, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
                     .FindAll(call => string.Equals(call, "lifecycle")).Count);
                 Assert.Equal(0, CommandsReadsBeforeSeal(arranged, before));
                 Assert.Equal(EndStatus.TerminalReported, second.Status);
@@ -534,9 +530,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 {
                     arranged.Cleanup.BeforeProcessRetirement = null;
                     //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Prevent this attempt forming a commit.
-                    //◇   Because:    The admitted loss is then the only cause that can hold the seal.
-                    arranged.Outcomes.Script((ExecutionDecision)null);
+                    //◇   Choice:     Withhold the admitted loss's append acknowledgement.
+                    //◇   Because:    The accepted terminal needs no further outcome proposal, while the original
+                    //◇               loss must still hold the seal until its own fact is durable.
+                    arranged.Record.Script(FactWriteStatus.Uncertain);
                     answer = arranged.Subject.ObserveBoundary(new BoundaryObservationRequest("invocation-1",
                         arranged.Activation.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
                         LifecycleValues.Process(1111), LifecycleValues.At(810)), CancellationToken.None);
@@ -545,11 +542,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(ObservationAnswer.Owed, answer);
-                Assert.Null(arranged.Standing.ReadPendingCommit());
+                PendingCommandCommit pending = arranged.Standing.ReadPendingCommit();
+                Assert.NotNull(pending);
+                Assert.Equal(BoundaryKind.Runner, pending.Lifecycle.Boundary);
                 Assert.True(ended.ReleaseOwed);
                 Assert.Empty(arranged.Record.Closures);
                 Assert.True(arranged.Subject.AdvanceLifecycle().Released);
                 Assert.NotNull(FindBoundary(arranged, 1111));
+                int attempts = 0;
+                foreach (LifecycleSubmission submission in arranged.Record.Lifecycles)
+                {
+                    if (submission.Fact.Participant == null || submission.Fact.Participant.Pid != 1111) continue;
+                    attempts++;
+                    Assert.Same(pending.Lifecycle, submission.Fact);
+                }
+                Assert.Equal(2, attempts);
+                Assert.Same(ended.Terminal, arranged.Standing.ReadAcceptedTerminal());
                 Assert.Single(arranged.Record.Closures);
             }
         }
@@ -1526,6 +1534,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Contains(ReleaseBlocker.LifecycleFault, faulted.Blockers);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, faulted.Blockers);
+                Assert.Equal(0, arranged.Record.CloseCalls);
                 LifecycleFaultObservation observed = faulted.LastFault;
                 Assert.NotNull(observed);
                 Assert.Equal(LifecycleFaultCategory.InvalidOperation, observed.Category);
@@ -2918,14 +2927,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, nonReadWithReader.Record.CloseCalls);
                 //◆ BoundInference:
                 //◆   From:       The releasing pass after the retained reader's retried close observed Retired.
-                //◆   Warrants:   Exactly two more readers: one each from the seal's and the handoff's exact probe of
-                //◆               the still-Uncertain final command. Four reader closes: the first reader's two and
-                //◆               one for each later reader.
-                Assert.Equal(new[] { "read-activation", "open-commands", "close-recording",
-                    "read-activation", "open-commands", "handoff", "close" },
+                //◆   Warrants:   Seal and handoff need no new outcome probe. Only the original reader's two close
+                //◆               attempts remain.
+                Assert.Equal(new[] { "close-recording", "handoff", "close" },
                     CallsFrom(nonReadWithReader, beforeRelease));
-                Assert.Equal(3, nonReadWithReader.Record.ReadersIssued.Count);
-                Assert.Equal(4, nonReadWithReader.Record.ReaderCloseCalls);
+                Assert.Single(nonReadWithReader.Record.ReadersIssued);
+                Assert.Equal(2, nonReadWithReader.Record.ReaderCloseCalls);
             }
         }
 
@@ -2990,7 +2997,155 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
-        public void End_DoesNotCloseAnOrdinaryRecordOnAPassThatFaultedBeforeRelease()
+        public void End_KeepsRunnerLossAdmissionOpenUntilItsFinalBrowserReadIsAcknowledged()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0), LifecycleValues.Proposal(TerminalOutcome.Succeeded,
+                        1, 800, BasisKind.Lifecycle, "normal-ending"));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Unavailable;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.True(ended.ReleaseOwed);
+                Assert.Contains(ReleaseBlocker.BrowserOwed, ended.Blockers);
+                Assert.Empty(arranged.Record.Closures);
+                TerminalSnapshot accepted = ended.Terminal;
+                Assert.NotNull(accepted);
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
+                ObservationTime received = arranged.Host.ReadClock().Observed;
+                var runner = LifecycleValues.Process(1111);
+
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, received),
+                    CancellationToken.None));
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, runner, received, true),
+                    CancellationToken.None));
+                int runnerFacts = 0;
+                foreach (LifecycleSubmission submission in arranged.Record.Lifecycles)
+                    if (submission.Fact.Participant != null && submission.Fact.Participant.Pid == runner.Pid)
+                        runnerFacts++;
+                Assert.Equal(2, runnerFacts);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+
+                arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Read;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, accepted.Identity, arranged.CallerCut(CallerBound)),
+                    CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+                Assert.True(arranged.Record.Calls.LastIndexOf("lifecycle")
+                    < arranged.Record.Calls.IndexOf("close-recording"));
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
+            }
+        }
+
+        [Fact]
+        public void End_KeepsTheSealOwedUntilItsPostRetirementBoundaryReadAnswers()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0), LifecycleValues.Proposal(TerminalOutcome.Succeeded,
+                        1, 800, BasisKind.Lifecycle, "normal-ending"));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Cleanup.Losses.Add(LifecycleValues.Loss(7, BrowserLossKind.ControlDisconnected,
+                        5307, 1700, "session-late", 1));
+                    arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Unavailable;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.True(ended.ReleaseOwed);
+                Assert.Contains(ReleaseBlocker.BrowserOwed, ended.Blockers);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
+                TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
+                Assert.NotNull(accepted);
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
+
+                arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Read;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, accepted.Identity, arranged.CallerCut(CallerBound)),
+                    CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Equal(7L, arranged.Standing.ReadBoundaryCursor());
+                Assert.NotNull(FindBoundary(arranged, 5307));
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
+            }
+        }
+
+        [Fact]
+        public void End_RetainsTheExactLateLossUntilAcknowledgement_AndAdmitsNoWindowAfterCaptureRetires()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0), LifecycleValues.Proposal(TerminalOutcome.Succeeded,
+                        1, 800, BasisKind.Lifecycle, "normal-ending"));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Cleanup.Losses.Add(LifecycleValues.Loss(7, BrowserLossKind.ControlDisconnected,
+                        5307, 1700, "session-late", 1));
+                    arranged.Record.Script(FactWriteStatus.Uncertain);
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.True(ended.ReleaseOwed);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Empty(arranged.Record.Handoffs);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+                PendingCommandCommit retained = arranged.Standing.ReadPendingCommit();
+                Assert.NotNull(retained);
+                Assert.Equal(7L, retained.BoundarySequence);
+                Assert.Null(retained.Decision);
+                Assert.Equal(0L, arranged.Standing.ReadBoundaryCursor());
+                LifecycleFact original = retained.Lifecycle;
+                TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
+                arranged.Cleanup.Losses.Add(LifecycleValues.Loss(8, BrowserLossKind.MemberExited,
+                    5308, 1800, "session-late", 1));
+
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, accepted.Identity, arranged.CallerCut(CallerBound)),
+                    CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Null(arranged.Standing.ReadPendingCommit());
+                Assert.Equal(8L, arranged.Standing.ReadBoundaryCursor());
+                Assert.Same(original, FindBoundary(arranged, 5307).Fact);
+                Assert.NotNull(FindBoundary(arranged, 5308));
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
+            }
+        }
+
+        [Fact]
+        public void End_ReportsAKickFaultWithoutHoldingTheAcceptedHandoffOpen()
         {
             using (var arranged = new LifecycleUnderTest())
             {
@@ -3007,13 +3162,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
-                Assert.Contains(ReleaseBlocker.LifecycleFault, ended.Blockers);
-                Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
+                Assert.Empty(ended.Blockers);
+                Assert.False(ended.ReleaseOwed);
                 Assert.Equal(LifecycleFaultStep.Kick, ended.LastFault.Step);
-                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Equal(1, arranged.Record.CloseCalls);
                 Assert.Single(arranged.Record.Handoffs);
 
-                arranged.Host.KickFailure = null;
                 ReleaseAnswer retried = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
                     ended.Terminal.Identity, arranged.CallerCut(CallerBound)), token);
                 Assert.Equal(ReleaseStatus.Released, retried.Status);
@@ -3590,12 +3744,40 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        [Fact]
+        public void End_AdmitsNoNewDiagnosticsWorkAfterCleanupSpendsItsOriginalCallerCut()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                MonotonicCut caller = arranged.CallerCut(TimeSpan.FromSeconds(1));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Time.Advance(TimeSpan.FromSeconds(2));
+                    arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Expired;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    caller, false), CancellationToken.None);
+
+                Assert.True(caller.Lapsed(arranged.Time.GetElapsedTime(caller.EntryTimestamp)));
+                Assert.NotEmpty(arranged.Cleanup.DiagnosticReads);
+                Assert.Empty(arranged.Cleanup.AdmittedDiagnosticCuts);
+                Assert.Contains(ReleaseBlocker.CleanupNotObserved, ended.Blockers);
+                Assert.Equal(0, arranged.Record.CloseCalls);
+            }
+        }
+
         //◆ BoundInference:
         //◆   From:       A scripted Evidence append held in the owned pace while Admit runs.
         //◆   Warrants:   The independent Commands slot still accepts a new admission.
         //◆   LeavesOpen: Terminal election during that hold or native write completion.
         [Fact]
-        public void SessionDiagnostics_HeldAppendNeverBlocksAnAuthoredCommandOrTheTerminalElection()
+        public void SessionDiagnostics_HeldAppendLeavesTheAuthoredAdmissionSlotAvailable()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -3609,22 +3791,33 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Evidence.Held.Reset();
                 System.Threading.Tasks.Task pass = System.Threading.Tasks.Task.Run(
                     () => arranged.Time.TimerAt(1).Fire());
-                Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
+                Exception primary = null, cleanup = null;
+                try
+                {
+                    Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
 
-                CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 800,
-                    EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
-                arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
-                    LifecycleValues.Summary(0, false, 0), null));
-                CommandWriteAnswer admitted = arranged.Subject.Admit(admission,
-                    arranged.CallerCut(CallerBound), CancellationToken.None);
+                    CommandAdmission admission = LifecycleValues.Admission("line-1", 1, 800,
+                        EffectiveClassification.ContinuationPermitted, CommandIntent.EnterText);
+                    arranged.Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
+                        LifecycleValues.Summary(0, false, 0), null));
+                    CommandWriteAnswer admitted = arranged.Subject.Admit(admission,
+                        arranged.CallerCut(CallerBound), CancellationToken.None);
 
-                Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
-                Assert.Single(arranged.Record.Admitted);
-                Assert.NotEqual(RecordFault.Busy, admitted.Write.Fault);
-                Assert.Null(arranged.Standing.ReadPendingCommit());
-
-                arranged.Evidence.Held.Set();
-                Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                    Assert.Equal(FactWriteStatus.Committed, admitted.Write.Status);
+                    Assert.Single(arranged.Record.Admitted);
+                    Assert.NotEqual(RecordFault.Busy, admitted.Write.Fault);
+                    Assert.Null(arranged.Standing.ReadPendingCommit());
+                }
+                catch (Exception error) { primary = error; }
+                finally
+                {
+                    arranged.Evidence.Held.Set();
+                    try { Assert.True(pass.Wait(TimeSpan.FromSeconds(5)), "the released diagnostics pass did not end"); }
+                    catch (Exception error) { cleanup = error; }
+                }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
                 Assert.Single(arranged.Evidence.Accepted);
                 Assert.Equal(1L, arranged.Standing.ReadDiagnosticsCursor());
             }

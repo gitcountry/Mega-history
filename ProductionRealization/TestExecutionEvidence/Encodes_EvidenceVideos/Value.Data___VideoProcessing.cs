@@ -9,12 +9,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public enum VideoProcessingStatus { Verified, Pending, Irrecoverable, Busy, Refused, Uncertain, Unavailable, Expired, Cancelled }
 
-    //◆ Invariant:    Both rules require a single Baseline AVC video track. V1 uses one sample per represented
-    //◆               interval. V2 splits a final interval over one second to reserve a closing sample.
+    //◆ Invariant:    The one supported rule requires a single Baseline AVC video track and splits a final interval
+    //◆               over one second to reserve a closing sample. A recorded id that is not this one is
+    //◆               unsupported: it is refused where it is read, never reinterpreted under this rule.
     public sealed class VideoRules
     {
         private VideoRules() { }
-        public const string Mp4V1RuleId = "mp4-mega-encoder-layout-v1";
         public const string Mp4V2RuleId = "mp4-mega-encoder-layout-v2";
     }
 
@@ -120,12 +120,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 
     public sealed class VideoVerificationRequest
     {
-        public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
-            VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
-            MonotonicCut cut)
-            : this(binding, job, windows, specification, capture, attemptId, outputRelativePath, cut,
-                VideoRules.Mp4V1RuleId) { }
-
         public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
             VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
             MonotonicCut cut, string qualificationRule)

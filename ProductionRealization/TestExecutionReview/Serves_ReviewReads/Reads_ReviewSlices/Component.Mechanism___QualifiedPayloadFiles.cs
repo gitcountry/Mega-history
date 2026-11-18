@@ -64,6 +64,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 this.acting = this.acting + 1;
             }
             FileStream stream = null;
+            PayloadRead answer = Unavailable();
             try
             {
                 try
@@ -76,28 +77,33 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 //◆ BoundInference:
                 //◆   From:       Another I/O or permission failure.
                 //◆   Warrants:   Access is unavailable, and no absence was established.
-                catch (FileNotFoundException) { return Absent(); }
-                catch (DirectoryNotFoundException) { return Absent(); }
-                catch (IOException) { return Unavailable(); }
-                catch (UnauthorizedAccessException) { return Unavailable(); }
+                catch (FileNotFoundException) { answer = Absent(); }
+                catch (DirectoryNotFoundException) { answer = Absent(); }
+                catch (IOException) { answer = Unavailable(); }
+                catch (UnauthorizedAccessException) { answer = Unavailable(); }
                 //◆ Invariant:    Keep a handle after open so retirement can find it. An admitted range remains active
                 //◆               until its finally completes.
-                Retain(stream);
-                try
+                if (stream != null)
                 {
-                    return Ranged(stream, expected, offset, maximumBytes, cut, cancellation);
+                    Retain(stream);
+                    try
+                    {
+                        answer = Ranged(stream, expected, offset, maximumBytes, cut, cancellation);
+                    }
+                    catch (IOException) { answer = Unavailable(); }
+                    catch (UnauthorizedAccessException) { answer = Unavailable(); }
+                    //◆ BoundInference:
+                    //◆   From:       Retirement closes an in-use handle.
+                    //◆   Warrants:   The read reports unavailable because its bytes were not established.
+                    catch (ObjectDisposedException) { answer = Unavailable(); }
                 }
-                catch (IOException) { return Unavailable(); }
-                catch (UnauthorizedAccessException) { return Unavailable(); }
-                //◆ BoundInference:
-                //◆   From:       Retirement closes an in-use handle.
-                //◆   Warrants:   The read reports unavailable because its bytes were not established.
-                catch (ObjectDisposedException) { return Unavailable(); }
             }
             finally
             {
                 Finish(stream);
             }
+            CutEnd final = End(cut, cancellation);
+            return final == CutEnd.None ? answer : Ended(final);
         }
 
         //◆ Duty:
@@ -129,6 +135,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private PayloadRead Ranged(FileStream stream, ContentBinding expected, long offset, long maximumBytes,
             MonotonicCut cut, CancellationToken cancellation)
         {
+            CutEnd before = End(cut, cancellation);
+            if (before != CutEnd.None) return Ended(before);
             long length = stream.Length;
             if (length != expected.Length) return ChangedLength(length);
             if (offset > length) return Refused();
@@ -136,7 +144,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             long wanted = maximumBytes < available ? maximumBytes : available;
             if (wanted > MaximumRangeBytes) return Refused();
             //◆ Invariant:    A partial transfer still verifies the accepted whole digest on the same open handle.
-            CutEnd before = End(cut, cancellation);
+            before = End(cut, cancellation);
             if (before != CutEnd.None) return Ended(before);
             byte[] bytes = new byte[wanted];
             string digest;

@@ -373,7 +373,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
                 world.Sessions.OweNextRetirement();
 
-                EndAnswer first = world.RunControl.End(world.EndRun("end-1"), CancellationToken.None);
+                EndRequest ending = world.EndRun("end-1");
+                EndAnswer first = world.RunControl.End(ending, CancellationToken.None);
                 Assert.Equal(EndStatus.TerminalReported, first.Status);
                 Assert.True(first.ReleaseOwed);
                 Assert.True(first.Blockers.Contains(ReleaseBlocker.BrowserOwed));
@@ -415,6 +416,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                         + frozenBeforeHandoff.Commands.End + ", released end=" + released.Commands.End);
                 }
                 Assert.True(world.Sessions.RetireBrowserCalls >= 2);
+                //◆ Invariant: The autonomous proof above is complete before a public cleanup rendezvous is asked.
+                world.ObserveReleaseForCleanup(new AwaitReleaseRequest(world.Binding, first.Terminal.Identity,
+                    ending.Cut));
                 world.RetainRecordsForDiagnosis = false;
             });
         }

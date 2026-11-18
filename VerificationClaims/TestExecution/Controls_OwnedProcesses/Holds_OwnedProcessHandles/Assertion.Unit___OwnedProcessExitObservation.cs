@@ -8,12 +8,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    public sealed class OwnedProcessExitObservationUnitTest
+    public sealed class OwnedProcessExitObservationUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+        public void Dispose() { _case.Dispose(); }
+
         [Fact]
         public void Register_ObservesExit_UnderTheCallersOriginalCutAndToken()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             MonotonicCut requested = o.Cut();
             using (var caller = new CancellationTokenSource())
             {
@@ -34,7 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AdmitsALiveProcess_WhenTheObservationHonoursItsCut()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) => cut.Lapsed(o.Clock.GetElapsedTime(cut.EntryTimestamp)) ? ScriptedProcessHost.Outcome(NativeExitStatus.Expired) : ScriptedProcessHost.StillRunning();
 
             RegisterResult registered = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
@@ -53,14 +56,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_LapseBeforeObservation_AnswersExpired_WithoutObserving_AndReleasesThePin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnPin = (pid, cut, token) =>
             {
                 o.Lapse();
                 return ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid));
             };
             RegisterResult duringPin = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
-            var other = new ControlledOwnedProcesses();
+            var other = _case.Controlled();
             other.Host.OnObserveSelf = () =>
             {
                 other.Lapse();
@@ -80,7 +83,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_WithdrawalBeforeObservation_AnswersCancelled_WithoutObserving_AndReleasesThePin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 o.Host.OnPin = (pid, cut, token) =>
@@ -102,7 +105,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnObservationAnsweringExpired_NeverAdmits_AndRetryCanSucceed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Outcome(NativeExitStatus.Expired);
 
             RegisterResult expired = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
@@ -118,7 +121,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnObservationAnsweringCancelledOrFailed_NeverAdmits_AndReleasesWithoutTermination()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Outcome(NativeExitStatus.Cancelled);
             RegisterResult cancelled = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Outcome(NativeExitStatus.Failed);
@@ -135,7 +138,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AnObservedExit_AnswersAlreadyExited_AndReleasesTheNeverOwnedPin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Exited();
 
             RegisterResult exited = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);

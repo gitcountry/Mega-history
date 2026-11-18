@@ -10,17 +10,26 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
     public sealed class RecordReadsTest
     {
+        private readonly ITestOutputHelper _output;
+
+        public RecordReadsTest(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         //◆ Scope:        Check literal activation and read standing through full-binding ReadActivation and folder-only
         //◆               DiscoverActivation, including missing, inaccessible and damaged sources.
         [Fact]
         public void ReadActivation_PreservesTheFrozenSnapshotAndAbsentUnavailableCorruptDistinctions()
         {
-            using (var arrangement = new BoxArrangement("activation-read"))
+            var arrangement = new BoxArrangement("activation-read");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer prober = arrangement.Offer();
 
@@ -89,7 +98,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(RecordReadStatus.Unavailable, corrupted.Status);
                 Assert.Equal(RecordFault.Corrupt, corrupted.Fault);
                 Assert.Null(corrupted.Activation);
-            }
+            });
         }
 
         //◆ Scope:
@@ -100,7 +109,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void DiscoverActivation_RefusesAForeignAuthenticatedStreamUnderTheRequestedFolderAndKeepsLawfulCopies()
         {
-            using (var arrangement = new BoxArrangement("discover-placement"))
+            var arrangement = new BoxArrangement("discover-placement");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer prober = arrangement.Offer();
                 ExecutionBinding own = arrangement.Binding;
@@ -173,16 +183,18 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Absent, notAtTheWrongRoot.Status);
                 Assert.Equal(RecordFault.Missing, notAtTheWrongRoot.Fault);
-            }
+            });
         }
 
         //◆ Scope:
         //◆   Covers:     Read a dense real prefix under item and byte limits.
-        //◆   Excludes:   A heap or memory-residency measurement.
+        //◆   Excludes:   A heap or memory-residency measurement. The discriminator against a per-page prefix
+        //◆               rescan is Assertion.Unit___RecordReadWork's cumulative read extent.
         [Fact]
-        public void ReadNext_BoundsFactsAndBytesWithoutWholeHistoryMaterialization()
+        public void ReadNext_HoldsEachPageWithinItsFactAndByteBoundsAndContinuesInSequenceToTheEnd()
         {
-            using (var arrangement = new BoxArrangement("bounds-dense"))
+            var arrangement = new BoxArrangement("bounds-dense");
+            arrangement.Run(() =>
             {
                 const int Dense = 4096;
                 const int PageFacts = 64;
@@ -287,14 +299,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Status);
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Invariant:    Equal-looking facts with distinct identities remain in original accepted order.
         [Fact]
         public void ReadNext_PreservesOrderAndAllRepeatedFactsAcrossContinuations()
         {
-            using (var arrangement = new BoxArrangement("preserve-order"))
+            var arrangement = new BoxArrangement("preserve-order");
+            arrangement.Run(() =>
             {
                 const int Repeated = 37;
                 const int Tail = 5;
@@ -386,14 +399,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Status);
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Vary foreign and changed prefixes and actual early or middle damage in both streams.
         [Fact]
         public void OpenCommandsAndEvidence_BindTheExactAuthenticatedFixedPrefix()
         {
-            using (var arrangement = new BoxArrangement("bind-prefix"))
+            var arrangement = new BoxArrangement("bind-prefix");
+            arrangement.Run(() =>
             {
                 ExecutionBinding bindingA = arrangement.Binding;
                 ExecutionFactsOffer offerA = arrangement.Offer();
@@ -538,7 +552,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.Retain(middleEvidenceReader);
                 Assert.Equal(RecordReadStatus.Unavailable, middleEvidenceBind);
                 Assert.Null(middleEvidenceReader);
-            }
+            });
         }
 
         //◆ Scope:
@@ -548,7 +562,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void ReadNext_ObservesOriginalCutAndCancellationAfterHeldIoReturns()
         {
-            using (var arrangement = new BoxArrangement("held-reader-open"))
+            var arrangement = new BoxArrangement("held-reader-open");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer author = arrangement.ScheduledOffer();
                 Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding,
@@ -615,14 +630,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal("adm-held-read", page.Facts[1].Command.Admission.Reference.AdmissionId);
                 Assert.Equal(ReaderCloseStatus.Retired, reader.Close(
                     arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Scope:        Read a real finalized stable boundary and preserve a genuinely absent Evidence prefix.
         [Fact]
         public void ReadSources_ReportsBoundPrefixesAndFinalizedWithoutInventingFinality()
         {
-            using (var arrangement = new BoxArrangement("sources-finalized"))
+            var arrangement = new BoxArrangement("sources-finalized");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -689,7 +705,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Bind the actual origin handoff prefix with a real deny-writer probe before and after writer
@@ -698,7 +714,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void ReadReleasedHandoff_WitnessesExactCommandsExclusionAndBoundHandoff()
         {
-            using (var arrangement = new BoxArrangement("released-handoff"))
+            var arrangement = new BoxArrangement("released-handoff");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 ExecutionFactsOffer prober = arrangement.Offer();
@@ -785,7 +802,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReleaseReadStatus.Refused, refused.Status);
                 Assert.Equal(RecordFault.ForeignBinding, refused.Fault);
                 Assert.Null(refused.Handoff);
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -794,7 +811,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void ReadNext_FitsTheLargestLegalResultRowWithinItsConfiguredBound()
         {
-            using (var arrangement = new BoxArrangement("largest-result"))
+            var arrangement = new BoxArrangement("largest-result");
+            arrangement.Run(() =>
             {
                 const long Bound = 16384;
                 ExecutionFactsOffer offer = arrangement.Offer(Bound);
@@ -893,7 +911,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Status);
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:
@@ -902,7 +920,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound()
         {
-            using (var arrangement = new BoxArrangement("largest-window"))
+            var arrangement = new BoxArrangement("largest-window");
+            arrangement.Run(() =>
             {
                 int legalMaximumFrames = arrangement.DefaultTerms().Capture.MaxFramesPerWindow;
                 Assert.Equal(400, legalMaximumFrames);
@@ -925,7 +944,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, written.Status);
                 long rowBytes = written.Prefix.End - before;
-                Console.WriteLine("ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound: "
+                //◆ Duty:
+                //◆   Actor:      This case.
+                //◆   Do:         Report the measured row size through the runner's own output, because row and
+                //◆               reader cost is a measured obligation of this owner and a bare Console write never
+                //◆               reaches the receipt.
+                _output.WriteLine("ReadNext_FitsTheLargestLegalWindowRowWithinItsConfiguredBound: "
                     + legalMaximumFrames.ToString() + "-frame window rowBytes=" + rowBytes.ToString());
 
                 SourceRead sources = offer.Read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
@@ -990,7 +1014,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     .Status);
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Write and close one real activated execution at the arrangement's own root so its persisted

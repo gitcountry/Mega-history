@@ -87,10 +87,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             throw new NotSupportedException("the Protocol never registers");
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            throw new NotSupportedException("the Protocol never intervenes on a process");
-        }
 
         public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
         {

@@ -6,7 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Mega.TestExecution.Settles_ExecutionObligations;
-using Mega.Tests.TestFacilities.Controls_TestConsoles;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -60,8 +60,8 @@ namespace Mega.Tests.ProductGoals
             string[] steps =
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rc-attempt-1", "", "rc-invocation-1",
-                    "rc-runner-1", "rc-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rc-attempt-1", "rc-invocation-1",
+                    "rc-runner-1", "rc-script-1"),
                 StockRunnerCase.Step("observe-console", runnerCase.RuntimeImage),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),

@@ -18,7 +18,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void RecordProgress_PreservesAttemptAndActualReasonWithoutInventingCompletion()
         {
-            using (var arrangement = new BoxArrangement("record-progress"))
+            var arrangement = new BoxArrangement("record-progress");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1");
                 Assert.Equal(FactWriteStatus.Committed,
@@ -66,7 +67,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Refused, undefinedJob.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, undefinedJob.Fault);
 
-                List<JobProgress> observations = ReadEvidence(arrangement, offer, arrangement.Binding)
+                List<JobProgress> observations = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Where(f => f.Kind == EvidenceFactKind.JobProgress && f.JobProgress.JobId == "job-P")
                     .Select(f => f.JobProgress).ToList();
                 Assert.Equal(4, observations.Count);
@@ -77,14 +78,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal("attempt-2", readTerminal.AttemptId);
                 Assert.Equal("art-progress", readTerminal.Output.ArtifactId);
                 Assert.Equal(4100, readTerminal.Worker.Pid);
-            }
+            });
         }
 
         //◆ Invariant:    Preserve qualified content and source independently of an attempt's own progress report.
         [Fact]
         public void RecordArtifact_PreservesQualificationSourceAndArtifactIdentity()
         {
-            using (var arrangement = new BoxArrangement("record-artifact"))
+            var arrangement = new BoxArrangement("record-artifact");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1");
                 Assert.Equal(FactWriteStatus.Committed,
@@ -102,7 +104,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Refused, undefinedJob.Status);
                 Assert.Equal(RecordFault.PrerequisiteMissing, undefinedJob.Fault);
 
-                ImmutableArray<RecordedEvidence> facts = ReadEvidence(arrangement, offer, arrangement.Binding);
+                ImmutableArray<RecordedEvidence> facts = arrangement.ReadBackEvidence(offer, arrangement.Binding);
                 QualifiedArtifact readNoJob = facts.Single(f => f.Kind == EvidenceFactKind.QualifiedArtifact
                     && f.Artifact.ArtifactId == "art-1").Artifact;
                 Assert.Null(readNoJob.JobId);
@@ -142,14 +144,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     Assert.True(FactWriteStatus.Conflict == answer.Status,
                         mutation.Key + " expected Conflict but was " + answer.Status);
                 }
-            }
+            });
         }
 
         //◆ Scope:        Compare established frame absence, historical failure and an unestablished removal.
         [Fact]
         public void RecordAbsence_PreservesObservedDeletionOutcomeWithoutInventingSuccess()
         {
-            using (var arrangement = new BoxArrangement("record-absence"))
+            var arrangement = new BoxArrangement("record-absence");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = OpenRecoveryWithClosedWindows(arrangement, "win-1", "win-2");
                 Assert.Equal(FactWriteStatus.Committed,
@@ -195,7 +198,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         reason: "could not verify removal"), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, differing.Status);
 
-                InputAbsence read = ReadEvidence(arrangement, offer, arrangement.Binding)
+                InputAbsence read = arrangement.ReadBackEvidence(offer, arrangement.Binding)
                     .Single(f => f.Kind == EvidenceFactKind.InputAbsence && f.InputAbsence.FrameId == "frame-2")
                     .InputAbsence;
                 Assert.Equal(baseline.RelativePath, read.RelativePath);
@@ -209,16 +212,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, unestablished.Status);
                 Assert.Equal(RecordFault.Invalid, unestablished.Fault);
-                Assert.DoesNotContain(ReadEvidence(arrangement, offer, arrangement.Binding),
+                Assert.DoesNotContain(arrangement.ReadBackEvidence(offer, arrangement.Binding),
                     f => f.Kind == EvidenceFactKind.InputAbsence && f.InputAbsence.FrameId == "frame-3");
-            }
+            });
         }
 
         //◆ Precondition: Recovered facts need actual single-writer exclusion and recovery purpose.
         [Fact]
         public void RecordRecoveredLifecycle_RequiresVerifiedEndOfExactLiveOwnership()
         {
-            using (var arrangement = new BoxArrangement("recovered-lifecycle"))
+            var arrangement = new BoxArrangement("recovered-lifecycle");
+            arrangement.Run(() =>
             {
                 ExecutionBinding binding = arrangement.Binding;
                 ExecutionFactsOffer live = arrangement.Offer();
@@ -248,7 +252,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, successor.Work.RecordRecoveredLifecycle(baseline,
                     Terminal(arrangement, "life-1"), arrangement.Cut(), CancellationToken.None).Status);
 
-                LifecycleFact read = ReadCommands(arrangement, successor, binding)
+                LifecycleFact read = arrangement.ReadBackCommands(successor, binding)
                     .Single(f => f.Kind == CommandFactKind.Lifecycle && f.Lifecycle.Identity == "life-1").Lifecycle;
                 Assert.Equal(LifecycleFactKind.LiveOwnershipEnded, read.Kind);
                 Assert.Equal(BoundaryKind.Runner, read.Boundary);
@@ -266,14 +270,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     participantId: "runner-2");
                 Assert.Equal(FactWriteStatus.Conflict, successor.Work.RecordRecoveredLifecycle(changed,
                     Terminal(arrangement, "life-1"), arrangement.Cut(), CancellationToken.None).Status);
-            }
+            });
         }
 
         //◆ Invariant:    Reopening preserves closed job membership and exact definition convergence.
         [Fact]
         public void DefineRecoveredJob_EnforcesClosedMembershipAndPreservesExactRetryAcrossReopen()
         {
-            using (var arrangement = new BoxArrangement("recovered-job"))
+            var arrangement = new BoxArrangement("recovered-job");
+            arrangement.Run(() =>
             {
                 ExecutionBinding binding = arrangement.Binding;
                 ExecutionFactsOffer live = arrangement.Offer();
@@ -326,7 +331,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Existing,
                     successor.Work.DefineRecoveredJob(retry, arrangement.Cut(), CancellationToken.None).Status);
 
-                ImmutableArray<RecordedEvidence> facts = ReadEvidence(arrangement, successor, binding);
+                ImmutableArray<RecordedEvidence> facts = arrangement.ReadBackEvidence(successor, binding);
                 Assert.Equal(1, facts.Count(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-R"));
                 VideoJob read = facts.Single(f => f.Kind == EvidenceFactKind.Job && f.Job.JobId == "job-R").Job;
                 Assert.Equal<string>(baseline.WindowIds, read.WindowIds);
@@ -335,14 +340,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     new VideoJob("job-R", "profile-2", "clock-1", 1L, 2L, ImmutableArray.Create("win-1")),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
-            }
+            });
         }
 
         //◆ Scope:        Distinguish the finalized boundary, newer operational tail and changed source bytes.
         [Fact]
         public void Finalize_BindsStableEvidenceAndReturnsItsActualPostAppendCommandsDigest()
         {
-            using (var arrangement = new BoxArrangement("finalize"))
+            var arrangement = new BoxArrangement("finalize");
+            arrangement.Run(() =>
             {
                 ExecutionBinding binding = arrangement.Binding;
                 ExecutionFactsOffer offer = arrangement.Offer();
@@ -417,7 +423,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         arrangement.Observed(950040L)),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
-            }
+            });
         }
 
         //◆ Scope:
@@ -426,7 +432,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void RecordPublication_ConvergesForExactSourceBindingAfterCrash()
         {
-            using (var arrangement = new BoxArrangement("record-publication"))
+            var arrangement = new BoxArrangement("record-publication");
+            arrangement.Run(() =>
             {
                 ExecutionBinding binding = arrangement.Binding;
                 ExecutionFactsOffer offer = arrangement.Offer();
@@ -493,7 +500,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Conflict, foreignActivation.Status);
                 Assert.Equal(RecordFault.ForeignBinding, foreignActivation.Fault);
 
-                ImmutableArray<RecordedCommand> facts = ReadCommands(arrangement, offer, binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(offer, binding);
                 PublicationFact readLocal = facts.Single(f => f.Kind == CommandFactKind.Publication
                     && f.Publication.Identity == "pub-1").Publication;
                 Assert.Equal("local-dest", readLocal.Destination);
@@ -502,7 +509,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     && f.Publication.Identity == "pub-2").Publication;
                 Assert.Equal(PublicationScope.Configured, readConfigured.Scope);
                 Assert.Equal("network unreachable", readConfigured.Reason);
-            }
+            });
         }
 
         private static ExecutionFactsOffer OpenRecoveryWithClosedWindows(BoxArrangement arrangement,
@@ -609,34 +616,5 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 arrangement.Observed(970000L));
         }
 
-        private static ImmutableArray<RecordedEvidence> ReadEvidence(BoxArrangement arrangement,
-            ExecutionFactsOffer offer, ExecutionBinding binding)
-        {
-            SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, sources.Status);
-            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(arrangement.Root, sources.Evidence,
-                out IEvidenceFactReader reader, out _, out _, arrangement.Cut(), CancellationToken.None));
-            EvidencePage page = reader.ReadNext(50, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, page.Status);
-            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            return page.Facts;
-        }
-
-        private static ImmutableArray<RecordedCommand> ReadCommands(BoxArrangement arrangement,
-            ExecutionFactsOffer offer, ExecutionBinding binding)
-        {
-            SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, sources.Status);
-            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(arrangement.Root, sources.Commands,
-                out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-            CommandPage page = reader.ReadNext(50, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, page.Status);
-            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            return page.Facts;
-        }
     }
 }

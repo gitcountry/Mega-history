@@ -24,7 +24,7 @@ namespace Mega.Tests.ProductGoals
         //◆               argument order.
         internal static string[] BeginRow(string attempt, string invocation, string runner, string test)
         {
-            return new[] { "BeginExecution", attempt, "", invocation, runner, test, "", "", "" };
+            return new[] { "BeginExecution", attempt, invocation, runner, test };
         }
 
         internal static string[] EndRow()

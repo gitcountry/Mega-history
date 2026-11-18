@@ -18,7 +18,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return difference == 0;
         }
 
-        //◆ Precondition: A digest is exactly 64 lowercase hexadecimal characters.
         internal static bool Shaped(string digest)
         {
             if (digest == null || digest.Length != 64) return false;

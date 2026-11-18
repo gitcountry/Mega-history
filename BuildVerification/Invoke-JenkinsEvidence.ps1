@@ -390,14 +390,14 @@ function Admit-CommandPhase($Row,$Command) {
  if($Row['phases'].Count -gt 0){
   $named=$false
   foreach($phase in $Row['phases'].Values){
-   if(-not $named){if((Json-Text $phase['admission']) -cne (Json-Text $Command['admission'])){return $false};$named=$true}
-   if($null -ne $phase['issuance'] -and $null -ne $Command['issuance'] -and (Json-Text $phase['issuance']) -cne (Json-Text $Command['issuance'])){return $false}
+   if(-not $named){if(-not (Same-JsonValue $phase['admission'] $Command['admission'])){return $false};$named=$true}
+   if($null -ne $phase['issuance'] -and $null -ne $Command['issuance'] -and -not (Same-JsonValue $phase['issuance'] $Command['issuance'])){return $false}
   }
  }
  $stage=$Command['stage'];$rank=Command-PhaseRank $stage
  if($rank -lt 0){return $false}
  if($Row['phases'].Contains($stage)){
-  if((Json-Text $Row['phases'][$stage]) -cne (Json-Text $Command)){return $false}
+  if(-not (Same-JsonValue $Row['phases'][$stage] $Command)){return $false}
   return $true
  }
  $Row['phases'].Add($stage,$Command)
@@ -522,7 +522,7 @@ function Source-Order($First,$Second) {
  return 'Unordered'
 }
 function Review-Projection($Reads,$Occurrence,$Commands) {
- $lifecycle=[Collections.Generic.List[object]]::new();$series=[Collections.Generic.List[object]]::new();$gaps=[Collections.Generic.List[object]]::new();$samples=[Collections.Generic.List[object]]::new()
+ $lifecycle=[Collections.Generic.List[object]]::new();$series=[Collections.Generic.List[object]]::new();$gaps=[Collections.Generic.List[object]]::new()
  foreach($read in $Reads){
   if(-not $read['qualified']){continue};$envelope=$read['envelope'];$answer=$envelope['answer']
   if($envelope['view'] -ceq 'rows'){
@@ -533,10 +533,8 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
   if($envelope['view'] -ceq 'series'){
    $series.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];request=$envelope['request'];answer=$answer})
    if($null -ne $answer['samples']){
-    $offset=0L
     foreach($sample in (Array-Value $answer['samples'])){
-     if($null -ne $sample){Check-Time $sample['observed'];$samples.Add([ordered]@{sourcePath=$read['path'];sourceSha256=$read['sha256'];index=$offset.ToString([Globalization.CultureInfo]::InvariantCulture);sample=$sample})}
-     $offset++
+     if($null -ne $sample){Check-Time $sample['observed']}
     }
    }
   }
@@ -569,22 +567,50 @@ function Review-Projection($Reads,$Occurrence,$Commands) {
  $around=[Collections.Generic.List[object]]::new()
  foreach($failure in $Occurrence['assertion']['failures']){
   $targets=@($Commands|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
-  $anchor=$null;$started=$null;$limits=[Collections.Generic.List[object]]::new();$placed=[Collections.Generic.List[object]]::new()
+  $anchor=$null;$started=$null;$limits=[Collections.Generic.List[object]]::new()
   if($targets.Length -eq 1){$effective=Effective-Observations $targets[0]['command'];if($null -ne $effective){$anchor=$effective['observed']};$started=$targets[0]['command']['admission']['started']}else{$limits.Add('failure-row-missing-or-ambiguous')}
   if($null -eq $anchor){$limits.Add('failure-source-observation-unavailable')}
   if($series.Count -eq 0){$limits.Add('resource-series-not-collected-or-unavailable')}
   if(-not $wholeSeries){$limits.Add('only-requested-series-pages-shown-or-unavailable')}
   if($gaps.Count -gt 0){$limits.Add('public-evidence-gaps-present')}
-  foreach($sample in $samples){$placement=Source-Order $sample['sample']['observed'] $anchor;if($placement -ceq 'Unordered'){$limits.Add('sample-and-failure-order-not-established')};$placed.Add([ordered]@{relativeToFailure=$placement;source=$sample})}
-  $around.Add([ordered]@{rowSequence=$failure['rowSequence'];failureObservation=$anchor;admissionStarted=$started;samples=$placed.ToArray();limits=@($limits.ToArray()|Select-Object -Unique);meaning='Observation ordering only, respecting source domains/precision or disjoint observed UTC brackets; receipt time is not failure time and resource observations do not establish causation'})
+  $around.Add([ordered]@{rowSequence=$failure['rowSequence'];failureObservation=$anchor;admissionStarted=$started;limits=$limits.ToArray();meaning='Failure anchor only. Sample placement is Unordered unless compatible source domains/precision or disjoint observed UTC brackets establish it; receipt time is not failure time and resource observations do not establish causation'})
  }
- return [ordered]@{lifecycle=$lifecycle.ToArray();gaps=$gaps.ToArray();resourceSeries=$series.ToArray();seriesStanding=$seriesStanding;aroundFailures=$around.ToArray();limits='Only returned public pages; null/default/unavailable and all raw measured values retained. No process exit or cause inferred from later FoundAt or resource pressure.'}
+ $locators=@($series.ToArray()|ForEach-Object{[ordered]@{sourcePath=$_['sourcePath'];sourceSha256=$_['sourceSha256']}})
+ return [ordered]@{lifecycle=$lifecycle.ToArray();gaps=$gaps.ToArray();resourceSeries=$locators;seriesStanding=$seriesStanding;aroundFailures=$around.ToArray();limits='Only returned public pages; path/hash locators bind original raw measured values. Null/default/unavailable retained. No process exit or cause inferred from later FoundAt or resource pressure.'}
+}
+function Resource-Pages($Occurrence) {
+ $pages=[Collections.Generic.List[object]]::new()
+ foreach($locator in $Occurrence['review']['resourceSeries']){
+  $found=$null
+  foreach($read in $Occurrence['reads']){
+   if($read['qualified'] -and (Same-Text $read['path'] $locator['sourcePath']) -and (Same-Text $read['sha256'] $locator['sourceSha256']) -and $read['envelope']['view'] -ceq 'series'){$found=$read;break}
+  }
+  if($null -eq $found){Fail 'unbound-resource-series-locator'}
+  $pages.Add([ordered]@{sourcePath=$found['path'];sourceSha256=$found['sha256'];request=$found['envelope']['request'];answer=$found['envelope']['answer']})
+ }
+ return ,$pages.ToArray()
+}
+function First-FailurePlacement($Occurrence,$Pages) {
+ if($Occurrence['review']['aroundFailures'].Length -eq 0){return $null}
+ $anchor=$Occurrence['review']['aroundFailures'][0];$placed=[Collections.Generic.List[object]]::new();$unordered=$false
+ foreach($page in $Pages){
+  if($null -eq $page['answer']['samples']){continue};$index=0L
+  foreach($sample in $page['answer']['samples']){
+   if($null -ne $sample){
+    $order=Source-Order $sample['observed'] $anchor['failureObservation'];if($order -ceq 'Unordered'){$unordered=$true}
+    $placed.Add([ordered]@{sourcePath=$page['sourcePath'];sourceSha256=$page['sourceSha256'];index=$index.ToString([Globalization.CultureInfo]::InvariantCulture);relativeToFailure=$order})
+   }
+   $index++
+  }
+ }
+ $limits=@($anchor['limits']);if($unordered){$limits+=@('sample-and-failure-order-not-established')}
+ return [ordered]@{rowSequence=$anchor['rowSequence'];failureObservation=$anchor['failureObservation'];samples=$placed.ToArray();limits=$limits;scope='First displayed failure in this export only; not the first failure in the whole execution';meaning=$anchor['meaning']}
 }
 function Resource-Summary($Occurrence) {
- $fields=@('cpuPercent','memoryInUseBytes','memoryAvailableBytes','freeDiskBytes');$result=[ordered]@{}
+ $fields=@('cpuPercent','memoryInUseBytes','memoryAvailableBytes','freeDiskBytes');$result=[ordered]@{};$pages=Resource-Pages $Occurrence
  foreach($field in $fields){
   $minimum=$null;$maximum=$null;$minNumber=0D;$maxNumber=0D;$observed=0L;$unobserved=0L;$invalid=0L;$unit=$null
-  foreach($page in $Occurrence['review']['resourceSeries']){
+  foreach($page in $pages){
    if($null -eq $page['answer']['samples']){continue}
    foreach($sample in $page['answer']['samples']){
     if($null -eq $sample -or $null -eq $sample[$field]){$unobserved++;continue};$measured=$sample[$field]
@@ -603,7 +629,7 @@ function Resource-Summary($Occurrence) {
     if($observed -eq 0 -or $value -lt $minNumber){$minimum=$measured['recordedValue'];$minNumber=$value};if($observed -eq 0 -or $value -gt $maxNumber){$maximum=$measured['recordedValue'];$maxNumber=$value};$observed++
    }
   }
-  $result[$field]=[ordered]@{unit=$unit;observedFiniteMinimum=$minimum;observedFiniteMaximum=$maximum;observedFiniteCount=$observed.ToString([Globalization.CultureInfo]::InvariantCulture);unobservedCount=$unobserved.ToString([Globalization.CultureInfo]::InvariantCulture);unsupportedObservedCount=$invalid.ToString([Globalization.CultureInfo]::InvariantCulture);scope='Returned samples only; originals, own PID/birth/scopes/counters and gaps remain in review.resourceSeries/aroundFailures; never a pressure cause'}
+  $result[$field]=[ordered]@{unit=$unit;observedFiniteMinimum=$minimum;observedFiniteMaximum=$maximum;observedFiniteCount=$observed.ToString([Globalization.CultureInfo]::InvariantCulture);unobservedCount=$unobserved.ToString([Globalization.CultureInfo]::InvariantCulture);unsupportedObservedCount=$invalid.ToString([Globalization.CultureInfo]::InvariantCulture);scope='Returned samples only; originals, own PID/birth/scopes/counters and gaps remain in the bound raw series; never a pressure cause'}
  }
  return $result
 }
@@ -706,9 +732,11 @@ function Report([switch]$InspectOnly) {
  }
  $jenkins=[ordered]@{status='UnboundLocalSource';apiUrl=$null}
  if($null -ne $input['context']['buildUrl']){$jenkins=[ordered]@{status='UnknownUntilCompletedBuildApi';apiUrl=($input['context']['buildUrl']+'api/json')}}
- $model=[ordered]@{schema='mega.jenkins-evidence';schemaVersion=1;context=$input['context'];course=$input['course'];tool=[ordered]@{path=$PSCommandPath;sha256=(Sha $PSCommandPath);powerShell=$PSVersionTable.PSVersion.ToString();jsonAssets=$JsonAssets};jenkinsResult=$jenkins;occurrences=$facts.ToArray()}
+ $model=[ordered]@{schema='mega.jenkins-evidence';schemaVersion=2;context=$input['context'];course=$input['course'];tool=[ordered]@{path=$PSCommandPath;sha256=(Sha $PSCommandPath);powerShell=$PSVersionTable.PSVersion.ToString();jsonAssets=$JsonAssets};jenkinsResult=$jenkins;occurrences=$facts.ToArray()}
  if($InspectOnly){return $model}
- $factsPath=Join-Path $runRoot 'facts.json';Write-New $factsPath ((Json-Text $model)+"`n")
+ $factsText=(Json-Text $model)+"`n"
+ if($Utf8.GetByteCount($factsText) -gt $MaxJsonBytes){Fail 'canonical-facts-too-large'}
+ $factsPath=Join-Path $runRoot 'facts.json';Write-New $factsPath $factsText
  # Reopen the canonical UTF8 source before every projection so a changed archive cannot reuse an earlier verdict.
  $canonical=Read-Json $factsPath
  Render $canonical $runRoot
@@ -824,7 +852,13 @@ function Render($Model,[string]$Root) {
    [void]$body.Append('</li>')
   }
   [void]$body.Append('</ul><h2>Automation, evidence and cleanup</h2><pre>'+ (Html (Json-Text ([ordered]@{occurrence=$occurrence['occurrenceId'];execution=$occurrence['executionId'];activation=$occurrence['activationId'];assertion=$occurrence['assertion'];fitSharp=$occurrence['fitSharp'];overview=$occurrence['overview'];process=$occurrence['process'];artifactLimits=$occurrence['artifactLimits']})))+'</pre><h2>HTTP observations - '+(Html $occurrence['http']['standing'])+'</h2><p>'+(Html $occurrence['http']['scope'])+'</p><pre>'+(Html (Json-Text ([ordered]@{responses=$occurrence['http']['responses'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections']})))+'</pre>')
-  [void]$body.Append('<h2 id="lifecycle">Process, loss and own-closure observations</h2><p>'+(Html $occurrence['review']['limits'])+'</p><pre>'+(Html (Json-Text $occurrence['review']['lifecycle']))+'</pre><h2 id="resources">Resource series and observation gaps</h2><pre>'+(Html (Json-Text ([ordered]@{series=$occurrence['review']['resourceSeries'];aroundFailures=$occurrence['review']['aroundFailures'];gaps=$occurrence['review']['gaps']})))+'</pre>')
+  $resourcePages=Resource-Pages $occurrence
+  [void]$body.Append('<h2 id="lifecycle">Process, loss and own-closure observations</h2><p>'+(Html $occurrence['review']['limits'])+'</p><pre>'+(Html (Json-Text $occurrence['review']['lifecycle']))+'</pre><h2 id="resources">Resource series and observation gaps</h2><pre>'+(Html (Json-Text ([ordered]@{series=$resourcePages;failureAnchors=$occurrence['review']['aroundFailures'];gaps=$occurrence['review']['gaps']})))+'</pre>')
+  $placement=First-FailurePlacement $occurrence $resourcePages
+  if($null -ne $placement){
+   $row=if($null -eq $placement['rowSequence']){'unavailable'}else{Html $placement['rowSequence']}
+   [void]$body.Append('<p>Resource placement for the first displayed failure in this export, recorded row sequence '+$row+'. This does not establish the first failure in the whole execution.</p><pre>'+(Html (Json-Text $placement))+'</pre>')
+  }
   [void]$body.Append('<h2>Public source exports</h2><ul>')
   foreach($read in $occurrence['reads']){[void]$body.Append('<li><a href="../../'+(Html $read['path'])+'">'+(Html $read['envelope']['view'])+'</a> SHA256 '+(Html $read['sha256'])+'; qualified '+(Html $read['qualified'])+'</li>')}
   [void]$body.Append('</ul></details>')
@@ -876,7 +910,7 @@ function Overview-Projection($Reads,$Occurrence) {
 }
 function Check-Model($Model) {
  Keys $Model @('schema','schemaVersion','context','course','tool','jenkinsResult','occurrences')
- if(-not (Is-Token $Model['schema'] 'mega.jenkins-evidence') -or (Number $Model['schemaVersion']) -ne 1){Fail 'unsupported-archived-facts'}
+ if(-not (Is-Token $Model['schema'] 'mega.jenkins-evidence') -or (Number $Model['schemaVersion']) -ne 2){Fail 'unsupported-archived-facts'}
  Check-Context $Model['context'];$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  foreach($item in (Array-Value $Model['occurrences'])){
   Keys $item @('occurrenceId','testName','testKey','comparisonKey','caseProfile','runnerId','iteration','attemptId','invocationId','externalRun','externalAttempt','executionId','activationId','assertion','fitSharp','process','overview','reads','evidence','http','review','artifactLimits','dossierPath','dossierUrl') @('externalTest')
@@ -973,9 +1007,10 @@ function Query($Model) {
    }
    $responses.Add($response)
   }
-  $matches.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];dossierPath=$occurrence['dossierPath'];dossierUrl=$occurrence['dossierUrl'];observedMatchingCount=$responses.Count.ToString([Globalization.CultureInfo]::InvariantCulture);responses=$responses.ToArray();unknownEndpointCandidates=$unknownEndpoints.ToArray();collectionStanding=$occurrence['http']['standing'];scope=$occurrence['http']['scope'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections'];review=$occurrence['review']})
+  $review=[ordered]@{};foreach($key in $occurrence['review'].Keys){$review[$key]=$occurrence['review'][$key]};$review['resourceSeries']=Resource-Pages $occurrence
+  $matches.Add([ordered]@{occurrenceId=$occurrence['occurrenceId'];testName=$occurrence['testName'];runnerId=$occurrence['runnerId'];iteration=$occurrence['iteration'];attemptId=$occurrence['attemptId'];executionId=$occurrence['executionId'];activationId=$occurrence['activationId'];assertion=$occurrence['assertion'];dossierPath=$occurrence['dossierPath'];dossierUrl=$occurrence['dossierUrl'];observedMatchingCount=$responses.Count.ToString([Globalization.CultureInfo]::InvariantCulture);responses=$responses.ToArray();unknownEndpointCandidates=$unknownEndpoints.ToArray();collectionStanding=$occurrence['http']['standing'];scope=$occurrence['http']['scope'];windows=$occurrence['http']['windows'];rejections=$occurrence['http']['rejections'];review=$review})
  }
- return [ordered]@{schema='mega.jenkins-evidence.query';schemaVersion=1;context=$Model['context'];source=$QuerySource;course=$Model['course'];selection=[ordered]@{testName=$(if($null -eq $selection){$null}elseif($hasCodeUnits){[ordered]@{encoding='utf16le-base64';data=$TestNameUtf16Base64}}else{$TestName});status=$(if($HttpStatus -eq 0){$null}else{$HttpStatus});http5xx=$Http5xx.IsPresent;endpoint=$(if($Endpoint -eq ''){$null}else{$Endpoint})};matches=$matches.ToArray();zeroMeaning='Only zero retained matching observations in the declared exported scope; never whole-run zero or missing-evidence success'}
+ return [ordered]@{schema='mega.jenkins-evidence.query';schemaVersion=2;context=$Model['context'];source=$QuerySource;course=$Model['course'];selection=[ordered]@{testName=$(if($null -eq $selection){$null}elseif($hasCodeUnits){[ordered]@{encoding='utf16le-base64';data=$TestNameUtf16Base64}}else{$TestName});status=$(if($HttpStatus -eq 0){$null}else{$HttpStatus});http5xx=$Http5xx.IsPresent;endpoint=$(if($Endpoint -eq ''){$null}else{$Endpoint})};matches=$matches.ToArray();zeroMeaning='Only zero retained matching observations in the declared exported scope; never whole-run zero or missing-evidence success'}
 }
 function Compare-Models($Current,$Prior) {
  $groups=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
@@ -1012,7 +1047,7 @@ function Compare-Models($Current,$Prior) {
   $summary=[ordered]@{comparisonKey=$key;standing=$state;priorOccurrences=$before;currentOccurrences=$after;priorFailed=$beforeFailed.ToString([Globalization.CultureInfo]::InvariantCulture);currentFailed=$afterFailed.ToString([Globalization.CultureInfo]::InvariantCulture);errorSignaturesChanged=((Json-Text $priorErrors) -cne (Json-Text $currentErrors));evidenceAvailabilityChanged=((Json-Text $priorAvailability) -cne (Json-Text $currentAvailability));readinessChanged=((Json-Text $priorReady) -cne (Json-Text $currentReady));cleanupChanged=((Json-Text $priorCleanup) -cne (Json-Text $currentCleanup));priorMeasures=$priorMeasures;currentMeasures=$currentMeasures;deltas=$deltas;priorResources=$priorResources;currentResources=$currentResources;pairing='All occurrences retained; no name-only, ordinal-only or invented attempt pairing; resource observations and gaps do not establish cause'}
   $changes.Add($summary)
  }
- return [ordered]@{schema='mega.jenkins-evidence.compare';schemaVersion=1;priorContext=$Prior['context'];currentContext=$Current['context'];stimulusChanged=($Prior['context']['stimulusId'] -cne $Current['context']['stimulusId']);sourceChanged=($Prior['context']['sourceCommit'] -cne $Current['context']['sourceCommit']);groups=$changes.ToArray();limit='Declared case/oracle/parameter/profile/policy/provenance groups only; missing or unselected occurrences never resolve a failure; source/stimulus differences retained'}
+ return [ordered]@{schema='mega.jenkins-evidence.compare';schemaVersion=2;priorContext=$Prior['context'];currentContext=$Current['context'];stimulusChanged=($Prior['context']['stimulusId'] -cne $Current['context']['stimulusId']);sourceChanged=($Prior['context']['sourceCommit'] -cne $Current['context']['sourceCommit']);groups=$changes.ToArray();limit='Declared case/oracle/parameter/profile/policy/provenance groups only; missing or unselected occurrences never resolve a failure; source/stimulus differences retained'}
 }
 
 try{

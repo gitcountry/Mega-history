@@ -1,6 +1,7 @@
-//◆ Scope: Relays the SDK driver's DevTools connection to the launched Chrome, and can withhold one chosen reply.
+//◆ Scope: Owns and joins the DevTools relay and can withhold one chosen reply or connection boundary.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -62,10 +63,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 int port;
                 if (lines != null && lines.Length >= 2 && int.TryParse(lines[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port))
                 {
-                    var relay = new DevToolsRelay(port);
-                    if (_prepared != null) _prepared(relay);
-                    File.WriteAllText(file, relay.Port.ToString(CultureInfo.InvariantCulture) + "\n" + lines[1].Trim() + "\n");
-                    Volatile.Write(ref _relay, relay);
+                    PrepareRelay(port, file, lines[1].Trim());
                     return result;
                 }
                 Thread.Sleep(20);
@@ -73,15 +71,28 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return result;
         }
 
+        internal void PrepareRelay(int port, string file, string target)
+        {
+            var relay = new DevToolsRelay(port);
+            try
+            {
+                if (_prepared != null) _prepared(relay);
+                File.WriteAllText(file, relay.Port.ToString(CultureInfo.InvariantCulture) + "\n" + target + "\n");
+                Volatile.Write(ref _relay, relay);
+            }
+            catch (Exception setup)
+            {
+                try { relay.Dispose(); }
+                catch (Exception cleanup) { throw new AggregateException("relay setup and cleanup failed", setup, cleanup); }
+                throw;
+            }
+        }
+
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
             return _launched.Register(request, cancellation);
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            return _launched.Intervene(request, cancellation);
-        }
 
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
@@ -140,9 +151,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly object _gate = new object();
         private readonly TcpListener _listener;
         private readonly int _chrome;
+        private readonly Action _beforeServe;
         private readonly List<string> _sent = new List<string>();
         private readonly Dictionary<string, int> _received = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly List<TcpClient> _sockets = new List<TcpClient>();
+        private readonly List<Thread> _activities = new List<Thread>();
+        private readonly List<Exception> _faults = new List<Exception>();
+        private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         private string _holdMethod;
         private Func<string, bool> _releaseBefore;
         private long _heldId = -1;
@@ -151,16 +166,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private bool _released;
         private bool _disposed;
 
-        internal DevToolsRelay(int chrome)
+        internal DevToolsRelay(int chrome, Action beforeServe = null)
         {
             _chrome = chrome;
+            _beforeServe = beforeServe;
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            new Thread(Accept) { IsBackground = true, Name = "Mega test DevTools relay" }.Start();
+            try { StartActivity(Accept, "Mega test DevTools relay"); }
+            catch (Exception) { _listener.Stop(); throw; }
         }
 
         internal int Port { get; }
+        internal bool IsClosing { get { lock (_gate) return _disposed; } }
 
         //◆ BoundInference:
         //◆   From:       Sent
@@ -239,14 +257,53 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public void Dispose()
         {
             TcpClient[] sockets;
+            Thread[] activities;
             lock (_gate)
             {
                 _disposed = true;
                 sockets = _sockets.ToArray();
+                activities = _activities.ToArray();
             }
+            var failures = new List<Exception>();
             try { _listener.Stop(); }
-            catch (Exception) { }
+            catch (Exception failure) { failures.Add(failure); }
             foreach (TcpClient socket in sockets) Close(socket);
+            var elapsed = Stopwatch.StartNew();
+            foreach (Thread activity in activities)
+            {
+                TimeSpan left = JoinBound - elapsed.Elapsed;
+                if (!activity.Join(left > TimeSpan.Zero ? left : TimeSpan.Zero))
+                    failures.Add(new InvalidOperationException("relay activity did not join: " + activity.Name));
+            }
+            lock (_gate) failures.AddRange(_faults);
+            if (failures.Count != 0) throw new AggregateException("relay cleanup failed", failures);
+        }
+
+        //◆ Invariant: Admission and retention precede Start under the same gate that ends activity admission.
+        private void StartActivity(ThreadStart body, string name)
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                var activity = new Thread(() =>
+                {
+                    try { body(); }
+                    catch (Exception fault) { RecordFault(fault); }
+                }) { IsBackground = true, Name = name };
+                _activities.Add(activity);
+                try { activity.Start(); }
+                catch (Exception) { _activities.Remove(activity); throw; }
+            }
+        }
+
+        private void RecordFault(Exception fault)
+        {
+            lock (_gate)
+            {
+                //◆ Invariant: Peer shutdown and disposal end the byte relay; other failures remain observable.
+                if (_disposed || fault is IOException || fault is SocketException || fault is ObjectDisposedException) return;
+                _faults.Add(fault);
+            }
         }
 
         private void Accept()
@@ -255,7 +312,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 TcpClient driver;
                 try { driver = _listener.AcceptTcpClient(); }
-                catch (Exception) { return; }
+                catch (Exception fault) { RecordFault(fault); return; }
                 lock (_gate)
                 {
                     if (_disposed)
@@ -265,14 +322,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     }
                     _sockets.Add(driver);
                 }
-                new Thread(() => Serve(driver)) { IsBackground = true, Name = "Mega test DevTools relay connection" }.Start();
+                StartActivity(() =>
+                {
+                    if (_beforeServe != null) _beforeServe();
+                    Serve(driver);
+                }, "Mega test DevTools relay connection");
             }
         }
 
         private void Serve(TcpClient driver)
         {
             var chrome = new TcpClient();
-            lock (_gate) _sockets.Add(chrome);
+            lock (_gate)
+            {
+                if (_disposed) { Close(driver); Close(chrome); return; }
+                _sockets.Add(chrome);
+            }
             try
             {
                 driver.NoDelay = true;
@@ -289,12 +354,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var toDriver = new ClientWriter(fromDriver);
                 toDriver.Write(response);
                 bool upgraded = Encoding.ASCII.GetString(response).StartsWith("HTTP/1.1 101", StringComparison.Ordinal);
-                new Thread(() => Requests(fromDriver, fromChrome, upgraded, driver, chrome)) { IsBackground = true, Name = "Mega test DevTools relay requests" }.Start();
+                StartActivity(() => Requests(fromDriver, fromChrome, upgraded, driver, chrome), "Mega test DevTools relay requests");
                 Replies(fromChrome, toDriver, upgraded);
             }
-            catch (Exception)
-            {
-            }
+            catch (Exception fault) { RecordFault(fault); }
             finally
             {
                 Close(driver);
@@ -338,9 +401,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     to.Write(frame.Bytes, 0, frame.Bytes.Length);
                 }
             }
-            catch (Exception)
-            {
-            }
+            catch (Exception fault) { RecordFault(fault); }
             finally
             {
                 Close(driver);

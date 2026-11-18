@@ -896,34 +896,55 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true)), EvidenceSourceKind.FailureVideo);
             Assert.Equal(2, optionalVideo.Present);
             Assert.Equal(CoverageStanding.Complete, optionalVideo.Standing);
-            Assert.Equal("Requested footage incomplete (1 of 2 produced windows with recorded uncovered intervals).",
+            Assert.Equal("Requested footage incomplete (1 of 2 produced windows with recorded uncovered intervals). "
+                + "Requested interval example: uncovered lead-in",
                 optionalVideo.Reason);
         }
 
-        //◆ Scope:
-        //◆   Covers:     Exercise the pure assessment's finalization-independent input shape.
-        //◆   Excludes:   Worker and Review fact projection or a joined caller comparison.
+        //◆ Scope:        Copy positive end-shortage and reached frame-gap reasons without changing coverage standings.
         [Fact]
-        public void Assess_DoesNotRequireFinalizedToComputeItsOwnFinalizationInput()
+        public void Assess_DisclosesTheReceivedWindowEndReasonAndRecordedFrameGapSeparately()
         {
-            CompletenessFacts facts = Facts(
-                Policy(Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Required)),
-                commands: ImmutableArray.Create(VerifyCommand("c1", ObjectiveResultKind.Succeeded)),
-                resourceSamples: 4, captureClosed: true, sourcesComplete: true);
+            const string heldReason = "no later image was available for this span; the last selected image stays on screen";
+            const string lossReason = "cadence samples were not received";
+            EvidenceObligation obligation = Obligation(EvidenceSourceKind.FailureVideo,
+                EvidenceRequirement.Required, TriggerClass.BlockingFailure);
+            WindowCoverage window = new WindowCoverage("w-held", Ref("c-held"), obligation, 2, At(1), At(4),
+                ImmutableArray.Create("job-held"), null, ImmutableArray.Create(
+                    new MissingExtent(At(1), At(2), "uncovered lead-in"),
+                    new MissingExtent(At(3), At(4), heldReason)));
+            ImmutableArray<CommandCoverage> commands = ImmutableArray.Create(
+                FailureCommand("c-held", EffectiveClassification.Blocking, ObjectiveResultKind.Failed));
+            ImmutableArray<JobProgress> completed = ImmutableArray.Create(AcceptedEncode("job-held"));
+            CoverageItem held = Find(_subject.Assess(Facts(Policy(obligation), commands: commands,
+                windows: ImmutableArray.Create(window), jobProgress: completed, resourceSamples: 1,
+                captureClosed: true, sourcesComplete: false)), EvidenceSourceKind.FailureVideo);
+            Assert.Equal(CoverageStanding.Complete, held.Standing);
+            Assert.Equal(1, held.Present);
+            Assert.Equal(0, held.Missing);
+            Assert.Contains("Requested footage incomplete (1 of 1 produced windows", held.Reason);
+            Assert.Contains(heldReason, held.Reason);
+            Assert.DoesNotContain("Recorded browser-frame gap:", held.Reason);
 
-            //◆ Invariant:    The two calls use one assessment instance and identical facts. CompletenessFacts has no
-            //◆               Finalized field.
-            CompletenessAssessment fromWorker = _subject.Assess(facts);
-            CompletenessAssessment fromReview = _subject.Assess(facts);
+            GapFact lost = new GapFact("gap-overlap", "capture", EvidenceSourceKind.BrowserFrames, GapKind.Missing,
+                lossReason, null, null, new MissingExtent(At(3), At(4), lossReason), obligation, At(4));
+            CoverageItem reached = Find(_subject.Assess(Facts(Policy(obligation), commands: commands,
+                windows: ImmutableArray.Create(window), jobProgress: completed, gaps: ImmutableArray.Create(lost),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: false)), EvidenceSourceKind.FailureVideo);
+            Assert.Equal(CoverageStanding.Missing, reached.Standing);
+            Assert.Equal(0, reached.Present);
+            Assert.Equal(1, reached.Missing);
+            Assert.Contains(heldReason, reached.Reason);
+            Assert.Contains("Recorded browser-frame gap: " + lossReason, reached.Reason);
 
-            Assert.Equal(fromWorker.Completeness, fromReview.Completeness);
-            Assert.Equal(fromWorker.Established, fromReview.Established);
-            Assert.Equal(fromWorker.Items.Length, fromReview.Items.Length);
-            for (int at = 0; at < fromWorker.Items.Length; at++)
-            {
-                Assert.Equal(fromWorker.Items[at].Source, fromReview.Items[at].Source);
-                Assert.Equal(fromWorker.Items[at].Standing, fromReview.Items[at].Standing);
-            }
+            GapFact outside = new GapFact("gap-outside", "capture", EvidenceSourceKind.BrowserFrames, GapKind.Missing,
+                lossReason, null, null, new MissingExtent(At(10), At(20), lossReason), obligation, At(20));
+            CoverageItem unrelated = Find(_subject.Assess(Facts(Policy(obligation), commands: commands,
+                windows: ImmutableArray.Create(window), jobProgress: completed, gaps: ImmutableArray.Create(outside),
+                resourceSamples: 1, captureClosed: true, sourcesComplete: false)), EvidenceSourceKind.FailureVideo);
+            Assert.Equal(CoverageStanding.Complete, unrelated.Standing);
+            Assert.Contains(heldReason, unrelated.Reason);
+            Assert.DoesNotContain(lossReason, unrelated.Reason);
         }
 
         //◆ Scope:        Vary the standalone observer while Commands is empty. Keep a genuinely observed zero-event

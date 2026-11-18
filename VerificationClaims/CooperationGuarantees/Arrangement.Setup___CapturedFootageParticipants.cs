@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -43,6 +44,13 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly EvidenceVideosOffer _videos;
         private readonly EvidenceBytesOffer _bytes;
         private readonly WorkerObligationsOffer _worker;
+        private ActivationSnapshot _activation;
+        private LifecycleFact _normalEnd;
+        private TerminalProposal _normalProposal;
+        private MonotonicCut? _endingCut;
+        private TerminalSnapshot _captureEnding;
+        private ObservationTime _captureCutoff;
+        private bool _captureRegistered;
         private bool _disposed;
 
         private CapturedFootageParticipants(ReadSelectionRecordCourse course, string profiles,
@@ -129,6 +137,50 @@ namespace Mega.Tests.CooperationGuarantees
             return reading.Observed;
         }
 
+        internal CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut startCut,
+            MonotonicCut executionCut, CancellationToken cancellation)
+        {
+            if (_captureRegistered) throw new InvalidOperationException("this capture was already started");
+            _activation = activation;
+            _captureCutoff = Now();
+            _course.OwnCapture(Capture.Control, null, _captureCutoff);
+            _captureRegistered = true;
+            return Capture.Control.StartCapture(activation, startCut, executionCut, cancellation);
+        }
+
+        internal ObservationTime CaptureCutoff { get { return _captureCutoff; } }
+
+        //◆ Scope: The driver stops its direct Capture course through the real ordinary Record/Outcome ending.
+        //◆ Invariant: This course admits no automation Commands; browser and Capture inputs are controlled directly.
+        //◆            Evidence loss cannot supply an automation-failure summary. Freeze the real stop observation and
+        //◆            proposal once, and accept only Record's durable terminal answer, including on a cleanup retry.
+        internal TerminalSnapshot EndNormally()
+        {
+            if (_captureEnding != null) return _captureEnding;
+            if (_normalEnd == null)
+            {
+                ObservationTime observed = Now();
+                _normalEnd = new LifecycleFact("captured-footage-normal-end", LifecycleFactKind.NormalEnd,
+                    BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, null, null, null, observed, null, null,
+                    OwnClosureScope.None, null, null, 1L);
+                _normalProposal = Records.Outcome.Propose(new OutcomeFacts(
+                    new CommandOutcomeSummary(0, false, 0), null, null, null, 0L,
+                    _activation.Settings.SoftFailureMaximum), null, _normalEnd).Terminal;
+                _endingCut = Cut(TimeSpan.FromSeconds(60));
+                _captureCutoff = observed;
+            }
+            FactWriteAnswer accepted = Records.Commands.RecordLifecycle(_normalEnd, _normalProposal,
+                _endingCut.Value, CancellationToken.None);
+            if (accepted == null || (accepted.Status != FactWriteStatus.Committed
+                    && accepted.Status != FactWriteStatus.Existing) || accepted.Terminal == null)
+                throw new InvalidOperationException("ordinary ending did not establish an accepted terminal: "
+                    + (accepted == null ? "no answer" : accepted.Status + "/" + accepted.Fault));
+            _course.CompleteCaptureOwnership(Capture.Control, accepted.Terminal, _captureCutoff);
+            _captureEnding = accepted.Terminal;
+            return _captureEnding;
+        }
+
         //◆ Duty:
         //◆   When:       After composition or a body failure.
         //◆   Actor:      This fixture
@@ -147,7 +199,7 @@ namespace Mega.Tests.CooperationGuarantees
             if (primary != null && cleanup != null)
                 throw new AggregateException("the captured-footage body failed and its owners were not all "
                     + "retired", primary, cleanup);
-            if (primary != null) throw primary;
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
             if (cleanup != null) throw cleanup;
         }
 
@@ -201,6 +253,21 @@ namespace Mega.Tests.CooperationGuarantees
             if (_disposed) return;
             _disposed = true;
             var failures = new List<Exception>();
+            Attempt(failures, "held delivery release", Stream.Release);
+            if (_captureRegistered)
+            {
+                Attempt(failures, "ordinary ending", () => EndNormally());
+                Attempt(failures, "capture stop", () => Capture.Control.StopCaptureSources(_captureCutoff));
+            }
+            Attempt(failures, "capture retirement", () =>
+            {
+                CaptureAnswer retired = Capture.Control.RetireCapture(_captureEnding, _captureCutoff,
+                    Cut(TimeSpan.FromSeconds(60)), CancellationToken.None);
+                if (retired == null || retired.Standing != CaptureStanding.Retired)
+                    throw new InvalidOperationException("Capture retirement remains unconfirmed: "
+                        + (retired == null ? "no answer" : retired.Standing + "/" + retired.Fault)
+                        + "; Record is retained while its producer is unjoined");
+            });
             Attempt(failures, "browser retirement", () =>
             {
                 BrowserRetireAnswer retired = null;
@@ -269,7 +336,6 @@ namespace Mega.Tests.CooperationGuarantees
                     throw new InvalidOperationException("owned-process acquisition retirement answered "
                         + retired);
             });
-            Attempt(failures, "held delivery release", Stream.Release);
             if (failures.Count != 0)
                 throw new AggregateException("the captured-footage owners were not all retired", failures);
         }

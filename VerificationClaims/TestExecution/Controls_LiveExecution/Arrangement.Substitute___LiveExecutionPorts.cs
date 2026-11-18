@@ -68,9 +68,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         { return new RegisterResult(RegisterStatus.Refused, null, OwnedRefusal.Unsupported); }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        { return new InterveneResult(InterventionStatus.Refused, null, OwnedRefusal.Unsupported); }
-
         private int _oweRetirement;
         private int _retireCalls;
 
