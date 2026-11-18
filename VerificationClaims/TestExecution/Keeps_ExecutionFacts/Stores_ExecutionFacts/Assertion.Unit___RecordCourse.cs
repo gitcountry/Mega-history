@@ -5240,9 +5240,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             });
         }
 
-        //◆ Scope:        Keep both acquiring writers' head-creation failure answers and their healthy next try. An
-        //◆               interrupted append leaves its stream empty; an unproved flush leaves behind the head its
-        //◆               own retry authenticates, so only the first stream is untouched.
+        //◆ Scope:        Keep both acquiring writers' head-creation failure answers and their healthy next try. A
+        //◆               head append that meets the ended cut keeps that elapsed standing and leaves its stream
+        //◆               empty; an unproved flush leaves behind the head its own retry authenticates, so only the
+        //◆               first stream is untouched.
         [Fact]
         public void HeadCreation_KeepsItsInterruptedAndUnprovedAnswers_AndSucceedsOnTheHealthyRetry()
         {
@@ -5274,7 +5275,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 RecordOpenAnswer stopped = interrupted.Open(interruptedBinding, RecordOpenPurpose.Live, cut, token);
 
-                Assert.Equal(RecordOpenStatus.Unavailable, stopped.Status);
+                //◆ BoundInference:
+                //◆   From:       Expired with fault None.
+                //◆   Warrants:   The head append met the ended cut, so the acquisition reports its own elapsed
+                //◆               standing. It is not infrastructure uncertainty, and it carries no permission.
+                Assert.Equal(RecordOpenStatus.Expired, stopped.Status);
                 Assert.Equal(RecordFault.None, stopped.Fault);
                 Assert.Null(stopped.Commands);
                 Assert.Equal(0L, new FileInfo(interruptedPath).Length);
