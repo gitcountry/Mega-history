@@ -67,6 +67,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private bool _retired;
         internal List<SessionDiagnosticEvent> SessionDiagnostics { get; } = new List<SessionDiagnosticEvent>();
         internal List<long> DiagnosticReads { get; } = new List<long>();
+        internal List<MonotonicCut> AdmittedDiagnosticCuts { get; } = new List<MonotonicCut>();
         internal SessionDiagnosticsReadingStatus DiagnosticsReading { get; set; } = SessionDiagnosticsReadingStatus.Read;
         internal DiagnosticsCollection Collection { get; set; } = DiagnosticsCollection.Observed;
         internal int CallbacksActing { get; set; }
@@ -155,6 +156,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             ReadEntered.Set();
             if (!ReadHeld.Wait(TimeSpan.FromSeconds(30)))
                 throw new TimeoutException("The held diagnostics read was never released.");
+            CutEnd end = request.Cut.End(_time.GetElapsedTime(request.Cut.EntryTimestamp),
+                cancellation.IsCancellationRequested);
+            if (end != CutEnd.None)
+                return new SessionDiagnosticsReading(end == CutEnd.Expired
+                    ? SessionDiagnosticsReadingStatus.Expired : SessionDiagnosticsReadingStatus.Cancelled,
+                    ImmutableArray<SessionDiagnosticEvent>.Empty, request.AfterSequence,
+                    DiagnosticsCollection.NotApplicable, 0, 0, 0, false, 0, false);
+            AdmittedDiagnosticCuts.Add(request.Cut);
             if (DiagnosticsReading != SessionDiagnosticsReadingStatus.Read)
                 return new SessionDiagnosticsReading(DiagnosticsReading, ImmutableArray<SessionDiagnosticEvent>.Empty, 0,
                     DiagnosticsCollection.NotApplicable, 0, 0, 0, false, 0, false);

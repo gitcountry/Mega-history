@@ -152,10 +152,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ BoundInference:
-        //◆   From:       A Chrome boundary write that latched Interrupted, then an End election proposing Succeeded.
-        //◆   Warrants:   End reports and installs the Record's first latched terminal, never the election's proposal.
+        //◆   From:       A Chrome boundary acknowledged with Interrupted before End.
+        //◆   Warrants:   Standing retains that receipt immediately. End neither re-elects nor asks policy for the
+        //◆               subsequent seal and handoff.
         [Fact]
-        public void End_ReportsTheRecordsFirstLatchedTerminal_WhenTheElectionProposesAnother()
+        public void End_UsesTheAlreadyAcknowledgedTerminalWithoutAnotherOutcomeDecision()
         {
             using (LifecycleUnderTest arranged = new LifecycleUnderTest())
             {
@@ -170,18 +171,17 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     CancellationToken.None));
                 TerminalSnapshot latched = arranged.Record.Latched;
                 Assert.NotNull(latched);
-                Assert.Null(arranged.Standing.ReadAcceptedTerminal());
+                Assert.Same(latched, arranged.Standing.ReadAcceptedTerminal());
 
                 arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
                     LifecycleValues.Summary(0, false, 0),
                     LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                int beforeEnd = arranged.Outcomes.Proposals.Count;
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                LifecycleSubmission election = FindElection(arranged);
-                Assert.NotNull(election);
-                Assert.Equal(TerminalOutcome.Succeeded, election.Terminal.Outcome);
-                Assert.Equal("end", election.Terminal.Basis.FactId);
+                Assert.Null(FindElection(arranged));
+                Assert.Equal(beforeEnd, arranged.Outcomes.Proposals.Count);
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Same(latched, ended.Terminal);
                 Assert.Same(latched, arranged.Standing.ReadAcceptedTerminal());
@@ -245,11 +245,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer second = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Require both the retained retry and the re-election.
-                //◇   Because:    The retained retry's answer carries the latch, but standing confirmation ignores
-                //◇               it. End installs the latch from the re-election's Existing answer.
-                Assert.Equal(2, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
+                Assert.Equal(1, arranged.Record.Calls.GetRange(before, arranged.Record.Calls.Count - before)
                     .FindAll(call => string.Equals(call, "lifecycle")).Count);
                 Assert.Equal(0, CommandsReadsBeforeSeal(arranged, before));
                 Assert.Equal(EndStatus.TerminalReported, second.Status);
@@ -1526,6 +1522,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
                 Assert.Contains(ReleaseBlocker.LifecycleFault, faulted.Blockers);
                 Assert.Contains(ReleaseBlocker.BrowserOwed, faulted.Blockers);
+                Assert.Equal(0, arranged.Record.CloseCalls);
                 LifecycleFaultObservation observed = faulted.LastFault;
                 Assert.NotNull(observed);
                 Assert.Equal(LifecycleFaultCategory.InvalidOperation, observed.Category);
@@ -2918,14 +2915,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(1, nonReadWithReader.Record.CloseCalls);
                 //◆ BoundInference:
                 //◆   From:       The releasing pass after the retained reader's retried close observed Retired.
-                //◆   Warrants:   Exactly two more readers: one each from the seal's and the handoff's exact probe of
-                //◆               the still-Uncertain final command. Four reader closes: the first reader's two and
-                //◆               one for each later reader.
-                Assert.Equal(new[] { "read-activation", "open-commands", "close-recording",
-                    "read-activation", "open-commands", "handoff", "close" },
+                //◆   Warrants:   Seal and handoff need no new outcome probe. Only the original reader's two close
+                //◆               attempts remain.
+                Assert.Equal(new[] { "close-recording", "handoff", "close" },
                     CallsFrom(nonReadWithReader, beforeRelease));
-                Assert.Equal(3, nonReadWithReader.Record.ReadersIssued.Count);
-                Assert.Equal(4, nonReadWithReader.Record.ReaderCloseCalls);
+                Assert.Single(nonReadWithReader.Record.ReadersIssued);
+                Assert.Equal(2, nonReadWithReader.Record.ReaderCloseCalls);
             }
         }
 
@@ -2990,7 +2985,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
-        public void End_DoesNotCloseAnOrdinaryRecordOnAPassThatFaultedBeforeRelease()
+        public void End_ReportsAKickFaultWithoutHoldingTheAcceptedHandoffOpen()
         {
             using (var arranged = new LifecycleUnderTest())
             {
@@ -3007,13 +3002,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
-                Assert.Contains(ReleaseBlocker.LifecycleFault, ended.Blockers);
-                Assert.Contains(ReleaseBlocker.RecordCloseOwed, ended.Blockers);
+                Assert.Empty(ended.Blockers);
+                Assert.False(ended.ReleaseOwed);
                 Assert.Equal(LifecycleFaultStep.Kick, ended.LastFault.Step);
-                Assert.Equal(0, arranged.Record.CloseCalls);
+                Assert.Equal(1, arranged.Record.CloseCalls);
                 Assert.Single(arranged.Record.Handoffs);
 
-                arranged.Host.KickFailure = null;
                 ReleaseAnswer retried = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(binding,
                     ended.Terminal.Identity, arranged.CallerCut(CallerBound)), token);
                 Assert.Equal(ReleaseStatus.Released, retried.Status);
@@ -3587,6 +3581,34 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal(7L, arranged.Standing.ReadDiagnosticsCursor());
                 Assert.Null(arranged.Standing.ReadPendingDiagnostics());
                 Assert.Same(original, Assert.Single(arranged.Evidence.Accepted));
+            }
+        }
+
+        [Fact]
+        public void End_AdmitsNoNewDiagnosticsWorkAfterCleanupSpendsItsOriginalCallerCut()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                MonotonicCut caller = arranged.CallerCut(TimeSpan.FromSeconds(1));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Time.Advance(TimeSpan.FromSeconds(2));
+                    arranged.Cleanup.ProcessRetirement = RetireOwnedStatus.Expired;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    caller, false), CancellationToken.None);
+
+                Assert.True(caller.Lapsed(arranged.Time.GetElapsedTime(caller.EntryTimestamp)));
+                Assert.NotEmpty(arranged.Cleanup.DiagnosticReads);
+                Assert.Empty(arranged.Cleanup.AdmittedDiagnosticCuts);
+                Assert.Contains(ReleaseBlocker.CleanupNotObserved, ended.Blockers);
+                Assert.Equal(0, arranged.Record.CloseCalls);
             }
         }
 
