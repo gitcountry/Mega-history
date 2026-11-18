@@ -13,7 +13,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆               Deliver. Native calls run on the slot's activity, so a case reads what the slot settles after a
     //◆               lapse or withdrawal only after Quiesce joined it. Processes bounds each call that can park by the
     //◆               test's watchdog.
-    internal sealed class ControlledOwnedProcesses
+    internal sealed class ControlledOwnedProcesses : IDisposable
     {
         internal const string Image = "C:\\Images\\worker.exe";
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
@@ -26,6 +26,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Clock = new ControlledClock();
             Composed = new ComposedOwnedProcesses(Host, Clock, independentImage);
             Scope = new OwnedScope("exec-1", OwnedScopeKind.Execution);
+            Composed.RememberScope(Scope);
         }
 
         internal ScriptedProcessHost Host { get; }
@@ -49,6 +50,25 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal AcquisitionRetirementStatus Quiesce()
         {
             return Composed.Quiesce();
+        }
+
+        public void Dispose()
+        {
+            Host.OnCreate = null;
+            Host.OnPin = null;
+            Host.OnTerminate = null;
+            Host.OnObserveExit = null;
+            Host.OnRequestKill = null;
+            Host.OnAwaitExit = null;
+            Host.OnRelease = null;
+            Host.OnObserveSelf = null;
+            Host.OnCreateContained = null;
+            Host.OnObserveMembers = null;
+            Host.OnTerminateContainment = null;
+            Host.OnRequestContainmentStop = null;
+            Host.OnReleaseContainment = null;
+            Host.OnSettleUnissued = null;
+            Composed.Dispose();
         }
 
         internal LaunchRequest Launch(MonotonicCut cut)

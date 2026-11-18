@@ -16,8 +16,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◇   Choice:     Poll for actual release under a test-owned watchdog.
     //◇   Because:    Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
     //◇               real-time watchdog; no case relies on a sleep to establish progress.
-    public sealed class ScopeCleanupUnitTest : IDisposable
+    public sealed class ScopeCleanupUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+
         private const int KillExitCode = 137;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);
         private static readonly TimeSpan EndingAnswer = TimeSpan.FromSeconds(5);
@@ -26,7 +28,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_AnEntryLapsedCaller_IsAnsweredExpiredAtOnce_WhileTheRequestedCleanupFinishesWithoutAnotherCall()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
             MonotonicCut lapsed = o.Cut();
             o.Lapse();
@@ -49,7 +51,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_AWithdrawnCaller_IsAnsweredCancelled_WhileTheRequestedCleanupFinishesWithoutAnotherCall()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult member = o.LaunchNow();
             using (var withdrawal = new CancellationTokenSource())
             {
@@ -67,7 +69,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_Healthy_RequestsEveryStopBeforeAnyWait_ReleasesEachOnce_AndRootRetirementJoins()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
 
             RetireOwnedResult retired = o.Retire();
@@ -84,7 +86,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RootRetire_AHeldCleanupCall_StaysOwed_ThenJoins_AndALaterRequestStillProgresses()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult member = o.LaunchNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -130,7 +132,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Request_DuringAHeldAttempt_IsNotLostToItsFollowingPause_AndTheNextAttemptProgresses()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult member = o.LaunchNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -166,7 +168,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_StillActingCleanup_StaysOwnedAndOwed_UntilTheExitIsObserved_ThenRootRetirementIsRetired()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult member = o.LaunchNow();
             o.Host.OnAwaitExit = (process, cut, token) => ScriptedProcessHost.StillRunning();
 
@@ -195,7 +197,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Request_AnExitedPinWhoseReleaseKeepsThrowing_StaysOwed_AndIsRetriedOnlyAfterTheNoProgressPause()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult member = o.LaunchNow();
             int awaits = 0, exited = 0, failing = 1;
             using (var go = new ManualResetEventSlim(false))
@@ -244,7 +246,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_AnAcceptedStopOfTheScopesJob_EndsTheWaitOwedWithStopAccepted_WhileTheJobEmptyWaitActs()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             using (var release = new ManualResetEventSlim(false))
             {
@@ -281,7 +283,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_WithoutTheEndingFlag_KeepsWaitingThroughAnAcceptedStop_UntilItsFirstAttemptFinishes()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchContainedNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -327,9 +329,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_AThrowingJobStop_GrantsNothing_AndTheWaitRunsToTheFirstAttempt() { RefusedStop(true); }
 
-        private static void RefusedStop(bool throws)
+        private void RefusedStop(bool throws)
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchContainedNow();
             o.Host.OnRequestContainmentStop = (job, cut, token) =>
             {
@@ -355,7 +357,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_LapsedOrWithdrawn_AnswersWithoutStopAccepted_ThoughTheLedgerHoldsIt()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchContainedNow();
             o.Host.OnTerminateContainment = (job, cut, token) => new NativeContainmentEnd(ContainmentEndStatus.Expired, null, 0, ScriptedProcessHost.StartOf);
             o.Host.OnAwaitExit = (process, cut, token) => ScriptedProcessHost.StillRunning();
@@ -385,7 +387,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_WhileACreateIsHeld_StillStopsTheKnownMember_AndAnswersOwedForThePendingAcquisition()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult known = o.LaunchNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -441,7 +443,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var child = new OwnedChildSetup();
             _children.Add(child);
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var composed = new ComposedOwnedProcesses(recorder, TimeProvider.System);
+            var composed = _case.Compose(recorder, TimeProvider.System);
             var scope = new OwnedScope("exec-cleanup", OwnedScopeKind.Execution);
             RegisterResult registered = composed.Processes.Register(new RegisterRequest(scope, child.Pid, child.IndependentStartTime, Live()), CancellationToken.None);
             Assert.Equal(RegisterStatus.Registered, registered.Status);
@@ -459,7 +461,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, composed.Quiesce());
         }
 
-        public void Dispose()
+        public void Dispose() { _case.EndCase(ReleaseChildren); }
+
+        private void ReleaseChildren()
         {
             var problems = new List<string>();
             foreach (OwnedChildSetup child in _children)

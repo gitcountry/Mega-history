@@ -159,8 +159,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Record calls around the real Windows host.
     //◇   Because:    The test Job distinguishes a product kill (137) from the child’s own end (23).
-    public sealed class NativeOwnedProcessesUnitTest : IDisposable
+    public sealed class NativeOwnedProcessesUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+
         private const int KillExitCode = 137;
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
@@ -173,7 +175,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var composed = new ComposedOwnedProcesses(recorder, TimeProvider.System);
+            var composed = _case.Compose(recorder, TimeProvider.System);
             BoundedOwnedProcesses processes = composed.Processes;
             MonotonicCut requested = Cut();
 
@@ -210,7 +212,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             child.Finish();
             var recorder = new RecordingProcessHost(host, null);
 
-            RegisterResult exited = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
+            RegisterResult exited = _case.Compose(recorder, TimeProvider.System).Processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.AlreadyExited, exited.Status);
             PinnedProcess registration = recorder.Released.Single();
@@ -242,7 +244,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
             Assert.True(holder == "absent" || holder == "other", "the ended child's pid still read as " + holder);
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
 
             RegisterResult exited = processes.Register(new RegisterRequest(_scope, pid, recorded, Cut()), CancellationToken.None);
 
@@ -265,7 +267,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
 
             RegisterResult replaced = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime.AddTicks(-1), Cut()), CancellationToken.None);
 
@@ -289,7 +291,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Register_RealSelf_IsRefusedInvalid_WhileAnEarlierIdentityOfItsPidAndAnAbsentPid_AnswerAlreadyExited()
         {
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
             NativeSelf self = recorder.ObserveSelf();
 
             RegisterResult refused = processes.Register(new RegisterRequest(_scope, self.Pid, self.StartTime, Cut()), CancellationToken.None);
@@ -312,7 +314,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
             RegisterResult registered = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
             Assert.Equal(RegisterStatus.Registered, registered.Status);
 
@@ -339,7 +341,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             _roots.Add(root);
             var clock = new UndeliveredTimerClock();
             var recorder = new RecordingProcessHost(new NativeProcessHost(clock), () => clock.Advance(TimeSpan.FromSeconds(2)));
-            var composed = new ComposedOwnedProcesses(recorder, clock);
+            var composed = _case.Compose(recorder, clock);
             BoundedOwnedProcesses processes = composed.Processes;
             NativeLaunchSpec worker = LaunchedChild.WorkerSpec(root.Path);
             var request = new LaunchRequest(_scope, worker.Image, worker.Arguments, worker.Environment, worker.Stdio, ProcessContainment.None, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)));
@@ -360,7 +362,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
             RegisterResult registered = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
             Assert.Equal(RegisterStatus.Registered, registered.Status);
 
@@ -393,7 +395,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ChildRoot.ReadPublished(refused.Root, Watchdog, out pid, out refusedStart), "the query-only worker published nothing");
             Assert.True(ChildRoot.ReadPublished(permitted.Root, Watchdog, out pid, out permittedStart), "the control-only worker published nothing");
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = new ComposedOwnedProcesses(recorder, TimeProvider.System).Processes;
+            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
 
             RegisterResult unavailable = processes.Register(new RegisterRequest(_scope, refused.Pid, refusedStart, Cut()), CancellationToken.None);
             RegisterResult adopted = processes.Register(new RegisterRequest(_scope, permitted.Pid, permittedStart, Cut()), CancellationToken.None);
@@ -409,7 +411,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(refused.Running(), "retirement touched the never-adopted worker");
         }
 
-        public void Dispose()
+        public void Dispose() { _case.EndCase(ReleaseChildren); }
+
+        private void ReleaseChildren()
         {
             var problems = new List<string>();
             foreach (IDisposable child in _children)

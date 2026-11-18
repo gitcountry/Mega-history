@@ -16,22 +16,26 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     internal sealed class BoundedOwnedProcesses : IOwnedProcessControl, IOwnedProcessRead, IIndependentLaunch
     {
         private readonly OwnedProcesses _inner;
+        private readonly Action<OwnedScope> _rememberScope;
         private int _lastCaller;
 
-        internal BoundedOwnedProcesses(OwnedProcesses inner)
+        internal BoundedOwnedProcesses(OwnedProcesses inner, Action<OwnedScope> rememberScope)
         {
             _inner = inner;
+            _rememberScope = rememberScope;
         }
 
         internal int LastCaller { get { return Volatile.Read(ref _lastCaller); } }
 
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
         {
+            if (request != null) _rememberScope(request.Scope);
             return BoundedCall.Within(() => { Volatile.Write(ref _lastCaller, Environment.CurrentManagedThreadId); return _inner.Launch(request, cancellation); }, "Launch");
         }
 
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
+            if (request != null) _rememberScope(request.Scope);
             return BoundedCall.Within(() => { Volatile.Write(ref _lastCaller, Environment.CurrentManagedThreadId); return _inner.Register(request, cancellation); }, "Register");
         }
 
@@ -47,6 +51,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
+            if (request != null) _rememberScope(request.Scope);
             return _inner.Retire(request, cancellation);
         }
 
@@ -57,6 +62,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
         {
+            _rememberScope(scope);
             return BoundedCall.Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers");
         }
 

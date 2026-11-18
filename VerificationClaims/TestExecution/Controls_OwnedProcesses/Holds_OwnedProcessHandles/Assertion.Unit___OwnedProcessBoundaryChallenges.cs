@@ -11,12 +11,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    public sealed class OwnedProcessBoundaryChallengesUnitTest
+    public sealed class OwnedProcessBoundaryChallengesUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+        public void Dispose() { _case.Dispose(); }
+
         [Fact]
         public void Register_RefusesLateSuccess_WhenExitObservationConsumesTheRemainingCut()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) =>
             {
                 o.Lapse();
@@ -34,7 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_RefusesSuccess_WhenCancellationArrivesDuringExitObservation()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 o.Host.OnObserveExit = (process, cut, token) =>
@@ -56,7 +59,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new ComposedOwnedProcesses(host, clock).Processes;
+            var processes = _case.Compose(host, clock).Processes;
             var execution = new OwnedScope("x", OwnedScopeKind.Execution);
             var worker = new OwnedScope("x", OwnedScopeKind.SharedWorker);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
@@ -79,7 +82,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_ReleasesAnObservedExactExitOnce_AndNoPinEstablishesNoExit()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Exited();
             var neverOwned = new ProcessRef(launched.Process.Pid, launched.Process.StartTime.AddTicks(1), o.Scope);
@@ -101,7 +104,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_KeepsLiveUnknownOrExpiredPinsOwned_AndNeverKills()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             Func<MonotonicCut, ExitPinRelease> release = cut => o.Processes.ReleaseExited(launched.Process, cut, CancellationToken.None);
 
@@ -128,7 +131,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_HandlesDuplicateHeldPins_NeitherKillsNorClosesAdmission()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             RegisterResult duplicate = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             Assert.Equal(2, o.Processes.ReadMembers(o.Scope).Members.Length);
@@ -160,7 +163,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new ComposedOwnedProcesses(host, clock).Processes;
+            var processes = _case.Compose(host, clock).Processes;
             var scopeA = new OwnedScope("a", OwnedScopeKind.Execution);
             var scopeB = new OwnedScope("b", OwnedScopeKind.Execution);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
@@ -202,7 +205,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Intervene_DuplicatePins_LapseDuringTheFirstKill_SkipsTheSecond_AndKeepsBoth()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             RegisterResult duplicate = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             o.Host.OnTerminate = (process, cut, token) =>

@@ -18,8 +18,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use each child’s own test Job to distinguish termination from natural exit.
     //◇   Because:    Each child's own Job tells a kill (137) from its own end (23).
-    public sealed class UnissuedCreationUnitTest : IDisposable
+    public sealed class UnissuedCreationUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+
         private const int KillExitCode = 137;
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
         private readonly List<OwnedChildSetup> _children = new List<OwnedChildSetup>();
@@ -150,7 +152,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_FaultAfterCreation_KeepsTheReservationOwed_UntilRootRetirementObservesTheKeptProcessEnded()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
             UnissuedStatus continued = UnissuedStatus.Owed;
@@ -170,7 +172,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RetireAcquisitions_SettlesJoinedCreationOnce_WhenTwoRetirementsOverlap()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
             using (var entered = new ManualResetEventSlim(false))
@@ -227,7 +229,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_FaultAfterCreation_StoppedAtOnce_EndsTheReservation_AndTheScopeRetires()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
 
@@ -242,7 +244,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void LaunchIndependent_FaultAfterCreation_ReleasesTheKeptProcess_AndNeverStopsIt()
         {
-            var o = new ControlledOwnedProcesses(ControlledOwnedProcesses.Image);
+            var o = _case.Controlled(ControlledOwnedProcesses.Image);
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
 
@@ -256,7 +258,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_PinFault_EndsTheReservation_WithoutSettlingAnyCreation()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed while pinning");
             o.Host.OnPin = (pid, cut, token) => { throw fault; };
 
@@ -307,7 +309,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void LaunchOwnedJob_FaultAfterCreation_KeepsTheContainedReservationPending_UntilTheKeptRootIsObservedEnded()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed after contained creation");
             o.Host.OnCreateContained = (spec, cut, token) => { throw fault; };
             UnissuedStatus continued = UnissuedStatus.Owed;
@@ -404,7 +406,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_FaultAfterCreation_TheIdleSlotRetriesTheKeptCreation_AndEndsTheReservationOnceSettled()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             var fault = new InvalidOperationException("allocation failed after creation");
             o.Host.OnCreate = (spec, cut, token) => { throw fault; };
             int continued = (int)UnissuedStatus.Owed;
@@ -439,7 +441,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        public void Dispose()
+        public void Dispose() { _case.EndCase(ReleaseChildren); }
+
+        private void ReleaseChildren()
         {
             var problems = new List<string>();
             foreach (ChildRoot tree in _trees)

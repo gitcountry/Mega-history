@@ -28,8 +28,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆   Actor:      The test arrangement
     //◆   Do:         Disposal releases and joins each started process; emergency kill fails the case. Every wait has a
     //◆               watchdog.
-    public sealed class Holds_OwnedProcessHandlesUnitTest : IDisposable
+    public sealed class Holds_OwnedProcessHandlesUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+
         private const int KillExitCode = 137;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
         private readonly List<ChildRoot> _roots = new List<ChildRoot>();
@@ -138,7 +140,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RequireOwnConsole();
             ChildRoot root = Root("console-");
             string report = Path.Combine(root.Path, "standing.txt");
-            var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System, IsolatedConsole.ExecutablePath);
+            var composed = _case.Compose(new NativeProcessHost(TimeProvider.System), TimeProvider.System, IsolatedConsole.ExecutablePath);
 
             IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("report", report), SystemCut()), CancellationToken.None);
 
@@ -165,7 +167,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RequireOwnConsole();
             ChildRoot root = Root("console-");
             string report = Path.Combine(root.Path, "standing.txt");
-            var composed = new ComposedOwnedProcesses(new NativeProcessHost(TimeProvider.System), TimeProvider.System);
+            var composed = _case.Compose(new NativeProcessHost(TimeProvider.System), TimeProvider.System);
             var scope = new OwnedScope("exec-console", OwnedScopeKind.Execution);
 
             LaunchResult launched = composed.Processes.Launch(requested(scope, ImmutableArray.Create("report", report)), CancellationToken.None);
@@ -689,7 +691,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             ChildRoot worker = Root("worker-");
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var composed = new ComposedOwnedProcesses(recorder, TimeProvider.System, LaunchedChild.Executable);
+            var composed = _case.Compose(recorder, TimeProvider.System, LaunchedChild.Executable);
 
             IndependentLaunchResult launched = composed.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", worker.Path), SystemCut()), CancellationToken.None);
 
@@ -721,7 +723,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var clock = new UndeliveredTimerClock();
             ChildRoot first = Root("worker-");
             var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), () => clock.Advance(TimeSpan.FromSeconds(2)));
-            var lapsingBox = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable);
+            var lapsingBox = _case.Compose(lapsing, clock, LaunchedChild.Executable);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
 
             IndependentLaunchResult expired = lapsingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
@@ -734,7 +736,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 ChildRoot second = Root("worker-");
                 var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), () => withdrawal.Cancel());
-                var withdrawingBox = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable);
+                var withdrawingBox = _case.Compose(withdrawing, TimeProvider.System, LaunchedChild.Executable);
 
                 IndependentLaunchResult cancelled = withdrawingBox.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
 
@@ -755,7 +757,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var lapsing = new RecordingProcessHost(new NativeProcessHost(clock), null, () => clock.Advance(TimeSpan.FromSeconds(2)));
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
 
-            IndependentLaunchResult expired = new ComposedOwnedProcesses(lapsing, clock, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
+            IndependentLaunchResult expired = _case.Compose(lapsing, clock, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", first.Path), cut), CancellationToken.None);
 
             Assert.Equal(IndependentLaunchDisposition.Expired, expired.Disposition);
             Assert.Equal(IndependentCreation.Created, expired.Creation);
@@ -767,7 +769,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 ChildRoot second = Root("worker-");
                 var withdrawing = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null, () => withdrawal.Cancel());
 
-                IndependentLaunchResult cancelled = new ComposedOwnedProcesses(withdrawing, TimeProvider.System, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
+                IndependentLaunchResult cancelled = _case.Compose(withdrawing, TimeProvider.System, LaunchedChild.Executable).Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", second.Path), SystemCut()), withdrawal.Token);
 
                 Assert.Equal(IndependentLaunchDisposition.Cancelled, cancelled.Disposition);
                 Assert.Equal(IndependentCreation.Created, cancelled.Creation);
@@ -782,13 +784,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             ChildRoot worker = Root("worker-");
             ImmutableArray<string> arguments = ImmutableArray.Create("worker", worker.Path);
             var unconfiguredHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            IndependentLaunchResult unconfigured = new ComposedOwnedProcesses(unconfiguredHost, TimeProvider.System).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            IndependentLaunchResult unconfigured = _case.Compose(unconfiguredHost, TimeProvider.System).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
             AssertNotCreated(unconfigured, IndependentLaunchDisposition.Refused, OwnedRefusal.InvalidImage, 0);
             Assert.Empty(unconfiguredHost.Created);
 
             var clock = new UndeliveredTimerClock();
             var stoppedHost = new RecordingProcessHost(new NativeProcessHost(clock), null);
-            BoundedOwnedProcesses configured = new ComposedOwnedProcesses(stoppedHost, clock, LaunchedChild.Executable).Processes;
+            BoundedOwnedProcesses configured = _case.Compose(stoppedHost, clock, LaunchedChild.Executable).Processes;
             IndependentLaunchResult invalid = configured.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray.Create("worker", (string)null), Live(clock)), CancellationToken.None);
             AssertNotCreated(invalid, IndependentLaunchDisposition.Refused, OwnedRefusal.Invalid, 0);
             var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
@@ -804,7 +806,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             ChildRoot missing = Root("missing-");
             var failingHost = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            IndependentLaunchResult failed = new ComposedOwnedProcesses(failingHost, TimeProvider.System, Path.Combine(missing.Path, "absent.exe")).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
+            IndependentLaunchResult failed = _case.Compose(failingHost, TimeProvider.System, Path.Combine(missing.Path, "absent.exe")).Processes.LaunchIndependent(new IndependentLaunchRequest(arguments, SystemCut()), CancellationToken.None);
             AssertNotCreated(failed, IndependentLaunchDisposition.Failed, OwnedRefusal.None, 2);
             Assert.Single(failingHost.Created);
             Assert.Equal(NativeLaunchStatus.Failed, failingHost.Created[0].Status);
@@ -812,7 +814,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.False(File.Exists(Path.Combine(worker.Path, "pid.txt")));
         }
 
-        public void Dispose()
+        public void Dispose() { _case.EndCase(ReleaseChildren); }
+
+        private void ReleaseChildren()
         {
             var problems = new List<string>();
             foreach (ChildRoot root in _roots) root.Release();
