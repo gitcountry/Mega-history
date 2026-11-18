@@ -12,16 +12,48 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Precondition: Use pinned Chrome for Testing 149.0.7827.55 and verify its exact hash before use.
+    //◆ Precondition: Use pinned Chrome for Testing 149.0.7827.55 beneath the browser root this arrangement resolves,
+    //◆               and verify the exact hash of that resolved image before use.
     internal static class PinnedChrome
     {
-        internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
+        internal const string BrowserRootVariable = "PLAYWRIGHT_BROWSERS_PATH";
+        internal const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        internal const string PinnedLeaf = @"chromium-1228\chrome-win64\chrome.exe";
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
 
-        internal static string ActualSha256()
+        //◆ Duty:
+        //◆   Actor:      This arrangement
+        //◆   Do:         Take the pinned leaf beneath the given browser root, or beneath the default root when the
+        //◆               environment sets none. An explicitly empty root is refused and never replaced by the default.
+        internal static string ImageUnder(string root)
+        {
+            if (root != null && root.Length == 0)
+                throw new InvalidOperationException(BrowserRootVariable
+                    + " is explicitly set empty; refused, with no fallback to " + DefaultRoot);
+            return Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedLeaf));
+        }
+
+        //◆ Invariant:    One resolution per call, and the returned path is the path that was hashed, so a caller
+        //◆               launches the exact image this verified.
+        internal static string VerifiedImageUnder(string root)
+        {
+            string image = ImageUnder(root);
+            if (!File.Exists(image)) throw new InvalidOperationException("no pinned Chrome image at " + image);
+            string actual = Sha256Of(image);
+            if (actual != Sha256)
+                throw new InvalidOperationException("the pinned Chrome image " + image + " has SHA-256 " + actual);
+            return image;
+        }
+
+        internal static string VerifiedImage()
+        {
+            return VerifiedImageUnder(Environment.GetEnvironmentVariable(BrowserRootVariable));
+        }
+
+        internal static string Sha256Of(string file)
         {
             using (var sha = new SHA256Managed())
-            using (FileStream image = File.OpenRead(Image))
+            using (FileStream image = File.OpenRead(file))
             {
                 byte[] hash = sha.ComputeHash(image);
                 var text = new StringBuilder(hash.Length * 2);

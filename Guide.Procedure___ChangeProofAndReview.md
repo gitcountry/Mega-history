@@ -218,7 +218,16 @@ For a normal edit, run `unit` for each unit you changed, plus any set whose "run
 
 ### Pinned browser image resolution
 
-`Arrangement.Setup___StockRunnerCase.cs`'s `PinnedBrowserImage.Image` resolves the standard `PLAYWRIGHT_BROWSERS_PATH` as its root when the environment explicitly sets it (portable-kit laptop use), else the existing default root `C:\MegaTools\ms-playwright`; either way it appends the fixed pinned leaf `chromium-1228\chrome-win64\chrome.exe` and keeps the exact existing SHA-256 pin unchanged. An explicitly set but empty `PLAYWRIGHT_BROWSERS_PATH` refuses outright (no fallback to the default root), and a resolved path that fails the pin refuses the same way a wrong default would (`StockRunnerCase`'s own `Require` check). This is read only by `StockRunnerCase`'s own default/explicit constructors; it does not change `GigaWalkingCourse`'s separate direct use of the same `PinnedBrowserImage.Image` field.
+Four test assemblies launch the pinned browser, and each keeps its own private resolver, its own default root `C:\MegaTools\ms-playwright`, the same fixed pinned leaf `chromium-1228\chrome-win64\chrome.exe` and its own copy of the exact SHA-256 pin. There is no shared resolver project, no cross-assembly reference and no configuration platform; a changed pin is changed at each site deliberately.
+
+| Resolver | Read by |
+|---|---|
+| `ProductGoals/Arrangement.Setup___StockRunnerCase.cs` `PinnedBrowserImage.Image` | `StockRunnerCase`'s own default/explicit constructors and `GigaWalkingCourse`'s separate direct use of the same field |
+| `ProviderAssumptions/Observes_PlaywrightDriver/Arrangement.Setup___DriverSettlementChild.cs` `PinnedProof.ChromeImage()` | that provider arm's child launch |
+| `BrowserAutomation/.../Conducts_PageLifecycle/Arrangement.Setup___JobLaunchedChrome.cs` `PinnedChrome` | `ChromeProviderUnitTest.Terms()` and `LoopbackProviderPage`, each resolving once per case or page |
+| `CooperationGuarantees/Arrangement.Setup___ContainedBrowserParticipants.cs` `PinnedChromeImage` | `ContainedBrowserParticipants` and `CapturedFootageParticipants`, each resolving once per fixture |
+
+Every resolver takes the standard `PLAYWRIGHT_BROWSERS_PATH` as its root when the environment explicitly sets it (portable-kit laptop use), else its own default root, and appends the pinned leaf. An explicitly set but empty `PLAYWRIGHT_BROWSERS_PATH` refuses outright, with no fallback to the default root. `PinnedChrome` and `PinnedChromeImage` resolve once and then hash and launch that exact path, refusing a root that holds no image and an image with another hash, each naming the path it actually resolved. `StockRunnerCase` refuses a resolved path that fails the pin the same way a wrong default would (its own `Require` check), and `DriverSettlementChild`'s child records an unmet premise for a resolved image that is absent or not pinned and starts only that same path. `Assertion.Tool___PinnedChrome.cs` and `Assertion.Tool___PinnedChromeImage.cs` are those two resolvers' controls; they drive the refusals through an explicit root argument rather than mutating the process environment beside other cases.
 
 ## Review
 

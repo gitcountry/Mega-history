@@ -18,16 +18,48 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ Precondition: Verify the pinned local Chrome for Testing image by SHA-256 before composition.
+    //◆ Precondition: Resolve the pinned local Chrome for Testing image beneath the browser root this assembly reads,
+    //◆               and verify that resolved image by SHA-256 before composition.
     internal static class PinnedChromeImage
     {
-        internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
+        internal const string BrowserRootVariable = "PLAYWRIGHT_BROWSERS_PATH";
+        internal const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        internal const string PinnedLeaf = @"chromium-1228\chrome-win64\chrome.exe";
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
 
-        internal static string Actual()
+        //◆ Duty:
+        //◆   Actor:      This assembly's fixtures
+        //◆   Do:         Take the pinned leaf beneath the given browser root, or beneath the default root when the
+        //◆               environment sets none. An explicitly empty root is refused and never replaced by the default.
+        internal static string ImageUnder(string root)
+        {
+            if (root != null && root.Length == 0)
+                throw new InvalidOperationException(BrowserRootVariable
+                    + " is explicitly set empty; refused, with no fallback to " + DefaultRoot);
+            return Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedLeaf));
+        }
+
+        //◆ Invariant:    One resolution per call, and the returned path is the path that was hashed, so a fixture
+        //◆               composes the exact image this verified.
+        internal static string VerifiedImageUnder(string root)
+        {
+            string image = ImageUnder(root);
+            if (!File.Exists(image)) throw new InvalidOperationException("no pinned Chrome image at " + image);
+            string actual = Sha256Of(image);
+            if (actual != Sha256)
+                throw new InvalidOperationException("the pinned Chrome image " + image + " has SHA-256 " + actual);
+            return image;
+        }
+
+        internal static string VerifiedImage()
+        {
+            return VerifiedImageUnder(Environment.GetEnvironmentVariable(BrowserRootVariable));
+        }
+
+        internal static string Sha256Of(string file)
         {
             using (var sha = new SHA256Managed())
-            using (FileStream image = File.OpenRead(Image))
+            using (FileStream image = File.OpenRead(file))
             {
                 byte[] hash = sha.ComputeHash(image);
                 var text = new StringBuilder(hash.Length * 2);
@@ -61,8 +93,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal ContainedBrowserParticipants()
         {
-            string actual = PinnedChromeImage.Actual();
-            if (actual != PinnedChromeImage.Sha256) throw new InvalidOperationException("the pinned Chrome image's SHA-256 is " + actual);
+            string image = PinnedChromeImage.VerifiedImage();
             string id = "coop-" + Guid.NewGuid().ToString("N").Substring(0, 16);
             Binding = new ExecutionBinding(new StorageRoot("coop-root"), id, "activation-1");
             Scope = new OwnedScope("scope-" + id, OwnedScopeKind.Execution);
@@ -71,7 +102,7 @@ namespace Mega.Tests.CooperationGuarantees
             Authorization = new IssuingAuthorization();
             Profiles = Path.Combine(Path.GetTempPath(), "mega-coop-profiles-" + id);
             Directory.CreateDirectory(Profiles);
-            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, Profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
+            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(image, Profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
         }
 
         internal ExecutionBinding Binding { get; }

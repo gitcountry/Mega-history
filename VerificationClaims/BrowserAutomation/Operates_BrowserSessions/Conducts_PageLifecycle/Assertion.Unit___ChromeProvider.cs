@@ -1074,9 +1074,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
+        //◆ Invariant:    These terms carry the one image this call resolved and verified, so every case that launches
+        //◆               through them launches the exact path whose hash was checked.
         private static BrowserLaunchTerms Terms()
         {
-            return new BrowserLaunchTerms(PinnedChrome.Image, PinnedChrome.ProfileRoot(), 800, 600);
+            return new BrowserLaunchTerms(PinnedChrome.VerifiedImage(), PinnedChrome.ProfileRoot(), 800, 600);
         }
 
         private static string GreetingPage()
@@ -1087,7 +1089,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static IProviderPage Opened(ChromeProvider provider, JobLaunchedChrome launcher, BrowserLaunchTerms launch = null)
         {
-            Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
             IProviderPage page;
             ImmutableArray<ProcessRef> members;
             string code;
@@ -2530,7 +2531,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2621,7 +2621,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2689,7 +2688,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                 string openedCode = null;
                 var opening = new Background<ProviderStatus>(() =>
                 {
@@ -2786,7 +2784,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                     WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
-                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;
                         string openedCode = null;
                         var opening = new Background<ProviderStatus>(() =>
@@ -2876,7 +2873,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2928,7 +2924,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                     WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
-                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;
                         string openedCode = null;
                         var opening = new Background<ProviderStatus>(() =>
