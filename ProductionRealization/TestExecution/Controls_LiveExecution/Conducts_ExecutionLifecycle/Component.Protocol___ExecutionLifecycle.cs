@@ -1558,9 +1558,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
                     && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed && !lineFactRefused;
                 if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
-                //◆ Invariant:    Reconcile retained losses after the foreground joins, with no new footage request.
-                //◆               Only acknowledged facts advance the cursor. This read fixes the observed cutoff,
-                //◆               not a final browser ledger; a later receipt remains outside this seal.
+                //◆ Invariant:    Reconcile retained losses after retirement attempts and final diagnostics, with no
+                //◆               footage request. Only acknowledged facts advance the boundary cursor. This read's
+                //◆               acknowledged cursor bounds reconciliation; a later receipt remains outside the seal.
                 if (readyToSeal && !writersOwed && !DrainBoundaryLosses(cut, cancellation, false))
                 {
                     browserOwed = true;
