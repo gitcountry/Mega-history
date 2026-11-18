@@ -3645,6 +3645,84 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new WindowDecision(WindowDecisionKind.Window, arrangement.Derived(2000L), cause.Observed, false);
         }
 
+        //◆ BoundInference:
+        //◆   From:       A withdrawn first ask of a command window, a verification still and an execution-boundary
+        //◆               window, whose shared original cut then elapses before any retry could land.
+        //◆   Warrants:   Each of the three is then settled as the known-unwritten loss it is: one Missing gap per
+        //◆               member naming the elapsed original cut, no further submission of any of them, every
+        //◆               protection and boundary hold released, and a real closure that names the three gaps and no
+        //◆               member.
+        //◆   LeavesOpen: Whether a Record course could still have accepted them under some later cut, which no live
+        //◆               cut of this capture can establish.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Drive all three first-submission paths through one capture and one retirement.
+        //◇   Because:    They share the queue, the accounting and the settlement rule, so one arrangement
+        //◇               discriminates each path's own accounting without three copies of the same fixture.
+        [Fact]
+        public void FirstSubmission_SettlesItsKnownUnwrittenLoss_WhenTheWithdrawnOriginalCutLapses()
+        {
+            var clock = new UndeliveredTimerClock();
+            var arrangement = new CaptureLifecycleArrangement("withdrawn-lapsed", clock);
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnStart(arrangement.Protection(1000L, 100000L));
+                arrangement.Rules.AnswerOnEnd(arrangement.Window(1000L, 5000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure, EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required),
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), arrangement.Cut(),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+                CommandReference command = arrangement.Command("adm-1", 1L);
+                Boundary(control, arrangement, command, BoundaryPhase.Start, null, false, 1500L);
+                arrangement.Record.ScriptWindow(FactWriteStatus.Cancelled);
+                arrangement.Record.ScriptStill(FactWriteStatus.Cancelled);
+
+                var original = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                Assert.Equal(CaptureStanding.Owed, Boundary(control, arrangement, command,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, true, 5000L, original).Standing);
+                LifecycleFact cause = Deadline(arrangement, "life-withdrawn-lapse", 9000L);
+                arrangement.Rules.AnswerOnExecutionBoundary(Requested(arrangement, cause));
+                Assert.Equal(CaptureStanding.Owed,
+                    control.RecordExecutionBoundary(cause, original, CancellationToken.None).Standing);
+                WindowFact commandWindow = arrangement.Record.Windows[0];
+                WindowFact boundaryWindow = arrangement.Record.Windows[arrangement.Record.Windows.Count - 1];
+                StillFact still = arrangement.Record.Stills[0];
+                Assert.Null(commandWindow.LifecycleFactIdentity);
+                Assert.Equal("life-withdrawn-lapse", boundaryWindow.LifecycleFactIdentity);
+                int submitted = arrangement.Record.Windows.Count;
+                int stills = arrangement.Record.Stills.Count;
+
+                clock.Advance(TimeSpan.FromSeconds(1));
+                CaptureAnswer closed = control.RetireCapture(arrangement.Terminal(TerminalOutcome.Failed),
+                    arrangement.Sample(10000L), arrangement.Cut(), CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Retired, closed.Standing);
+                //◆ BoundInference:
+                //◆   From:       The submission counts across the elapsed retirement.
+                //◆   Warrants:   No member was asked again once its own cut had ended.
+                Assert.Equal(submitted, arrangement.Record.Windows.Count);
+                Assert.Equal(stills, arrangement.Record.Stills.Count);
+                //◆ BoundInference:
+                //◆   From:       The appended loss order.
+                //◆   Warrants:   The owed queues settled in their own order, windows before stills, so each member
+                //◆               has exactly one loss of its own.
+                Assert.Equal(3, arrangement.Record.Gaps.Count);
+                AssertWindowLoss(arrangement.Record.Gaps[0], commandWindow, "the original cut elapsed");
+                AssertWindowLoss(arrangement.Record.Gaps[1], boundaryWindow, "the original cut elapsed");
+                AssertStillLoss(arrangement.Record.Gaps[2], still, "the original cut elapsed");
+                Assert.Null(arrangement.Record.Gaps[1].Command);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Released"));
+                Assert.Equal(ProtectionStanding.Released, arrangement.Pool.Endings[arrangement.Pool.Endings.Count - 1]);
+                CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
+                Assert.Empty(closure.WindowIds);
+                Assert.Empty(closure.StillIds);
+                Assert.Equal<string>(new string[] { arrangement.Record.Gaps[0].Identity,
+                    arrangement.Record.Gaps[1].Identity, arrangement.Record.Gaps[2].Identity }, closure.GapIds);
+            });
+        }
+
         [Fact]
         public void RecordExecutionBoundary_ExcludesAnExtentWhoseProtectionAnswerIsStillPending()
         {
