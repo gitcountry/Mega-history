@@ -6,6 +6,8 @@ This is the current naming, meaning and enforcement document for this repository
 
 ## Files and roots
 
+Git stores exact working-file bytes (`* -text`). Use LF for newly authored text; preserve existing bytes without cosmetic newline conversion.
+
 - **Filename:** `<Marker>___<Concept>.cs`. The marker is not part of any type name. The concept names the concrete artifact the file declares, read with its full path: `TestExecutionEvidence/Encodes_EvidenceVideos/Encodes_AcceptedJobFrames/Component.State___EncodeJobSlot.cs` is that unit's job slot. A technical artifact keeps its technical name (`Wiring.Composition___UnitFactory.cs` in every unit). A role word does not stand in for a concept the file actually holds.
 - **Roots:**
   - production sources live under `ProductionRealization/`;
