@@ -143,7 +143,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇   Because:    The parent's code is the whole claim: a tree worker that could not establish its child's end
         //◇               must not answer the normal 29, which every neighbour reads as that tree having finished.
         //◇               Writing the hold before the parent's release makes the child alive by order, not by timing,
-        //◇               and this tree is contained so its Job owns both processes even if this case fails.
+        //◇               and this tree is contained so its Job owns both processes even if this case fails. The code
+        //◇               is read through an assertion that names the child it deliberately held, so a failure here
+        //◇               identifies that exact participant instead of reporting two bare numbers.
         //◆ BoundInference:
         //◆   From:       The parent's distinct not-joined code while its pinned grandchild is read still running, then
         //◆               that same pin's own exit 29 once the hold ends, and a membership round with no active
@@ -175,7 +177,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 NativeExitOutcome ended = AwaitExit(host, root);
                 Assert.Equal(NativeExitStatus.Exited, ended.Status);
                 Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(grandchild, SystemCut(), CancellationToken.None).Status);
-                Assert.Equal(LaunchedChild.UnjoinedChildExitCode, ended.ExitCode);
+                Assert.True(ended.ExitCode == LaunchedChild.UnjoinedChildExitCode, "the parent of grandchild pid " + grandchild.Pid
+                    + " born " + grandBirth.UtcDateTime.ToString("o") + " in " + folder + ", read still running, answered "
+                    + ended.ExitCode + " instead of the not-joined code " + LaunchedChild.UnjoinedChildExitCode);
             }
             finally
             {
