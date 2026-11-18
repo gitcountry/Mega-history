@@ -981,12 +981,23 @@ namespace Mega.Tests.ProductGoals
                 int[] failures = { 4, 40, 4, 40 };
                 int[] samples = { 8, 8, 80, 80 };
                 long[] sizes = new long[4];
+                long[] htmlSizes = new long[4];
                 string[] facts = new string[4];
                 for (int i = 0; i < facts.Length; i++)
                 {
                     string tag = ((char)('a' + i)).ToString();
-                    facts[i] = ResourceReport(work, tag, failures[i], samples[i]);
+                    facts[i] = ResourceReport(work, tag, failures[i], samples[i], false);
                     sizes[i] = new FileInfo(facts[i]).Length;
+                    string htmlPath = Path.Combine(Path.GetDirectoryName(facts[i]), "occurrences", "occ-growth", "index.html");
+                    htmlSizes[i] = new FileInfo(htmlPath).Length;
+                    Console.WriteLine("resource-growth F={0} S={1} canonical={2} html={3}",
+                        failures[i], samples[i], sizes[i], htmlSizes[i]);
+                    string html = System.Net.WebUtility.HtmlDecode(File.ReadAllText(htmlPath));
+                    Assert.Equal(samples[i], System.Text.RegularExpressions.Regex.Matches(html, "\"tickId\"\\s*:").Count);
+                    Assert.Equal(samples[i], System.Text.RegularExpressions.Regex.Matches(html, "\"relativeToFailure\"\\s*:").Count);
+                    Assert.Contains("first displayed failure in this export, recorded row sequence 0", html);
+                    foreach (string order in new[] { "Before", "After", "Unordered" })
+                        Assert.Contains("\"relativeToFailure\":\"" + order + "\"", html);
                     using (JsonDocument canonical = ReadJsonDocument(facts[i]))
                     {
                         Assert.Equal(samples[i], CountResourceSamples(canonical.RootElement));
@@ -1001,12 +1012,15 @@ namespace Mega.Tests.ProductGoals
                         "-Mode Query " + Arg("FactsFile", facts[i]) + " " + JsonAssetArgs(work), true))
                     {
                         JsonElement result = query.RootElement.GetProperty("result");
+                        Assert.Equal(2, result.GetProperty("schemaVersion").GetInt32());
                         Assert.Equal(samples[i], CountResourceSamples(result));
                         JsonElement page = result.GetProperty("matches")[0].GetProperty("review")
                             .GetProperty("resourceSeries")[0].GetProperty("answer");
                         JsonElement sample = page.GetProperty("samples")[0];
-                        Assert.Equal("Unsupported", sample.GetProperty("cpuPercent").GetProperty("disposition").GetString());
-                        Assert.Equal("not-supported", sample.GetProperty("cpuPercent").GetProperty("recordedValue").GetString());
+                        Assert.Equal("Observed", sample.GetProperty("cpuPercent").GetProperty("disposition").GetString());
+                        Assert.Equal("NaN", sample.GetProperty("cpuPercent").GetProperty("recordedValue").GetString());
+                        Assert.Equal("Unavailable", page.GetProperty("samples")[1].GetProperty("memoryInUseBytes")
+                            .GetProperty("disposition").GetString());
                         JsonElement own = sample.GetProperty("own")[0];
                         Assert.Equal(4242, own.GetProperty("process").GetProperty("pid").GetInt32());
                         Assert.Equal("2026-11-06T16:00:00.0000000+00:00",
@@ -1018,9 +1032,30 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(sizes[1] > sizes[0]);
                 Assert.True(sizes[2] > sizes[0]);
                 Assert.Equal(sizes[1] - sizes[0], sizes[3] - sizes[2]);
+                Assert.Equal(htmlSizes[1] - htmlSizes[0], htmlSizes[3] - htmlSizes[2]);
+                string missingAnchor = ResourceReport(work, "z", 1, 8, true);
+                using (JsonDocument missing = ReadJsonDocument(missingAnchor))
+                {
+                    JsonElement anchor = missing.RootElement.GetProperty("occurrences")[0].GetProperty("review")
+                        .GetProperty("aroundFailures")[0];
+                    Assert.Equal(JsonValueKind.Null, anchor.GetProperty("failureObservation").ValueKind);
+                    Assert.Contains("failure-row-missing-or-ambiguous",
+                        anchor.GetProperty("limits").EnumerateArray().Select(value => value.GetString()));
+                }
+                string unordered = System.Net.WebUtility.HtmlDecode(File.ReadAllText(Path.Combine(
+                    Path.GetDirectoryName(missingAnchor), "occurrences", "occ-growth", "index.html")));
+                Assert.Contains("\"relativeToFailure\":\"Unordered\"", unordered);
+                Assert.DoesNotContain("\"relativeToFailure\":\"Before\"", unordered);
+                Assert.DoesNotContain("\"relativeToFailure\":\"After\"", unordered);
                 using (JsonDocument compared = RunTool(work, "-Mode Compare " + Arg("FactsFile", facts[3]) + " "
                     + Arg("BaselineFactsFile", facts[0]) + " " + JsonAssetArgs(work), true))
-                    Assert.Equal(88, CountResourceSamples(compared.RootElement.GetProperty("result")));
+                {
+                    JsonElement result = compared.RootElement.GetProperty("result");
+                    Assert.Equal(2, result.GetProperty("schemaVersion").GetInt32());
+                    Assert.Equal(88, CountResourceSamples(result));
+                    Assert.Equal("1", result.GetProperty("groups")[0].GetProperty("priorResources")[0]
+                        .GetProperty("summary").GetProperty("cpuPercent").GetProperty("unsupportedObservedCount").GetString());
+                }
                 JsonObject old = JsonNode.Parse(File.ReadAllText(facts[0])).AsObject();
                 old["schemaVersion"] = 1;
                 string oldPath = Path.Combine(work, "old-facts.json");
@@ -1042,7 +1077,7 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        private static string ResourceReport(string work, string tag, int failureCount, int sampleCount)
+        private static string ResourceReport(string work, string tag, int failureCount, int sampleCount, bool missingAnchor)
         {
             string folder = Path.Combine(work, tag);
             Directory.CreateDirectory(folder);
@@ -1056,8 +1091,7 @@ namespace Mega.Tests.ProductGoals
                 if (i == 2) sample["observed"]["clockDomain"] = "DifferentDomain";
                 if (i == 0)
                 {
-                    sample["cpuPercent"]["disposition"] = "Unsupported";
-                    sample["cpuPercent"]["recordedValue"] = "not-supported";
+                    sample["cpuPercent"]["recordedValue"] = "NaN";
                     sample["own"] = new JsonArray(new JsonObject
                     {
                         ["process"] = new JsonObject { ["pid"] = 4242,
@@ -1069,6 +1103,11 @@ namespace Mega.Tests.ProductGoals
                             ["recordedValue"] = "9223372036854775807" },
                         ["ioWriteBytes"] = sample["freeDiskBytes"].DeepClone()
                     });
+                }
+                if (i == 1)
+                {
+                    sample["memoryInUseBytes"]["disposition"] = "Unavailable";
+                    sample["memoryInUseBytes"]["recordedValue"] = "0";
                 }
                 samples.Add(sample);
             }
@@ -1109,6 +1148,7 @@ namespace Mega.Tests.ProductGoals
                     WriteExportAndRead(folder, "rows.json", CommandRowsEnvelope("exec-growth", "act-growth", commands)),
                     WriteExportAndRead(folder, "series.json", series)));
             occurrence["assertion"]["failures"] = failures;
+            if (missingAnchor) failures[0]["rowSequence"] = null;
             string manifest = Path.Combine(folder, "manifest.json");
             WriteJson(manifest, Manifest(FullContext("run-" + tag, "1", "job-growth"), occurrence));
             string output = Path.Combine(folder, "output");
