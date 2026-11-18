@@ -32,6 +32,20 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 TimeSpan.FromSeconds(1), 13);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Carry every field but MaxJpegBytes from the actual product default.
+        //◇   Because:    A byte-bound-law case freezes its own job limit around one real image's own length; it must
+        //◇               never duplicate or drift from the other frozen product fields.
+        internal static CaptureTerms ProductCaptureWithMaxJpegBytes(long maxJpegBytes)
+        {
+            CaptureTerms product = ProductCapture();
+            return new CaptureTerms(product.FrameCadence, product.FrameWidth, product.FrameHeight,
+                product.JpegQuality, maxJpegBytes, product.LeadIn, product.ActiveProtectionMaximum,
+                product.MaxFramesPerWindow, product.MaxWindows, product.MaxExecutionFrames,
+                product.EvidenceByteBound, product.RequiredReserveBytes, product.SampleCadence,
+                product.MaxOwedRecords, product.FailureTail);
+        }
+
         internal static EncodeJob Job(StorageRoot sourceRoot, string executionId, string activationId,
             string jobId, string attemptId, string scratchLocator, VideoSpecification specification,
             CaptureTerms capture, params WindowFact[] windows)

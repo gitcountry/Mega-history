@@ -94,42 +94,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return File.ReadAllBytes(fullPath);
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Fill the exact byte shortfall with legal JPEG comment segments immediately after SOI.
-        //◇   Because:    A decoder skips the comments. Trailing padding depends on provider tolerance. Refuse an
-        //◇               oversized drawing or a shortfall that cannot cover the four-byte segment minimum.
-        internal byte[] WriteOwnedJpegOfExactly(string fullPath, int totalBytes, int width, int height,
-            Color left, Color right)
-        {
-            const int MostPerSegment = 65537;
-            byte[] drawn = WriteOwnedJpeg(fullPath, width, height, left, right);
-            if (drawn.Length < 2 || drawn[0] != 0xFF || drawn[1] != 0xD8)
-                throw new InvalidOperationException("the drawn JPEG does not open with SOI, so no comment "
-                    + "segment can be inserted into it");
-            int shortfall = totalBytes - drawn.Length;
-            if (shortfall < 0 || (shortfall > 0 && shortfall < 4))
-                throw new InvalidOperationException("a " + drawn.Length + " byte drawn JPEG cannot be padded to "
-                    + totalBytes + " bytes by whole comment segments");
-            var padded = new byte[totalBytes];
-            padded[0] = 0xFF;
-            padded[1] = 0xD8;
-            int at = 2;
-            int remaining = shortfall;
-            for (int segments = (shortfall + MostPerSegment - 1) / MostPerSegment; segments > 0; segments--)
-            {
-                int size = (remaining + segments - 1) / segments;
-                padded[at] = 0xFF;
-                padded[at + 1] = 0xFE;
-                padded[at + 2] = (byte)((size - 2) >> 8);
-                padded[at + 3] = (byte)(size - 2);
-                at += size;
-                remaining -= size;
-            }
-            Array.Copy(drawn, 2, padded, at, drawn.Length - 2);
-            File.WriteAllBytes(fullPath, padded);
-            return padded;
-        }
-
         //◆ Invariant:    Compute exact length and lowercase SHA-256 independently from the case's actual bytes.
         internal static string Digest(byte[] bytes)
         {
