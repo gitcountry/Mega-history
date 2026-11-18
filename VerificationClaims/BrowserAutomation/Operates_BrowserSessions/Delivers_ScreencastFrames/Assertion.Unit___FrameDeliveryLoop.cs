@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             _queue = new FrameIngressQueue(_clock);
             _loop = new FrameDeliveryLoop(_queue);
-            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             _queue.Activate();
         }
 

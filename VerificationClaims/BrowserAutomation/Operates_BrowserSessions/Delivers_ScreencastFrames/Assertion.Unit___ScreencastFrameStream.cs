@@ -24,7 +24,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             _queue = new FrameIngressQueue(_clock);
             _delivery = new ScriptedFrameDelivery(_queue);
-            _stream = new ScreencastFrameStream(_queue, _delivery, _clock);
+            _stream = new ScreencastFrameStream(_queue, _delivery, _clock, new FrameClockObservation(_clock));
         }
 
         //◆ Scope:
@@ -48,6 +48,73 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             FrameControlAnswer started = _stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None);
             Assert.True(started.Status == FrameControlStatus.Started && started.Refusal == BrowserRefusal.None, started.Status + " " + started.Refusal);
+        }
+
+        [Fact]
+        public void StartFrames_RechecksItsOriginalCutAfterReadingTheProducingClock()
+        {
+            using (var delivery = new ScriptedFrameDelivery(_queue))
+            {
+                var observation = new FrameClockObservation(_clock);
+                observation.DuringRead = () => _clock.Advance(TimeSpan.FromSeconds(31));
+                var stream = new ScreencastFrameStream(_queue, delivery, _clock, observation);
+                var request = new StartFramesRequest(FrameSamples.Binding(), FrameSamples.Bounds(),
+                    new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)));
+                Assert.Equal(FrameControlStatus.Expired, stream.StartFrames(request, _sink, CancellationToken.None).Status);
+                Assert.Empty(delivery.Sinks);
+                Assert.Equal(FrameSubscriptionStatus.NotConfigured, stream.Read(FrameSamples.Execution).Status);
+                observation.DuringRead = null;
+                Assert.Equal(FrameControlStatus.Started, stream.StartFrames(new StartFramesRequest(
+                    FrameSamples.Binding(), FrameSamples.Bounds(), new MonotonicCut(_clock.GetTimestamp(),
+                        TimeSpan.FromSeconds(30))), _sink, CancellationToken.None).Status);
+            }
+        }
+
+        [Fact]
+        public void StartFrames_CarriesItsActualClockDomainToClosingCadenceWithoutChangingFirstActivity()
+        {
+            foreach (string domain in new[] { FrameSamples.Domain, null, "another-producing-clock" })
+            {
+                var clock = new FrameCadenceClock();
+                var queue = new FrameIngressQueue(clock);
+                using (var delivery = new ScriptedFrameDelivery(queue))
+                {
+                    var stream = new ScreencastFrameStream(queue, delivery, clock, new FrameClockObservation(clock, domain));
+                    Assert.Equal(FrameControlStatus.Started, stream.StartFrames(new StartFramesRequest(
+                        FrameSamples.Binding(), FrameSamples.Bounds(), new MonotonicCut(clock.GetTimestamp(),
+                            TimeSpan.FromSeconds(10))), _sink, CancellationToken.None).Status);
+                    Action selectAndTake = () =>
+                    {
+                        FrameEvent due;
+                        TimeSpan wait;
+                        Assert.True(queue.TryClaimDue(out due, out wait));
+                        Assert.Equal(IngressAnswer.Accepted, queue.Admit(due, EncodedFrameSample.Decoded(due.Encoded)));
+                        QueuedFrame selected;
+                        Assert.True(queue.TryTake(out selected));
+                    };
+                    Assert.Equal(IngressAnswer.Buffered, stream.Enqueue(FrameSamples.Frame(10000000L)));
+                    selectAndTake();
+                    clock.AdvanceMilliseconds(40);
+                    Assert.Equal(IngressAnswer.Buffered, stream.Enqueue(FrameSamples.Frame(10400000L)));
+                    clock.AdvanceMilliseconds(10);
+                    var retire = new RetireFramesRequest(FrameSamples.Binding(), FrameSamples.Point(10500000L));
+                    Assert.Equal(FrameRetireStatus.Owed, stream.RetireFrames(retire).Status);
+                    clock.AdvanceMilliseconds(200);
+                    Assert.Equal(IngressAnswer.Buffered, stream.Enqueue(FrameSamples.Frame(10450000L)));
+                    if (domain == FrameSamples.Domain) Assert.Empty(queue.Losses());
+                    else
+                    {
+                        FrameLoss uncertainty = Assert.Single(queue.Losses());
+                        Assert.Equal(FrameLossGroup.Cutoff, uncertainty.Group);
+                        Assert.Equal(FrameLossReason.UnorderedCutoff, uncertainty.Reasons);
+                    }
+                    Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime first;
+                    Assert.True(stream.TryReadFirstFrameActivity(FrameSamples.Binding(), out first));
+                    Assert.Equal(10000000L, first.ReceiptTick);
+                    selectAndTake();
+                    Assert.Equal(FrameRetireStatus.Retired, stream.RetireFrames(retire).Status);
+                }
+            }
         }
 
         private static void AssertRefused(BrowserRefusal refusal, FrameControlAnswer answer)
@@ -106,7 +173,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 using (var delivery = new ScriptedFrameDelivery(queue))
                 using (var sink = new RecordingFrameSink())
                 {
-                    var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                    var stream = new ScreencastFrameStream(queue, delivery, _clock, new FrameClockObservation(_clock));
                     var bounds = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), quality);
                     Assert.Equal(FrameControlStatus.Started, stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), sink, CancellationToken.None).Status);
                     FrameSubscriptionReading active = stream.Read(FrameSamples.Execution);
@@ -308,7 +375,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             using (var delivery = new ScriptedFrameDelivery(queue))
             {
                 delivery.StartAnswer = FrameDeliveryStart.AlreadyStarted;
-                var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                var stream = new ScreencastFrameStream(queue, delivery, _clock, new FrameClockObservation(_clock));
                 AssertRefused(BrowserRefusal.ActiveSessionExists, stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
                 Assert.Equal(IngressAnswer.NotStarted, stream.Enqueue(FrameSamples.Frame(100)));
                 Assert.Equal(0, stream.ReadAdmitted(FrameSamples.Binding()));

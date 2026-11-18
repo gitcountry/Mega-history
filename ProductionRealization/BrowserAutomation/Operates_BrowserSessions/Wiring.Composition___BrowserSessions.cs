@@ -28,7 +28,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public static BrowserSessionsOffer Create(BrowserSessionsOptions options, IOwnedProcessControl processes, IHostObservation observation, IEffectAuthorization effects)
         {
             TimeProvider time = options.Time;
-            Delivers_ScreencastFrames.UnitFactory.Create(time, out Delivers_ScreencastFrames.IFrameIngress ingress, out Delivers_ScreencastFrames.IFrameSubscription subscription, out IFrameStreamControl frames);
+            Delivers_ScreencastFrames.UnitFactory.Create(time, observation, out Delivers_ScreencastFrames.IFrameIngress ingress, out Delivers_ScreencastFrames.IFrameSubscription subscription, out IFrameStreamControl frames);
             Conducts_PageLifecycle.UnitFactory.Create(processes, observation, ingress, subscription, effects, options.Launch, time, out IBrowserSessions sessions, out IBrowserEffects browserEffects, out IBrowserRetirement retirement);
             return new BrowserSessionsOffer(sessions, browserEffects, frames, retirement);
         }

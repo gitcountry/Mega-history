@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\Operates_BrowserSessions.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

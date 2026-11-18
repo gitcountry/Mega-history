@@ -1,13 +1,54 @@
-//◆ Scope: Record delivery calls, script stop standing and hold a wake inside ingress.
+//◆ Scope: Supply associated test clocks, record delivery calls and hold a wake inside ingress.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
+    //◆ Scope: Associate the supplied test clock with its actual persisted receipt domain; offer no host observations.
+    internal sealed class FrameClockObservation : IHostObservation
+    {
+        private readonly TimeProvider _time;
+        private readonly string _domain;
+        internal Action DuringRead { get; set; }
+        internal FrameClockObservation(TimeProvider time, string domain = FrameSamples.Domain)
+        {
+            _time = time;
+            _domain = domain;
+        }
+        public ClockReading ReadClock()
+        {
+            if (DuringRead != null) DuringRead();
+            if (_domain == null) return null;
+            long raw = _time.GetTimestamp();
+            long tick = ObservedDuration.ToPersistedUnits(raw, _time.TimestampFrequency);
+            return new ClockReading(raw, new ObservationTime(_domain, false, 0, tick, Disposition.Unavailable,
+                default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1)));
+        }
+        public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
+        {
+            throw new InvalidOperationException("this arrangement supplies only clock readings");
+        }
+        public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+        {
+            throw new InvalidOperationException("this arrangement supplies only clock readings");
+        }
+    }
+
+    //◆ Scope: Advance a raw 3 kHz cadence clock from a nonzero origin without timer activity.
+    internal sealed class FrameCadenceClock : TimeProvider
+    {
+        private long _timestamp = 3000;
+        public override long TimestampFrequency { get { return 3000; } }
+        public override long GetTimestamp() { return _timestamp; }
+        internal void AdvanceMilliseconds(int milliseconds) { _timestamp += milliseconds * 3L; }
+    }
+
     //◆ Invariant:    Each Stop records whether the queue was sealed. Held wake is watchdog bounded and released by
     //◆               Dispose.
     internal sealed class ScriptedFrameDelivery : IFrameDelivery, IDisposable

@@ -20,6 +20,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private readonly Tally _cutoffLoss = new Tally(FrameLossStage.Ingress, FrameLossGroup.Cutoff);
         private ExecutionBinding _binding;
         private FrameBounds _bounds;
+        private string _clockDomain;
         private ObservationTime _cutoff;
         private FrameEvent _candidate;
         private QueuedFrame _selected;
@@ -47,7 +48,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         //◆ Invariant:    Latch one binding until close. Compare ExecutionId ordinally without case, root and activation
         //◆               exactly. Later Bind changes nothing.
-        internal BindAnswer Bind(ExecutionBinding binding, FrameBounds bounds)
+        internal BindAnswer Bind(ExecutionBinding binding, FrameBounds bounds, string clockDomain)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
             if (bounds == null) throw new ArgumentNullException(nameof(bounds));
@@ -57,6 +58,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 if (_binding != null) return Same(_binding, binding) ? BindAnswer.AlreadyBound : BindAnswer.OtherExecution;
                 _binding = binding;
                 _bounds = bounds;
+                _clockDomain = clockDomain;
                 return BindAnswer.Bound;
             }
         }
