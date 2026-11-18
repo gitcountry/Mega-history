@@ -724,33 +724,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Empty(truncated.Run.Releases);
         }
 
-        [Fact]
-        public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
-        {
-            //◇ CiteReliedOnFact:
-            //◇   Source:     Literal reply-size arithmetic.
-            //◇   Fact:       23 payload bytes plus twice the message's UTF-16 units and 13 envelope bytes for ID r2.
-            var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            var over = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
-            Assert.Equal(89, new PayloadCodec(100).EncodeLineAnswer(over).Length);
-            var edge = new Harness(100);
-            edge.Serve();
-            edge.Run.LineAnswer = fits;
-            QueuedReply answered = edge.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
-            Assert.Equal(ChannelReplyStatus.Answered, answered.Reply.Status);
-            Assert.Equal(100, ChannelEnvelope.EncodeReply(answered.Reply).Length);
-            var beyond = new Harness(100);
-            beyond.Serve();
-            beyond.Run.LineAnswer = over;
-            QueuedReply undelivered = beyond.Receive(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), 5);
-            Assert.Single(beyond.Run.Lines);
-            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Reply.Status);
-            Assert.True(undelivered.Reply.Payload.IsDefault);
-            Assert.True(ChannelEnvelope.EncodeReply(undelivered.Reply).Length <= 100);
-            Assert.Equal(1, beyond.Connection.Notified);
-        }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the last admitted reply and the next UTF-16 unit at the published frame bound.
         //◇   Because:    32,750 units fill the frame. The next unit costs two bytes and still fits the payload codec,

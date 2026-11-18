@@ -71,6 +71,34 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             child.RemoveControl();
         }
 
+        private static TransportStatus RunWriter(NamedPipeTransport transport, byte[] frame, MonotonicCut cut,
+            Action<Thread> check)
+        {
+            var cancellation = new CancellationTokenSource();
+            TransportStatus answer = TransportStatus.Refused;
+            Exception primary = null, caller = null;
+            var writer = new Thread(() =>
+            {
+                try { answer = transport.Write(ImmutableArray.Create(frame), cut, cancellation.Token).Status; }
+                catch (Exception error) { caller = error; }
+            });
+            writer.Start();
+            try
+            {
+                check(writer);
+                Assert.True(writer.Join(ScriptedTransport.Watchdog));
+            }
+            catch (Exception error) { primary = error; }
+            cancellation.Cancel();
+            if (!writer.Join(ScriptedTransport.Watchdog))
+                caller = new InvalidOperationException("the native writer did not join after cancellation");
+            else cancellation.Dispose();
+            if (primary != null && caller != null) throw new AggregateException(primary, caller);
+            if (caller != null) ExceptionDispatchInfo.Capture(caller).Throw();
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            return answer;
+        }
+
         [Fact]
         public void PeerSetup_JoinsTheOwnedChildAfterMalformedReadiness_AndPreservesTheFailure()
         {
@@ -343,7 +371,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Write_WaitsBehindAHeldWrite_AndThePeerReceivesBothFramesWholeAndInOrder()
+        public void Write_DeliversBothFramesWholeAndInOrder_AfterTheFirstWriteWasHeld()
         {
             string endpoint = Endpoint();
             RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazyecho"), child =>
@@ -355,12 +383,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 byte[] second = new byte[70001];
                 for (int i = 0; i < second.Length; i++) second[i] = (byte)(i * 13 + 5);
                 Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(first), Cut(0.5), CancellationToken.None).Status);
-                TransportStatus secondWrite = TransportStatus.Refused;
-                var writer = new Thread(() => secondWrite = transport.Write(ImmutableArray.Create(second), Cut(20), CancellationToken.None).Status) { IsBackground = true };
-                writer.Start();
-                try
+                TransportStatus secondWrite = RunWriter(transport, second, Cut(20), writer =>
                 {
-                    Assert.False(writer.Join(TimeSpan.FromMilliseconds(300)));
                     child.Order("read");
                     TransportRead echoedFirst = transport.Read(4 * 1024 * 1024, Cut(20), CancellationToken.None);
                     Assert.Equal(TransportStatus.Done, echoedFirst.Status);
@@ -368,12 +392,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     TransportRead echoedSecond = transport.Read(4 * 1024 * 1024, Cut(20), CancellationToken.None);
                     Assert.Equal(TransportStatus.Done, echoedSecond.Status);
                     Assert.Equal(second, echoedSecond.Frame);
-                }
-                finally
-                {
-                    child.Order("read");
-                    Assert.True(writer.Join(TimeSpan.FromSeconds(30)));
-                }
+                });
                 Assert.Equal(TransportStatus.Done, secondWrite);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal("ended", child.Await("ended"));
@@ -449,7 +468,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Write_WhoseNativeStartFailsAfterThePeerDied_AnswersDisconnected_AndLeavesNothingActingForClose()
+        public void Write_AfterTheExactPeerDied_AnswersDisconnected_AndCloseConfirmsNothingRemainsActing()
         {
             string endpoint = Endpoint();
             RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>

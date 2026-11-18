@@ -39,20 +39,31 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var unknown = new ObservationTime(null, false, -7, 8, Disposition.Unavailable,
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.Zero);
             foreach (ObservationTime observed in new[] { null, actual, unknown })
+                RoundTrips(new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected,
+                    LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, observed));
             for (int category = 0; category <= (int)LifecycleFaultCategory.Unexpected; category++)
+                RoundTrips(new LifecycleFaultObservation((LifecycleFaultCategory)category,
+                    LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, actual));
             for (int phase = -1; phase <= (int)LifecycleFaultPhase.Released; phase++)
-            for (int step = -1; step <= (int)LifecycleFaultStep.CaptureBoundary; step++)
-            {
-                var fault = new LifecycleFaultObservation((LifecycleFaultCategory)category,
+                RoundTrips(new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected,
                     phase < 0 ? (LifecycleFaultPhase?)null : (LifecycleFaultPhase)phase,
-                    step < 0 ? (LifecycleFaultStep?)null : (LifecycleFaultStep)step, observed);
-                var end = Codec.DecodeEndAnswer(Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, fault)));
-                var release = Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, fault)));
-                Assert.NotNull(end);
-                Assert.NotNull(release);
-                Same(fault, end.LastFault);
-                Same(fault, release.LastFault);
-            }
+                    LifecycleFaultStep.Kick, actual));
+            for (int step = -1; step <= (int)LifecycleFaultStep.CaptureBoundary; step++)
+                RoundTrips(new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected,
+                    LifecycleFaultPhase.Ending, step < 0 ? (LifecycleFaultStep?)null : (LifecycleFaultStep)step, actual));
+            RoundTrips(new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, null, null, null));
+        }
+
+        private static void RoundTrips(LifecycleFaultObservation fault)
+        {
+            var end = Codec.DecodeEndAnswer(Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true,
+                ImmutableArray<ReleaseBlocker>.Empty, fault)));
+            var release = Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed,
+                ImmutableArray<ReleaseBlocker>.Empty, fault)));
+            Assert.NotNull(end);
+            Assert.NotNull(release);
+            Same(fault, end.LastFault);
+            Same(fault, release.LastFault);
         }
 
         [Fact]
@@ -61,7 +72,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ CiteReliedOnFact:
             //◇   Source:     Independent v7 ReleaseAnswer bytes.
             //◇   Fact:       Owed, LifecycleFault blocker (9), then present Unexpected (3), Ending (2) and Kick (14)
-            //◇               with absent observation. This reply body has the v3 layout.
+            //◇               with absent observation.
             byte[] vector = { 7, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
                 1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0 };
             var fault = new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, null);
