@@ -171,6 +171,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             try
             {
                 ChildRoot.Hold(folder);
+                if (System.IO.File.Exists(System.IO.Path.Combine(folder, "hold")))
+                    throw new InvalidOperationException("L18 controlled setup failure before parent release");
 
                 tree.Release();
 
