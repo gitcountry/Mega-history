@@ -34,7 +34,8 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         public TimeSpan Delay { get; }
         public string SetCookie { get; }
         public string Location { get; }
-        //◆ Invariant:    A gate holds this answer after any delay, until its test releases it.
+        //◆ Invariant:    A gate holds this answer after any delay. Only its release owes the answer; the server
+        //◆               stopping or the gate's own bound ends the hold with no answer at all.
         public LoopbackAnswerGate Gate { get; }
     }
 
@@ -111,9 +112,10 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         private static readonly TimeSpan HeadReadBound = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Bound a gate wait far above any case's own bounds.
-        //◇   Because:    A release or Dispose ends it in practice; the bound only keeps a case that forgets both from
-        //◇               holding a connection thread for the life of the test host.
+        //◇   Choice:     Give a gate wait a finite backstop as well as its release and stop exits.
+        //◇   Because:    A release or Dispose ends the wait in every intended course. This is not a case budget and
+        //◇               is not above every case's own bounds; it only keeps a case that does neither from holding a
+        //◇               connection thread for the life of the test host. On expiry the connection closes unanswered.
         private static readonly TimeSpan GateBound = TimeSpan.FromMinutes(1);
         private readonly object _gate = new object();
         private readonly ManualResetEvent _stopping = new ManualResetEvent(false);
@@ -159,13 +161,15 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         //◆   Do:         Take a gate for the answers it is about to script. The server owns and closes it.
         public LoopbackAnswerGate CreateAnswerGate()
         {
-            var created = new LoopbackAnswerGate(this, _stopping);
+            //◆ Precondition: Admit the creation before allocating the gate's handle, so a refused or racing call
+            //◆               leaves no handle whose only owner never received it.
             lock (_gate)
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(LoopbackHttpServer));
+                var created = new LoopbackAnswerGate(this, _stopping);
                 _gates.Add(created);
+                return created;
             }
-            return created;
         }
 
         public IReadOnlyList<LoopbackHttpRequest> Requests()
