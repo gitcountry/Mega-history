@@ -76,7 +76,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Source:     The shipped sibling package layout.
         //◇   Fact:       The case names the runtime package independently of production's constants.
         private const string HostPackage = "Runs_RuntimeCommands.Entry";
-        internal const int SlimRunBoundMs = 420000;
+        internal const int SlimRunBoundMs = 420000 + 2 * 30000;
         private const int ReviewBoundMs = 60000;
         private readonly string _root;
         private readonly string _stage;

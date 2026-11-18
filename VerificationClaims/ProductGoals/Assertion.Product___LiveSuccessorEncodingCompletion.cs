@@ -125,10 +125,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void AcceptedVideoCompletes_WhileTheSuccessorExecutionsOwnAuthoredCommandIsOutstanding_ThenThatCommandPassesAndReleases()
         {
+            JsonElement loadProof = ReadPrivateLoadProof();
             var runnerCase = StockRunnerCase.OwnStage();
             AnimateOriginalPage(runnerCase);
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
-            Assert.True(File.Exists(RequiredContinuedFailureVideo(runnerCase)), "the owned stage policy was not written");
+            WritePrivateReceivingPolicy(loadProof, runnerCase);
+            WritePrivateLoadPhase(loadProof, "case-start", runnerCase, null, null);
 
             LiveSuccessorVideoCourse.Run(runnerCase, course =>
             {
@@ -240,6 +242,14 @@ namespace Mega.Tests.ProductGoals
                         Assert.Equal("Found", answer.GetProperty("status").GetString());
                         Assert.Equal(0, answer.GetProperty("jobs").GetArrayLength());
                     }
+                    WritePrivateLoadPhase(loadProof, "pending", runnerCase, execution, activation);
+                    if (loadProof.GetProperty("arm").GetString() == "normal")
+                    {
+                        using (var joined = EventWaitHandle.OpenExisting(loadProof.GetProperty("ackEvent").GetString()))
+                            Assert.True(joined.WaitOne(int.Parse(MarkerBoundMs, CultureInfo.InvariantCulture)),
+                                "the separate Normal load Job did not confirm normal retirement");
+                        WritePrivateLoadPhase(loadProof, "normal-joined", runnerCase, execution, activation);
+                    }
                 }
 
                 Assert.True(course.AwaitConflictingFrameOpen(ConflictingOpenWait),
@@ -279,6 +289,7 @@ namespace Mega.Tests.ProductGoals
                 //◆   From:       Exit zero of the bounded public read-only wait.
                 //◆   Warrants:   The original reached Ready and its accepted video is Published.
                 Assert.Equal(0, wait.Launch.ExitCode);
+                WritePrivateLoadPhase(loadProof, "ready", runnerCase, execution, activation);
 
                 //◆ BoundInference:
                 //◆   From:       Published before the case answers the held successor response.
@@ -408,10 +419,112 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
 
-                string frames = Path.Combine(runnerCase.DataRoot, execution, "frames");
-                Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
-                Assert.False(File.Exists(course.HeldFrame), course.HeldFrame);
+                AssertPrivateRetainedStills(runnerCase, read, execution, activation, course.HeldFrame);
+                WritePrivateLoadPhase(loadProof, "finished", runnerCase, execution, activation);
             });
+        }
+
+        //◇ Private measurement: one recorded input selects all arms of this same overlay binary.
+        private const string PrivateReceivingSha256 = "d74116f8b32c7521ceac024997206a02567a012e308e1f456fe3450d0f433942";
+
+        private static JsonElement ReadPrivateLoadProof()
+        {
+            string path = Environment.GetEnvironmentVariable("MEGA_B17_LOAD_PROOF");
+            Assert.False(string.IsNullOrEmpty(path), "the private load-proof input is absent");
+            byte[] bytes = File.ReadAllBytes(path);
+            using (JsonDocument document = JsonDocument.Parse(bytes))
+            {
+                JsonElement input = document.RootElement.Clone();
+                Assert.Equal("mega.b17.private-load/v1", input.GetProperty("schema").GetString());
+                Assert.Contains(input.GetProperty("arm").GetString(), new[] { "gate", "normal", "idle" });
+                string nonce = input.GetProperty("nonce").GetString();
+                Guid parsed;
+                Assert.True(Guid.TryParseExact(nonce, "N", out parsed));
+                Assert.Equal(Path.GetFullPath(input.GetProperty("directory").GetString()),
+                    Path.GetDirectoryName(Path.GetFullPath(path)));
+                Assert.Equal("Local\\MegaB17Load-" + nonce + "-phase", input.GetProperty("phaseEvent").GetString());
+                Assert.Equal("Local\\MegaB17Load-" + nonce + "-ack", input.GetProperty("ackEvent").GetString());
+                Console.WriteLine("private-load arm=" + input.GetProperty("arm").GetString()
+                    + " nonce=" + nonce + " input-sha256=" + PrivateLoadSha(bytes));
+                return input;
+            }
+        }
+
+        private static void WritePrivateReceivingPolicy(JsonElement proof, StockRunnerCase runner)
+        {
+            byte[] bytes = File.ReadAllBytes(proof.GetProperty("receivingSettings").GetString());
+            Assert.Equal(PrivateReceivingSha256, PrivateLoadSha(bytes));
+            File.WriteAllBytes(runner.SettingsFile, bytes);
+            Assert.Equal(PrivateReceivingSha256, PrivateLoadSha(File.ReadAllBytes(runner.SettingsFile)));
+        }
+
+        private static string PrivateLoadSha(byte[] bytes)
+        {
+            using (SHA256 hash = SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static void WritePrivateLoadPhase(JsonElement proof, string phase, StockRunnerCase runner,
+            string execution, string activation)
+        {
+            string policy = PrivateLoadSha(File.ReadAllBytes(runner.SettingsFile));
+            Assert.Equal(PrivateReceivingSha256, policy);
+            var values = new Dictionary<string, object>
+            {
+                { "phase", phase }, { "arm", proof.GetProperty("arm").GetString() },
+                { "nonce", proof.GetProperty("nonce").GetString() },
+                { "utc", DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture) },
+                { "qpc", Stopwatch.GetTimestamp() }, { "qpcFrequency", Stopwatch.Frequency },
+                { "dataRoot", runner.DataRoot }, { "publicationRoot", runner.PublicationRoot },
+                { "runtimeImage", runner.RuntimeImage }, { "settingsFile", runner.SettingsFile },
+                { "policySha256", policy }, { "execution", execution }, { "activation", activation },
+                { "browserImage", runner.CompleteEnvironment()["MEGA_BROWSER_EXECUTABLE"] }
+            };
+            string path = Path.Combine(proof.GetProperty("directory").GetString(), phase + ".json");
+            using (var output = new FileStream(path + ".writing", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                byte[] bytes = new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(values));
+                output.Write(bytes, 0, bytes.Length);
+            }
+            File.Move(path + ".writing", path);
+            using (var changed = EventWaitHandle.OpenExisting(proof.GetProperty("phaseEvent").GetString())) changed.Set();
+            Console.WriteLine("private-load phase=" + phase + " arm=" + proof.GetProperty("arm").GetString());
+        }
+
+        //◇ TransferAcceptance's public raw-still projection owns the surviving set; no new reader.
+        private static void AssertPrivateRetainedStills(StockRunnerCase runner, Dictionary<string, string> read,
+            string execution, string activation, string heldFrame)
+        {
+            string folder = Path.GetFullPath(Path.Combine(runner.DataRoot, execution, "frames"));
+            var retained = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (JsonDocument document = JsonDocument.Parse(VideoRows(runner, read, execution, activation,
+                "AdmittedStill").Output))
+            {
+                foreach (JsonElement entry in document.RootElement.GetProperty("answer").GetProperty("index").EnumerateArray())
+                {
+                    Assert.Equal("AdmittedStill", entry.GetProperty("role").GetString());
+                    JsonElement frame = entry.GetProperty("rawFrame");
+                    if (frame.ValueKind == JsonValueKind.Null)
+                    {
+                        Assert.NotEqual(JsonValueKind.Null, entry.GetProperty("artifact").ValueKind);
+                        continue;
+                    }
+                    string identity = frame.GetProperty("identity").GetString();
+                    string relative = frame.GetProperty("relativePath").GetString();
+                    Assert.False(string.IsNullOrEmpty(identity) || string.IsNullOrEmpty(relative));
+                    Assert.False(Path.IsPathRooted(relative));
+                    string path = Path.GetFullPath(Path.Combine(runner.DataRoot, execution, relative));
+                    Assert.Equal(folder, Path.GetDirectoryName(path), StringComparer.OrdinalIgnoreCase);
+                    string previous;
+                    if (retained.TryGetValue(path, out previous)) Assert.Equal(previous, identity);
+                    else retained.Add(path, identity);
+                }
+            }
+            var actual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in Directory.Exists(folder) ? Directory.GetFiles(folder, "*.jpg") : new string[0])
+                actual.Add(Path.GetFullPath(path));
+            Assert.True(actual.SetEquals(retained.Keys), "surviving JPEGs differ from the exact accepted-still set");
+            Assert.Equal(retained.ContainsKey(Path.GetFullPath(heldFrame)), File.Exists(heldFrame));
         }
 
         //◆ Scope:

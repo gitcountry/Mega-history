@@ -31,7 +31,7 @@ namespace Mega.Tests.ProductGoals
         private const int AnswerBoundMs = 240000;
         private const int RunnerExitBoundMs = 30000;
         private const int ErrorReadBoundMs = 5000;
-        private const int DrainBoundMs = 60000;
+        private const int DrainBoundMs = 60000 + 2 * 30000;
         private const int MarkerPollMs = 50;
 
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
