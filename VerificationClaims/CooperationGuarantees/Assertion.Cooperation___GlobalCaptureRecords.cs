@@ -224,7 +224,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(ReaderCloseStatus.Retired, openingClose.Status);
                 Assert.Equal(ReaderCloseStatus.Retired, readerClosed.Status);
                 Assert.Equal(RecordReadStatus.Read, page.Status);
+                Assert.Equal(RecordFault.None, page.Fault);
                 Assert.Equal(RecordReadStatus.End, end.Status);
+                Assert.Equal(RecordFault.None, end.Fault);
                 WindowFact persisted = Assert.Single(page.Facts.Where(row => row.Window != null)
                     .Select(row => row.Window));
                 AssertWindow(original, persisted);
@@ -233,12 +235,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(retired.Closure.Identity, persistedClosure.Identity);
                 Assert.Equal(original.WindowId, Assert.Single(persistedClosure.WindowIds));
                 AssertObservation(cutoff, persistedClosure.SourceCutoff);
+                Assert.DoesNotContain(page.Facts, row => row.Gap != null
+                    && (row.Gap.WindowId == original.WindowId || row.Gap.Kind == GapKind.Unknown));
 
                 ReviewReadsOffer review = c.Reviews(facts.Read);
-                ReviewSlice rows = review.Review.ReadReview(c.Rows(), CancellationToken.None);
-                Assert.Equal(ReviewStatus.Found, rows.Status);
-                Assert.DoesNotContain(rows.Gaps, gap => gap.WindowId == original.WindowId
-                    || gap.Kind == GapKind.Unknown);
                 ReviewAnswer overview = review.Review.OpenReview(new OpenReviewRequest(c.Binding, c.Cut()),
                     CancellationToken.None);
                 Assert.Equal(ReviewStatus.Found, overview.Status);
