@@ -896,7 +896,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true)), EvidenceSourceKind.FailureVideo);
             Assert.Equal(2, optionalVideo.Present);
             Assert.Equal(CoverageStanding.Complete, optionalVideo.Standing);
-            Assert.Equal("Requested footage incomplete (1 of 2 produced windows with recorded uncovered intervals).",
+            Assert.Equal("Requested footage incomplete (1 of 2 produced windows with recorded uncovered intervals). "
+                + "Requested interval example: uncovered lead-in",
                 optionalVideo.Reason);
         }
 
