@@ -366,13 +366,35 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         }
 
         //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
-        //◆               candidate's represented point. Elapsed cadences are counted on this queue's received clock and
-        //◆               are not bounded by the capture cutoff, so an eligible same-session callback delayed past the
-        //◆               cutoff can add a Full loss from delivery delay alone; bounding that needs this queue's clock
-        //◆               to be tied to the cutoff's clock domain.
+        //◆               candidate's represented point. Closing bounds elapsed cadence by the actual cutoff only in
+        //◆               the associated producing domain. Unestablished accounting adds uncertainty without claiming
+        //◆               that the still-eligible candidate was lost or changing an established ordinary charge.
         private void ChargeOverdue(long now)
         {
             long missing = OverdueCadencePoints(now) - 1;
+            if (missing <= _chargedPoints) return;
+            if (_closing)
+            {
+                if (string.IsNullOrEmpty(_clockDomain) || _cutoff == null
+                    || !string.Equals(_clockDomain, _cutoff.ClockDomain))
+                {
+                    _cutoffLoss.AddUncertainty();
+                    return;
+                }
+                try
+                {
+                    long frequency = _time.TimestampFrequency;
+                    long previous = ObservedDuration.ToPersistedUnits(_lastSelection, frequency);
+                    long through = Math.Min(ObservedDuration.ToPersistedUnits(now, frequency), _cutoff.ReceiptTick);
+                    if (through <= previous) return;
+                    missing = checked(through - previous) / _bounds.Cadence.Ticks - 1;
+                }
+                catch (OverflowException)
+                {
+                    _cutoffLoss.AddUncertainty();
+                    return;
+                }
+            }
             if (missing > _chargedPoints)
             {
                 _chargedPoints = missing;
@@ -488,6 +510,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 if (Known(represented)) _knownSourceCount = Add(_knownSourceCount, 1);
                 WidenSource(represented, represented);
                 WidenReceipt(represented, represented);
+            }
+
+            //◆ Invariant: Unknown accounting supplies neither a counted lost frame nor an invented source point.
+            internal void AddUncertainty()
+            {
+                _any = true;
+                _reasons |= FrameLossReason.UnorderedCutoff;
+                _countComplete = false;
+                _sourceComplete = false;
+                _reports = Add(_reports, 1);
+                _unknownCountReports = Add(_unknownCountReports, 1);
             }
 
             internal void AddReport(FrameLoss loss, ObservationTime notification, string stage)
