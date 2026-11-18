@@ -185,6 +185,8 @@ The fresh build's `inventory.json` lists actual projects/roles/references; `edge
 
 Local logical time/interleavings use the supplied TimeProvider and controlled delivery. Native/provider promises need their actual effects at the owning scope; shipping next-test/queue/kill claims need the real entry and principals. A watchdog contains a run; it is not proof that a product call honored its cut. Test hosts may shadow-copy: resolve owned assets/cleanup roots from actual configuration, not a guessed Assembly.Location cache.
 
+A test call runs on its caller unless the claim needs explicit concurrency. The acceptance runner enables standard xUnit long-running diagnostics in `stdout.txt`; a true hang ends the whole owned run at its outer budget, so that invocation may have no completed result file and needs a fresh run. Do not leave a background test caller acting after its Fact returns.
+
 Earlier stock2022.11.13 provider research, outside this repository, supports a same-session fixture/static-context and dependency-load claim. It does not prove the company's FitNesse suite policy, full Mega fixture deployment or actual next-test release. Preserve those first-real-path obligations. Runtime dependency deployment uses ordinary resolved SDK outputs; never hand-pick top-level DLLs or silently depend on the developer cache/custom resolver.
 
 ### Which tests to run
