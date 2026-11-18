@@ -1933,7 +1933,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.NotNull(driver);
                     Assert.Equal(1, launcher.Registrations);
 
-                    using (Process observed = Process.GetProcessById(driver.Pid))
+                    using (Process observed = Process.GetProcessById(checked((int)driver.Pid)))
                     {
                         Assert.Equal(driver.StartTime.UtcTicks, observed.StartTime.ToUniversalTime().Ticks);
                         bool wasSignalled;
