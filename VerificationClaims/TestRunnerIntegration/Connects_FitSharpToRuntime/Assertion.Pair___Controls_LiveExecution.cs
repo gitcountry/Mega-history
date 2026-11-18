@@ -51,7 +51,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             try
             {
                 LivePairHost host = Host(hosts, "missing-command-source");
-                Assert.Throws<InvalidDataException>(() => host.ReadCommandFacts("never-activated"));
+                InvalidDataException failure = Assert.Throws<InvalidDataException>(
+                    () => host.ReadCommandFacts("never-activated"));
+                Assert.Contains("status=Absent; fault=Missing; commands=False; evidence=False", failure.Message);
+                Assert.Contains("root=" + host.Root.Identity, failure.Message);
             }
             catch (Exception error) { primary = error; }
             finally { DisposeHosts(hosts, primary); }

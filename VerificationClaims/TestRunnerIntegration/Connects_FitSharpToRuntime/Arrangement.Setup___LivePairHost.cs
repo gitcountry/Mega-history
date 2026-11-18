@@ -170,13 +170,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             ExecutionBinding binding = Binding(invocationId);
             SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Commands == null)
-                throw new InvalidDataException("Commands source was unavailable.");
+                throw new InvalidDataException("Commands source was unavailable: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; commands=" + (sources.Commands != null)
+                    + "; evidence=" + (sources.Evidence != null) + "; root=" + Root.Identity);
             ICommandFactReader reader;
             RecordReadStatus opened = _facts.Read.OpenCommands(Root, sources.Commands, out reader, cut,
                 CancellationToken.None);
             if (reader != null) _readers.Add(reader);
             if (opened != RecordReadStatus.Read || reader == null)
-                throw new InvalidDataException("Commands cursor was unavailable.");
+                throw new InvalidDataException("Commands cursor was unavailable: status=" + opened
+                    + "; reader=" + (reader != null) + "; root=" + Root.Identity);
             try
             {
                 var facts = ImmutableArray.CreateBuilder<RecordedCommand>();
