@@ -30,14 +30,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _journal = journal;
             Started = new List<StartFramesRequest>();
             Cutoffs = new List<ObservationTime>();
-            Bindings = new List<ExecutionBinding>();
         }
 
         internal List<StartFramesRequest> Started { get; }
         internal List<ObservationTime> Cutoffs { get; }
-        internal List<ExecutionBinding> Bindings { get; }
         internal IFrameSink Sink { get; private set; }
-        internal int AdmittedReads { get; private set; }
 
         internal void RefuseStart() { _start = FrameControlStatus.Refused; }
 
@@ -80,8 +77,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public long ReadAdmitted(ExecutionBinding binding)
         {
-            AdmittedReads++;
-            Bindings.Add(binding);
             _journal.Note("stream.admitted");
             return _admitted;
         }

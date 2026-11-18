@@ -279,8 +279,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             { return Committed(); }
             public FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut, CancellationToken cancellation)
             { return Committed(); }
-            public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
-            { return Committed(); }
 
             private static FactWriteAnswer Committed()
             { return new FactWriteAnswer(FactWriteStatus.Committed, RecordFault.None, null); }

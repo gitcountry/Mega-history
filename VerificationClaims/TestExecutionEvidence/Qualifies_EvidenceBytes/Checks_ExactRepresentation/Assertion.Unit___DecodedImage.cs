@@ -112,9 +112,17 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-            Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
-            Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            DecodeRetirement retired = DecodeRetirement.Owed;
+            try
+            {
+                Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
+            }
+            finally
+            {
+                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
+            }
+            Assert.Equal(DecodeRetirement.Retired, retired);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -197,23 +205,31 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan measured;
             TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
-            var watch = Stopwatch.StartNew();
-            ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
-            TimeSpan answered = watch.Elapsed;
-            Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
-            Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
-            Assert.Equal(ImageDecodeStatus.Busy, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-
-            //◆ BoundInference:
-            //◆   From:       A retirement request with a cancelled token.
-            //◆   Warrants:   Caller withdrawal can produce Owed.
-            //◆   LeavesOpen: Whether the earlier decode still held the slot when retirement returned.
-            using (var withdrawn = new CancellationTokenSource())
+            DecodeRetirement retired = DecodeRetirement.Owed;
+            try
             {
-                withdrawn.Cancel();
-                Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
+                var watch = Stopwatch.StartNew();
+                ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
+                TimeSpan answered = watch.Elapsed;
+                Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
+                Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
+                Assert.Equal(ImageDecodeStatus.Busy, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+
+                //◆ BoundInference:
+                //◆   From:       A retirement request with a cancelled token.
+                //◆   Warrants:   Caller withdrawal can produce Owed.
+                //◆   LeavesOpen: Whether the earlier decode still held the slot when retirement returned.
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
+                }
             }
-            Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            finally
+            {
+                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
+            }
+            Assert.Equal(DecodeRetirement.Retired, retired);
             Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 

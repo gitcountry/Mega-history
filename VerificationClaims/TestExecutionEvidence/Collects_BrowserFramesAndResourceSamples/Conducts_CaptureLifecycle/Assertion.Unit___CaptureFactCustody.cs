@@ -325,6 +325,64 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ BoundInference:
+        //◆   From:       One refused source per arrangement with the others answering normally.
+        //◆   Warrants:   Each refusal is reported as its own Degraded start, naming the source that did not start,
+        //◆   LeavesOpen: and the sources asked before it keep their requests.
+        [Fact]
+        public void StartCapture_ReportsDegraded_ForEachSourceThatDidNotStart()
+        {
+            var series = new CaptureLifecycleArrangement("start-no-series");
+            series.Run(() =>
+            {
+                ICaptureControl control = series.Capture();
+                series.Series.RefuseStart();
+                CaptureAnswer answer = control.StartCapture(series.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), series.Cut(), series.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, answer.Standing);
+                Assert.Equal("the resource series did not start", answer.Reason);
+                Assert.Equal(1, series.Pool.BeginCalls);
+                Assert.Single(series.Stream.Started);
+            });
+
+            var pool = new CaptureLifecycleArrangement("start-no-pool");
+            pool.Run(() =>
+            {
+                ICaptureControl control = pool.Capture();
+                pool.Pool.RefuseBegin();
+                CaptureAnswer answer = control.StartCapture(pool.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), pool.Cut(), pool.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, answer.Standing);
+                Assert.Equal("the temporary frame pool did not begin for this execution", answer.Reason);
+                Assert.Single(pool.Series.Activations);
+                Assert.Empty(pool.Stream.Started);
+            });
+
+            var stream = new CaptureLifecycleArrangement("start-no-stream");
+            stream.Run(() =>
+            {
+                ICaptureControl control = stream.Capture();
+                stream.Stream.RefuseStart();
+                CaptureAnswer answer = control.StartCapture(stream.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), stream.Cut(), stream.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.Degraded, answer.Standing);
+                Assert.Equal("the browser frame source did not start for this execution", answer.Reason);
+                Assert.Single(stream.Stream.Started);
+                //◆ BoundInference:
+                //◆   From:       A command start after that degradation.
+                //◆   Warrants:   No frame source runs, so this boundary protects nothing and asks the pool for no
+                //◆               extent.
+                CaptureAnswer boundary = Boundary(control, stream, stream.Command("adm-1", 1L),
+                    BoundaryPhase.Start, null, false, 1500L);
+                Assert.Equal(CaptureStanding.Started, boundary.Standing);
+                Assert.Contains("protects nothing", boundary.Reason);
+                Assert.Empty(stream.Pool.Protections);
+            });
+        }
+
         //◆ Scope:
         //◆   Covers:     Checks exact pool selection and missing extents through controlled frame ports.
         //◆   Excludes:   Actual frame flushing, native files or decoder evidence.
