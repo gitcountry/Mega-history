@@ -121,10 +121,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             finally { _state.EndOperation(RecordStream.Commands); }
         }
 
+        //◆ Precondition: The supplied meaning must be one this record layout can express. Record asks the encoder's
+        //◆               own predicate before it takes a slot or a handle, so a malformed meaning is answered inside
+        //◆               the write contract instead of escaping the box as a codec exception.
         public CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation)
         {
             if (command == null || command.Reference == null
-                || string.IsNullOrEmpty(command.Reference.AdmissionId) || command.Meaning == null)
+                || string.IsNullOrEmpty(command.Reference.AdmissionId) || command.Meaning == null
+                || !RecordFactPayloads.Encodable(command.Meaning))
                 return Rejected(FactWriteStatus.Refused, RecordFault.Invalid);
             if (!_state.TryBegin(RecordStream.Commands)) return Rejected(FactWriteStatus.Refused, RecordFault.Busy);
             try

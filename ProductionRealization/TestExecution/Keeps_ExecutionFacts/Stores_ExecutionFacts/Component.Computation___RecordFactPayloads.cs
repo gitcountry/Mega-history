@@ -749,23 +749,51 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(root, executionId, TakeText(reader, cap));
         }
 
+        //◆ Invariant:    One home decides which command meanings this layout can express. The box asks it before any
+        //◆               I/O so a malformed meaning gets the write contract's own Refused answer, and each encoder
+        //◆               below asks the same question as its last line of defence rather than restating the rule.
+        internal static bool Encodable(ProtectedCommandMeaning value)
+        {
+            return value == null
+                || (EncodableSelection(value.ReadSelection) && EncodablePatternFlags(value.ExpectedPatternFlags)
+                    && EncodableRequest(value.Intent, value.ExpectedRequest));
+        }
+
+        //◆ Invariant:    Only a table row carries the key element text, and a text probe carries both probe texts or
+        //◆               neither.
+        private static bool EncodableSelection(BrowserReadSelection value)
+        {
+            if (value == null) return true;
+            if (value.Kind != BrowserReadKind.TableRow && value.KeyElement != null) return false;
+            return !Probe(value.Kind) || (value.ProbeValue != null && value.ProbeText != null);
+        }
+
+        //◆ Invariant:    A present pattern vector states at least one position. Missing stays missing.
+        private static bool EncodablePatternFlags(ImmutableArray<bool> flags)
+        {
+            return flags.IsDefault || flags.Length != 0;
+        }
+
+        //◆ Invariant:    Only an activation carries a declared request.
+        private static bool EncodableRequest(CommandIntent intent, ExpectedRequest value)
+        {
+            return intent == CommandIntent.ActivateTarget || value == null;
+        }
+
         private static void PutSelection(BinaryWriter writer, BrowserReadSelection value)
         {
             writer.Write(value != null);
             if (value == null) return;
+            if (!EncodableSelection(value))
+                throw new InvalidDataException("A recorded read selection carries a key element or a probe side "
+                    + "its own kind cannot express.");
             writer.Write((int)value.Kind);
             Put(writer, value.KeyColumn);
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
-            //◆ Invariant:    Only table rows carry the key element text.
             if (value.Kind == BrowserReadKind.TableRow) Put(writer, value.KeyElement);
-            else if (value.KeyElement != null)
-                throw new InvalidDataException("A recorded key element names no table row.");
-            //◆ Invariant:    Only text probes carry the two probe texts.
             if (!Probe(value.Kind)) return;
-            if (value.ProbeValue == null || value.ProbeText == null)
-                throw new InvalidDataException("A recorded text probe states only one side.");
             Put(writer, value.ProbeValue);
             Put(writer, value.ProbeText);
         }
@@ -825,15 +853,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    Only an activation carries the declared-request presence byte and, when present, method,
-        //◆               origin, path, status and close ticks. A declaration on any other intent is refused.
+        //◆               origin, path, status and close ticks.
         private static void PutDeclaredRequest(BinaryWriter writer, CommandIntent intent, ExpectedRequest value)
         {
-            if (intent != CommandIntent.ActivateTarget)
-            {
-                if (value != null)
-                    throw new InvalidDataException("A recorded request declaration rides no activation.");
-                return;
-            }
+            if (!EncodableRequest(intent, value))
+                throw new InvalidDataException("A recorded request declaration rides no activation.");
+            if (intent != CommandIntent.ActivateTarget) return;
             writer.Write(value != null);
             if (value == null) return;
             Put(writer, value.Method);
@@ -860,9 +885,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◇               vector length. One canonical byte represents each flag.
         private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
         {
-            if (flags.IsDefault) { writer.Write(false); return; }
-            if (flags.Length == 0)
+            if (!EncodablePatternFlags(flags))
                 throw new InvalidDataException("A recorded pattern vector states no position at all.");
+            if (flags.IsDefault) { writer.Write(false); return; }
             writer.Write(true);
             writer.Write(flags.Length);
             for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);

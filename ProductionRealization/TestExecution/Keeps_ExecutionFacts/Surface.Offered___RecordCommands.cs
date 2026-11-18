@@ -11,6 +11,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut, CancellationToken cancellation);
         //◆ Precondition: A recovery course may admit, which is how a repaired course resumes; new authored work
         //◆               otherwise reaches Record through the live execution route.
+        //◆ Precondition: The meaning must be one the record layout can express. A key element on any kind but
+        //◆               a table row, one side of a text probe without the other, a present but empty expected
+        //◆               pattern vector, and a declared request on any intent but ActivateTarget are Refused
+        //◆               with Invalid before any byte is read or written.
         CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    A result and its first terminal latch commit together. The terminal's Command basis names this
         //◆               admission identity.

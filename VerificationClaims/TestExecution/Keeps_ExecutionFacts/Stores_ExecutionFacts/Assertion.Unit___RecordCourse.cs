@@ -5388,6 +5388,86 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
+        //◆   Covers:     Answer every meaning shape this layout cannot express inside the write contract, with no
+        //◆               byte written, and keep admitting healthy work afterwards.
+        //◆   Excludes:   Whether the browser owner should ever author such a meaning, which is its own rule.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Judge the public Admit answer rather than the encoder's refusal.
+        //◇   Because:    The encoder's own refusals are proved at the codec seam, where they cannot escape. This
+        //◇               case establishes what the box answers, which is the contract a caller binds.
+        [Fact]
+        public void Admit_RefusesAMeaningThisLayoutCannotExpress_AndAppendsNothing()
+        {
+            var arrangement = new RecordCourseArrangement("admit-unencodable-meaning");
+            arrangement.Run(() =>
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Activate(arrangement.Activation("meaning-UE"), cut, token).Status);
+                int appendsAfterActivation = ports.Appends;
+                long afterActivation = new FileInfo(arrangement.CommandsPath).Length;
+
+                var malformed = new List<KeyValuePair<string, CommandAdmission>>
+                {
+                    new KeyValuePair<string, CommandAdmission>("a key element on a kind that is no table row",
+                        arrangement.CollectingAdmission("adm-ue1", 1L, "#grid",
+                            new BrowserReadSelection(BrowserReadKind.Attribute, null, null,
+                                ImmutableArray<string>.Empty, "id", keyElement: "text=\"Ada\""))),
+                    new KeyValuePair<string, CommandAdmission>("one side of a text probe",
+                        arrangement.CollectingAdmission("adm-ue2", 2L, "#grid",
+                            new BrowserReadSelection(BrowserReadKind.TextProbeFull, null, null,
+                                ImmutableArray<string>.Empty, null, "it's"))),
+                    new KeyValuePair<string, CommandAdmission>("a present but empty pattern vector",
+                        EmptyPatternAdmission(arrangement, "adm-ue3", 3L)),
+                    new KeyValuePair<string, CommandAdmission>("a declared request on another intent",
+                        arrangement.DeclaringAdmission("adm-ue4", 4L, "#name",
+                            new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                                TimeSpan.FromMilliseconds(1500)), CommandIntent.EnterText)),
+                };
+                foreach (KeyValuePair<string, CommandAdmission> shape in malformed)
+                {
+                    CommandWriteAnswer refused = commands.Admit(shape.Value, cut, token);
+                    Assert.True(FactWriteStatus.Refused == refused.Write.Status,
+                        shape.Key + " expected Refused but was " + refused.Write.Status);
+                    Assert.Equal(RecordFault.Invalid, refused.Write.Fault);
+                    Assert.Null(refused.Write.Prefix);
+                    Assert.Null(refused.Command);
+                    Assert.Equal(appendsAfterActivation, ports.Appends);
+                    Assert.Equal(afterActivation, new FileInfo(arrangement.CommandsPath).Length);
+                }
+
+                //◆ BoundInference:
+                //◆   From:       Committed for an ordinary admission on the same course afterwards.
+                //◆   Warrants:   The refusals left the course open, its prefix intact and its next sequence usable,
+                //◆               so the answer is about the meaning and not about the tenure.
+                CommandWriteAnswer healthy = commands.Admit(arrangement.Admission("adm-ue5", 5L, "#user"), cut,
+                    token);
+                Assert.Equal(FactWriteStatus.Committed, healthy.Write.Status);
+                Assert.Equal(appendsAfterActivation + 1, ports.Appends);
+                Assert.True(control.Close(cut, token).CommandsClosed);
+            });
+        }
+
+        //◆ Scope:        Supply a present but empty expected-pattern vector, which no arrangement builder produces.
+        private static CommandAdmission EmptyPatternAdmission(RecordCourseArrangement arrangement,
+            string admissionId, long sequence)
+        {
+            var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 20,
+                CommandIntent.VerifyProperty, "VerifyProperty", "#code", "group-A", "session-1", "input-digest-9",
+                WaitIntent.NotAWait, "LoginPage", ImmutableArray.Create("VerifyProperty", "#code"), null,
+                TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None, true, MatchRule.OrdinalEquals,
+                false, ImmutableArray<bool>.Empty);
+            return new CommandAdmission(new CommandReference(arrangement.ExecutionId, admissionId, sequence),
+                meaning, EffectiveClassification.ContinuationPermitted, arrangement.Observed(22345685L), 4L);
+        }
+
+        //◆ Scope:
         //◆   Covers:     Keep the Commands walk's own elapsed or cancelled standing when the acquiring Open's cut
         //◆               ends inside its native read, for both open purposes, and leave the stream openable by its
         //◆               next healthy try.
