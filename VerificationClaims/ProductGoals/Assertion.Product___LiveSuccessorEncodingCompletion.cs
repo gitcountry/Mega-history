@@ -469,22 +469,26 @@ namespace Mega.Tests.ProductGoals
         {
             string policy = PrivateLoadSha(File.ReadAllBytes(runner.SettingsFile));
             Assert.Equal(PrivateReceivingSha256, policy);
-            var values = new Dictionary<string, object>
-            {
-                { "phase", phase }, { "arm", proof.GetProperty("arm").GetString() },
-                { "nonce", proof.GetProperty("nonce").GetString() },
-                { "utc", DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture) },
-                { "qpc", Stopwatch.GetTimestamp() }, { "qpcFrequency", Stopwatch.Frequency },
-                { "dataRoot", runner.DataRoot }, { "publicationRoot", runner.PublicationRoot },
-                { "runtimeImage", runner.RuntimeImage }, { "settingsFile", runner.SettingsFile },
-                { "policySha256", policy }, { "execution", execution }, { "activation", activation },
-                { "browserImage", runner.CompleteEnvironment()["MEGA_BROWSER_EXECUTABLE"] }
-            };
             string path = Path.Combine(proof.GetProperty("directory").GetString(), phase + ".json");
             using (var output = new FileStream(path + ".writing", FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new Utf8JsonWriter(output))
             {
-                byte[] bytes = new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(values));
-                output.Write(bytes, 0, bytes.Length);
+                writer.WriteStartObject();
+                writer.WriteString("phase", phase);
+                writer.WriteString("arm", proof.GetProperty("arm").GetString());
+                writer.WriteString("nonce", proof.GetProperty("nonce").GetString());
+                writer.WriteString("utc", DateTimeOffset.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+                writer.WriteNumber("qpc", Stopwatch.GetTimestamp());
+                writer.WriteNumber("qpcFrequency", Stopwatch.Frequency);
+                writer.WriteString("dataRoot", runner.DataRoot);
+                writer.WriteString("publicationRoot", runner.PublicationRoot);
+                writer.WriteString("runtimeImage", runner.RuntimeImage);
+                writer.WriteString("settingsFile", runner.SettingsFile);
+                writer.WriteString("policySha256", policy);
+                writer.WriteString("execution", execution);
+                writer.WriteString("activation", activation);
+                writer.WriteString("browserImage", runner.CompleteEnvironment()["MEGA_BROWSER_EXECUTABLE"]);
+                writer.WriteEndObject();
             }
             File.Move(path + ".writing", path);
             using (var changed = EventWaitHandle.OpenExisting(proof.GetProperty("phaseEvent").GetString())) changed.Set();
