@@ -1208,6 +1208,259 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◆ Scope:        Real reporting of constructed public exports; no browser or media qualification is exercised.
+        [Fact]
+        public void Report_PagesStillsByRecordedCommand_KeepingOversizedUnitsAndEveryAssetWhole()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject[] commands = { StillCommand("exec-pages", "8"), StillCommand("exec-pages", "4"),
+                    StillCommand("exec-pages", "2") };
+                commands[2]["admission"]["meaning"]["group"] = "";
+                JsonObject rows = CommandRowsEnvelope("exec-pages", "act-pages", commands);
+                rows["request"]["binding"]["root"] = new JsonObject { ["identity"] = work };
+                rows["answer"]["status"] = "Partial";
+                rows["answer"]["index"] = new JsonArray();
+                JsonArray reads = new JsonArray();
+                JsonArray assets = new JsonArray();
+                int[] sequences = { 2, 2, 4, 4, 4, 8, 8, 8, 8, 8, 99, 0, -1 };
+                for (int i = 0; i < sequences.Length; i++)
+                    AddStillExport(work, "image-" + (i + 1), rows, reads, assets,
+                        sequences[i] > 0 ? StillCommand("exec-pages", sequences[i].ToString(
+                            CultureInfo.InvariantCulture))["admission"]["reference"].AsObject() : null,
+                        recordCommand: sequences[i] != -1);
+                AddStillExport(work, "non-image", rows, reads, assets,
+                    commands[1]["admission"]["reference"].AsObject(), extension: ".bin");
+                reads.Insert(0, WriteExportAndRead(work, "rows-pages.json", rows));
+                foreach (JsonNode asset in assets) asset["readIndex"] = asset["readIndex"].GetValue<int>() + 1;
+                assets.Add(new JsonObject { ["role"] = "AdmittedStill", ["status"] = "Unavailable",
+                    ["readIndex"] = null, ["path"] = null, ["reason"] = "still <not received>" });
+                assets.Add(new JsonObject { ["role"] = "VideoOutput", ["status"] = "Pending",
+                    ["readIndex"] = null, ["path"] = null, ["reason"] = "video & work remains" });
+                JsonObject occurrence = Occurrence("occ-pages", "Paged <stills>", "profile-stills", "Failed",
+                    "1", "exec-pages", "act-pages", reads);
+                occurrence["evidence"] = assets;
+                occurrence["assertion"]["failures"] = new JsonArray(new JsonObject { ["code"] = "Mismatch",
+                    ["rowSequence"] = "4", ["expected"] = "expected <value>", ["actual"] = "actual & value" });
+                JsonObject otherRow = StillCommand("exec-other", "4");
+                JsonObject otherRows = CommandRowsEnvelope("exec-other", "act-other", otherRow);
+                otherRows["request"]["binding"]["root"] = new JsonObject { ["identity"] = work };
+                otherRows["answer"]["status"] = "Found";
+                otherRows["answer"]["index"] = new JsonArray();
+                JsonArray otherReads = new JsonArray();
+                JsonArray otherAssets = new JsonArray();
+                for (int i = 1; i <= 5; i++)
+                    AddStillExport(work, "other-" + i, otherRows, otherReads, otherAssets,
+                        otherRow["admission"]["reference"].AsObject());
+                otherReads.Insert(0, WriteExportAndRead(work, "rows-other.json", otherRows));
+                foreach (JsonNode asset in otherAssets) asset["readIndex"] = asset["readIndex"].GetValue<int>() + 1;
+                JsonObject other = Occurrence("occ-other", "Paged <stills>", "profile-stills", "Passed", "2",
+                    "exec-other", "act-other", otherReads);
+                other["attemptId"] = "attempt-2";
+                other["evidence"] = otherAssets;
+                string manifest = Path.Combine(work, "pages.json");
+                WriteJson(manifest, Manifest(FullContext("run-pages", "1", "job-pages"), occurrence, other));
+                string output = Directory.CreateDirectory(Path.Combine(work, "out-pages")).FullName;
+                RunReportExpectSuccess(manifest, output, work);
+                string folder = Path.Combine(output, "run", "run-pages", "occurrences", "occ-pages");
+                Assert.Equal(new[] { "stills-001.html", "stills-002.html", "stills-003.html", "stills-004.html" },
+                    Directory.GetFiles(folder, "stills-*.html").Select(Path.GetFileName).OrderBy(x => x).ToArray());
+                string main = File.ReadAllText(Path.Combine(folder, "index.html"));
+                Assert.DoesNotContain("<img ", main);
+                Assert.Contains("still &lt;not received&gt;", main);
+                Assert.Contains("video &amp; work remains", main);
+                Assert.Contains("<summary>Technical details</summary>", main);
+                Assert.Contains("expected &lt;value&gt;", main);
+                int[][] pageItems = { new[] { 1, 2 }, new[] { 3, 4, 5, 14 }, new[] { 6, 7, 8, 9, 10 },
+                    new[] { 11, 12, 13 } };
+                for (int page = 0; page < pageItems.Length; page++)
+                {
+                    string html = File.ReadAllText(Path.Combine(folder, "stills-00" + (page + 1) + ".html"));
+                    Assert.Contains("href=\"index.html\"", html);
+                    Assert.Contains("href=\"../../mega-viewer.css\"", html);
+                    Assert.Contains(" - stills " + (page + 1) + " of 4</title>", html);
+                    Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html,
+                        "<nav class=\"viewer-page-nav\"").Count);
+                    Assert.True(html.LastIndexOf("<nav class=\"viewer-page-nav\"", StringComparison.Ordinal)
+                        > html.LastIndexOf("</section>", StringComparison.Ordinal));
+                    if (page == 0) Assert.DoesNotContain("Authored group:", html);
+                    if (page > 0) Assert.Contains("href=\"stills-00" + page + ".html\"", html);
+                    if (page < 3) Assert.Contains("href=\"stills-00" + (page + 2) + ".html\"", html);
+                    for (int item = 1; item <= 14; item++)
+                    {
+                        string link = "../../occurrences/occ-pages/media/item-" + item.ToString("000")
+                            + (item == 14 ? ".bin" : ".png");
+                        int expected = pageItems[page].Contains(item) ? 1 : 0;
+                        Assert.Equal(expected, System.Text.RegularExpressions.Regex.Matches(html,
+                            System.Text.RegularExpressions.Regex.Escape("href=\"" + link + "\"")).Count);
+                        Assert.Equal(item == 14 ? 0 : expected, System.Text.RegularExpressions.Regex.Matches(html,
+                            System.Text.RegularExpressions.Regex.Escape("src=\"" + link + "\"")).Count);
+                    }
+                }
+                string second = File.ReadAllText(Path.Combine(folder, "stills-002.html"));
+                Assert.Contains("&lt;Walking &amp; quoted&gt;", second);
+                string fourth = File.ReadAllText(Path.Combine(folder, "stills-004.html"));
+                Assert.Contains("Recorded row 99", fourth);
+                Assert.DoesNotContain("index.html#row-", fourth);
+                Assert.Contains("Not attributed to a recorded row", fourth);
+                Assert.Contains("Row association was not recorded", fourth);
+                string otherFolder = Path.Combine(output, "run", "run-pages", "occurrences", "occ-other");
+                Assert.Single(Directory.GetFiles(otherFolder, "stills-*.html"));
+                Assert.DoesNotContain("<img ", File.ReadAllText(Path.Combine(otherFolder, "index.html")));
+                string otherPage = File.ReadAllText(Path.Combine(otherFolder, "stills-001.html"));
+                Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(otherPage, "<img ").Count);
+                Assert.Contains("Attempt attempt-2", otherPage);
+                Assert.DoesNotContain("occ-pages/media/", otherPage);
+                for (int item = 1; item <= 5; item++)
+                    Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(otherPage,
+                        System.Text.RegularExpressions.Regex.Escape("href=\"../../occurrences/occ-other/media/item-"
+                            + item.ToString("000") + ".png\"")).Count);
+                using (JsonDocument facts = ReadJsonDocument(Path.Combine(output, "run", "run-pages", "facts.json")))
+                {
+                    JsonElement result = facts.RootElement.GetProperty("occurrences")[0];
+                    JsonElement row = result.GetProperty("http").GetProperty("commands").EnumerateArray()
+                        .Single(x => x.GetProperty("command").GetProperty("admission")
+                            .GetProperty("reference").GetProperty("sequence").GetString() == "4");
+                    string key = row.GetProperty("key").GetString();
+                    Assert.Contains("href=\"#row-" + key + "\"", main);
+                    Assert.Contains("id=\"row-" + key + "\"", main);
+                    Assert.Contains("href=\"stills-002.html#stills-" + key + "\"", main);
+                    Assert.Contains("id=\"stills-" + key + "\"", second);
+                    Assert.Contains("href=\"index.html#row-" + key + "\"", second);
+                    JsonElement[] evidence = result.GetProperty("evidence").EnumerateArray().ToArray();
+                    Assert.Equal(evidence[0].GetProperty("reference").GetProperty("sha256").GetString(),
+                        evidence[2].GetProperty("reference").GetProperty("sha256").GetString());
+                    Assert.Equal("2", evidence[0].GetProperty("reference").GetProperty("command")
+                        .GetProperty("sequence").GetString());
+                    Assert.Equal("4", evidence[2].GetProperty("reference").GetProperty("command")
+                        .GetProperty("sequence").GetString());
+                }
+                for (int item = 1; item <= 14; item++)
+                {
+                    string original = item == 14 ? "non-image.bin" : "image-" + item + ".png";
+                    Assert.Equal(File.ReadAllBytes(Path.Combine(work, original)), File.ReadAllBytes(Path.Combine(folder,
+                        "media", "item-" + item.ToString("000") + (item == 14 ? ".bin" : ".png"))));
+                }
+            });
+        }
+
+        //◆ Scope:        Additive canonical association, old-field absence, exact shape and four-still inline boundary.
+        [Fact]
+        public void StillCommandAssociation_PreservesAbsentVersusNull_AndRefusesMalformedOrForeignReferences()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject row = StillCommand("exec-small", "1");
+                JsonObject rows = CommandRowsEnvelope("exec-small", "act-small", row);
+                rows["request"]["binding"]["root"] = new JsonObject { ["identity"] = work };
+                rows["answer"]["status"] = "Found";
+                rows["answer"]["index"] = new JsonArray();
+                JsonArray reads = new JsonArray();
+                JsonArray assets = new JsonArray();
+                AddStillExport(work, "small-1", rows, reads, assets, row["admission"]["reference"].AsObject());
+                AddStillExport(work, "small-2", rows, reads, assets, row["admission"]["reference"].AsObject());
+                AddStillExport(work, "small-3", rows, reads, assets, null);
+                AddStillExport(work, "small-4", rows, reads, assets, null, recordCommand: false);
+                reads.Insert(0, WriteExportAndRead(work, "rows-small.json", rows));
+                foreach (JsonNode asset in assets) asset["readIndex"] = asset["readIndex"].GetValue<int>() + 1;
+                JsonObject occurrence = Occurrence("occ-small", "Small stills", "profile-stills", "Failed", "1",
+                    "exec-small", "act-small", reads);
+                occurrence["evidence"] = assets;
+                occurrence["assertion"]["failures"] = new JsonArray(new JsonObject { ["code"] = "Mismatch",
+                    ["rowSequence"] = "1", ["expected"] = "expected", ["actual"] = "observed" });
+                string manifest = Path.Combine(work, "small.json");
+                WriteJson(manifest, Manifest(FullContext("run-small", "1", "job-small"), occurrence));
+                string output = Directory.CreateDirectory(Path.Combine(work, "out-small")).FullName;
+                RunReportExpectSuccess(manifest, output, work);
+                string folder = Path.Combine(output, "run", "run-small", "occurrences", "occ-small");
+                Assert.Empty(Directory.GetFiles(folder, "stills-*.html"));
+                string html = File.ReadAllText(Path.Combine(folder, "index.html"));
+                Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(html, "<img ").Count);
+                Assert.Contains("Not attributed to a recorded row", html);
+                Assert.Contains("Row association was not recorded", html);
+                string factsPath = Path.Combine(output, "run", "run-small", "facts.json");
+                JsonObject facts = JsonNode.Parse(File.ReadAllText(factsPath)).AsObject();
+                string rowKey = facts["occurrences"][0]["http"]["commands"][0]["key"].GetValue<string>();
+                Assert.Contains("href=\"#stills-" + rowKey + "\"", html);
+                Assert.Contains("id=\"stills-" + rowKey + "\"", html);
+                JsonArray evidence = facts["occurrences"][0]["evidence"].AsArray();
+                Assert.Equal("1", evidence[0]["reference"]["command"]["sequence"].GetValue<string>());
+                Assert.True(evidence[2]["reference"].AsObject().ContainsKey("command"));
+                Assert.Null(evidence[2]["reference"]["command"]);
+                Assert.False(evidence[3]["reference"].AsObject().ContainsKey("command"));
+                JsonObject original = row["admission"]["reference"].AsObject();
+                JsonObject[] malformed = { original.DeepClone().AsObject(), original.DeepClone().AsObject(),
+                    original.DeepClone().AsObject(), original.DeepClone().AsObject() };
+                malformed[0].Remove("sequence");
+                malformed[1]["identity"] = "extra";
+                malformed[2]["sequence"] = 1;
+                malformed[3]["executionId"] = "foreign";
+                string[] reasons = { "missing-property:sequence", "unknown-property:identity", "invalid-int64-text",
+                    "command-execution-mismatch" };
+                for (int i = 0; i < malformed.Length; i++)
+                {
+                    evidence[0]["reference"]["command"] = malformed[i].DeepClone();
+                    string changed = Path.Combine(work, "changed-" + i + ".json");
+                    WriteJson(changed, facts);
+                    ToolRun refused = RunToolRaw(work, "-Mode Query " + Arg("FactsFile", changed) + " "
+                        + JsonAssetArgs(work));
+                    Assert.True(refused.Launch.NormalCompletion, refused.Describe());
+                    Assert.Equal(2, refused.ExitCode);
+                    Assert.Contains(reasons[i], refused.Stderr);
+                }
+                foreach (JsonNode asset in evidence) asset["reference"].AsObject().Remove("command");
+                string old = Path.Combine(work, "old-optional-absent.json");
+                WriteJson(old, facts);
+                using (JsonDocument accepted = RunTool(work, "-Mode Query " + Arg("FactsFile", old) + " "
+                    + JsonAssetArgs(work), expectSuccess: true))
+                    Assert.Equal("Completed", accepted.RootElement.GetProperty("status").GetString());
+                rows["answer"]["index"][0]["artifact"]["command"] = malformed[3].DeepClone();
+                reads[0] = WriteExportAndRead(work, "foreign-command-rows.json", rows);
+                string foreign = Path.Combine(work, "foreign-command.json");
+                WriteJson(foreign, Manifest(FullContext("run-foreign", "1", "job-small"),
+                    occurrence.DeepClone().AsObject()));
+                AssertReportRefused(foreign, Directory.CreateDirectory(Path.Combine(work, "out-foreign")).FullName,
+                    work, "command-execution-mismatch");
+            });
+        }
+
+        private static JsonObject StillCommand(string execution, string sequence)
+        {
+            JsonObject command = CommandPhase(execution, "admission-" + sequence, sequence, "Completed", null);
+            command["admission"]["meaning"] = new JsonObject { ["group"] = "<Walking & quoted>" };
+            return command;
+        }
+
+        //◆ Scope:        One constructed whole-payload/index pair; the reporter, not an image decoder, is the subject.
+        private static void AddStillExport(string work, string id, JsonObject rows, JsonArray reads,
+            JsonArray assets, JsonObject command, bool recordCommand = true, string extension = ".png")
+        {
+            string name = id + extension;
+            string path = Path.Combine(work, name);
+            File.WriteAllBytes(path, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII="));
+            string length = new FileInfo(path).Length.ToString(CultureInfo.InvariantCulture);
+            JsonObject content = new JsonObject { ["length"] = length, ["sha256"] = Sha256Of(path) };
+            JsonObject artifact = new JsonObject { ["artifactId"] = id, ["representation"] = "Png",
+                ["qualificationRule"] = "constructed-public-index-rule", ["content"] = content.DeepClone() };
+            if (recordCommand) artifact["command"] = command == null ? null : command.DeepClone();
+            rows["answer"]["index"].AsArray().Add(new JsonObject { ["role"] = "AdmittedStill",
+                ["identity"] = id, ["artifact"] = artifact });
+            JsonObject bytes = new JsonObject { ["schema"] = "mega.offline-review", ["schemaVersion"] = 2,
+                ["view"] = "evidence", ["request"] = new JsonObject { ["artifact"] = new JsonObject {
+                    ["binding"] = rows["request"]["binding"].DeepClone(), ["role"] = "AdmittedStill",
+                    ["identity"] = id, ["representation"] = "Png",
+                    ["qualificationRule"] = "constructed-public-index-rule", ["content"] = content.DeepClone() },
+                    ["offset"] = "0", ["maximumBytes"] = length }, ["entryExit"] = 0,
+                ["answer"] = new JsonObject { ["status"] = "Read", ["fault"] = "None", ["reason"] = null,
+                    ["content"] = content, ["offset"] = "0", ["byteCount"] = length, ["wholeDigestMatched"] = true,
+                    ["output"] = new JsonObject { ["requestedPath"] = path, ["writeStatus"] = "Written" } } };
+            int index = reads.Count;
+            reads.Add(WriteExportAndRead(work, id + "-export.json", bytes));
+            assets.Add(new JsonObject { ["role"] = "AdmittedStill", ["status"] = "Available", ["readIndex"] = index,
+                ["path"] = name, ["reason"] = null });
+        }
+
         private static JsonNode ReverseObjectProperties(JsonNode value)
         {
             if (value == null) return null;
