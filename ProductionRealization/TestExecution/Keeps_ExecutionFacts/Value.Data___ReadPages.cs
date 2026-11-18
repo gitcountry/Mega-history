@@ -77,8 +77,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             RecordingClosure recordingClosed,
             HandoffFact handoff,
             FinalizedFact finalized,
-            PublicationFact publication,
-            InputAbsence inputAbsence)
+            PublicationFact publication)
         {
             Sequence = sequence;
             Kind = kind;
@@ -90,7 +89,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Handoff = handoff;
             Finalized = finalized;
             Publication = publication;
-            InputAbsence = inputAbsence;
         }
         public long Sequence { get; }
         public CommandFactKind Kind { get; }
@@ -102,9 +100,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public HandoffFact Handoff { get; }
         public FinalizedFact Finalized { get; }
         public PublicationFact Publication { get; }
-        //◆ Invariant:    Always null. An input absence is an Evidence fact, written and read as
-        //◆               EvidenceFactKind.InputAbsence; no Commands row kind carries one.
-        public InputAbsence InputAbsence { get; }
     }
 
     public sealed class RecordedEvidence

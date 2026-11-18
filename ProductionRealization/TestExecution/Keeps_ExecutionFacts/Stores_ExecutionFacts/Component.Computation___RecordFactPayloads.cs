@@ -514,24 +514,24 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     var kind = (CommandFactKind)(code - 1);
                     if (kind == CommandFactKind.Activation)
                         return Decoded(new RecordedCommand(sequence, kind, TakeActivation(buffer, reader, cap),
-                            null, null, terminal, null, null, null, null, null));
+                            null, null, terminal, null, null, null, null));
                     if (kind == CommandFactKind.RecordingClosed)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal,
-                            TakeClosure(reader, cap), null, null, null, null));
+                            TakeClosure(reader, cap), null, null, null));
                     if (kind == CommandFactKind.Lifecycle)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap),
-                            terminal, null, null, null, null, null));
+                            terminal, null, null, null, null));
                     if (kind == CommandFactKind.Handoff)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            TakeHandoff(reader, cap), null, null, null));
+                            TakeHandoff(reader, cap), null, null));
                     if (kind == CommandFactKind.Finalized)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, TakeFinalized(reader, cap), null, null));
+                            null, TakeFinalized(reader, cap), null));
                     if (kind == CommandFactKind.Publication)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, null, TakePublication(reader, cap), null));
+                            null, null, TakePublication(reader, cap)));
                     return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap), null, terminal,
-                        null, null, null, null, null));
+                        null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedCommandDecode(false, null); }

@@ -60,7 +60,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             PublicationFact fact = new PublicationFact("pub-" + scope, commands, evidence, scope, "destination",
                 standing, null, Observed(91000 + sequence));
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, fact, null);
+                null, fact);
         }
 
         internal static RecordedCommand Result(long sequence, string admissionId)
@@ -69,14 +69,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CommandAdmission admission = new CommandAdmission(reference, null, EffectiveClassification.Neutral, Observed(sequence), sequence);
             CommandFact command = new CommandFact(admission, CommandStage.Completed, null, null, UncertaintyKind.None,
                 null, ContinuationKind.Continue, 0, sequence);
-            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null);
         }
 
         //◆ Invariant:    Activation contributes to overview without spending a timeline entry. This activation leaves
         //◆               frozen policy unknown.
         internal static RecordedCommand Activation(long sequence)
         {
-            return new RecordedCommand(sequence, CommandFactKind.Activation, null, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Activation, null, null, null, null, null, null, null, null);
         }
 
         internal static RecordedCommand Activation(long sequence, int softFailureMaximum)
@@ -84,7 +84,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ActivationSnapshot snapshot = new ActivationSnapshot(Binding(), "invocation-01", null,
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, softFailureMaximum, false),
                 null, null, null, null, Observed(sequence), sequence, "meaning-01");
-            return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null);
         }
 
         //◆ BoundInference:
@@ -94,7 +94,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             ActivationSnapshot snapshot = new ActivationSnapshot(Binding(), "invocation-01", null, null,
                 null, null, null, null, Observed(sequence), sequence, "meaning-01");
-            return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Activation, snapshot, null, null, null, null, null, null, null);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             CommandFact command = new CommandFact(admission, CommandStage.Completed, null,
                 new ObjectiveResult(kind, observations), UncertaintyKind.None, observations,
                 ContinuationKind.Continue, softFailureCount, sequence);
-            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null);
         }
 
         internal const long ObservationOffset = 100;
@@ -157,7 +157,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 TerminalDeliveryStanding.None, null, null, null, Observed(sequence + LifecycleOffset), Observed(sequence),
                 closure == OwnClosureScope.None ? null : Observed(sequence + 1), closure, null,
                 sessionId == null ? null : new ObservedSession(sessionId, 1), sequence);
-            return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, lifecycle, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, lifecycle, null, null, null, null, null);
         }
 
         //◆ Scope:        Build a session diagnostics row with explicit observer-wide scalars and its own Evidence
@@ -212,7 +212,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + admissionId, outcome, sequence, sequence,
                 Observed(sequence + LifecycleOffset), new TerminalBasis(BasisKind.Command, admissionId));
             return new RecordedCommand(sequence, CommandFactKind.Result, null, result.Command, null, terminal,
-                null, null, null, null, null);
+                null, null, null, null);
         }
 
         internal static RecordedEvidence ResourceSample(long sequence)

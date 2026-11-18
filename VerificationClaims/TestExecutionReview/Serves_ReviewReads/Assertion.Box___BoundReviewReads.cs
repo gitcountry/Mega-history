@@ -36,7 +36,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null,
                 Observed(0), 0, "meaning-01");
-            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null);
         }
         private static RecordedCommand SucceededResult(string executionId, long sequence, string admissionId)
         {
@@ -45,7 +45,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             CommandFact command = new CommandFact(admission, CommandStage.Completed, null,
                 new ObjectiveResult(ObjectiveResultKind.Succeeded, null), UncertaintyKind.None, null,
                 ContinuationKind.Continue, 0, sequence);
-            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, CommandFactKind.Result, null, command, null, null, null, null, null, null);
         }
 
         //◆ Scope:
@@ -122,13 +122,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(failedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
                         ContinuationKind.Stop, 0, 2),
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 LifecycleFact lifecycle = new LifecycleFact("life-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(203), Observed(3), null, OwnClosureScope.None, null, null, 3);
                 RecordedCommand lifecycleRow = new RecordedCommand(3, CommandFactKind.Lifecycle, null, null, lifecycle,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), succeeded, failed, lifecycleRow);
 
@@ -302,13 +302,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(201), Observed(1), null, OwnClosureScope.None, null, new ObservedSession("sess-match", 1), 1);
                 RecordedCommand matchRow = new RecordedCommand(1, CommandFactKind.Lifecycle, null, null, matchLifecycle,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
                 LifecycleFact otherLifecycle = new LifecycleFact("life-other", LifecycleFactKind.Cleanup, BoundaryKind.None,
                     BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null,
                     Observed(202), Observed(2), null, OwnClosureScope.None, null, new ObservedSession("sess-other", 1), 2);
                 RecordedCommand otherRow = new RecordedCommand(2, CommandFactKind.Lifecycle, null, null, otherLifecycle,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
                 CommandReference unsessionedRef = new CommandReference(binding.ExecutionId, "adm-3", 3);
                 CommandAdmission unsessionedAdmission = new CommandAdmission(unsessionedRef, null, EffectiveClassification.Neutral, Observed(3), 3);
@@ -316,7 +316,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(unsessionedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Succeeded, null), UncertaintyKind.None, null,
                         ContinuationKind.Continue, 0, 3),
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), matchRow, otherRow, unsessionedRow);
 
@@ -396,14 +396,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, "browser-slot-1",
                     firstProcess, null, Observed(201), Observed(1), null, OwnClosureScope.None, null, null, 1);
                 RecordedCommand firstRow = new RecordedCommand(1, CommandFactKind.Lifecycle, null, null, firstBoundary,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
                 ParticipantIdentity secondProcess = new ParticipantIdentity(reusedPid, secondBirth, "Chrome");
                 LifecycleFact secondBoundary = new LifecycleFact("boundary-2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                     BoundaryObservationKind.Disconnected, ObservedEffect.Observed, TerminalDeliveryStanding.None, "browser-slot-2",
                     secondProcess, null, Observed(202), Observed(2), null, OwnClosureScope.None, null, null, 2);
                 RecordedCommand secondRow = new RecordedCommand(2, CommandFactKind.Lifecycle, null, null, secondBoundary,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
 
                 record.SetCommandRows(commands, ActivationRow(binding), firstRow, secondRow);
 
@@ -826,7 +826,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     new CommandFact(failedAdmission, CommandStage.Completed, null,
                         new ObjectiveResult(ObjectiveResultKind.Failed, null), UncertaintyKind.None, null,
                         ContinuationKind.Stop, 0, 1),
-                    null, null, null, null, null, null, null);
+                    null, null, null, null, null, null);
                 RecordedCommand succeededRow = SucceededResult(binding.ExecutionId, 2, "adm-2");
 
                 record.SetCommandRows(commands, ActivationRow(binding), failedRow, succeededRow);
