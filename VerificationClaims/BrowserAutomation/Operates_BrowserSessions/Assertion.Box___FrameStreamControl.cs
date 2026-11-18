@@ -26,7 +26,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 AssertRefused(BrowserRefusal.ActiveSessionExists, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
                 AssertRetired(owned.RetireToEnd());
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
-                owned.RequireNoNeighboursOrImages();
+                owned.RequireNoOtherNeighboursOrImages();
             });
         }
 
@@ -54,7 +54,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));
                 if (!lapse)
                     AssertRefused(BrowserRefusal.SessionClosed, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
-                owned.RequireNoNeighboursOrImages();
+                owned.RequireNoOtherNeighboursOrImages();
             });
         }
 

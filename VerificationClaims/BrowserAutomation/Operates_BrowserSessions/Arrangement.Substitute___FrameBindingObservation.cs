@@ -1,14 +1,14 @@
-//◆ Scope: Refuses host reads in frame-binding-only Box cases; no page or native observation.
+//◆ Scope: Offers unavailable clock association for frame binding and refuses process or machine probes.
 using System;
 using System.Threading;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    internal sealed class UncalledFrameObservation : IHostObservation
+    internal sealed class FrameBindingObservation : IHostObservation
     {
         private int _calls;
-        internal int Calls { get { return Volatile.Read(ref _calls); } }
+        internal int UnexpectedCalls { get { return Volatile.Read(ref _calls); } }
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _calls);
@@ -21,8 +21,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
         }
         public ClockReading ReadClock()
         {
-            Interlocked.Increment(ref _calls);
-            throw new InvalidOperationException("unexpected host clock observation");
+            return null;
         }
     }
 }
