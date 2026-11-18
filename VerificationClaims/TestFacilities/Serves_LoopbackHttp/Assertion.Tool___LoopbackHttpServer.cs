@@ -1,4 +1,4 @@
-//◆ Scope: Calibrates the loopback server's scripted answers, its value-free request log, delays and disposal.
+//◆ Scope: Calibrates the loopback server's scripted answers, value-free request log, delays, gates and disposal.
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -105,6 +105,57 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
 
                 Assert.True(elapsed.Elapsed < Watchdog, "Dispose waited out the held delay: " + elapsed.Elapsed);
                 Assert.True(held.Wait(Watchdog), "the held connection stayed open after Dispose");
+                Assert.Equal("", held.Result);
+                Assert.Throws<SocketException>(() => new TcpClient("127.0.0.1", port).Close());
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Observe the logged arrival and the still-incomplete exchange before releasing, and read the
+        //◇               body only after the release.
+        //◇   Because:    Only an answer that cannot have been written before the release makes the log entry a
+        //◇               witness of a held request. A premature answer would complete the exchange here.
+        [Fact]
+        public void LoopbackHttpServer_AnswersAGatedRequestOnlyAfterItsRelease_AndLogsItsArrivalFirst()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                LoopbackAnswerGate gate = server.CreateAnswerGate();
+                server.Answer("/gated", new LoopbackHttpAnswer(200, "released", gate: gate));
+                Task<string> held = Task.Run(() => Exchange(server.Port, "GET /gated HTTP/1.1\r\nHost: x\r\n\r\n"));
+
+                Assert.True(server.AwaitRequests(1, Watchdog), "the gated request was never logged");
+                Assert.Equal("/gated", Assert.Single(server.Requests()).Path);
+                Assert.False(held.IsCompleted, "the gated answer was written before its release");
+
+                gate.Release();
+
+                Assert.True(held.Wait(Watchdog), "the released answer never came");
+                Assert.StartsWith("HTTP/1.1 200 ", held.Result);
+                Assert.EndsWith("\r\n\r\nreleased", held.Result);
+            }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Leave the gate closed and let the explicit Dispose end it, then use the port again.
+        //◇   Because:    A gate that only its release could end would hold a connection thread, so Dispose would wait
+        //◇               out its bound or close a handle another thread is still using.
+        [Fact]
+        public void LoopbackHttpServer_DisposeEndsAnUnreleasedGate_AndJoinsItsHeldConnection()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                int port = server.Port;
+                server.Answer("/never", new LoopbackHttpAnswer(200, "never", gate: server.CreateAnswerGate()));
+                Task<string> held = Task.Run(() => Exchange(port, "GET /never HTTP/1.1\r\nHost: x\r\n\r\n"));
+                Assert.True(server.AwaitRequests(1, Watchdog), "the gated request was never logged");
+                Assert.False(held.IsCompleted, "the unreleased gate answered its request");
+                var elapsed = Stopwatch.StartNew();
+
+                server.Dispose();
+
+                Assert.True(elapsed.Elapsed < Watchdog, "Dispose waited on the unreleased gate: " + elapsed.Elapsed);
+                Assert.True(held.Wait(Watchdog), "the gated connection stayed open after Dispose");
                 Assert.Equal("", held.Result);
                 Assert.Throws<SocketException>(() => new TcpClient("127.0.0.1", port).Close());
             }
