@@ -33,10 +33,10 @@ body { margin: 0; }
   --failed: #c32d20;
   --focus: #133f77;
   min-block-size: 100vh;
-  padding: clamp(.5rem, 2.5vw, 2rem);
+  padding: clamp(.25rem, 1vw, .75rem);
   background: var(--desk);
   color: var(--ink);
-  color-scheme: light;
+  color-scheme: only light;
   overflow-wrap: anywhere;
 }
 
@@ -61,7 +61,7 @@ body { margin: 0; }
 
 .viewer-window {
   --heading-unit: clamp(1rem, .75rem + 1vw, 1.25rem);
-  max-inline-size: 45rem;
+  max-inline-size: 60rem;
   margin-inline: auto;
   padding: 7px;
   background: radial-gradient(ellipse 78% 48% at bottom right, rgb(var(--patina-rgb) / var(--patina-opacity)), transparent 72%), var(--paper);
@@ -105,7 +105,7 @@ body { margin: 0; }
 
 .viewer-window main {
   font-size: clamp(1rem, .875rem + .5vw, 1.125rem);
-  padding: clamp(.75rem, 3.6vw, 1.75rem);
+  padding: clamp(.5rem, 2vw, 1rem);
 }
 .viewer-window h1 {
   margin: .5rem 0 1rem;
@@ -121,7 +121,13 @@ body { margin: 0; }
 .viewer-window p { margin-block: .35rem .85rem; }
 .viewer-window a { color: inherit; text-underline-offset: .15em; }
 .viewer-window pre { white-space: pre-wrap; }
-.viewer-window img { display: block; max-inline-size: 100%; block-size: auto; }
+.viewer-window img {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: max(55vh, 16rem);
+  inline-size: auto;
+  block-size: auto;
+}
 
 .viewer-run, .viewer-media-heading {
   display: flex;
@@ -133,6 +139,7 @@ body { margin: 0; }
 .viewer-run { color: var(--quiet); }
 .viewer-run > strong { color: var(--ink); }
 .viewer-media-heading > a { white-space: nowrap; }
+.viewer-page-nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .75rem; }
 .viewer-failed::before {
   content: "";
   display: inline-block;
@@ -161,7 +168,13 @@ body { margin: 0; }
 .viewer-assets { list-style: none; padding-inline-start: 0; }
 .viewer-media { margin: .35rem 0 .65rem; background: var(--inset); }
 .viewer-media > p, .viewer-media > figcaption { margin: 0; padding: .55rem .65rem; }
-.viewer-recording video { display: block; inline-size: 100%; block-size: auto; }
+.viewer-recording video {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: max(42vh, 16rem);
+  object-fit: contain;
+}
 .viewer-recording video[hidden],
 .viewer-recording video:not([hidden]) + .viewer-recording-fallback { display: none; }
 video.viewer-media {

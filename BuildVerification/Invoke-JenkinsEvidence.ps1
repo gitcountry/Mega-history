@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $MaxJsonBytes=67108864L
+$StillsPerPage=4
 $Utf8=[Text.UTF8Encoding]::new($false,$true)
 
 function Fail([string]$Reason) { throw [IO.InvalidDataException]::new($Reason) }
@@ -59,6 +60,12 @@ function Name-Key($Value) {
  for($i=0;$i -lt $original.Length;$i++){$unit=[int]$original[$i];$bytes[2*$i]=[byte]($unit -band 255);$bytes[2*$i+1]=[byte]($unit -shr 8)}
  $hash=[Security.Cryptography.SHA256]::Create()
  try{return ([BitConverter]::ToString($hash.ComputeHash($bytes))).Replace('-','').ToLowerInvariant()}finally{$hash.Dispose()}
+}
+function Command-Key($Reference,$ExecutionId) {
+ Keys $Reference @('executionId','admissionId','sequence')
+ if(-not (Same-Text $Reference['executionId'] $ExecutionId)){Fail 'command-execution-mismatch'}
+ [void](Decimal-Text $Reference['sequence'])
+ return Name-Key (Json-Text @((Name-Key $Reference['executionId']),(Name-Key $Reference['admissionId']),$Reference['sequence']))
 }
 function Comparison-Key($NameKey,$Profile,$Context) {
  return Name-Key (Json-Text @($NameKey,$Profile['variantId'],$Profile['oracleSha256'],$Profile['parametersSha256'],$Context['profileId'],$Context['policySha256'],$Context['provenance']))
@@ -339,7 +346,14 @@ function Get-WholeIndexedArtifact($Read,$Reads,$Role) {
   foreach($entry in (Array-Value $rows['answer']['index'])){
    if($null -eq $entry -or -not (Is-Token $entry['role'] $Role) -or -not (Same-Text $entry['identity'] $reference['identity'])){continue}
    $artifact=$entry['artifact']
-   if($null -ne $artifact -and (Same-Text $artifact['artifactId'] $reference['identity']) -and (Same-Text $artifact['representation'] $reference['representation']) -and (Same-Text $artifact['qualificationRule'] $reference['qualificationRule']) -and (Same-JsonValue $artifact['content'] $content)){return $reference}
+   if($null -ne $artifact -and (Same-Text $artifact['artifactId'] $reference['identity']) -and (Same-Text $artifact['representation'] $reference['representation']) -and (Same-Text $artifact['qualificationRule'] $reference['qualificationRule']) -and (Same-JsonValue $artifact['content'] $content)){
+    $qualified=[ordered]@{};foreach($key in $reference.Keys){$qualified[$key]=$reference[$key]}
+    if($artifact.ContainsKey('command')){
+     if($null -ne $artifact['command']){[void](Command-Key $artifact['command'] $reference['binding']['executionId'])}
+     $qualified['command']=$artifact['command']
+    }
+    return $qualified
+   }
   }
  }
  Fail 'evidence-reference-not-in-public-index'
@@ -451,10 +465,7 @@ function Http-Projection($Reads,$Occurrence) {
    $index++;if($null -eq $entry){continue}
    if($null -ne $entry['command']){
     $command=$entry['command'];$reference=$command['admission']['reference']
-    Keys $reference @('executionId','admissionId','sequence')
-    if(-not (Same-Text $reference['executionId'] $Occurrence['executionId'])){Fail 'command-execution-mismatch'}
-    [void](Decimal-Text $reference['sequence'])
-    $rowKey=Name-Key (Json-Text @((Name-Key $reference['executionId']),(Name-Key $reference['admissionId']),$reference['sequence']))
+    $rowKey=Command-Key $reference $Occurrence['executionId']
     $rowSource=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index}
     if(-not $rows.Contains($rowKey)){
      $rows.Add($rowKey,[ordered]@{key=$rowKey;command=$null;phases=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);sources=@()})
@@ -712,6 +723,7 @@ function Report([switch]$InspectOnly) {
    $readIndex=Number $asset['readIndex'] 0 ($reads.Count-1);$read=$reads[[int]$readIndex]
    $reference=Get-WholeIndexedArtifact $read $reads.ToArray() $asset['role']
    $ref=[ordered]@{sha256=$reference['content']['sha256'];length=$reference['content']['length'];executionId=$reference['binding']['executionId']}
+   if($reference.ContainsKey('command')){$ref['command']=$reference['command']}
    $source=Relative-Path $inputRoot $asset['path']
    if(-not (Same-Text $read['envelope']['answer']['output']['requestedPath'] $source) -or (Get-Item -LiteralPath $source).Length -ne [long]$ref['length']){Fail 'evidence-output-path-or-length-mismatch'}
    $extension=[IO.Path]::GetExtension($source).ToLowerInvariant();if($extension -cnotin @('.jpg','.jpeg','.png','.mp4','.json','.jsonl','.bin')){Fail 'unsupported-evidence-file-extension'}
@@ -757,6 +769,87 @@ function Page-Start([string]$Title,[string]$StylePath='mega-viewer.css') {
   '<link rel="stylesheet" href="'+(Html $StylePath)+'"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
   '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main><h1>'+$safe+'</h1>'
 }
+function Still-Pages($Occurrence) {
+ $rows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+ foreach($row in $Occurrence['http']['commands']){$rows.Add($row['key'],$row)}
+ $attributed=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+ $unattributed=[Collections.Generic.List[object]]::new();$itemNumber=0;$count=0
+ foreach($item in $Occurrence['evidence']){
+  $itemNumber++;if($item['role'] -cne 'AdmittedStill' -or $item['status'] -cne 'Available'){continue}
+  $count++;$reference=$item['reference'];$command=$null
+  if($reference.ContainsKey('command')){$command=$reference['command']}
+  if($null -ne $command){
+   $key=Command-Key $command $Occurrence['executionId']
+   if(-not $attributed.Contains($key)){
+    $row=$null;$group=$null
+    if($rows.ContainsKey($key)){
+     $row=$rows[$key];$meaning=$row['command']['admission']['meaning']
+     if($null -ne $meaning){$group=$meaning['group']}
+    }
+    $attributed.Add($key,[ordered]@{anchor=('stills-'+$key);command=$command;row=$row;group=$group;items=[Collections.Generic.List[object]]::new();href=$null})
+   }
+   $attributed[$key]['items'].Add($item)
+  }else{
+   $unattributed.Add([ordered]@{anchor=('still-item-'+$itemNumber);command=$null;row=$null;group=$null;recorded=$reference.ContainsKey('command');items=@($item);href=$null})
+  }
+ }
+ $units=@($attributed.Values|Sort-Object @{Expression={[long]$_['command']['sequence']}})+$unattributed.ToArray()
+ $pages=[Collections.Generic.List[object]]::new();$current=[Collections.Generic.List[object]]::new();$size=0
+ foreach($unit in $units){
+  if($size -gt 0 -and $size+$unit['items'].Count -gt $StillsPerPage){$pages.Add($current.ToArray());$current=[Collections.Generic.List[object]]::new();$size=0}
+  $current.Add($unit);$size+=$unit['items'].Count
+ }
+ if($current.Count -gt 0){$pages.Add($current.ToArray())}
+ $paged=$count -gt $StillsPerPage
+ for($i=0;$i -lt $pages.Count;$i++){
+  foreach($unit in $pages[$i]){$unit['href']=$(if($paged){'stills-'+($i+1).ToString('000')+'.html'}else{''})+'#'+$unit['anchor']}
+ }
+ return [ordered]@{units=$units;pages=$pages.ToArray();paged=$paged}
+}
+function Still-PageLabel($Units) {
+ $commands=@($Units|Where-Object{$null -ne $_['command']});$label='Stills without a recorded row association'
+ if($commands.Length -gt 0){
+  $label='Recorded row '+$commands[0]['command']['sequence']
+  if($commands.Length -gt 1){$label+=' to '+$commands[-1]['command']['sequence']}
+ }
+ $groups=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$labels=[Collections.Generic.List[string]]::new()
+ foreach($unit in $Units){if($null -ne $unit['group']){$group=Display-Text $unit['group'];if($groups.Add($group)){$labels.Add($group)}}}
+ if($labels.Count -gt 0){$label+='; authored group: '+($labels.ToArray() -join ', ')}
+ return $label
+}
+function Render-StillUnits($Units,[switch]$Paged) {
+ $body=[Text.StringBuilder]::new();$lastGroup=$null
+ foreach($unit in $Units){
+  if($null -ne $unit['group'] -and -not (Same-Text $unit['group'] $lastGroup)){
+   [void]$body.Append('<h3>Authored group: '+(Html (Display-Text $unit['group']))+'</h3>')
+  }
+  $lastGroup=$unit['group']
+  [void]$body.Append('<section><h3 id="'+$unit['anchor']+'">')
+  if($null -ne $unit['command']){
+   [void]$body.Append('Recorded row '+(Html $unit['command']['sequence']))
+   if($null -ne $unit['row']){
+    $main=if($Paged){'index.html'}else{''}
+    [void]$body.Append(' &mdash; <a href="'+$main+'#row-'+$unit['row']['key']+'">Open recorded row</a>')
+   }else{[void]$body.Append(' &mdash; row details were not exported')}
+  }elseif($unit['recorded']){[void]$body.Append('Not attributed to a recorded row')}
+  else{[void]$body.Append('Row association was not recorded')}
+  [void]$body.Append('</h3><ul class="viewer-assets">')
+  foreach($item in $unit['items']){
+   $link='../../'+(Html $item['path'])
+   if([IO.Path]::GetExtension($item['path']) -cin @('.jpg','.jpeg','.png')){
+    [void]$body.Append('<li><figure class="viewer-media"><img src="'+$link+'" alt="Archived verification still"><figcaption><a href="'+$link+'">Verification still</a></figcaption></figure></li>')
+   }else{[void]$body.Append('<li><a href="'+$link+'">Verification still</a></li>')}
+  }
+  [void]$body.Append('</ul></section>')
+ }
+ return $body.ToString()
+}
+function Still-PageNavigation($Pages,[int]$Index) {
+ $body=[Text.StringBuilder]::new();[void]$body.Append('<nav class="viewer-page-nav" aria-label="Still pages"><a href="index.html">Back to this attempt</a>')
+ if($Index -gt 0){[void]$body.Append('<a rel="prev" href="stills-'+$Index.ToString('000')+'.html">Previous: '+(Html (Still-PageLabel $Pages[$Index-1]))+'</a>')}
+ if($Index+1 -lt $Pages.Length){[void]$body.Append('<a rel="next" href="stills-'+($Index+2).ToString('000')+'.html">Next: '+(Html (Still-PageLabel $Pages[$Index+1]))+'</a>')}
+ [void]$body.Append('</nav>');return $body.ToString()
+}
 function Render($Model,[string]$Root) {
  $build=Build-Label $Model['context']
  $index=[Text.StringBuilder]::new()
@@ -796,6 +889,9 @@ function Render($Model,[string]$Root) {
   foreach($window in $occurrence['http']['windows']){$httpLines.Add((Json-Text ([ordered]@{recordType='collection';identity=$prefix;window=$window;scope=$occurrence['http']['scope']})))}
   foreach($rejection in $occurrence['http']['rejections']){$httpLines.Add((Json-Text ([ordered]@{recordType='rejection';identity=$prefix;rejection=$rejection})))}
   $httpLines.Add((Json-Text ([ordered]@{recordType='coverage';identity=$prefix;standing=$occurrence['http']['standing'];scope=$occurrence['http']['scope']})))
+  $stills=Still-Pages $occurrence
+  $stillRows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+  foreach($unit in $stills['units']){if($null -ne $unit['row']){$stillRows.Add($unit['row']['key'],$unit)}}
   $name=Display-Text $occurrence['testName'];$body=[Text.StringBuilder]::new()
   [void]$body.Append((Page-Start $name '../../mega-viewer.css'))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p>')
@@ -811,7 +907,10 @@ function Render($Model,[string]$Root) {
   foreach($failure in $occurrence['assertion']['failures']){
    $targets=@($occurrence['http']['commands']|Where-Object{$_['command']['admission']['reference']['sequence'] -ceq $failure['rowSequence']})
    [void]$body.Append('<dl class="viewer-results"><div><dt>Expected</dt><dd>'+(Html (Display-Text $failure['expected']))+'</dd></div><div><dt>Observed</dt><dd>'+(Html (Display-Text $failure['actual'])))
-   if($targets.Length -eq 1){[void]$body.Append(' <a href="#row-'+$targets[0]['key']+'">Exact recorded row</a>')}else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</dd></div></dl>')
+   if($targets.Length -eq 1){
+    $rowKey=$targets[0]['key'];[void]$body.Append(' <a href="#row-'+$rowKey+'">Exact recorded row</a>')
+    if($stillRows.ContainsKey($rowKey)){[void]$body.Append(' <a href="'+$stillRows[$rowKey]['href']+'">Stills for this recorded row</a>')}
+   }else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</dd></div></dl>')
   }
   [void]$body.Append('<h2>Evidence</h2><ul class="viewer-assets">')
   $hasVideo=$false
@@ -822,17 +921,31 @@ function Render($Model,[string]$Root) {
     default {Html $item['role']}
    }
    if($item['status'] -ceq 'Available'){
+    if($item['role'] -ceq 'AdmittedStill'){continue}
     $link='../../'+(Html $item['path'])
     if($item['role'] -ceq 'VideoOutput'){
      $hasVideo=$true
      [void]$body.Append('<li class="viewer-media viewer-recording"><p><a class="viewer-video-link" href="'+$link+'">'+$label+'</a> &mdash; Download video; if Jenkins blocks playback, save it and open locally.</p><video hidden controls playsinline aria-label="Failure video"></video></li>')
-    }elseif($item['role'] -ceq 'AdmittedStill' -and [IO.Path]::GetExtension($item['path']) -cin @('.jpg','.jpeg','.png')){
-     [void]$body.Append('<li><figure class="viewer-media"><img src="'+$link+'" alt="Archived verification still"><figcaption><a href="'+$link+'">'+$label+'</a></figcaption></figure></li>')
     }else{[void]$body.Append('<li><a href="'+$link+'">'+$label+'</a></li>')}
    }else{[void]$body.Append('<li>'+ $label +': '+(Html $item['status'])+' &mdash; '+(Html $item['reason'])+'</li>')}
   }
   if($occurrence['evidence'].Count -eq 0){[void]$body.Append('<li>No video or still was listed in this archive.</li>')}
   [void]$body.Append('</ul>')
+  if($stills['units'].Length -gt 0){
+   [void]$body.Append('<h2>Verification stills</h2>')
+   if($stills['paged']){
+    [void]$body.Append('<nav aria-label="Still pages"><ul>')
+    for($i=0;$i -lt $stills['pages'].Length;$i++){
+     $pageName='stills-'+($i+1).ToString('000')+'.html';$pageUnits=$stills['pages'][$i]
+     [void]$body.Append('<li><a href="'+$pageName+'">'+(Html (Still-PageLabel $pageUnits))+'</a></li>')
+     $page=(Page-Start ($name+' - stills '+($i+1)) '../../mega-viewer.css')+
+      '<p>Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>'+
+      (Still-PageNavigation $stills['pages'] $i)+(Render-StillUnits $pageUnits -Paged)+'</main></div></div>'
+     Write-New (Relative-Path $Root ('occurrences/'+$occurrence['occurrenceId']+'/'+$pageName)) $page
+    }
+    [void]$body.Append('</ul></nav>')
+   }else{[void]$body.Append((Render-StillUnits $stills['units']))}
+  }
   $coverage=(Readiness-Standing $occurrence)['coverageLimits']
   foreach($item in $coverage){
    if($item['source'] -cne 'FailureVideo'){continue}
@@ -940,6 +1053,8 @@ function Check-Model($Model) {
     if($null -eq $item['executionId'] -or $null -eq $item['activationId']){Fail 'evidence-binding-unknown'}
     if($asset['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/media/item-[0-9]+\.(jpg|jpeg|png|mp4|json|jsonl|bin)$') -or $asset['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$asset['path']))){Fail 'foreign-media-link'}
     Check-Hash $asset['reference']['sha256'];if($asset['reference']['executionId'] -cne $item['executionId']){Fail 'foreign-media-reference'}
+    Keys $asset['reference'] @('sha256','length','executionId') @('command')
+    if($asset['reference'].ContainsKey('command') -and $null -ne $asset['reference']['command']){[void](Command-Key $asset['reference']['command'] $item['executionId'])}
    }elseif($asset['status'] -cnotin @('Unavailable','Pending') -or $null -ne $asset['path'] -or $null -ne $asset['url'] -or $asset['reason'] -isnot [string]){Fail 'invalid-archived-evidence-standing'}
   }
  }

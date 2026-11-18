@@ -1241,8 +1241,24 @@ namespace Mega.Tests.ProductGoals
                 occurrence["evidence"] = assets;
                 occurrence["assertion"]["failures"] = new JsonArray(new JsonObject { ["code"] = "Mismatch",
                     ["rowSequence"] = "4", ["expected"] = "expected <value>", ["actual"] = "actual & value" });
+                JsonObject otherRow = StillCommand("exec-other", "4");
+                JsonObject otherRows = CommandRowsEnvelope("exec-other", "act-other", otherRow);
+                otherRows["request"]["binding"]["root"] = new JsonObject { ["identity"] = work };
+                otherRows["answer"]["status"] = "Found";
+                otherRows["answer"]["index"] = new JsonArray();
+                JsonArray otherReads = new JsonArray();
+                JsonArray otherAssets = new JsonArray();
+                for (int i = 1; i <= 5; i++)
+                    AddStillExport(work, "other-" + i, otherRows, otherReads, otherAssets,
+                        otherRow["admission"]["reference"].AsObject());
+                otherReads.Insert(0, WriteExportAndRead(work, "rows-other.json", otherRows));
+                foreach (JsonNode asset in otherAssets) asset["readIndex"] = asset["readIndex"].GetValue<int>() + 1;
+                JsonObject other = Occurrence("occ-other", "Paged <stills>", "profile-stills", "Passed", "2",
+                    "exec-other", "act-other", otherReads);
+                other["attemptId"] = "attempt-2";
+                other["evidence"] = otherAssets;
                 string manifest = Path.Combine(work, "pages.json");
-                WriteJson(manifest, Manifest(FullContext("run-pages", "1", "job-pages"), occurrence));
+                WriteJson(manifest, Manifest(FullContext("run-pages", "1", "job-pages"), occurrence, other));
                 string output = Directory.CreateDirectory(Path.Combine(work, "out-pages")).FullName;
                 RunReportExpectSuccess(manifest, output, work);
                 string folder = Path.Combine(output, "run", "run-pages", "occurrences", "occ-pages");
@@ -1278,8 +1294,16 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("&lt;Walking &amp; quoted&gt;", second);
                 string fourth = File.ReadAllText(Path.Combine(folder, "stills-004.html"));
                 Assert.Contains("Recorded row 99", fourth);
+                Assert.DoesNotContain("index.html#row-", fourth);
                 Assert.Contains("Not attributed to a recorded row", fourth);
                 Assert.Contains("Row association was not recorded", fourth);
+                string otherFolder = Path.Combine(output, "run", "run-pages", "occurrences", "occ-other");
+                Assert.Single(Directory.GetFiles(otherFolder, "stills-*.html"));
+                Assert.DoesNotContain("<img ", File.ReadAllText(Path.Combine(otherFolder, "index.html")));
+                string otherPage = File.ReadAllText(Path.Combine(otherFolder, "stills-001.html"));
+                Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(otherPage, "<img ").Count);
+                Assert.Contains("Attempt attempt-2", otherPage);
+                Assert.DoesNotContain("occ-pages/media/", otherPage);
                 using (JsonDocument facts = ReadJsonDocument(Path.Combine(output, "run", "run-pages", "facts.json")))
                 {
                     JsonElement result = facts.RootElement.GetProperty("occurrences")[0];
