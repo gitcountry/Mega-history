@@ -2704,6 +2704,135 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ BoundInference:
+        //◆   From:       A withdrawn first submission of a command window, a verification still and an
+        //◆               execution-boundary window, each followed by a retirement under a fresh token.
+        //◆   Warrants:   Withdrawal of one ask establishes that nothing was appended, not that the member's own
+        //◆               original cut ended, so the exact frozen payload and cut stay owed and the later retry
+        //◆               commits them. No loss gap and no released extent follows the withdrawal.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Retire with CancellationToken.None after the withdrawn ask.
+        //◇   Because:    Retirement's flush is the real second holder of the original, and its own fresh token is
+        //◇               what distinguishes a withdrawn ask from an elapsed original cut.
+        [Fact]
+        public void FirstSubmission_KeepsTheFrozenOriginalOwed_WhenTheAskIsWithdrawn()
+        {
+            var window = new CaptureLifecycleArrangement("withdrawn-window");
+            window.Run(() =>
+            {
+                ICaptureControl control = window.Capture();
+                window.Rules.AnswerOnStart(window.Protection(1000L, 100000L));
+                window.Rules.AnswerOnEnd(window.Window(1000L, 5000L, false));
+                window.Pool.AnswerSelect(Borrowed(window, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(window.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), window.Cut(), window.Cut(),
+                    CancellationToken.None).Standing);
+                CommandReference command = window.Command("adm-1", 1L);
+                Boundary(control, window, command, BoundaryPhase.Start, null, false, 1500L);
+                window.Record.ScriptWindow(FactWriteStatus.Cancelled, FactWriteStatus.Committed);
+
+                CaptureAnswer ending = Boundary(control, window, command, BoundaryPhase.EndFailed,
+                    TriggerClass.BlockingFailure, false, 5000L);
+
+                Assert.Equal(CaptureStanding.Owed, ending.Standing);
+                Assert.Equal(RecordFault.Unestablished, ending.Fault);
+                Assert.Contains("withdrawn", ending.Reason);
+                WindowFact original = Assert.Single(window.Record.Windows);
+                Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(window.Pool.Endings));
+                Assert.Empty(window.Pool.Promised);
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    window.Terminal(TerminalOutcome.Failed), window.Sample(8000L),
+                    window.Cut(), CancellationToken.None).Standing);
+
+                Assert.Equal(2, window.Record.Windows.Count);
+                Assert.Same(original, window.Record.Windows[1]);
+                Assert.Equal(window.Record.WindowCuts[0].EntryTimestamp,
+                    window.Record.WindowCuts[1].EntryTimestamp);
+                Assert.Equal(window.Record.WindowCuts[0].Bound, window.Record.WindowCuts[1].Bound);
+                Assert.Equal(original.WindowId,
+                    Assert.Single(Assert.Single(window.Record.Closures).WindowIds));
+                Assert.Empty(window.Record.Gaps);
+                Assert.Single(window.Pool.Promised);
+                Assert.Equal(new ProtectionStanding[]
+                    { ProtectionStanding.Unresolved, ProtectionStanding.Selected },
+                    window.Pool.Endings.ToArray());
+            });
+
+            var still = new CaptureLifecycleArrangement("withdrawn-still");
+            still.Run(() =>
+            {
+                ICaptureControl control = still.Capture();
+                still.Rules.AnswerOnStart(still.Protection(1000L, 100000L));
+                still.Pool.AnswerSelect(Borrowed(still, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(still.Activation(64,
+                    CaptureLifecycleArrangement.Stills(EvidenceRequirement.Required)), still.Cut(),
+                    still.Cut(), CancellationToken.None).Standing);
+                CommandReference command = still.Command("adm-1", 1L);
+                Boundary(control, still, command, BoundaryPhase.Start, null, false, 1500L);
+                still.Record.ScriptStill(FactWriteStatus.Cancelled, FactWriteStatus.Committed);
+
+                CaptureAnswer ending = Boundary(control, still, command, BoundaryPhase.EndSucceeded,
+                    null, true, 5000L);
+
+                Assert.Equal(CaptureStanding.Owed, ending.Standing);
+                Assert.Equal(RecordFault.Unestablished, ending.Fault);
+                Assert.Contains("withdrawn", ending.Reason);
+                StillFact original = Assert.Single(still.Record.Stills);
+                Assert.Equal(ProtectionStanding.Unresolved, Assert.Single(still.Pool.Endings));
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    still.Terminal(TerminalOutcome.Succeeded), still.Sample(8000L),
+                    still.Cut(), CancellationToken.None).Standing);
+
+                Assert.Equal(2, still.Record.Stills.Count);
+                Assert.Same(original, still.Record.Stills[1]);
+                Assert.Equal(still.Record.StillCuts[0].EntryTimestamp,
+                    still.Record.StillCuts[1].EntryTimestamp);
+                Assert.Equal(original.StillId,
+                    Assert.Single(Assert.Single(still.Record.Closures).StillIds));
+                Assert.Empty(still.Record.Gaps);
+            });
+
+            var boundary = new CaptureLifecycleArrangement("withdrawn-boundary");
+            boundary.Run(() =>
+            {
+                ICaptureControl control = boundary.Capture();
+                boundary.Rules.AnswerOnExecutionBoundary(boundary.Window(1000L, 9000L, false));
+                boundary.Pool.AnswerSelect(Borrowed(boundary, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(boundary.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
+                        EvidenceRequirement.Required)), boundary.Cut(), boundary.Cut(),
+                    CancellationToken.None).Standing);
+                boundary.Record.ScriptWindow(FactWriteStatus.Cancelled, FactWriteStatus.Committed);
+
+                CaptureAnswer withdrawn = control.RecordExecutionBoundary(
+                    Deadline(boundary, "life-withdrawn-1", 9000L), boundary.Cut(), CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Owed, withdrawn.Standing);
+                Assert.Equal(RecordFault.Unestablished, withdrawn.Fault);
+                Assert.Contains("withdrawn", withdrawn.Reason);
+                WindowFact original = Assert.Single(boundary.Record.Windows);
+                //◆ BoundInference:
+                //◆   From:       No boundary-protection ending in the journal.
+                //◆   Warrants:   The boundary's own protected extent is still held for the owed retry.
+                Assert.Equal(0, boundary.Journal.Count("pool.boundary-end:Released"));
+                Assert.Equal(0, boundary.Journal.Count("pool.boundary-end:Selected"));
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    boundary.Terminal(TerminalOutcome.Failed), boundary.Sample(10000L),
+                    boundary.Cut(), CancellationToken.None).Standing);
+
+                Assert.Equal(2, boundary.Record.Windows.Count);
+                Assert.Same(original, boundary.Record.Windows[1]);
+                Assert.Equal(original.WindowId,
+                    Assert.Single(Assert.Single(boundary.Record.Closures).WindowIds));
+                Assert.Empty(boundary.Record.Gaps);
+                Assert.Equal(1, boundary.Journal.Count("pool.boundary-end:Selected"));
+            });
+        }
+
         [Fact]
         public void OptionalStill_ReserveRefusalWritesNoStillAndReleasesTheCommandExtent()
         {
