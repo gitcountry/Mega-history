@@ -308,7 +308,7 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Duty:
         //◆   Actor:      Table adapter.
-        //◆   Do:         Read Begin cells in the pinned parameter order. Use the tenth cell as duration only for
+        //◆   Do:         Read Begin cells in the pinned parameter order. Use the sixth cell as duration only for
         //◆               BeginExecutionWithDuration. Report refusal or failure on the Begin row so later rows get their
         //◆               own port answers.
         private string BeginCode(string[] cells)
