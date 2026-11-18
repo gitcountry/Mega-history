@@ -1,4 +1,4 @@
-//◆ Scope: Checks the in-memory custody state alone: held offers, retry/foreign-activation exclusion and close.
+//◆ Scope: Checks the in-memory custody state alone: held offers, exclusion, released markers and close.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -75,8 +75,51 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             custody.Retain(foreign, new NeverCalledControl(), new NeverCalledCommands(), new NeverCalledWork());
             Assert.False(custody.TryRead(foreign, out _, out _, out _));
             Assert.Empty(custody.ReadBindings());
-            Assert.True(custody.TryReadReleased(original, out ParticipantIdentity released, out _));
+            Assert.True(custody.MarkerStandsUnheld(original, out ParticipantIdentity released, out _));
             Assert.Same(host, released);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Both facts the released-marker read answers: the marked host and first-unopened cut are
+        //◆               reported whenever a marker exists, and the returned standing is false once a course of that
+        //◆               execution is held again.
+        //◆   Excludes:   Answering or sweeping from either fact, which the protocol cases exercise.
+        [Fact]
+        public void MarkerStandsUnheld_StillReportsTheMarkedHostAndCut_WhenACourseOfThatExecutionIsHeldAgain()
+        {
+            var custody = new RecoveryCustody();
+            ExecutionBinding binding = Binding("exec-07", "activation-01");
+            var control = new NeverCalledControl();
+            var host = new ParticipantIdentity(909, new DateTimeOffset(2026, 11, 2, 9, 15, 0, TimeSpan.Zero),
+                "runtime-host");
+            custody.Retain(binding, control, new NeverCalledCommands(), new NeverCalledWork());
+            custody.AcceptOpen(binding, control, new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
+                new ActivationSnapshot(binding, null, null, null, null, null, host, null, null, 0, null), null,
+                null));
+            Assert.True(custody.ConfirmRelinquished(binding, control,
+                new RecordCloseAnswer(true, true, RecordFault.None), null, null, null, true));
+            custody.KeepReleased(binding, new MonotonicCut(41L, TimeSpan.FromSeconds(30)));
+
+            Assert.True(custody.MarkerStandsUnheld(binding, out ParticipantIdentity unheldHost,
+                out MonotonicCut? unheldCut));
+            Assert.Same(host, unheldHost);
+            Assert.Equal(41L, unheldCut.Value.EntryTimestamp);
+
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Reclaim the same binding to hold a course of the released execution again.
+            //◇   Because:    That is the only state in which the standing and the marked values disagree, so a read
+            //◇               that reported nothing while held would pass every other case.
+            Assert.True(custody.Reclaim(binding, control, new NeverCalledCommands(), new NeverCalledWork()));
+            Assert.False(custody.MarkerStandsUnheld(binding, out ParticipantIdentity heldHost,
+                out MonotonicCut? heldCut));
+            Assert.Same(host, heldHost);
+            Assert.Equal(41L, heldCut.Value.EntryTimestamp);
+            Assert.Equal(TimeSpan.FromSeconds(30), heldCut.Value.Bound);
+
+            Assert.False(custody.MarkerStandsUnheld(Binding("exec-08", "activation-01"),
+                out ParticipantIdentity unmarkedHost, out MonotonicCut? unmarkedCut));
+            Assert.Null(unmarkedHost);
+            Assert.False(unmarkedCut.HasValue);
         }
 
         [Fact]
