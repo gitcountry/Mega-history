@@ -4,7 +4,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses
 {
-    public enum InterventionKind { Stop, Kill }
+    public enum InterventionKind { Kill = 1 }
 
     public sealed class RetireOwnedRequest
     {

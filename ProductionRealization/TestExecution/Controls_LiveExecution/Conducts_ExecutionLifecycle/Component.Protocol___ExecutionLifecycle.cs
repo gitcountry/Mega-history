@@ -1557,7 +1557,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆ Invariant:    Propose sealing only after foreground joins. The retry keeps their observed standing.
                 bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
                     && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed && !lineFactRefused;
-                if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
                 //◆ Invariant:    Reconcile retained losses after retirement attempts and final diagnostics, with no
                 //◆               footage request. Only acknowledged facts advance the boundary cursor. This read's
                 //◆               acknowledged cursor bounds reconciliation; a later receipt remains outside the seal.
@@ -1567,6 +1566,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     if (_state.ReadPendingCommit() != null) writersOwed = true;
                     readyToSeal = false;
                 }
+                if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
                 if (readyToSeal && !writersOwed)
                 {
                     FactWriteAnswer closedRecording = CommitFact(PendingCommandKind.RecordingClosed, null, null,
