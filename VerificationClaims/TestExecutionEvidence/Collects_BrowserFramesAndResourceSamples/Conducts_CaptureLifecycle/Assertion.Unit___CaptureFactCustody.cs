@@ -326,9 +326,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ BoundInference:
-        //◆   From:       One refused source per arrangement with the others answering normally.
-        //◆   Warrants:   Each refusal is reported as its own Degraded start, naming the source that did not start,
-        //◆   LeavesOpen: and the sources asked before it keep their requests.
+        //◆   From:       One refused source per arrangement, with the others answering normally.
+        //◆   Warrants:   Each refusal is its own Degraded start naming the source that did not start, and the
+        //◆               sources asked before it keep their requests.
         [Fact]
         public void StartCapture_ReportsDegraded_ForEachSourceThatDidNotStart()
         {
