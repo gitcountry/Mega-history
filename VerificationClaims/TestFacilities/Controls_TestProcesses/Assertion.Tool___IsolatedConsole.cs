@@ -144,7 +144,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 catch (Exception cleanup) { failures.Add(cleanup); }
                 try
                 {
-                    if (!launch.IsCompleted && !launch.Wait(BoundMs + 20000))
+                    if (!launch.Wait(BoundMs + 20000))
                         throw new InvalidOperationException("the console launch did not end within its cleanup bound");
                 }
                 catch (Exception cleanup) { failures.Add(cleanup); }
