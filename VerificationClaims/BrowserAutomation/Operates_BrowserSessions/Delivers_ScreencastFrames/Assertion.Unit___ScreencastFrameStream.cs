@@ -107,6 +107,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                         FrameLoss uncertainty = Assert.Single(queue.Losses());
                         Assert.Equal(FrameLossGroup.Cutoff, uncertainty.Group);
                         Assert.Equal(FrameLossReason.UnorderedCutoff, uncertainty.Reasons);
+                        Assert.Equal(0, uncertainty.KnownCount);
+                        Assert.False(uncertainty.CountComplete || uncertainty.SourceComplete);
+                        Assert.Null(uncertainty.FirstSource);
                     }
                     Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime first;
                     Assert.True(stream.TryReadFirstFrameActivity(FrameSamples.Binding(), out first));

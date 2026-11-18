@@ -94,6 +94,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             foreach (string domain in new[] { null, "another-producing-clock" })
             foreach (bool olderStart in new[] { false, true })
+            foreach (bool earlierCharge in new[] { false, true })
             {
                 var clock = new FrameCadenceClock();
                 var queue = CadenceQueue(clock, domain);
@@ -101,14 +102,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 CadenceTaken(queue);
                 clock.AdvanceMilliseconds(40);
                 Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(40, olderStart ? 1 : 0)));
-                clock.AdvanceMilliseconds(200);
+                if (earlierCharge)
+                {
+                    clock.AdvanceMilliseconds(210);
+                    Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 45)));
+                    Assert.Equal(1, Assert.Single(queue.Losses()).KnownCount);
+                    clock.AdvanceMilliseconds(10);
+                }
+                else clock.AdvanceMilliseconds(200);
                 Assert.True(queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(12300000L)));
-                clock.AdvanceMilliseconds(10);
-                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 45)));
-                FrameLoss uncertain = Assert.Single(queue.Losses());
+                clock.AdvanceMilliseconds(earlierCharge ? 190 : 10);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 46)));
+                Assert.Equal(earlierCharge ? 2 : 1, queue.Losses().Length);
+                FrameLoss uncertain = Assert.Single(queue.Losses(), loss => loss.Group == FrameLossGroup.Cutoff);
                 Assert.Equal(FrameLossGroup.Cutoff, uncertain.Group);
                 Assert.Equal(FrameLossReason.UnorderedCutoff, uncertain.Reasons);
-                Assert.Equal(10400000L, uncertain.FirstSource.ReceiptTick);
+                Assert.Equal(0, uncertain.KnownCount);
+                Assert.False(uncertain.CountComplete);
+                Assert.False(uncertain.SourceComplete);
+                Assert.Equal(1, uncertain.Reports);
+                Assert.Equal(1, uncertain.UnknownCountReports);
+                Assert.Null(uncertain.FirstSource);
+                Assert.Null(uncertain.FirstReceipt);
+                if (earlierCharge)
+                {
+                    FrameLoss known = Assert.Single(queue.Losses(), loss => loss.Group == FrameLossGroup.Ordinary);
+                    Assert.Equal(FrameLossReason.Full, known.Reasons);
+                    Assert.Equal(1, known.KnownCount);
+                    Assert.True(known.CountComplete && known.SourceComplete);
+                    Assert.Equal(10400000L, known.FirstSource.ReceiptTick);
+                }
                 CadenceTaken(queue);
                 Assert.True(queue.Close());
             }
