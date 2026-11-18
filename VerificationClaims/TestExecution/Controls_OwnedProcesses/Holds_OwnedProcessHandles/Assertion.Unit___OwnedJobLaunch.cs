@@ -777,20 +777,32 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var foreign = new OwnedScope("exec-foreign", OwnedScopeKind.Execution);
             var pendingScope = new OwnedScope("exec-pending", OwnedScopeKind.Execution);
             bool duplicate;
-            Assert.NotNull(registry.BeginContainedAcquisition(pendingScope, out duplicate));
-            registry.ClaimRetirement(pendingScope);
+            Reservation pending = registry.BeginContainedAcquisition(pendingScope, out duplicate);
+            ImmutableArray<PinnedProcess> claims = ImmutableArray<PinnedProcess>.Empty;
+            try
+            {
+                Assert.NotNull(pending);
+                registry.ClaimRetirement(pendingScope);
 
-            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a stop latched while admission was open");
-            registry.ClaimRetirement(o.Scope);
-            Assert.False(registry.NoteContainmentStop(foreign, job), "a foreign scope latched the Job's stop");
-            Assert.False(registry.NoteContainmentStop(o.Scope, ScriptedProcessHost.NewJob()), "another Job latched the scope's stop");
-            Assert.False(registry.NoteContainmentStop(pendingScope, job), "a pending containment latched a stop");
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted);
-            Assert.True(registry.NoteContainmentStop(o.Scope, job));
-            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a second note claimed to set the latch");
-            Assert.True(registry.ReadRetirement(o.Scope).StopAccepted);
-            Assert.False(registry.ReadRetirement(pendingScope).StopAccepted);
-            Assert.False(registry.ReadRetirement(foreign).StopAccepted);
+                Assert.False(registry.NoteContainmentStop(o.Scope, job), "a stop latched while admission was open");
+                claims = registry.ClaimRetirement(o.Scope);
+                Assert.False(registry.NoteContainmentStop(foreign, job), "a foreign scope latched the Job's stop");
+                Assert.False(registry.NoteContainmentStop(o.Scope, ScriptedProcessHost.NewJob()), "another Job latched the scope's stop");
+                Assert.False(registry.NoteContainmentStop(pendingScope, job), "a pending containment latched a stop");
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted);
+                Assert.True(registry.NoteContainmentStop(o.Scope, job));
+                Assert.False(registry.NoteContainmentStop(o.Scope, job), "a second note claimed to set the latch");
+                Assert.True(registry.ReadRetirement(o.Scope).StopAccepted);
+                Assert.False(registry.ReadRetirement(pendingScope).StopAccepted);
+                Assert.False(registry.ReadRetirement(foreign).StopAccepted);
+            }
+            finally
+            {
+                //◆ Invariant:    No creation was submitted for pending. Return pin claims without claiming release;
+                //◆               the composed owner still owes their observed retirement.
+                if (pending != null) registry.SettleContained(pending, null, null);
+                foreach (PinnedProcess pin in claims) registry.FinishRetirement(pin, false);
+            }
         }
 
         [Fact]
@@ -804,26 +816,36 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             LaunchResult outside = o.LaunchNow();
             OwnedProcessRegistry registry = o.Composed.Registry;
             Reservation pending = registry.BeginAcquisition(o.Scope);
-            ImmutableArray<PinnedProcess> claims = registry.ClaimRetirement(o.Scope);
-            PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
-            Assert.True(registry.OutsideOwnedJob(outsidePin));
-            Assert.False(registry.OutsideOwnedJob(rootPin));
-            Assert.True(registry.NoteContainmentStop(o.Scope, job));
+            ImmutableArray<PinnedProcess> claims = ImmutableArray<PinnedProcess>.Empty;
+            try
+            {
+                claims = registry.ClaimRetirement(o.Scope);
+                PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
+                Assert.True(registry.OutsideOwnedJob(outsidePin));
+                Assert.False(registry.OutsideOwnedJob(rootPin));
+                Assert.True(registry.NoteContainmentStop(o.Scope, job));
 
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
-            registry.FinishRetirement(outsidePin, true);
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
-            registry.EndAcquisition(pending);
-            RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
+                registry.FinishRetirement(outsidePin, true);
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
+                registry.EndAcquisition(pending);
+                RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
 
-            Assert.Equal(RetireOwnedStatus.Owed, ledger.Status);
-            Assert.True(ledger.StopAccepted);
-            Assert.Equal(rootPin.Pid, ledger.StillOwned.Single().Pid);
-            registry.FinishRetirement(rootPin, true);
-            registry.FinishContainment(o.Scope, true);
-            RetireOwnedResult retired = registry.ReadRetirement(o.Scope);
-            Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
-            Assert.False(retired.StopAccepted);
+                Assert.Equal(RetireOwnedStatus.Owed, ledger.Status);
+                Assert.True(ledger.StopAccepted);
+                Assert.Equal(rootPin.Pid, ledger.StillOwned.Single().Pid);
+                registry.FinishRetirement(rootPin, true);
+                registry.FinishContainment(o.Scope, true);
+                RetireOwnedResult retired = registry.ReadRetirement(o.Scope);
+                Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
+                Assert.False(retired.StopAccepted);
+            }
+            finally
+            {
+                //◆ Invariant:    Finished claims no longer match. Return remaining claims without asserting release.
+                registry.EndAcquisition(pending);
+                foreach (PinnedProcess pin in claims) registry.FinishRetirement(pin, false);
+            }
         }
 
         [Fact]
