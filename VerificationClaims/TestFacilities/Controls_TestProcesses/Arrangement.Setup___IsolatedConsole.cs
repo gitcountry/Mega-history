@@ -259,24 +259,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 
         private static StringBuilder CommandLine(string image, string[] arguments)
         {
-            var line = new StringBuilder(Quote(image));
-            foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
+            var line = new StringBuilder(JobLaunch.Quote(image));
+            foreach (string argument in arguments) line.Append(' ').Append(JobLaunch.Quote(argument));
             return line;
-        }
-
-        private static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         private static string[] Tail(string[] args, int from)

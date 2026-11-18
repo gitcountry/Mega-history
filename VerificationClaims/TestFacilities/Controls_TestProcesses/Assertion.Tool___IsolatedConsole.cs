@@ -29,26 +29,34 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
         [Fact]
         public void Own_SetsTheConsoleItAloneIsOnToTheCodePage_AndStartsTheChildOnThatConsole()
         {
-            string outer = Path.Combine(_root, "outer.txt"), probe = Path.Combine(_root, "probe.txt");
+            try
+            {
+                string outer = Path.Combine(_root, "outer.txt"), probe = Path.Combine(_root, "probe.txt");
 
-            JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + Quoted(IsolatedConsole.ExecutablePath) + " report " + Quoted(probe), _root, BoundMs);
+                JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + JobLaunch.Quote(outer) + " " + JobLaunch.Quote(IsolatedConsole.ExecutablePath) + " report " + JobLaunch.Quote(probe), _root, BoundMs);
 
-            Assert.True(launch.NormalCompletion, launch.Describe());
-            Assert.Equal(0, launch.ExitCode);
-            Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
-            Dictionary<string, string> child = IsolatedConsole.ReadReport(probe);
-            ConsoleStanding start = ConsoleStanding.Parse(launcher["start"]);
-            Assert.True(start.Attached && start.Clients.Length == 0, "the launcher's fresh console was not its alone: " + launcher["start"]);
-            Assert.Equal("attached 65001 65001 -", launcher["set"]);
-            Assert.Equal(launcher["child"], File.ReadAllText(IsolatedConsole.ChildFile(outer)).Trim());
-            Assert.Equal(launcher["child"].Split(' ')[0], child["pid"]);
-            Assert.Equal("0", launcher["child-exit"]);
-            ConsoleStanding probed = ConsoleStanding.Parse(child["standing"]);
-            Assert.True(probed.Attached, child["standing"]);
-            Assert.Equal(65001, probed.InputCodePage);
-            Assert.Equal(65001, probed.OutputCodePage);
-            Assert.Equal(new[] { int.Parse(launcher["pid"], CultureInfo.InvariantCulture) }, probed.Clients);
-            Assert.Equal("attached 65001 65001 -", launcher["end"]);
+                Assert.True(launch.NormalCompletion, launch.Describe());
+                Assert.Equal(0, launch.ExitCode);
+                Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
+                Dictionary<string, string> child = IsolatedConsole.ReadReport(probe);
+                ConsoleStanding start = ConsoleStanding.Parse(launcher["start"]);
+                Assert.True(start.Attached && start.Clients.Length == 0, "the launcher's fresh console was not its alone: " + launcher["start"]);
+                Assert.Equal("attached 65001 65001 -", launcher["set"]);
+                Assert.Equal(launcher["child"], File.ReadAllText(IsolatedConsole.ChildFile(outer)).Trim());
+                Assert.Equal(launcher["child"].Split(' ')[0], child["pid"]);
+                Assert.Equal("0", launcher["child-exit"]);
+                ConsoleStanding probed = ConsoleStanding.Parse(child["standing"]);
+                Assert.True(probed.Attached, child["standing"]);
+                Assert.Equal(65001, probed.InputCodePage);
+                Assert.Equal(65001, probed.OutputCodePage);
+                Assert.Equal(new[] { int.Parse(launcher["pid"], CultureInfo.InvariantCulture) }, probed.Clients);
+                Assert.Equal("attached 65001 65001 -", launcher["end"]);
+            }
+            catch (Exception failure)
+            {
+                _retain = true;
+                throw new AggregateException("console ownership calibration failed; retained " + _root, failure);
+            }
         }
 
         //◇ JustifyNonobviousChoice:
@@ -58,22 +66,30 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
         [Fact]
         public void Own_OnAConsoleAnotherProcessIsOn_RefusesBeforeAnyChange_AndStartsNothing()
         {
-            string outer = Path.Combine(_root, "outer.txt"), inner = Path.Combine(_root, "inner.txt"), probe = Path.Combine(_root, "probe.txt");
-            string image = Quoted(IsolatedConsole.ExecutablePath);
+            try
+            {
+                string outer = Path.Combine(_root, "outer.txt"), inner = Path.Combine(_root, "inner.txt"), probe = Path.Combine(_root, "probe.txt");
+                string image = JobLaunch.Quote(IsolatedConsole.ExecutablePath);
 
-            JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + image + " own 437 " + Quoted(inner) + " " + image + " report " + Quoted(probe), _root, BoundMs);
+                JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + JobLaunch.Quote(outer) + " " + image + " own 437 " + JobLaunch.Quote(inner) + " " + image + " report " + JobLaunch.Quote(probe), _root, BoundMs);
 
-            Assert.True(launch.NormalCompletion, launch.Describe());
-            Assert.Equal(IsolatedConsole.Refused, launch.ExitCode);
-            Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
-            Dictionary<string, string> refused = IsolatedConsole.ReadReport(inner);
-            Assert.Equal("the console is not this process's alone", refused["refused"]);
-            Assert.Equal("attached 65001 65001 " + launcher["pid"], refused["start"]);
-            Assert.False(refused.ContainsKey("set"), "the refusing launcher set a code page");
-            Assert.False(File.Exists(IsolatedConsole.ChildFile(inner)), "the refusing launcher named a child");
-            Assert.False(File.Exists(probe), "the refusing launcher started its child");
-            Assert.Equal(IsolatedConsole.Refused.ToString(CultureInfo.InvariantCulture), launcher["child-exit"]);
-            Assert.Equal("attached 65001 65001 -", launcher["end"]);
+                Assert.True(launch.NormalCompletion, launch.Describe());
+                Assert.Equal(IsolatedConsole.Refused, launch.ExitCode);
+                Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
+                Dictionary<string, string> refused = IsolatedConsole.ReadReport(inner);
+                Assert.Equal("the console is not this process's alone", refused["refused"]);
+                Assert.Equal("attached 65001 65001 " + launcher["pid"], refused["start"]);
+                Assert.False(refused.ContainsKey("set"), "the refusing launcher set a code page");
+                Assert.False(File.Exists(IsolatedConsole.ChildFile(inner)), "the refusing launcher named a child");
+                Assert.False(File.Exists(probe), "the refusing launcher started its child");
+                Assert.Equal(IsolatedConsole.Refused.ToString(CultureInfo.InvariantCulture), launcher["child-exit"]);
+                Assert.Equal("attached 65001 65001 -", launcher["end"]);
+            }
+            catch (Exception failure)
+            {
+                _retain = true;
+                throw new AggregateException("shared-console calibration failed; retained " + _root, failure);
+            }
         }
 
         //◆ Scope: A positively held child survives until the console launch's bound, then the owned Job contains it.
@@ -87,26 +103,32 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             using (var release = new EventWaitHandle(false, EventResetMode.ManualReset, eventName))
             {
                 Task<JobLaunchResult> launch = Task.Factory.StartNew(() => IsolatedConsole.RunOnFreshConsole(
-                    "own 65001 " + Quoted(outer) + " " + Quoted(IsolatedConsole.ExecutablePath)
-                        + " hold " + Quoted(ready) + " " + Quoted(eventName), _root, BoundMs),
+                    "own 65001 " + JobLaunch.Quote(outer) + " " + JobLaunch.Quote(IsolatedConsole.ExecutablePath)
+                        + " hold " + JobLaunch.Quote(ready) + " " + JobLaunch.Quote(eventName), _root, BoundMs),
                     TaskCreationOptions.LongRunning);
                 try
                 {
                     var appeared = Stopwatch.StartNew();
-                    while (!File.Exists(ready))
+                    string childFile = IsolatedConsole.ChildFile(outer);
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Observe both complete rename-published files before comparing identities.
+                    //◇   Because:    The unsuspended child can announce readiness before its parent publishes .child.
+                    while (!File.Exists(ready) || !File.Exists(childFile))
                     {
-                        Assert.False(launch.IsCompleted, "the launcher ended before its held child reported readiness");
-                        Assert.True(appeared.ElapsedMilliseconds < BoundMs, "no held child reported readiness");
+                        Assert.False(launch.IsCompleted, "the launcher ended before both held-child identities were published");
+                        Assert.True(appeared.ElapsedMilliseconds < BoundMs, "the held child and launcher did not both publish their identities");
                         Thread.Sleep(10);
                     }
                     Dictionary<string, string> identity = IsolatedConsole.ReadReport(ready);
+                    Assert.Equal(2, identity.Count);
                     child = Process.GetProcessById(int.Parse(identity["pid"], CultureInfo.InvariantCulture));
                     IntPtr pinned = child.Handle;
                     Assert.NotEqual(IntPtr.Zero, pinned);
                     Assert.Equal(long.Parse(identity["created"], CultureInfo.InvariantCulture),
                         child.StartTime.ToUniversalTime().Ticks);
                     Assert.False(child.WaitForExit(0), "the positively held child was already exited");
-                    string[] named = File.ReadAllText(IsolatedConsole.ChildFile(outer)).Trim().Split(' ');
+                    string[] named = File.ReadAllText(childFile).Trim().Split(' ');
+                    Assert.Equal(2, named.Length);
                     Assert.Equal(identity["pid"], named[0]);
                     Assert.Equal(identity["created"], named[1]);
 
@@ -144,11 +166,6 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
         public void Dispose()
         {
             if (!_retain) Directory.Delete(_root, true);
-        }
-
-        private static string Quoted(string path)
-        {
-            return "\"" + path + "\"";
         }
     }
 }

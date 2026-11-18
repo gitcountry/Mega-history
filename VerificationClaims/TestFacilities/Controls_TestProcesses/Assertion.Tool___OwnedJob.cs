@@ -50,7 +50,11 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 
                 Assert.True(Same(Sorted(before), Sorted(HostEnvironment())), "the launcher changed the test host's environment (values withheld)");
             }
-            finally { Directory.Delete(root, true); }
+            catch (Exception failure)
+            {
+                throw new AggregateException("child-environment calibration failed; retained " + root, failure);
+            }
+            Directory.Delete(root, true);
         }
 
         [Fact]
