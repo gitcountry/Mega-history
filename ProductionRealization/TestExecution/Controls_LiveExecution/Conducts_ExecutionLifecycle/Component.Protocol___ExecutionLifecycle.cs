@@ -653,7 +653,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   From:       A successful attribution lookup with null.
         //◆   Warrants:   The loss can be recorded with unknown command attribution. Ledger order supplies no causal
         //◆               association.
-        private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation)
+        private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation,
+            bool requestFootage = true)
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return true;
@@ -673,9 +674,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆   Warrants:   The call is unavailable and counted. That loss remains owed without an append.
                 if (!TryAttributedCommand(loss.Sequence, out attributed)) return false;
                 LifecycleFact observed = ObservedLossFact(activation, loss, attributed);
-                //◆ Invariant:    Ask for the exact loss's window while protection holds and before its append. The
-                //◆               window identifies the fact and needs no command association.
-                RecordExecutionBoundaryQuietly(observed, cut, cancellation);
+                //◆ Invariant:    A footage request names the exact loss before its append. The window identifies the
+                //◆               fact and needs no command association. The final reconciliation requests no footage.
+                if (requestFootage) RecordExecutionBoundaryQuietly(observed, cut, cancellation);
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, loss.Sequence, cut, cancellation);
                 if (written == null || !Accepted(written.Status)) return false;
@@ -1220,10 +1221,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (_state.ReadPendingCommit() != null)
                     return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
                 if (runnerLoss && !ReferenceEquals(_state.ReadOwedRunnerLoss(), lifecycle)) return null;
-                //◆ Invariant:    An unestablished attributed probe keeps its cause owed. Ask no outcome decision from
-                //◆               that unestablished input.
+                //◆ Invariant:    Before terminal acceptance, an unestablished attributed probe keeps its cause owed.
+                //◆               After acceptance, a new fact needs no outcome proposal or command probe. A held
+                //◆               write settles separately with its original decision unchanged.
                 ExecutionDecision decision = null;
-                if (kind == PendingCommandKind.Lifecycle
+                if (kind == PendingCommandKind.Lifecycle && _state.ReadAcceptedTerminal() == null
                     && (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant))
                 {
                     OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
@@ -1556,6 +1558,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
                     && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed && !lineFactRefused;
                 if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
+                //◆ Invariant:    Reconcile retained losses after the foreground joins, with no new footage request.
+                //◆               Only acknowledged facts advance the cursor. This read fixes the observed cutoff,
+                //◆               not a final browser ledger; a later receipt remains outside this seal.
+                if (readyToSeal && !writersOwed && !DrainBoundaryLosses(cut, cancellation, false))
+                {
+                    browserOwed = true;
+                    if (_state.ReadPendingCommit() != null) writersOwed = true;
+                    readyToSeal = false;
+                }
                 if (readyToSeal && !writersOwed)
                 {
                     FactWriteAnswer closedRecording = CommitFact(PendingCommandKind.RecordingClosed, null, null,
