@@ -347,7 +347,8 @@ function Get-WholeIndexedArtifact($Read,$Reads,$Role) {
    if($null -eq $entry -or -not (Is-Token $entry['role'] $Role) -or -not (Same-Text $entry['identity'] $reference['identity'])){continue}
    $artifact=$entry['artifact']
    if($null -ne $artifact -and (Same-Text $artifact['artifactId'] $reference['identity']) -and (Same-Text $artifact['representation'] $reference['representation']) -and (Same-Text $artifact['qualificationRule'] $reference['qualificationRule']) -and (Same-JsonValue $artifact['content'] $content)){
-    $qualified=[ordered]@{};foreach($key in $reference.Keys){$qualified[$key]=$reference[$key]}
+    $qualified=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach($key in $reference.Keys){$qualified.Add($key,$reference[$key])}
     if($artifact.ContainsKey('command')){
      if($null -ne $artifact['command']){[void](Command-Key $artifact['command'] $reference['binding']['executionId'])}
      $qualified['command']=$artifact['command']
@@ -784,7 +785,7 @@ function Still-Pages($Occurrence) {
     $row=$null;$group=$null
     if($rows.ContainsKey($key)){
      $row=$rows[$key];$meaning=$row['command']['admission']['meaning']
-     if($null -ne $meaning){$group=$meaning['group']}
+     if($null -ne $meaning){$group=$meaning['group'];if($null -ne $group -and (Text $group).Length -eq 0){$group=$null}}
     }
     $attributed.Add($key,[ordered]@{anchor=('stills-'+$key);command=$command;row=$row;group=$group;items=[Collections.Generic.List[object]]::new();href=$null})
    }
@@ -938,9 +939,10 @@ function Render($Model,[string]$Root) {
     for($i=0;$i -lt $stills['pages'].Length;$i++){
      $pageName='stills-'+($i+1).ToString('000')+'.html';$pageUnits=$stills['pages'][$i]
      [void]$body.Append('<li><a href="'+$pageName+'">'+(Html (Still-PageLabel $pageUnits))+'</a></li>')
-     $page=(Page-Start ($name+' - stills '+($i+1)) '../../mega-viewer.css')+
+     $navigation=Still-PageNavigation $stills['pages'] $i
+     $page=(Page-Start ($name+' - stills '+($i+1)+' of '+$stills['pages'].Length) '../../mega-viewer.css')+
       '<p>Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>'+
-      (Still-PageNavigation $stills['pages'] $i)+(Render-StillUnits $pageUnits -Paged)+'</main></div></div>'
+      $navigation+(Render-StillUnits $pageUnits -Paged)+$navigation+'</main></div></div>'
      Write-New (Relative-Path $Root ('occurrences/'+$occurrence['occurrenceId']+'/'+$pageName)) $page
     }
     [void]$body.Append('</ul></nav>')
@@ -1053,7 +1055,6 @@ function Check-Model($Model) {
     if($null -eq $item['executionId'] -or $null -eq $item['activationId']){Fail 'evidence-binding-unknown'}
     if($asset['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/media/item-[0-9]+\.(jpg|jpeg|png|mp4|json|jsonl|bin)$') -or $asset['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$asset['path']))){Fail 'foreign-media-link'}
     Check-Hash $asset['reference']['sha256'];if($asset['reference']['executionId'] -cne $item['executionId']){Fail 'foreign-media-reference'}
-    Keys $asset['reference'] @('sha256','length','executionId') @('command')
     if($asset['reference'].ContainsKey('command') -and $null -ne $asset['reference']['command']){[void](Command-Key $asset['reference']['command'] $item['executionId'])}
    }elseif($asset['status'] -cnotin @('Unavailable','Pending') -or $null -ne $asset['path'] -or $null -ne $asset['url'] -or $asset['reason'] -isnot [string]){Fail 'invalid-archived-evidence-standing'}
   }

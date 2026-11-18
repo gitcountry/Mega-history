@@ -76,7 +76,8 @@ Available stills are grouped by the public index's recorded command reference,
 in command sequence order and original item order within a command. Four stills
 fit inline on the attempt page. Larger collections continue on static
 `run/<runId>/occurrences/<occurrenceId>/stills-<nnn>.html` pages beside the attempt's
-`index.html`, with previous/next and back links. A command and all its stills are
+`index.html`, with previous/next and back links above and below the stills, and
+the current page and total in the title. A command and all its stills are
 never divided; a unit larger than four occupies its own page. Non-image stills
 remain links in that unit. An authored group is a label, not a page break.
 An attributed still whose row was not exported keeps its recorded row number

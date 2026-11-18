@@ -1216,6 +1216,7 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonObject[] commands = { StillCommand("exec-pages", "8"), StillCommand("exec-pages", "4"),
                     StillCommand("exec-pages", "2") };
+                commands[2]["admission"]["meaning"]["group"] = "";
                 JsonObject rows = CommandRowsEnvelope("exec-pages", "act-pages", commands);
                 rows["request"]["binding"]["root"] = new JsonObject { ["identity"] = work };
                 rows["answer"]["status"] = "Partial";
@@ -1277,6 +1278,12 @@ namespace Mega.Tests.ProductGoals
                     string html = File.ReadAllText(Path.Combine(folder, "stills-00" + (page + 1) + ".html"));
                     Assert.Contains("href=\"index.html\"", html);
                     Assert.Contains("href=\"../../mega-viewer.css\"", html);
+                    Assert.Contains(" - stills " + (page + 1) + " of 4</title>", html);
+                    Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html,
+                        "<nav class=\"viewer-page-nav\"").Count);
+                    Assert.True(html.LastIndexOf("<nav class=\"viewer-page-nav\"", StringComparison.Ordinal)
+                        > html.LastIndexOf("</section>", StringComparison.Ordinal));
+                    if (page == 0) Assert.DoesNotContain("Authored group:", html);
                     if (page > 0) Assert.Contains("href=\"stills-00" + page + ".html\"", html);
                     if (page < 3) Assert.Contains("href=\"stills-00" + (page + 2) + ".html\"", html);
                     for (int item = 1; item <= 14; item++)
