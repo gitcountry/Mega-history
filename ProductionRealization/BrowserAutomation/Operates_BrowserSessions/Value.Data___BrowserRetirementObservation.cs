@@ -5,7 +5,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public enum BrowserRetirementPrerequisite { None, Provider, OwnedProcesses, OutstandingOperations, PageUses, RetirementClock, Membership, Profiles, ActivityJoin }
     public enum BrowserRetirementFaultCategory { Argument, InvalidOperation, Cancellation, Unexpected }
-    public enum BrowserRetirementFaultStep { ClockRead, StopOperations, PageUnsubscribe, PageClose, ProviderRetirement, OwnedProcessRetirement, OperationsRetirement, MembershipRead, ProfileRemoval, PreviousActivityJoin, ActivityStart, ActivityPass, ActivityPause }
+    //◆ Invariant:    Values 2 and 3 remain unassigned; the remaining fault codes keep their established values.
+    public enum BrowserRetirementFaultStep
+    {
+        ClockRead = 0, StopOperations = 1, ProviderRetirement = 4, OwnedProcessRetirement = 5,
+        OperationsRetirement = 6, MembershipRead = 7, ProfileRemoval = 8, PreviousActivityJoin = 9,
+        ActivityStart = 10, ActivityPass = 11, ActivityPause = 12
+    }
 
         //◆ BoundInference:
         //◆   From:       Current prerequisite
