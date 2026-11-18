@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         public Delivers_ScreencastFramesUnitTest()
         {
-            UnitFactory.Create(_clock, out _ingress, out _subscription, out _control);
+            UnitFactory.Create(_clock, new FrameClockObservation(_clock), out _ingress, out _subscription, out _control);
         }
 
         private int _reservations;
@@ -36,10 +36,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         //◆               the bound.
         public void Dispose()
         {
-            _sink.Dispose();
-            while (_reservations > 0) EndReservation();
-            FrameRetireAnswer retired = RetireUntil(1000, a => a.Status == FrameRetireStatus.Retired);
-            if (retired.Status != FrameRetireStatus.Retired) throw new InvalidOperationException("cleanup: the stream did not retire within the bound");
+            _sink.Release();
+            Exception failure = null;
+            try
+            {
+                while (_reservations > 0) EndReservation();
+                FrameRetireAnswer retired = RetireUntil(1000, a => a.Status == FrameRetireStatus.Retired);
+                if (retired.Status != FrameRetireStatus.Retired) throw new InvalidOperationException("cleanup: the stream did not retire within the bound");
+            }
+            catch (Exception cleanup) { failure = cleanup; }
+            try { _sink.Dispose(); }
+            catch (Exception cleanup)
+            {
+                failure = failure == null ? cleanup : new AggregateException("stream and sink cleanup failed", failure, cleanup);
+            }
+            if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private bool Reserve()

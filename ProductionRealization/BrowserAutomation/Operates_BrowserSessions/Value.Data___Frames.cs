@@ -48,6 +48,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆   From:       StartUnconfirmed
     //◆   Warrants:   Provider could not establish attachment; its report supplies neither source nor count. This
     //◆               establishes no missing interval, process death or failure trigger.
+    //◆ BoundInference:
+    //◆   From:       UnorderedCutoff
+    //◆   Warrants:   Cutoff membership or cadence accounting was unestablished. Count and source completeness state
+    //◆               whether any particular lost sample was established; the flag alone establishes none.
     [Flags]
     public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64, FramingRefused = 128, StartUnconfirmed = 256 }
     //◆ Invariant:    Loss counts saturate and lose CountComplete on overflow or unknown count. SourceComplete requires

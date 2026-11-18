@@ -13,7 +13,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆   Warrants:   At least one dispatch was admitted. This answer supplies no provider-stop observation.
     //◆   LeavesOpen: Whether the provider call still acts.
     internal enum OperationStopStatus { NothingRegistered, ClosedBeforeAdmission, MayHaveStarted, Foreign, Invalid }
-    internal enum ProviderUseAdmission { Admitted, Closed, Foreign, Expired, Cancelled }
+    internal enum ProviderUseAdmission { Admitted, Closed, Expired, Cancelled }
     internal enum OperationFinishStatus { Finished, Owed, Expired, Cancelled }
     //◆ Invariant:    Compare latched ExecutionId ordinally without case and root identity and ActivationId exactly.
     //◆ BoundInference:

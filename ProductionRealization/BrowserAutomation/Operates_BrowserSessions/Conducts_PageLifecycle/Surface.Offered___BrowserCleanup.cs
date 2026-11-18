@@ -9,7 +9,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal interface IBrowserCleanup
     {
         //◆ BoundInference:
-        //◆   From:       RetainContext
+        //◆   From:       Admit
         //◆   Warrants:   Keep the exact duty before setup or effect, visible to root retirement even if a later request
         //◆               fails. False means admission closed or a conflicting context.
         bool Admit(ExecutionBinding binding, OwnedScope scope);

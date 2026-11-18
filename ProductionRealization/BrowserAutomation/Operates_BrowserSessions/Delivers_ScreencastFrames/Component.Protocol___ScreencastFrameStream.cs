@@ -5,6 +5,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
@@ -26,15 +27,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private readonly FrameIngressQueue _queue;
         private readonly IFrameDelivery _delivery;
         private readonly TimeProvider _time;
+        private readonly IHostObservation _observation;
 
-        internal ScreencastFrameStream(FrameIngressQueue queue, IFrameDelivery delivery, TimeProvider time)
+        internal ScreencastFrameStream(FrameIngressQueue queue, IFrameDelivery delivery, TimeProvider time, IHostObservation observation)
         {
             if (queue == null) throw new ArgumentNullException(nameof(queue));
             if (delivery == null) throw new ArgumentNullException(nameof(delivery));
             if (time == null) throw new ArgumentNullException(nameof(time));
+            if (observation == null) throw new ArgumentNullException(nameof(observation));
             _queue = queue;
             _delivery = delivery;
             _time = time;
+            _observation = observation;
         }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
@@ -44,11 +48,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
             if (end == CutEnd.Expired) return new FrameControlAnswer(FrameControlStatus.Expired, BrowserRefusal.None);
             if (end == CutEnd.Withdrawn) return new FrameControlAnswer(FrameControlStatus.Cancelled, BrowserRefusal.None);
-            BindAnswer bound = _queue.Bind(request.Binding, request.Bounds);
+            ClockReading reading = null;
+            try { reading = _observation.ReadClock(); }
+            catch (Exception) { }
+            end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired) return new FrameControlAnswer(FrameControlStatus.Expired, BrowserRefusal.None);
+            if (end == CutEnd.Withdrawn) return new FrameControlAnswer(FrameControlStatus.Cancelled, BrowserRefusal.None);
+            BindAnswer bound = _queue.Bind(request.Binding, request.Bounds, reading?.Observed?.ClockDomain);
             if (bound == BindAnswer.Closed) return Refused(BrowserRefusal.SessionClosed);
             if (bound == BindAnswer.AlreadyBound) return Refused(BrowserRefusal.ActiveSessionExists);
             if (bound == BindAnswer.OtherExecution) return Refused(BrowserRefusal.Foreign);
-            FrameDeliveryStart started = _delivery.Start(sink, request.Bounds);
+            FrameDeliveryStart started = _delivery.Start(sink);
             if (started == FrameDeliveryStart.Stopped) return Refused(BrowserRefusal.SessionClosed);
             if (started == FrameDeliveryStart.AlreadyStarted) return Refused(BrowserRefusal.ActiveSessionExists);
             _queue.Activate();

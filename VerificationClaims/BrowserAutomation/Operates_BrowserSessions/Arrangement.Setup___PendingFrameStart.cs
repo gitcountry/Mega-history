@@ -12,14 +12,15 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
     //◆ Scope:
-    //◆   Covers:     Real queue, protocol and delivery through the public composition.
-    //◆   Excludes:   Neighbor boxes, a browser provider and decoded images.
+    //◆   Covers:     Real queue, protocol and delivery through the public composition with unavailable clock
+    //◆               association.
+    //◆   Excludes:   Process or machine observation, browser effects, a browser provider and decoded images.
     internal sealed class PendingFrameStartCase
     {
         internal static readonly TimeSpan CallBudget = TimeSpan.FromSeconds(30);
         private readonly CancellationTokenSource _caller = new CancellationTokenSource();
         private readonly UncalledFrameProcesses _processes = new UncalledFrameProcesses();
-        private readonly UncalledFrameObservation _observation = new UncalledFrameObservation();
+        private readonly FrameBindingObservation _observation = new FrameBindingObservation();
         private readonly UncalledFrameAuthorization _authorization = new UncalledFrameAuthorization();
         private Thread _start;
         private Thread _retire;
@@ -128,9 +129,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             } while (true);
         }
 
-        internal void RequireNoNeighboursOrImages()
+        internal void RequireNoOtherNeighboursOrImages()
         {
-            Require(_processes.Calls == 0 && _observation.Calls == 0 && _authorization.Calls == 0 && Sink.Offers == 0, "an unconfigured browser neighbour or sink was called");
+            Require(_processes.Calls == 0 && _observation.UnexpectedCalls == 0 && _authorization.Calls == 0 && Sink.Offers == 0, "an unconfigured browser neighbour or sink was called");
         }
 
         private void Cleanup(List<Exception> failures)
@@ -146,7 +147,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 try { RetireToEnd(); }
                 catch (Exception failure) { failures.Add(failure); }
             }
-            try { RequireNoNeighboursOrImages(); }
+            try { RequireNoOtherNeighboursOrImages(); }
             catch (Exception failure) { failures.Add(failure); }
             if (startJoined && retireJoined)
             {
