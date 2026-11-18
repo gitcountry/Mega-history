@@ -768,7 +768,7 @@ function Page-Start([string]$Title,[string]$StylePath='mega-viewer.css') {
  $safe=Html $Title
  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+$safe+'</title>'+
   '<link rel="stylesheet" href="'+(Html $StylePath)+'"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
-  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main><h1>'+$safe+'</h1>'
+  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> <span class="viewer-word">MEGA</span></header><main><h1>'+$safe+'</h1>'
 }
 function Still-Pages($Occurrence) {
  $rows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)

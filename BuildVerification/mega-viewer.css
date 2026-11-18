@@ -83,6 +83,8 @@ body { margin: 0; }
   line-height: 1.25;
 }
 
+.viewer-word { text-box: trim-both cap alphabetic; }
+
 .viewer-logo {
   display: inline-grid;
   place-items: center;
