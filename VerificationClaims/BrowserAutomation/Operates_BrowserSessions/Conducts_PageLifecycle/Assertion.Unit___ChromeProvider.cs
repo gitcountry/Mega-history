@@ -1933,7 +1933,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.NotNull(driver);
                     Assert.Equal(1, launcher.Registrations);
 
-                    using (Process observed = Process.GetProcessById(checked((int)driver.Pid)))
+                    using (Process observed = Process.GetProcessById(driver.Pid))
                     {
                         Assert.Equal(driver.StartTime.UtcTicks, observed.StartTime.ToUniversalTime().Ticks);
                         bool wasSignalled;
@@ -1948,7 +1948,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         Assert.Contains("release NoPin", provider.ReadRetirementDiagnosis());
                         Assert.Contains("exitObserved false", provider.ReadRetirementDiagnosis());
                         Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
-                        Assert.True(observed.WaitForExit(JobLaunchedChrome.ExitWaitMilliseconds),
+                        Assert.True(observed.WaitForExit(checked((int)JobLaunchedChrome.ExitWaitMilliseconds)),
                             "the test's exact driver observer did not establish exit after SDK disposal");
 
                         Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
