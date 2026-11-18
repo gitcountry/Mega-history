@@ -1,4 +1,4 @@
-//◆ Scope: Runs a console image on an isolated console at a set code page and reads console standing.
+//◆ Scope: Owns process console launch and standing in the existing neutral process facility.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -7,8 +7,9 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
-namespace Mega.Tests.TestFacilities.Controls_TestConsoles
+namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
     //◆ Invariant:    One reading of a console's standing, never of the reader alone. Attached: the reader was on a
     //◆               console, whose code pages and other attached processes were read then. Otherwise Error is the
@@ -72,15 +73,16 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
     }
 
     //◆ Scope:
-    //◆   Covers:     The facility image's two vectors and the standing reads behind them. report FILE writes the
+    //◆   Covers:     The facility image's vectors and the standing reads behind them. report FILE writes the
     //◆               standing of the console it started on. own CODEPAGE FILE IMAGE [ARGUMENT...] sets the fresh
     //◆               console it alone is on to CODEPAGE, starts IMAGE on that console with its own standard handles,
-    //◆               names the child in FILE.child, and reports the console again after the child ended.
+    //◆               names the child in FILE.child, and reports the console again after the child ended. hold FILE
+    //◆               EVENT reports its identity, then waits for the caller-owned event as a timeout calibration child.
     //◆   Excludes:   Any console another process shares: own refuses it and changes nothing. No vector uses the
     //◆               framework Console, so no read here sets an encoding.
     public static class IsolatedConsole
     {
-        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestConsoles.exe";
+        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestProcesses.exe";
         public const int Usage = 2;
         public const int Refused = 3;
         private const int StdInput = -10;
@@ -108,6 +110,17 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
             {
                 Write(args[1], new[] { "pid=" + Number(Process.GetCurrentProcess().Id), "standing=" + Own().Describe() });
                 return 0;
+            }
+            if (args.Length == 3 && args[0] == "hold")
+            {
+                using (EventWaitHandle release = EventWaitHandle.OpenExisting(args[2]))
+                {
+                    using (Process self = Process.GetCurrentProcess())
+                        Write(args[1], new[] { "pid=" + Number(self.Id),
+                            "created=" + self.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) });
+                    release.WaitOne();
+                    return 0;
+                }
             }
             int codePage;
             if (args.Length >= 4 && args[0] == "own" && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out codePage) && codePage > 0)
@@ -155,27 +168,14 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 
         //◆ Duty:
         //◆   Actor:      The calling test
-        //◆   Do:         Start this image with the given arguments on a fresh windowless console of its own and
-        //◆               piped standard handles, and wait for it at most the bound. Answer its exit code, or null
-        //◆               after killing one still running then.
-        internal static int? RunOnFreshConsole(string arguments, string directory, int boundMs)
+        //◆   Do:         Start this image on a fresh hidden console inside the existing owned Job, with explicit
+        //◆               standard handles. Return its complete normal/forced and cleanup observations.
+        internal static JobLaunchResult RunOnFreshConsole(string arguments, string directory, int boundMs)
         {
-            var start = new ProcessStartInfo(ExecutablePath, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = directory,
-            };
-            using (Process started = Process.Start(start))
-            {
-                if (started.WaitForExit(boundMs)) return started.ExitCode;
-                started.Kill();
-                started.WaitForExit(boundMs);
-                return null;
-            }
+            string token = Guid.NewGuid().ToString("N");
+            return JobLaunch.RunOnFreshConsole(JobLaunch.Quote(ExecutablePath) + " " + arguments, directory,
+                Path.Combine(directory, "console-" + token + ".out"),
+                Path.Combine(directory, "console-" + token + ".err"), boundMs);
         }
 
         public static Dictionary<string, string> ReadReport(string path)
@@ -259,24 +259,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 
         private static StringBuilder CommandLine(string image, string[] arguments)
         {
-            var line = new StringBuilder(Quote(image));
-            foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
+            var line = new StringBuilder(JobLaunch.Quote(image));
+            foreach (string argument in arguments) line.Append(' ').Append(JobLaunch.Quote(argument));
             return line;
-        }
-
-        private static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         private static string[] Tail(string[] args, int from)

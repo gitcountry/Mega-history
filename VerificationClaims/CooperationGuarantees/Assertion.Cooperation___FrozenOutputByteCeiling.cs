@@ -14,7 +14,7 @@ namespace Mega.Tests.CooperationGuarantees
     //◆   Covers:     Real Record, closed-window job derivation and native encode over authored JPEGs with a
     //◆               declared profile and admission capacity.
     //◆   Excludes:   Measured resource use and a queued successor.
-    public sealed class QueuedVideoNextTestCooperationTest
+    public sealed class FrozenOutputByteCeilingCooperationTest
     {
         private const string WindowId = "window-queued-video-1";
         private const string AdmissionId = "admission-queued-video-1";
@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void FrozenOutputByteCeiling_RemainsIrrecoverableAndRetainsOriginalAcceptedInputs()
         {
-            new ReadSelectionRecordCourse("QueuedVideoFrozenCeiling").Run(course =>
+            new ReadSelectionRecordCourse("FrozenOutputByteCeiling").Run(course =>
                 QueuedVideoMedia.Run(course, FrozenMaximumOutputBytes, media =>
             {
                 ExecutionFactsOffer facts = course.Records();

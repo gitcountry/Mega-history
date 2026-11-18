@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -1507,6 +1508,7 @@ namespace Mega.Tests.ProductGoals
             stagedWhileHeld = null;
             Task<CommandRun> child = null;
             CommandRun ended = null;
+            var failures = new List<Exception>();
             FileOpenOplock hold = FileOpenOplock.Open(held);
             try
             {
@@ -1526,11 +1528,13 @@ namespace Mega.Tests.ProductGoals
                 TimeSpan rest = holdAfterOpen - holding.Elapsed;
                 if (rest > TimeSpan.Zero) Thread.Sleep(rest);
             }
-            finally
-            {
-                hold.Close();
-                if (child != null) ended = child.GetAwaiter().GetResult();
-            }
+            catch (Exception failure) { failures.Add(failure); }
+            try { hold.Close(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try { if (child != null) ended = child.GetAwaiter().GetResult(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("held Record read and cleanup failed", failures);
             return ended;
         }
 

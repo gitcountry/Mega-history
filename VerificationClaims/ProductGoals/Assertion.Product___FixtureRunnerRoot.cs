@@ -67,8 +67,8 @@ namespace Mega.Tests.ProductGoals
                         "first-ended", LabelBoundMs, markerPath, nonce, Run, FirstTest, "rr-attempt-1",
                         (caseArg, readArg, execution, activation) => Rewrite(caseArg, SecondCadenceMs)),
                     StockRunnerCase.Step("make-as", "one"),
-                    StockRunnerCase.Step("call-as", "one", "BeginExecution", "rr-attempt-1", "",
-                        "rr-invocation-1", Run, FirstTest, "", "", ""),
+                    StockRunnerCase.Step("call-as", "one", "BeginExecution", "rr-attempt-1",
+                        "rr-invocation-1", Run, FirstTest),
                     StockRunnerCase.Step("observe"),
                     StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", Page, "1", Group,
                         "SetOperationTimeout", "\t10000"),
@@ -78,8 +78,8 @@ namespace Mega.Tests.ProductGoals
                     StockRunnerCase.Step("await-marker", markerPath, nonce,
                         MarkerBoundMs.ToString(CultureInfo.InvariantCulture)),
                     StockRunnerCase.Step("make-as", "two"),
-                    StockRunnerCase.Step("call-as", "two", "BeginExecution", "rr-attempt-2", "",
-                        "rr-invocation-2", Run, SecondTest, "", "", ""),
+                    StockRunnerCase.Step("call-as", "two", "BeginExecution", "rr-attempt-2",
+                        "rr-invocation-2", Run, SecondTest),
                     StockRunnerCase.Step("observe"),
                     StockRunnerCase.Step("call-as", "two", "ExecuteAuthoredRow", Page, "1", Group,
                         "SetOperationTimeout", "\t10000"),
@@ -113,7 +113,8 @@ namespace Mega.Tests.ProductGoals
                 //◆   From:       Distinct native process identities with the expected image (REQ-034).
                 //◆   Warrants:   Each execution used its own host from the same staged image.
                 //◆   LeavesOpen: Private location-acquisition count.
-                Assert.NotEqual(hosts[0].Pid, hosts[1].Pid);
+                Assert.True(hosts[0].Pid != hosts[1].Pid || hosts[0].CreatedTicks != hosts[1].CreatedTicks,
+                    "the two executions used the same native host identity: " + run.Describe());
 
                 AssertEachExecutionFrozeItsOwnTuning(runnerCase, read, firstCadenceMs, firstExpected,
                     Sha256File(runnerCase.SettingsFile));

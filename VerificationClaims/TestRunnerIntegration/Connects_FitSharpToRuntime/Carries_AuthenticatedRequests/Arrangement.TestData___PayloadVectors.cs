@@ -193,9 +193,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         };
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Pair ^a$ with true and b with false in the literal v6 pattern vector.
-        //◇   Because:    The value sizes contribute 4 and 6 more bytes than the 115-byte vector and the flags add 2,
-        //◇               without a serialized count.
+        //◇   Choice:     Pair ^a$ with true and b with false in the literal pattern vector.
+        //◇   Because:    Unequal values and mixed flags expose reordering without a serialized flag count.
         internal static readonly byte[] ExecuteVerifyPatternPair =
         {
             0x07, 0x02,

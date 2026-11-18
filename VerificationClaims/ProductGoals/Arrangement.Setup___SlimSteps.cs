@@ -4,10 +4,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
-using Mega.Tests.TestFacilities.Controls_TestConsoles;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -67,17 +67,24 @@ namespace Mega.Tests.ProductGoals
             start.RedirectStandardOutput = true;
             start.RedirectStandardError = true;
             start.WorkingDirectory = Path.GetDirectoryName(runnerImage);
-            using (var report = new ReportLines(reportPath))
+            var report = new ReportLines(reportPath);
+            var failures = new List<Exception>();
+            var hostWatch = new WatchedHostExit(report.Add);
+            var workerWindows = new WorkerWindowWatch(report.Add);
+            var exitedMember = new ExitedMemberPin();
+            var awaitedHost = new AwaitedHostPin();
+            try
             {
-                using (var hostWatch = new WatchedHostExit(report.Add))
-                using (var workerWindows = new WorkerWindowWatch(report.Add))
-                using (var exitedMember = new ExitedMemberPin())
-                using (var awaitedHost = new AwaitedHostPin())
                 using (Process runner = Process.Start(start))
                 using (var stock = codePage == 0 ? new StockRunner(runner) : StockRunner.Named(runner, consoleReport, RunnerExitBoundMs))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(stock.Pid, runnerImage, () => Left(budget, stepsBudgetMs, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
+                    Func<int> remaining = () => Left(budget, stepsBudgetMs, int.MaxValue);
+                    var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps)
+                        ? new HeldPayloadWorkerInterruption(stock.Pid, runnerImage, remaining, report.Add,
+                            (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember, remaining))
+                        : null;
+                    try
                     {
                         string fault = null;
                         bool runnerKilled = false;
@@ -99,6 +106,7 @@ namespace Mega.Tests.ProductGoals
                             var table = new List<List<string>>();
                             foreach (string step in steps)
                             {
+                                if (remaining() <= 0) { fault = "the steps budget ended before the next step"; break; }
                                 string[] parts = step.Split(' ');
                                 if (parts[0] == "observe-clock")
                                 {
@@ -144,7 +152,7 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 if (parts[0] == "kill-host")
                                 {
-                                    report.Add(KillHost(stock.Pid, ChildText.Decode(parts[1])));
+                                    report.Add(KillHost(stock.Pid, ChildText.Decode(parts[1]), remaining));
                                     continue;
                                 }
                                 //◆ Invariant:    Each console is read from inside by attaching this console-less child
@@ -217,8 +225,8 @@ namespace Mega.Tests.ProductGoals
                                     if (parts.Length != 2) throw new InvalidDataException(parts[0] + " needs the member image");
                                     string image = ChildText.Decode(parts[1]);
                                     string killed = parts[0] == "kill-observed-driver"
-                                        ? KillObservedDriver(observed, image, exitedMember)
-                                        : KillObservedBrowser(observed, image, exitedMember);
+                                        ? KillObservedDriver(observed, image, exitedMember, remaining)
+                                        : KillObservedBrowser(observed, image, exitedMember, remaining);
                                     report.Add(killed);
                                     if (!killed.StartsWith("killed none ", StringComparison.Ordinal)) report.Add(ExitOccurrence(exitedMember));
                                     continue;
@@ -340,10 +348,30 @@ namespace Mega.Tests.ProductGoals
                         report.Add("stderr " + ChildText.Encode(errors.Wait(ErrorReadBoundMs) ? errors.Result : null));
                         report.Add("runner-exit " + (exitCode.HasValue ? Number(exitCode.Value) : "none"));
                     }
+                    catch (Exception failure) { failures.Add(failure); }
+                    try { if (heldPayload != null) heldPayload.Dispose(); }
+                    catch (Exception cleanup) { failures.Add(cleanup); }
                 }
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            try { awaitedHost.Dispose(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try { exitedMember.Dispose(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try { workerWindows.Dispose(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try { hostWatch.Dispose(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try
+            {
                 int left = Drain();
                 report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
             }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            try { report.Dispose(); }
+            catch (Exception cleanup) { failures.Add(cleanup); }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("Slim steps and owned cleanup failed", failures);
             return FixtureEntryChild.Completed;
         }
 
@@ -581,10 +609,11 @@ namespace Mega.Tests.ProductGoals
         //◆   Do:         Select one last-observed root by birth, image, live command line and current Job membership.
         //◆               Revalidate and terminate only that handle, observe exit within the bound and retain the pin
         //◆               through later calls. Unknown identity refuses.
-        private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
+        private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin,
+            Func<int> remaining)
         {
             return KillObservedRoot(observed, browserImage, "browser",
-                commandLine => !commandLine.Contains("--type="), pin);
+                commandLine => !commandLine.Contains("--type="), pin, remaining);
         }
 
         //◆ Duty:
@@ -595,7 +624,8 @@ namespace Mega.Tests.ProductGoals
         //◇   Source:     The staged Playwright distribution and DriverSettlementChild.IsDriver.
         //◇   Fact:       The interpreter is .playwright\node\win32_x64\node.exe; the bundle is
         //◇               .playwright\package\cli.js under the same stage.
-        private static string KillObservedDriver(List<SlimMember> observed, string driverImage, ExitedMemberPin pin)
+        private static string KillObservedDriver(List<SlimMember> observed, string driverImage, ExitedMemberPin pin,
+            Func<int> remaining)
         {
             if (string.IsNullOrEmpty(driverImage)) return "killed none " + ChildText.Encode("no exact driver image");
             string bundle = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(driverImage), "..", "..", "package", "cli.js"));
@@ -607,11 +637,11 @@ namespace Mega.Tests.ProductGoals
                     if (string.Equals(arguments[at], bundle, StringComparison.OrdinalIgnoreCase) && arguments[at + 1] == "run-driver")
                         return true;
                 return false;
-            }, pin);
+            }, pin, remaining);
         }
 
         private static string KillObservedRoot(List<SlimMember> observed, string rootImage, string role,
-            Func<string, bool> isRoot, ExitedMemberPin pin)
+            Func<string, bool> isRoot, ExitedMemberPin pin, Func<int> remaining)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
             if (observed == null || string.IsNullOrEmpty(rootImage)) return "killed none " + ChildText.Encode("no exact " + role + " observation");
@@ -634,11 +664,13 @@ namespace Mega.Tests.ProductGoals
                     return "killed none " + ChildText.Encode("the observed " + role + " identity changed");
                 if (!Members().Contains(selected.Pid)) return "killed none " + ChildText.Encode("the observed " + role + " is not in this child's current Job");
                 if (WaitForSingleObject(process, 0) != 258) return "killed none " + ChildText.Encode("the observed " + role + " is not established live");
+                if (remaining() <= 0) return "killed none " + ChildText.Encode("the steps budget ended before intervention");
                 if (!TerminateProcess(process, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
                 pin.Handle = process;
                 process = IntPtr.Zero;
                 uint code = 0;
-                bool exited = WaitForSingleObject(pin.Handle, 30000) == 0 && GetExitCodeProcess(pin.Handle, out code);
+                bool exited = WaitForSingleObject(pin.Handle, (uint)Math.Min(30000, remaining())) == 0
+                    && GetExitCodeProcess(pin.Handle, out code);
                 return "killed " + Number(selected.Pid) + " " + Number(selected.CreatedTicks) + " " + (exited ? Number(code) : "none");
             }
             finally
@@ -659,7 +691,8 @@ namespace Mega.Tests.ProductGoals
             internal IntPtr Handle;
             public void Dispose()
             {
-                if (Handle != IntPtr.Zero) CloseHandle(Handle);
+                if (Handle != IntPtr.Zero && !CloseHandle(Handle))
+                    throw new InvalidOperationException("exited member pin close failed: " + Marshal.GetLastWin32Error());
                 Handle = IntPtr.Zero;
             }
         }
@@ -672,7 +705,8 @@ namespace Mega.Tests.ProductGoals
         //◆   Actor:      Owned worker intervention.
         //◆   Do:         Reopen and revalidate birth, image, exact command line and membership before ending only that
         //◆               handle. Report PID, creation ticks and observed exit code, or a refusal with filter counts.
-        private static string KillObservedWorker(string image, string mode, string ownedRoot, ExitedMemberPin pin)
+        private static string KillObservedWorker(string image, string mode, string ownedRoot, ExitedMemberPin pin,
+            Func<int> remaining)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
             if (string.IsNullOrEmpty(image) || string.IsNullOrEmpty(mode) || string.IsNullOrEmpty(ownedRoot))
@@ -715,11 +749,13 @@ namespace Mega.Tests.ProductGoals
                     return "killed none " + ChildText.Encode("the owned worker's command line changed");
                 if (!Members().Contains(found[0].Key)) return "killed none " + ChildText.Encode("the owned worker is not in this child's current Job");
                 if (WaitForSingleObject(worker, 0) != 258) return "killed none " + ChildText.Encode("the owned worker is not established live");
+                if (remaining() <= 0) return "killed none " + ChildText.Encode("the steps budget ended before intervention");
                 if (!TerminateProcess(worker, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
                 pin.Handle = worker;
                 worker = IntPtr.Zero;
                 uint code = 0;
-                bool exited = WaitForSingleObject(pin.Handle, 30000) == 0 && GetExitCodeProcess(pin.Handle, out code);
+                bool exited = WaitForSingleObject(pin.Handle, (uint)Math.Min(30000, remaining())) == 0
+                    && GetExitCodeProcess(pin.Handle, out code);
                 return "killed " + Number(found[0].Key) + " " + Number(created) + " " + (exited ? Number(code) : "none");
             }
             finally
@@ -956,7 +992,8 @@ namespace Mega.Tests.ProductGoals
                 }
                 if (_handle != IntPtr.Zero)
                 {
-                    CloseHandle(_handle);
+                    if (!CloseHandle(_handle))
+                        throw new InvalidOperationException("watched host pin close failed: " + Marshal.GetLastWin32Error());
                     _handle = IntPtr.Zero;
                 }
                 _report(_standing == "exited" || _standing == "running"
@@ -983,7 +1020,8 @@ namespace Mega.Tests.ProductGoals
             internal string Image;
             public void Dispose()
             {
-                if (Handle != IntPtr.Zero) CloseHandle(Handle);
+                if (Handle != IntPtr.Zero && !CloseHandle(Handle))
+                    throw new InvalidOperationException("awaited host pin close failed: " + Marshal.GetLastWin32Error());
                 Handle = IntPtr.Zero;
             }
         }
@@ -991,9 +1029,9 @@ namespace Mega.Tests.ProductGoals
         //◆ Duty:
         //◆   Actor:      Owned private-host intervention.
         //◆   Do:         Select the one owned member matching image and runner parent. Confirm creation time through
-        //◆               the handle before terminating it and wait up to 30 seconds. Refuse missing, multiple or
-        //◆               changed identities.
-        private static string KillHost(int runnerPid, string hostImage)
+        //◆               the handle before terminating it and observe exit within the remaining steps budget, capped
+        //◆               at 30 seconds. Refuse missing, multiple or changed identities and an ended budget.
+        private static string KillHost(int runnerPid, string hostImage, Func<int> remaining)
         {
             var found = new List<KeyValuePair<int, long>>();
             foreach (int pid in Members())
@@ -1016,10 +1054,17 @@ namespace Mega.Tests.ProductGoals
             try
             {
                 long created = CreatedTicks(host);
-                if (created != found[0].Value || created < 0) return "killed none " + ChildText.Encode("the host's identity changed");
+                if (created != found[0].Value || created <= 0
+                    || !string.Equals(Image(host), hostImage, StringComparison.OrdinalIgnoreCase)
+                    || Parent(host) != runnerPid || !Members().Contains(found[0].Key))
+                    return "killed none " + ChildText.Encode("the host's identity changed");
+                if (WaitForSingleObject(host, 0) != 258)
+                    return "killed none " + ChildText.Encode("the host is not established live");
+                if (remaining() <= 0) return "killed none " + ChildText.Encode("the steps budget ended before intervention");
                 if (!TerminateProcess(host, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
                 uint code = 0;
-                bool exited = WaitForSingleObject(host, 30000) == 0 && GetExitCodeProcess(host, out code);
+                bool exited = WaitForSingleObject(host, (uint)Math.Min(30000, remaining())) == 0
+                    && GetExitCodeProcess(host, out code);
                 return "killed " + Number(found[0].Key) + " " + Number(created) + " " + (exited ? Number(code) : "none");
             }
             finally

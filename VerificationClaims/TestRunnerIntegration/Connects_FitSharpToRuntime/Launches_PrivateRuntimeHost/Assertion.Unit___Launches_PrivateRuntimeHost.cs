@@ -55,7 +55,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             using (var test = new LaunchCase())
             {
                 var cut = test.Cut();
-                RuntimeLaunchAnswer answer = test.Subject.Start("external-label", test.Bootstrap, cut, CancellationToken.None);
+                RuntimeLaunchAnswer answer = test.Subject.Start(test.Bootstrap, cut, CancellationToken.None);
                 Assert.Equal(RuntimeLaunchStatus.Started, answer.Status);
                 Assert.Same(test.Host.ReturnedHost, answer.Host);
                 Assert.Same(answer.Host, answer.Binding.Host);
@@ -191,7 +191,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Host.AfterLaunch = cancellation.Cancel;
                 test.Host.ScopeSettled = false;
                 Assert.Equal(RuntimeLaunchStatus.Cancelled,
-                    test.Subject.Start("label", test.Bootstrap, test.Cut(), cancellation.Token).Status);
+                    test.Subject.Start(test.Bootstrap, test.Cut(), cancellation.Token).Status);
                 LaunchCase.Until(() => test.Clock.Arms > 0, "first owed cleanup pace");
                 var first = test.Host.RetireCuts[0];
                 test.Clock.Advance(TimeSpan.FromMilliseconds(500));
@@ -277,7 +277,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 try
                 {
                     var bootstrap = new LaunchBootstrap("pipe-private-48", "second-credential", "second-digest");
-                    RuntimeLaunchAnswer next = second.Start("reused-script-label", bootstrap, test.Cut(), CancellationToken.None);
+                    RuntimeLaunchAnswer next = second.Start(bootstrap, test.Cut(), CancellationToken.None);
                     Assert.Equal(RuntimeLaunchStatus.Started, next.Status);
                     Assert.NotEqual(first.Host.Scope.ScopeId, next.Host.Scope.ScopeId);
                     Assert.NotEqual(first.Host.Pid, next.Host.Pid);
@@ -316,7 +316,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             using (var cancellation = new CancellationTokenSource())
             {
                 Assert.Equal(RuntimeLaunchStatus.Started,
-                    test.Subject.Start("label", test.Bootstrap, test.Cut(), cancellation.Token).Status);
+                    test.Subject.Start(test.Bootstrap, test.Cut(), cancellation.Token).Status);
                 LaunchCase.Until(() => test.Clock.Arms > 0, "first passive observation");
                 cancellation.Cancel();
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), cancellation.Token));
@@ -425,7 +425,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             {
                 cancellation.Cancel();
                 Assert.Equal(RuntimeLaunchStatus.Expired,
-                    test.Subject.Start("label", test.Bootstrap, test.EndedCut(), cancellation.Token).Status);
+                    test.Subject.Start(test.Bootstrap, test.EndedCut(), cancellation.Token).Status);
                 Assert.Equal(0, test.Host.LaunchCalls);
             }
             using (var test = new LaunchCase())
@@ -433,7 +433,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             {
                 cancellation.Cancel();
                 Assert.Equal(RuntimeLaunchStatus.Cancelled,
-                    test.Subject.Start("label", test.Bootstrap, test.Cut(), cancellation.Token).Status);
+                    test.Subject.Start(test.Bootstrap, test.Cut(), cancellation.Token).Status);
                 Assert.Equal(0, test.Host.LaunchCalls);
             }
         }

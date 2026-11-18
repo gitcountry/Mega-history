@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -214,43 +215,40 @@ namespace Mega.Tests.CooperationGuarantees
                 var observed = new HoldsPublishedVerification(course, media.Processing);
                 IRecovery recovery = Spine(course, facts, observed, media.Retirement);
                 ReconcileAnswer retired = null;
-                try
-                {
-                    MonotonicCut cut = PassedUntil(recovery, course, () => observed.VerifyCalls > 0,
-                        () => new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20)));
-                    Assert.NotNull(observed.Expected);
-                    Assert.Equal(1, observed.VerifyCalls);
-                    Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
-                    Assert.Equal(cut, observed.First.Cut);
+                MonotonicCut cut = PassedUntil(recovery, course, () => observed.VerifyCalls > 0,
+                    () => new MonotonicCut(course.Clock.GetTimestamp(), TimeSpan.FromSeconds(20)));
+                Assert.NotNull(observed.Expected);
+                Assert.Equal(1, observed.VerifyCalls);
+                Assert.Equal(VideoPendingReason.NativeTail, observed.HeldAnswer.Pending);
+                Assert.Equal(cut, observed.First.Cut);
 
-                    RecordedEvidenceRead before = ReadAcceptedEvidence(course, facts);
-                    Assert.DoesNotContain(before.Rows, row => row.Artifact != null
-                        || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
-                    PassedUntil(recovery, course, () => Completed(ReadAcceptedEvidence(course, facts)), course.Cut);
-                    //◆ BoundInference:
-                    //◆   From:       One Verified encode answer delivered through the seam across the whole case.
-                    //◆   Warrants:   Recovery completed one encode and reused it for the held and the resumed
-                    //◆               verification.
-                    //◆   LeavesOpen: A native encode that ran without delivering Verified; the loaded and shipping
-                    //◆               witnesses keep native work.
-                    Assert.Equal(1, observed.VerifiedEncodes);
-                    Assert.True(observed.VerifyCalls > 1, "the held verification was never asked again");
-                    Assert.Equal(observed.First.AttemptId, observed.Resumed.AttemptId);
-                    Assert.Equal(observed.First.Job.JobId, observed.Resumed.Job.JobId);
-                    Assert.Equal(observed.First.OutputRelativePath, observed.Resumed.OutputRelativePath);
-                    Assert.Equal(VideoProcessingStatus.Verified, observed.ResumedAnswer.Status);
+                RecordedEvidenceRead before = ReadAcceptedEvidence(course, facts);
+                Assert.DoesNotContain(before.Rows, row => row.Artifact != null
+                    || (row.JobProgress != null && row.JobProgress.Standing == JobStanding.Completed));
+                PassedUntil(recovery, course, () => Completed(ReadAcceptedEvidence(course, facts)), course.Cut);
+                //◆ BoundInference:
+                //◆   From:       One Verified encode answer delivered through the seam across the whole case.
+                //◆   Warrants:   Recovery completed one encode and reused it for the held and the resumed
+                //◆               verification.
+                //◆   LeavesOpen: A native encode that ran without delivering Verified; the loaded and shipping
+                //◆               witnesses keep native work.
+                Assert.Equal(1, observed.VerifiedEncodes);
+                Assert.True(observed.VerifyCalls > 1, "the held verification was never asked again");
+                Assert.Equal(observed.First.AttemptId, observed.Resumed.AttemptId);
+                Assert.Equal(observed.First.Job.JobId, observed.Resumed.Job.JobId);
+                Assert.Equal(observed.First.OutputRelativePath, observed.Resumed.OutputRelativePath);
+                Assert.Equal(VideoProcessingStatus.Verified, observed.ResumedAnswer.Status);
 
-                    RecordedEvidenceRead after = ReadAcceptedEvidence(course, facts);
-                    RecordedEvidence artifact = Assert.Single(after.Rows, row => row.Artifact != null);
-                    RecordedEvidence completed = Assert.Single(after.Rows, row => row.JobProgress != null
-                        && row.JobProgress.Standing == JobStanding.Completed);
-                    Assert.Equal(observed.First.OutputRelativePath, artifact.Artifact.RelativePath);
-                    Assert.Equal(observed.Expected.Length, artifact.Artifact.Content.Length);
-                    Assert.Equal(observed.Expected.Sha256, artifact.Artifact.Content.Sha256);
-                    Assert.Equal(artifact.Artifact.ArtifactId, completed.JobProgress.Output.ArtifactId);
-                    Assert.Equal(observed.First.AttemptId, completed.JobProgress.AttemptId);
-                }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                RecordedEvidenceRead after = ReadAcceptedEvidence(course, facts);
+                RecordedEvidence artifact = Assert.Single(after.Rows, row => row.Artifact != null);
+                RecordedEvidence completed = Assert.Single(after.Rows, row => row.JobProgress != null
+                    && row.JobProgress.Standing == JobStanding.Completed);
+                Assert.Equal(observed.First.OutputRelativePath, artifact.Artifact.RelativePath);
+                Assert.Equal(observed.Expected.Length, artifact.Artifact.Content.Length);
+                Assert.Equal(observed.Expected.Sha256, artifact.Artifact.Content.Sha256);
+                Assert.Equal(artifact.Artifact.ArtifactId, completed.JobProgress.Output.ArtifactId);
+                Assert.Equal(observed.First.AttemptId, completed.JobProgress.AttemptId);
+                retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.False(retired.NativeCustodyOwed);
                 Assert.Empty(recovery.ReadRetainedBindings());
@@ -522,25 +520,16 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(settled.Finalized.Terminal.FactId, handed.Terminal.FactId);
                 Assert.Equal(course.Activation().Host.Pid, handed.Host.Pid);
                 Assert.Equal(course.Activation().Host.StartTime, handed.Host.StartTime);
-                ReviewReadsOffer local = ReviewReadsBox.Create(course.Root, facts.Read,
-                    new ReviewReadLimits(2, 256, 64, 8 * 1024 * 1024, 16, 1024 * 1024), TimeProvider.System);
-                try
-                {
-                    ReviewAnswer review = local.Review.OpenReview(new OpenReviewRequest(course.Binding, course.Cut()),
-                        CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Found, review.Status);
-                    Assert.True(review.Final);
-                    Assert.DoesNotContain(PendingWorkReason.HandoffOwed, review.Readiness.Pending);
-                    Assert.Contains(PendingWorkReason.CleanupOwed, review.Readiness.Pending);
-                    FinalWaitAnswer waited = local.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(course.Binding),
-                        TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
-                    Assert.Equal(FinalWaitExit.Ready, waited.Exit);
-                }
-                finally
-                {
-                    foreach (IReviewRetirement retirement in local.Retirements)
-                        retirement.Retire(course.Cut(), CancellationToken.None);
-                }
+                ReviewReadsOffer local = course.Reviews(facts.Read);
+                ReviewAnswer review = local.Review.OpenReview(new OpenReviewRequest(course.Binding, course.Cut()),
+                    CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, review.Status);
+                Assert.True(review.Final);
+                Assert.DoesNotContain(PendingWorkReason.HandoffOwed, review.Readiness.Pending);
+                Assert.Contains(PendingWorkReason.CleanupOwed, review.Readiness.Pending);
+                FinalWaitAnswer waited = local.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(course.Binding),
+                    TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.Ready, waited.Exit);
 
                 RecordingClosure closedRecording = null;
                 RecordedCommand[] tail = PersistedCommands(course, facts);
@@ -586,6 +575,7 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆               through the held observations.
                 FileStream holder = new FileStream(locator, FileMode.Open, FileAccess.Read, FileShare.Read);
                 ReconcileAnswer retired = null;
+                Exception failure = null;
                 try
                 {
                     JobProgress completion = null;
@@ -672,15 +662,15 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(settled.Evidence.End, settled.Finalized.Evidence.End);
                     Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
                 }
-                finally
+                catch (Exception ex) { failure = ex; }
+                try { holder.Dispose(); }
+                catch (Exception cleanup)
                 {
-                    //◆ Duty:
-                    //◆   Actor:      The fixture
-                    //◆   Do:         Release the hold and attempt retirement on failure while preserving the original
-                    //◆               failure.
-                    holder.Dispose();
-                    retired = recovery.Retire(course.Cut(), CancellationToken.None);
+                    if (failure != null) throw new AggregateException(failure, cleanup);
+                    throw;
                 }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             });
@@ -699,35 +689,32 @@ namespace Mega.Tests.CooperationGuarantees
                 var encoder = new ControlledEncoder(new byte[] { 5, 5, 5, 5, 5, 5, 5, 5 });
                 IRecovery recovery = Spine(course, facts, encoder);
                 ReconcileAnswer retired = null;
-                try
+                ReconcileStatus reached = ReconcileStatus.Pending;
+                for (int pass = 0; pass < 7 && reached != ReconcileStatus.Settled; pass++)
                 {
-                    ReconcileStatus reached = ReconcileStatus.Pending;
-                    for (int pass = 0; pass < 7 && reached != ReconcileStatus.Settled; pass++)
-                    {
-                        ReconcileAnswer answer = recovery.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
-                        reached = answer.Status;
-                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
-                            "Shared frame " + frame.Identity + " on pass " + (pass + 1)
-                            + " answered " + reached + "/" + Pending(answer) + ": " + answer.Reason);
-                    }
-                    Assert.Equal(ReconcileStatus.Settled, reached);
-                    VideoJob job = Assert.Single(PersistedJobs(course, facts));
-                    Assert.Equal(2, job.WindowIds.Length);
-                    Assert.Contains(WindowId, job.WindowIds);
-                    Assert.Contains(OverlappedId, job.WindowIds);
-                    Assert.Single(encoder.Wrote);
-                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
-                    Assert.Equal(frame.Identity, absence.FrameId);
-                    Assert.Equal(job.JobId, absence.CompletedJobId);
-                    Assert.Equal(Disposition.Absent, absence.Absence);
-                    Assert.False(File.Exists(locator));
-                    SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
-                        CancellationToken.None);
-                    Assert.NotNull(settled.Finalized);
-                    Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                    ReconcileAnswer answer = recovery.ReconcileExecution(
+                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+                    reached = answer.Status;
+                    Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                        "Shared frame " + frame.Identity + " on pass " + (pass + 1)
+                        + " answered " + reached + "/" + Pending(answer) + ": " + answer.Reason);
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, reached);
+                VideoJob job = Assert.Single(PersistedJobs(course, facts));
+                Assert.Equal(2, job.WindowIds.Length);
+                Assert.Contains(WindowId, job.WindowIds);
+                Assert.Contains(OverlappedId, job.WindowIds);
+                Assert.Single(encoder.Wrote);
+                InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                Assert.Equal(frame.Identity, absence.FrameId);
+                Assert.Equal(job.JobId, absence.CompletedJobId);
+                Assert.Equal(Disposition.Absent, absence.Absence);
+                Assert.False(File.Exists(locator));
+                SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                    CancellationToken.None);
+                Assert.NotNull(settled.Finalized);
+                Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             });
@@ -748,58 +735,52 @@ namespace Mega.Tests.CooperationGuarantees
                 IRecovery first = Spine(course, facts, encoder);
                 ReconcileAnswer retired = null;
                 JobProgress completion = null;
-                try
+                for (int pass = 0; pass < 4 && completion == null; pass++)
                 {
-                    for (int pass = 0; pass < 4 && completion == null; pass++)
-                    {
-                        Reconciled(first, course, ReconcileStatus.Pending);
-                        JobProgress[] progress = PersistedProgress(course, facts);
-                        if (progress.Length != 0) completion = Assert.Single(progress);
-                    }
-                    Assert.NotNull(completion);
-                    Assert.Equal(JobStanding.Completed, completion.Standing);
-                    Assert.True(File.Exists(input));
-                    Assert.Empty(PersistedAbsences(course, facts));
-
-                    clock.Arm(input);
-                    //◆ Precondition: Apply the output verification's answer on the pass after the one that asked for
-                    //◆               it once it had given its course back.
                     Reconciled(first, course, ReconcileStatus.Pending);
-                    Reconciled(first, course, ReconcileStatus.Expired);
-                    Assert.True(clock.Lapsed);
-                    Assert.False(File.Exists(input));
-                    Assert.Empty(PersistedAbsences(course, facts));
-                    Assert.Null(facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
-                        CancellationToken.None).Finalized);
+                    JobProgress[] progress = PersistedProgress(course, facts);
+                    if (progress.Length != 0) completion = Assert.Single(progress);
                 }
-                finally { retired = first.Retire(course.Cut(), CancellationToken.None); }
+                Assert.NotNull(completion);
+                Assert.Equal(JobStanding.Completed, completion.Standing);
+                Assert.True(File.Exists(input));
+                Assert.Empty(PersistedAbsences(course, facts));
+
+                clock.Arm(input);
+                //◆ Precondition: Apply the output verification's answer on the pass after the one that asked for
+                //◆               it once it had given its course back.
+                Reconciled(first, course, ReconcileStatus.Pending);
+                Reconciled(first, course, ReconcileStatus.Expired);
+                Assert.True(clock.Lapsed);
+                Assert.False(File.Exists(input));
+                Assert.Empty(PersistedAbsences(course, facts));
+                Assert.Null(facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                    CancellationToken.None).Finalized);
+                retired = first.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(first.ReadRetainedBindings());
 
                 IRecovery later = Spine(course, facts, encoder);
-                try
+                ReconcileStatus reached = ReconcileStatus.Pending;
+                for (int pass = 0; pass < ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
                 {
-                    ReconcileStatus reached = ReconcileStatus.Pending;
-                    for (int pass = 0; pass < ReleasedPasses && reached != ReconcileStatus.Settled; pass++)
-                    {
-                        ReconcileAnswer answer = later.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
-                        reached = answer.Status;
-                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
-                            reached + "/" + Pending(answer) + ": " + answer.Reason);
-                    }
-                    Assert.Equal(ReconcileStatus.Settled, reached);
-                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
-                    Assert.Equal(Disposition.Absent, absence.Absence);
-                    Assert.Equal(frame.Identity, absence.FrameId);
-                    Assert.Equal(completion.JobId, absence.CompletedJobId);
-                    Assert.Single(encoder.Wrote);
-                    SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
-                        CancellationToken.None);
-                    Assert.NotNull(settled.Finalized);
-                    Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                    ReconcileAnswer answer = later.ReconcileExecution(
+                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+                    reached = answer.Status;
+                    Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                        reached + "/" + Pending(answer) + ": " + answer.Reason);
                 }
-                finally { retired = later.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(ReconcileStatus.Settled, reached);
+                InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                Assert.Equal(Disposition.Absent, absence.Absence);
+                Assert.Equal(frame.Identity, absence.FrameId);
+                Assert.Equal(completion.JobId, absence.CompletedJobId);
+                Assert.Single(encoder.Wrote);
+                SourceRead settled = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                    CancellationToken.None);
+                Assert.NotNull(settled.Finalized);
+                Assert.Equal(settled.Evidence.ChainDigest, settled.Finalized.Evidence.ChainDigest);
+                retired = later.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(later.ReadRetainedBindings());
             });
@@ -942,7 +923,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               appends leaves: its own artifact row committed by the real record, its authored completion
         //◆               never written, the published file standing and its inputs untouched. Returns that artifact.
         //◆   Excludes:   The successor's pass, which each case composes for itself against the unwrapped record, and
-        //◆               any physical death, which this seat cannot perform.
+        //◆               physical process death at the controlled completion-write boundary.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Learn the job from a real rebuild, then wrap that same offer's real course factory.
         //◇   Because:    The forwarding boundary is told which job to withhold rather than discovering it, and the
@@ -965,57 +946,54 @@ namespace Mega.Tests.CooperationGuarantees
             IRecovery losing = Spine(course, facts, producer, null, gate);
             ReconcileAnswer declined = null;
             ReconcileAnswer released = null;
-            try
+            if (observeCpuHold)
             {
-                if (observeCpuHold)
+                producer.Failure = new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
+                    VideoPendingReason.Cpu, null, null);
+                JobProgress[] holds = Array.Empty<JobProgress>();
+                ReconcileAnswer pendingAnswer = null;
+                for (int pass = 0; pass < HeldPasses && holds.Length == 0; pass++)
                 {
-                    producer.Failure = new VideoProcessingAnswer(VideoProcessingStatus.Pending, null,
-                        VideoPendingReason.Cpu, null, null);
-                    JobProgress[] holds = Array.Empty<JobProgress>();
-                    ReconcileAnswer pendingAnswer = null;
-                    for (int pass = 0; pass < HeldPasses && holds.Length == 0; pass++)
-                    {
-                        pendingAnswer = Reconciled(losing, course, ReconcileStatus.Pending);
-                        holds = PersistedProgress(course, facts);
-                    }
-                    Assert.True(holds.Length == 1, pendingAnswer?.Reason);
-                    JobProgress held = holds[0];
-                    Assert.Equal(job.JobId, held.JobId);
-                    Assert.Equal(JobStanding.Pending, held.Standing);
-                    Assert.Equal("Held for processor capacity", held.Reason);
-                    Assert.NotNull(held.Observed);
-                    Assert.Null(held.Output);
-                    for (int pass = 0; pass < 3; pass++)
-                        Reconciled(losing, course, ReconcileStatus.Pending);
-                    Assert.Single(PersistedProgress(course, facts));
-                    Assert.Empty(producer.Wrote);
-                    Assert.Empty(PersistedArtifacts(course, facts));
-                    ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
-                        new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Found, review.Status);
-                    PendingJob pending = Assert.Single(review.Readiness.PendingJobs);
-                    Assert.Equal(job.JobId, pending.JobId);
-                    Assert.Equal(JobStanding.Pending, pending.Standing);
-                    Assert.Equal("Held for processor capacity", pending.Reason);
-                    producer.Failure = null;
+                    pendingAnswer = Reconciled(losing, course, ReconcileStatus.Pending);
+                    holds = PersistedProgress(course, facts);
                 }
-                for (int pass = 0; pass < HeldPasses && gate.Withheld == 0; pass++)
-                    declined = losing.ReconcileExecution(
-                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
-                //◆ Invariant:    Exactly one completion was declined, it was this job's own Completed submission,
-                //◆               and the real record had already committed this job's artifact when it was declined.
-                Assert.True(gate.Withheld == 1, "Expected one withheld completion, observed " + gate.Withheld
-                    + ". " + declined?.Reason);
-                Assert.True(gate.ArtifactCommitted,
-                    "the real record must have committed this job's artifact before its completion was declined");
-                Assert.NotNull(gate.Declined);
-                Assert.Equal(job.JobId, gate.Declined.JobId);
-                Assert.Equal(JobStanding.Completed, gate.Declined.Standing);
-                Assert.NotNull(declined);
-                Assert.Equal(ReconcileStatus.Refused, declined.Status);
-                Assert.Single(producer.Wrote);
+                Assert.True(holds.Length == 1, pendingAnswer?.Reason);
+                JobProgress held = holds[0];
+                Assert.Equal(job.JobId, held.JobId);
+                Assert.Equal(JobStanding.Pending, held.Standing);
+                Assert.Equal("Held for processor capacity", held.Reason);
+                Assert.NotNull(held.Observed);
+                Assert.Null(held.Output);
+                for (int pass = 0; pass < 3; pass++)
+                    Reconciled(losing, course, ReconcileStatus.Pending);
+                Assert.Single(PersistedProgress(course, facts));
+                Assert.Empty(producer.Wrote);
+                Assert.Empty(PersistedArtifacts(course, facts));
+                ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
+                    new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, review.Status);
+                PendingJob pending = Assert.Single(review.Readiness.PendingJobs);
+                Assert.Equal(job.JobId, pending.JobId);
+                Assert.Equal(JobStanding.Pending, pending.Standing);
+                Assert.Equal("Held for processor capacity", pending.Reason);
+                producer.Failure = null;
             }
-            finally { released = losing.Retire(course.Cut(), CancellationToken.None); }
+            for (int pass = 0; pass < HeldPasses && gate.Withheld == 0; pass++)
+                declined = losing.ReconcileExecution(
+                    new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+            //◆ Invariant:    Exactly one completion was declined, it was this job's own Completed submission,
+            //◆               and the real record had already committed this job's artifact when it was declined.
+            Assert.True(gate.Withheld == 1, "Expected one withheld completion, observed " + gate.Withheld
+                + ". " + declined?.Reason);
+            Assert.True(gate.ArtifactCommitted,
+                "the real record must have committed this job's artifact before its completion was declined");
+            Assert.NotNull(gate.Declined);
+            Assert.Equal(job.JobId, gate.Declined.JobId);
+            Assert.Equal(JobStanding.Completed, gate.Declined.Standing);
+            Assert.NotNull(declined);
+            Assert.Equal(ReconcileStatus.Refused, declined.Status);
+            Assert.Single(producer.Wrote);
+            released = losing.Retire(course.Cut(), CancellationToken.None);
             Assert.Equal(ReconcileStatus.Settled, released.Status);
             Assert.Empty(losing.ReadRetainedBindings());
 
@@ -1043,7 +1021,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               state, re-authenticates that exact output once, completes the job on it without encoding
         //◆               or publishing again, keeps the artifact's own identity and observation, reclaims the input
         //◆               only after the completion stands, and appends nothing on a further pass.
-        //◆   Excludes:   Any physical process death, which stays owed and named in the freeze.
+        //◆   Excludes:   Physical process death at the controlled completion-write boundary.
         [Fact]
         public void Recovery_CompletesTheRealStandingArtifactOnce_WhenItsOwnCompletionNeverReachedTheRecord()
         {
@@ -1068,84 +1046,81 @@ namespace Mega.Tests.CooperationGuarantees
                 var verifier = new VerifiesPublishedBytes(course);
                 IRecovery fresh = Spine(course, facts, verifier);
                 ReconcileAnswer retired = null;
-                try
+                JobProgress completion = null;
+                int verifiedWhenCompleted = 0;
+                for (int pass = 0; pass < HeldPasses && completion == null; pass++)
                 {
-                    JobProgress completion = null;
-                    int verifiedWhenCompleted = 0;
-                    for (int pass = 0; pass < HeldPasses && completion == null; pass++)
-                    {
-                        Reconciled(fresh, course, ReconcileStatus.Pending);
-                        foreach (JobProgress row in PersistedProgress(course, facts))
-                            if (row.Standing == JobStanding.Completed) completion = row;
-                        if (completion != null) verifiedWhenCompleted = verifier.Verifications;
-                    }
-                    //◆ Invariant:    One re-authentication of that exact published path completed the job. Nothing
-                    //◆               was encoded, no scratch was written and no second payload was published.
-                    Assert.NotNull(completion);
-                    Assert.Equal(1, verifiedWhenCompleted);
-                    Assert.Equal(0, verifier.Encodes);
-                    Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
-                    Assert.Equal(job.JobId, completion.JobId);
-                    //◆ Invariant:    The recovered terminal names the attempt that established completion, claims no
-                    //◆               producer identity, and discloses the recovery in the reason an ordinary
-                    //◆               completion leaves unset.
-                    Assert.NotNull(completion.Reason);
-                    Assert.Null(completion.Worker);
-                    Assert.Null(completion.Encoder);
-                    //◆ Invariant:    The accepted artifact keeps its own key, path, bytes and original observation.
-                    QualifiedArtifact after = Assert.Single(PersistedArtifacts(course, facts));
-                    Assert.Equal(durable.ArtifactId, after.ArtifactId);
-                    Assert.Equal(durable.RelativePath, after.RelativePath);
-                    Assert.Equal(durable.Content.Sha256, after.Content.Sha256);
-                    Assert.Equal(durable.Observed.ReceiptTick, after.Observed.ReceiptTick);
-                    Assert.Equal(durable.Observed.UtcBefore, after.Observed.UtcBefore);
-                    Assert.NotNull(completion.Output);
-                    Assert.Equal(durable.ArtifactId, completion.Output.ArtifactId);
-                    //◆ Invariant:    The input was still protected when the completion was recorded.
-                    Assert.True(File.Exists(input),
-                        "the input must still stand on the pass that recorded the completion");
-                    Assert.Empty(PersistedAbsences(course, facts));
-
-                    ReconcileStatus reached = ReconcileStatus.Pending;
-                    for (int pass = 0; pass < HeldPasses && reached != ReconcileStatus.Settled; pass++)
-                    {
-                        ReconcileAnswer answer = fresh.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
-                        reached = answer.Status;
-                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
-                            reached + "/" + Pending(answer) + ": " + answer.Reason);
-                    }
-                    Assert.Equal(ReconcileStatus.Settled, reached);
-                    //◆ Invariant:    Normal reclamation followed the accepted completion, on this job's own input.
-                    InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
-                    Assert.Equal(HeldFrameId, absence.FrameId);
-                    Assert.Equal(job.JobId, absence.CompletedJobId);
-                    Assert.Equal(Disposition.Absent, absence.Absence);
-                    Assert.False(File.Exists(input));
-                    Assert.Equal(0, verifier.Encodes);
-
-                    //◆ Invariant:    A further pass appends nothing: the same accepted extent and chain stand.
-                    SourceRead sealedPair = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
-                        CancellationToken.None);
-                    Reconciled(fresh, course, ReconcileStatus.Settled);
-                    SourceRead again = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(sealedPair.Evidence.LastSequence, again.Evidence.LastSequence);
-                    Assert.Equal(sealedPair.Evidence.ChainDigest, again.Evidence.ChainDigest);
-                    Assert.Single(PersistedArtifacts(course, facts));
-                    JobProgress[] progress = PersistedProgress(course, facts);
-                    Assert.Equal(observeCpuHold ? 2 : 1, progress.Length);
-                    Assert.Equal(JobStanding.Completed, progress[progress.Length - 1].Standing);
-                    if (observeCpuHold)
-                    {
-                        Assert.Equal(JobStanding.Pending, progress[0].Standing);
-                        ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
-                            new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
-                        Assert.Equal(ReviewStatus.Found, review.Status);
-                        Assert.Empty(review.Readiness.PendingJobs);
-                    }
+                    Reconciled(fresh, course, ReconcileStatus.Pending);
+                    foreach (JobProgress row in PersistedProgress(course, facts))
+                        if (row.Standing == JobStanding.Completed) completion = row;
+                    if (completion != null) verifiedWhenCompleted = verifier.Verifications;
                 }
-                finally { retired = fresh.Retire(course.Cut(), CancellationToken.None); }
+                //◆ Invariant:    One re-authentication of that exact published path completed the job. Nothing
+                //◆               was encoded, no scratch was written and no second payload was published.
+                Assert.NotNull(completion);
+                Assert.Equal(1, verifiedWhenCompleted);
+                Assert.Equal(0, verifier.Encodes);
+                Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
+                Assert.Equal(job.JobId, completion.JobId);
+                //◆ Invariant:    The recovered terminal names the attempt that established completion, claims no
+                //◆               producer identity, and discloses the recovery in the reason an ordinary
+                //◆               completion leaves unset.
+                Assert.NotNull(completion.Reason);
+                Assert.Null(completion.Worker);
+                Assert.Null(completion.Encoder);
+                //◆ Invariant:    The accepted artifact keeps its own key, path, bytes and original observation.
+                QualifiedArtifact after = Assert.Single(PersistedArtifacts(course, facts));
+                Assert.Equal(durable.ArtifactId, after.ArtifactId);
+                Assert.Equal(durable.RelativePath, after.RelativePath);
+                Assert.Equal(durable.Content.Sha256, after.Content.Sha256);
+                Assert.Equal(durable.Observed.ReceiptTick, after.Observed.ReceiptTick);
+                Assert.Equal(durable.Observed.UtcBefore, after.Observed.UtcBefore);
+                Assert.NotNull(completion.Output);
+                Assert.Equal(durable.ArtifactId, completion.Output.ArtifactId);
+                //◆ Invariant:    The input was still protected when the completion was recorded.
+                Assert.True(File.Exists(input),
+                    "the input must still stand on the pass that recorded the completion");
+                Assert.Empty(PersistedAbsences(course, facts));
+
+                ReconcileStatus reached = ReconcileStatus.Pending;
+                for (int pass = 0; pass < HeldPasses && reached != ReconcileStatus.Settled; pass++)
+                {
+                    ReconcileAnswer answer = fresh.ReconcileExecution(
+                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+                    reached = answer.Status;
+                    Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                        reached + "/" + Pending(answer) + ": " + answer.Reason);
+                }
+                Assert.Equal(ReconcileStatus.Settled, reached);
+                //◆ Invariant:    Normal reclamation followed the accepted completion, on this job's own input.
+                InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
+                Assert.Equal(HeldFrameId, absence.FrameId);
+                Assert.Equal(job.JobId, absence.CompletedJobId);
+                Assert.Equal(Disposition.Absent, absence.Absence);
+                Assert.False(File.Exists(input));
+                Assert.Equal(0, verifier.Encodes);
+
+                //◆ Invariant:    A further pass appends nothing: the same accepted extent and chain stand.
+                SourceRead sealedPair = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                    CancellationToken.None);
+                Reconciled(fresh, course, ReconcileStatus.Settled);
+                SourceRead again = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(sealedPair.Evidence.LastSequence, again.Evidence.LastSequence);
+                Assert.Equal(sealedPair.Evidence.ChainDigest, again.Evidence.ChainDigest);
+                Assert.Single(PersistedArtifacts(course, facts));
+                JobProgress[] progress = PersistedProgress(course, facts);
+                Assert.Equal(observeCpuHold ? 2 : 1, progress.Length);
+                Assert.Equal(JobStanding.Completed, progress[progress.Length - 1].Standing);
+                if (observeCpuHold)
+                {
+                    Assert.Equal(JobStanding.Pending, progress[0].Standing);
+                    ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
+                        new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, review.Status);
+                    Assert.Empty(review.Readiness.PendingJobs);
+                }
+                retired = fresh.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(fresh.ReadRetainedBindings());
             });
@@ -1174,21 +1149,18 @@ namespace Mega.Tests.CooperationGuarantees
                 var verifier = new VerifiesPublishedBytes(course);
                 IRecovery fresh = Spine(course, facts, verifier);
                 ReconcileAnswer retired = null;
-                try
-                {
-                    Reconciled(fresh, course, ReconcileStatus.Pending);
+                Reconciled(fresh, course, ReconcileStatus.Pending);
 
-                    Assert.Equal(1, verifier.Verifications);
-                    Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
-                    Assert.Equal(0, verifier.Encodes);
-                    Assert.Empty(PersistedProgress(course, facts));
-                    QualifiedArtifact kept = Assert.Single(PersistedArtifacts(course, facts));
-                    Assert.Equal(durable.ArtifactId, kept.ArtifactId);
-                    Assert.Equal(durable.Content.Sha256, kept.Content.Sha256);
-                    Assert.True(File.Exists(input), "the input must be retained while no completion stands");
-                    Assert.Empty(PersistedAbsences(course, facts));
-                }
-                finally { retired = fresh.Retire(course.Cut(), CancellationToken.None); }
+                Assert.Equal(1, verifier.Verifications);
+                Assert.Equal(durable.RelativePath, verifier.VerifiedPath);
+                Assert.Equal(0, verifier.Encodes);
+                Assert.Empty(PersistedProgress(course, facts));
+                QualifiedArtifact kept = Assert.Single(PersistedArtifacts(course, facts));
+                Assert.Equal(durable.ArtifactId, kept.ArtifactId);
+                Assert.Equal(durable.Content.Sha256, kept.Content.Sha256);
+                Assert.True(File.Exists(input), "the input must be retained while no completion stands");
+                Assert.Empty(PersistedAbsences(course, facts));
+                retired = fresh.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(fresh.ReadRetainedBindings());
             });
@@ -1198,8 +1170,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Covers:     The named compatibility limit at the real record. An older accepted nonterminal progress
         //◆               row that names no output keeps the ordinary encode arm, so reading artifacts for a job is
         //◆               confined to a prefix carrying no progress at all. The older row survives verbatim.
-        //◆   Excludes:   The artifact-only prefix itself, which this file cannot construct through public surfaces;
-        //◆               the attempt-03 freeze records that limit and its alternatives.
+        //◆   Excludes:   The artifact-only prefix, covered separately by Recovery_CompletesTheRealStandingArtifactOnce.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Append the older row through a second real producer course after the rebuild.
         //◇   Because:    A nonterminal progress row needs its own Job row, and Recovery is what derives Job rows, so
@@ -1238,40 +1209,34 @@ namespace Mega.Tests.CooperationGuarantees
 
                 var encoder = new ControlledEncoder(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 });
                 IRecovery later = Spine(course, facts, encoder);
-                try
+                JobProgress completion = null;
+                for (int pass = 0; pass < HeldPasses && completion == null; pass++)
                 {
-                    JobProgress completion = null;
-                    for (int pass = 0; pass < HeldPasses && completion == null; pass++)
-                    {
-                        Reconciled(later, course, ReconcileStatus.Pending);
-                        foreach (JobProgress row in PersistedProgress(course, facts))
-                            if (row.Standing == JobStanding.Completed) completion = row;
-                    }
-                    //◆ Invariant:    The ordinary encode arm actually ran: the controlled encoder wrote one output,
-                    //◆               no existing output was verified, and the job reached its terminal on what it
-                    //◆               encoded rather than on anything already standing.
-                    Assert.NotNull(completion);
-                    Assert.Single(encoder.Wrote);
-                    Assert.Equal(0, encoder.Verifications);
-                    QualifiedArtifact produced = Assert.Single(PersistedArtifacts(course, facts));
-                    Assert.Equal(job.JobId, produced.JobId);
-                    Assert.NotNull(completion.Output);
-                    Assert.Equal(produced.ArtifactId, completion.Output.ArtifactId);
-                    Assert.NotEqual(stale.AttemptId, completion.AttemptId);
-                    Assert.True(File.Exists(Published(course, produced.RelativePath)),
-                        "the encoded output must stand at its own published relative path");
-                    //◆ Invariant:    The older accepted row is preserved, not rewritten or replaced.
-                    JobProgress[] rows = PersistedProgress(course, facts);
-                    Assert.Equal(2, rows.Length);
-                    Assert.Contains(rows, row => row.Standing == JobStanding.Processing
-                        && row.Output == null
-                        && string.Equals(row.AttemptId, stale.AttemptId, StringComparison.Ordinal));
+                    Reconciled(later, course, ReconcileStatus.Pending);
+                    foreach (JobProgress row in PersistedProgress(course, facts))
+                        if (row.Standing == JobStanding.Completed) completion = row;
                 }
-                finally
-                {
-                    Assert.Equal(ReconcileStatus.Settled,
-                        later.Retire(course.Cut(), CancellationToken.None).Status);
-                }
+                //◆ Invariant:    The ordinary encode arm actually ran: the controlled encoder wrote one output,
+                //◆               no existing output was verified, and the job reached its terminal on what it
+                //◆               encoded rather than on anything already standing.
+                Assert.NotNull(completion);
+                Assert.Single(encoder.Wrote);
+                Assert.Equal(0, encoder.Verifications);
+                QualifiedArtifact produced = Assert.Single(PersistedArtifacts(course, facts));
+                Assert.Equal(job.JobId, produced.JobId);
+                Assert.NotNull(completion.Output);
+                Assert.Equal(produced.ArtifactId, completion.Output.ArtifactId);
+                Assert.NotEqual(stale.AttemptId, completion.AttemptId);
+                Assert.True(File.Exists(Published(course, produced.RelativePath)),
+                    "the encoded output must stand at its own published relative path");
+                //◆ Invariant:    The older accepted row is preserved, not rewritten or replaced.
+                JobProgress[] rows = PersistedProgress(course, facts);
+                Assert.Equal(2, rows.Length);
+                Assert.Contains(rows, row => row.Standing == JobStanding.Processing
+                    && row.Output == null
+                    && string.Equals(row.AttemptId, stale.AttemptId, StringComparison.Ordinal));
+                Assert.Equal(ReconcileStatus.Settled,
+                    later.Retire(course.Cut(), CancellationToken.None).Status);
             });
         }
 
@@ -1289,27 +1254,21 @@ namespace Mega.Tests.CooperationGuarantees
                 };
 
                 IRecovery recovery = Spine(course, facts, encoder);
-                try
-                {
-                    Reconciled(recovery, course, ReconcileStatus.Pending);
-                    JobProgress[] beforeVideo = PersistedProgress(course, facts);
-                    Assert.Empty(beforeVideo);
-                    //◆ Precondition: Apply the encode answer on the pass after the one that asked for it once it had
-                    //◆               given its course back.
-                    Reconciled(recovery, course, ReconcileStatus.Pending);
-                    ReconcileAnswer result = Reconciled(recovery, course, ReconcileStatus.Pending);
-                    JobProgress[] rows = PersistedProgress(course, facts);
-                    Assert.True(rows.Length == 1, "expected durable job progress: " + result.Reason + ", " + Pending(result));
-                    JobProgress progress = rows[0];
-                    Assert.Equal(JobStanding.Irrecoverable, progress.Standing);
-                    Assert.Empty(PersistedArtifacts(course, facts));
+                Reconciled(recovery, course, ReconcileStatus.Pending);
+                JobProgress[] beforeVideo = PersistedProgress(course, facts);
+                Assert.Empty(beforeVideo);
+                //◆ Precondition: Apply the encode answer on the pass after the one that asked for it once it had
+                //◆               given its course back.
+                Reconciled(recovery, course, ReconcileStatus.Pending);
+                ReconcileAnswer result = Reconciled(recovery, course, ReconcileStatus.Pending);
+                JobProgress[] rows = PersistedProgress(course, facts);
+                Assert.True(rows.Length == 1, "expected durable job progress: " + result.Reason + ", " + Pending(result));
+                JobProgress progress = rows[0];
+                Assert.Equal(JobStanding.Irrecoverable, progress.Standing);
+                Assert.Empty(PersistedArtifacts(course, facts));
 
-                    Reconciled(recovery, course, ReconcileStatus.Settled);
-                }
-                finally
-                {
-                    Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
-                }
+                Reconciled(recovery, course, ReconcileStatus.Settled);
+                Assert.Equal(ReconcileStatus.Settled, recovery.Retire(course.Cut(), CancellationToken.None).Status);
 
                 ReviewAnswer review = course.Reviews(facts.Read).Review.OpenReview(
                     new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
@@ -1353,7 +1312,7 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewReadsBox.CreateCompleteness(), new ControlledProcessRead(),
                 host ?? new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
-            return worker.Recovery;
+            return course.OwnRecovery(worker.Recovery);
         }
 
         //◆ Scope:        The rebuild-only composition uses real frame cleanup and an unestablished encoder and
@@ -1368,7 +1327,7 @@ namespace Mega.Tests.CooperationGuarantees
                 new ControlledQualificationRetirement(), ReviewReadsBox.CreateCompleteness(),
                 new ControlledProcessRead(), new ControlledHostClock(course.Activation().Host));
             Assert.NotNull(worker.Recovery);
-            return worker.Recovery;
+            return course.OwnRecovery(worker.Recovery);
         }
 
         private static void Owed(IRecovery recovery, ReadSelectionRecordCourse course, ExecutionFactsOffer facts)
@@ -1466,6 +1425,7 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
             var found = new VideoJob[sources.Evidence.LastSequence + 1];
             int held = 0;
+            Exception failure = null;
             try
             {
                 while (true)
@@ -1483,13 +1443,8 @@ namespace Mega.Tests.CooperationGuarantees
                     if (page.Status != RecordReadStatus.Read) break;
                 }
             }
-            finally
-            {
-                ReaderCloseAnswer released = reader.Close(course.Cut(), CancellationToken.None);
-                Assert.True(released.Status == ReaderCloseStatus.Retired,
-                    "this case's own evidence reader was not released: " + released.Status + "/"
-                        + released.Fault);
-            }
+            catch (Exception ex) { failure = ex; }
+            CloseOwnReader(failure, () => reader.Close(course.Cut(), CancellationToken.None), "evidence");
             var exact = new VideoJob[held];
             for (int at = 0; at < held; at++) exact[at] = found[at];
             return exact;
@@ -1526,6 +1481,7 @@ namespace Mega.Tests.CooperationGuarantees
             RecordReadStatus opened = facts.Read.OpenCommands(course.Root, sources.Commands,
                 out ICommandFactReader reader, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's commands reader answered " + opened);
+            Exception failure = null;
             try
             {
                 while (true)
@@ -1538,13 +1494,8 @@ namespace Mega.Tests.CooperationGuarantees
                     if (page.Status != RecordReadStatus.Read) break;
                 }
             }
-            finally
-            {
-                ReaderCloseAnswer released = reader.Close(course.Cut(), CancellationToken.None);
-                Assert.True(released.Status == ReaderCloseStatus.Retired,
-                    "this case's own commands reader was not released: " + released.Status + "/"
-                        + released.Fault);
-            }
+            catch (Exception ex) { failure = ex; }
+            CloseOwnReader(failure, () => reader.Close(course.Cut(), CancellationToken.None), "commands");
             return rows.ToArray();
         }
 
@@ -1560,6 +1511,7 @@ namespace Mega.Tests.CooperationGuarantees
             RecordReadStatus opened = facts.Read.OpenEvidence(course.Root, sources.Evidence,
                 out IEvidenceFactReader reader, out _, out _, course.Cut(), CancellationToken.None);
             Assert.True(opened == RecordReadStatus.Read, "the record's evidence reader answered " + opened);
+            Exception failure = null;
             try
             {
                 while (true)
@@ -1572,14 +1524,28 @@ namespace Mega.Tests.CooperationGuarantees
                     if (page.Status != RecordReadStatus.Read) break;
                 }
             }
-            finally
+            catch (Exception ex) { failure = ex; }
+            CloseOwnReader(failure, () => reader.Close(course.Cut(), CancellationToken.None), "evidence");
+            return rows;
+        }
+
+        //◆ Scope: Preserves a failed Record read while checking that this case's reader actually retires.
+        private static void CloseOwnReader(Exception failure, Func<ReaderCloseAnswer> close, string stream)
+        {
+            try
             {
-                ReaderCloseAnswer released = reader.Close(course.Cut(), CancellationToken.None);
+                ReaderCloseAnswer released = close();
+                Assert.NotNull(released);
                 Assert.True(released.Status == ReaderCloseStatus.Retired,
-                    "this case's own evidence reader was not released: " + released.Status + "/"
+                    "this case's own " + stream + " reader was not released: " + released.Status + "/"
                         + released.Fault);
             }
-            return rows;
+            catch (Exception cleanup)
+            {
+                if (failure != null) throw new AggregateException(failure, cleanup);
+                throw;
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private static void Committed(string step, FactWriteAnswer answer)

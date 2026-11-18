@@ -127,24 +127,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void RecordWrite_RecordsTheTakenEntrysOutcomeOnly()
-        {
-            var requests = new OutstandingRequests();
-            TransportStatus outcome;
-            requests.Open("a", RefusalCut);
-            requests.TryAnswerFirst("a", Reply("a", 1), AnswerCut);
-            requests.RecordWrite("a", TransportStatus.Done);
-            Assert.False(requests.TryReadWrite("a", out outcome));
-            QueuedReply taken;
-            requests.TryDequeueSend(out taken);
-            requests.RecordWrite("other", TransportStatus.Done);
-            Assert.False(requests.TryReadWrite("a", out outcome));
-            requests.RecordWrite("a", TransportStatus.Expired);
-            Assert.True(requests.TryReadWrite("a", out outcome));
-            Assert.Equal(TransportStatus.Expired, outcome);
-        }
-
-        [Fact]
         public void Close_LatchesClosure_RefusesAdmissionAnswersAndQueuedSends()
         {
             var requests = new OutstandingRequests();

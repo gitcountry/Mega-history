@@ -3,10 +3,6 @@ using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
-//◇ CiteReliedOnFact:
-//◇   Source:     FitNesse pages that load the stock fixture.
-//◇   Fact:       They bind the Mega.Automation.RunnerIntegration assembly and Mega.Automation.RunnerIntegration.Mega
-//◇               type.
 namespace Mega.Automation.RunnerIntegration
 {
     public sealed class RunnerOptions
@@ -57,10 +53,6 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Invariant:    Each fixture object has its own script execution and shares the supplied runner scope.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Supply the script execution through a static composition factory.
-        //◇   Because:    Entry R4 admits the result as an offer from Entry's own composition under CHECKS, Supplied
-        //◇               capabilities.
         internal static IScriptExecution CreateFixture(RunnerComposition runner)
         {
             return FitSharpToRuntimeBox.CreateFixture(runner.Fixture, runner.Processes, runner.Read, runner.Runner);

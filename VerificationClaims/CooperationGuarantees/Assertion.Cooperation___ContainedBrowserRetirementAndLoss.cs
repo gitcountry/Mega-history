@@ -117,17 +117,16 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Kill the exact B1 root via Intervene before retirement.
+        //◇   Choice:     Terminate the fixture's exact pinned root before retirement.
         //◇   Because:    This witnesses control loss independently of shutdown.
         [Fact]
-        public void ContainedBrowser_ReportsControlLossAndMemberExitAsDistinctKinds_WhenB1KillsTheRootBeforeRetirement()
+        public void ContainedBrowser_ReportsControlLossAndMemberExitAsDistinctKinds_WhenItsPinnedRootDiesBeforeRetirement()
         {
             new ContainedBrowserParticipants().Run(participants =>
             {
                 ProcessRef root;
                 SessionAnswer established = Established(participants, out root);
-                InterveneResult killed = participants.Owned.Control.Intervene(new InterveneRequest(root, InterventionKind.Kill, participants.Cut(Budget)), CancellationToken.None);
-                Assert.Equal(InterventionStatus.Observed, killed.Status);
+                Assert.Equal(9U, participants.TerminateHeldRoot(root));
                 DateTime deadline = DateTime.UtcNow + ContainedBrowserParticipants.Watchdog;
                 BrowserBoundaryReading boundary = Boundary(participants);
                 while (!boundary.Losses.Any(loss => loss.Kind == BrowserLossKind.ControlDisconnected) || !boundary.Losses.Any(loss => loss.Kind == BrowserLossKind.MemberExited))

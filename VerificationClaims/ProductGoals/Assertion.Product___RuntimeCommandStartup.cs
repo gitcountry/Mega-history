@@ -16,6 +16,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -88,7 +89,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Because:    An old reader or override would take the wrong image/path or refuse. Exact worker launch
         //◇               arguments remain the separate recovery cohort's proof.
         [Fact]
-        public void RuntimeCommand_KicksRecoveryIgnoringEveryRetiredInput_NamingTheImageItAlreadyRuns()
+        public void RuntimeCommand_KicksRecoveryIgnoringFormerImagePolicyAndLimitInputs_NamingTheImageItAlreadyRuns()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -141,18 +142,36 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        //◆ Scope:        The actual composed ReviewRoot/ReviewOutput path on an empty physical root, with a typed page
-        //◆               and plain items count.
         [Fact]
-        public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
+        public void OfflineReview_AcceptsTheMinimumSignedRepresentedTick_AndRefusesTheValueBelowIt()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
-                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.Equal(0, run.Launch.ExitCode);
-                Assert.Contains("items: 0", run.Output);
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                CommandRun minimum = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    "absent-execution", "--activation", "a1", "--represented-from",
+                    "domain:-9223372036854775808", "--format", "json");
+                Assert.True(minimum.Launch.NormalCompletion && minimum.Launch.SingleProcess, minimum.Describe());
+                Assert.Equal(2, minimum.Launch.ExitCode);
+                Assert.Equal("", minimum.Error);
+                using (JsonDocument document = JsonDocument.Parse(minimum.Output))
+                {
+                    JsonElement coordinate = document.RootElement.GetProperty("request").GetProperty("filter")
+                        .GetProperty("representedFrom");
+                    Assert.Equal("domain", coordinate.GetProperty("clockDomain").GetString());
+                    Assert.True(coordinate.GetProperty("sourceKnown").GetBoolean());
+                    Assert.Equal("-9223372036854775808", coordinate.GetProperty("sourceTick").GetString());
+                    Assert.Equal("Absent", document.RootElement.GetProperty("answer").GetProperty("status")
+                        .GetString());
+                }
+
+                CommandRun below = command.Run(environment, 30000, "--mega-review", "rows", "--execution",
+                    "absent-execution", "--activation", "a1", "--represented-from",
+                    "domain:-9223372036854775809", "--format", "json");
+                Assert.True(below.Launch.NormalCompletion && below.Launch.SingleProcess, below.Describe());
+                Assert.Equal(2, below.Launch.ExitCode);
+                Assert.Equal("", below.Output);
+                Assert.StartsWith("invalid invocation:", below.Error);
             });
         }
 
@@ -921,7 +940,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void FinalWait_RunsToItsReport_WhenTheReviewOnlyBudgetIsMissingMalformedOrOverflowing()
+        public void FinalWait_RunsToItsReport_WhenTheFormerReadBudgetInputIsMissingMalformedOrOverflowing()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -942,7 +961,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void Review_ReadsWithAnOverflowingWorkerOnlyDispatchLimit()
+        public void Review_ReadsWhileIgnoringAnOverflowingFormerDispatchLimitInput()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -1032,8 +1051,8 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-1", "", "rs-invocation-1",
-                    "rs-runner-1", "rs-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-1", "rs-invocation-1",
+                    "rs-runner-1", "rs-script-1"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -1043,8 +1062,8 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-2", "", "rs-invocation-2",
-                    "rs-runner-2", "rs-script-2", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-2", "rs-invocation-2",
+                    "rs-runner-2", "rs-script-2"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -1143,24 +1162,14 @@ namespace Mega.Tests.ProductGoals
         private const int StimulusTimeoutMs = 10000;
         private static void CreateJunction(string link, string target)
         {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /c mklink /J \"" + link + "\" \"" + target + "\"")
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            using (Process child = Process.Start(start))
-            {
-                if (child == null) throw new InvalidOperationException("junction stimulus did not start");
-                if (!child.WaitForExit(StimulusTimeoutMs))
-                {
-                    //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Join the helper after requesting termination on timeout.
-                    //◇   Because:    A kill request or Dispose alone cannot confirm exit, and the original timeout
-                    //◇               remains the primary failure.
-                    child.Kill();
-                    child.WaitForExit(StimulusTimeoutMs);
-                    throw new TimeoutException("junction stimulus timed out");
-                }
-                if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");
-            }
+            string root = Path.GetDirectoryName(link);
+            string token = Guid.NewGuid().ToString("N");
+            JobLaunchResult child = JobLaunch.Run(JobLaunch.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+                + " /d /c mklink /J \"" + link + "\" \"" + target + "\"", root,
+                Path.Combine(root, "junction-" + token + ".out"),
+                Path.Combine(root, "junction-" + token + ".err"), StimulusTimeoutMs, IntPtr.Zero);
+            if (!child.NormalCompletion || child.ExitCode != 0)
+                throw new InvalidOperationException("junction stimulus failed: " + child.Describe());
             if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)
                 throw new InvalidOperationException("junction stimulus was not established");
         }

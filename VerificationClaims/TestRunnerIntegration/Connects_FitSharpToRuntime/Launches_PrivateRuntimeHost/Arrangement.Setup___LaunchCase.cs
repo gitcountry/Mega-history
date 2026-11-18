@@ -27,10 +27,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
         internal MonotonicCut EndedCut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero); }
-        internal RuntimeLaunchAnswer Start() { return Subject.Start("reused-script-label", Bootstrap, Cut(), CancellationToken.None); }
+        internal RuntimeLaunchAnswer Start() { return Subject.Start(Bootstrap, Cut(), CancellationToken.None); }
         internal StartCall BeginStart(MonotonicCut cut, CancellationToken cancellation)
         {
-            var call = new StartCall(() => Subject.Start("reused-script-label", Bootstrap, cut, cancellation));
+            var call = new StartCall(() => Subject.Start(Bootstrap, cut, cancellation));
             _callers.Add(call);
             call.Begin();
             return call;

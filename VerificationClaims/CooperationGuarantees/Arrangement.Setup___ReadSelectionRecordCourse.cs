@@ -1,4 +1,4 @@
-//◆ Scope: Owns isolated Record courses, public Review retirements and fixture data.
+//◆ Scope: Owns isolated Record courses, Capture, Recovery, public Review retirements and fixture data.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,6 +12,8 @@ using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 
@@ -25,6 +27,8 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Budget = TimeSpan.FromMinutes(2);
         private readonly List<IRecordControl> courses = new List<IRecordControl>();
         private readonly List<IReviewRetirement> retirements = new List<IReviewRetirement>();
+        private readonly List<OwnedCapture> captures = new List<OwnedCapture>();
+        private readonly List<IRecovery> recoveries = new List<IRecovery>();
         private readonly string owned;
         private readonly string caseName;
         private readonly TimeProvider clock;
@@ -84,6 +88,49 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Actor:      The fixture
         //◆   Do:         Keep record bytes for the caller’s inspection when requested.
         internal void RetainOwnedInputs() { this.retainOwnedInputs = true; }
+
+        //◆ Precondition: Register before starting Capture, with the same terminal and cutoff used by the case.
+        internal void OwnCapture(ICaptureControl capture, TerminalSnapshot terminal, ObservationTime cutoff)
+        {
+            if (capture == null) throw new ArgumentNullException(nameof(capture));
+            this.captures.Add(new OwnedCapture(capture, terminal, cutoff));
+        }
+
+        //◆ Precondition: Complete one pending registration only after the real ending is accepted. Preserve its exact
+        //◆               terminal and cutoff on every retirement retry; never replace an already established ending.
+        internal void CompleteCaptureOwnership(ICaptureControl capture, TerminalSnapshot terminal,
+            ObservationTime cutoff)
+        {
+            if (terminal == null) throw new ArgumentNullException(nameof(terminal));
+            if (cutoff == null) throw new ArgumentNullException(nameof(cutoff));
+            foreach (OwnedCapture owned in this.captures)
+            {
+                if (!ReferenceEquals(owned.Control, capture)) continue;
+                if (owned.Terminal != null)
+                    throw new InvalidOperationException("this capture already has its accepted ending");
+                owned.Terminal = terminal;
+                owned.Cutoff = cutoff;
+                return;
+            }
+            throw new InvalidOperationException("this capture was not registered before starting");
+        }
+
+        internal IRecovery OwnRecovery(IRecovery recovery)
+        {
+            if (recovery == null) throw new ArgumentNullException(nameof(recovery));
+            this.recoveries.Add(recovery);
+            return recovery;
+        }
+
+        private sealed class OwnedCapture
+        {
+            internal readonly ICaptureControl Control;
+            internal TerminalSnapshot Terminal;
+            internal ObservationTime Cutoff;
+
+            internal OwnedCapture(ICaptureControl control, TerminalSnapshot terminal, ObservationTime cutoff)
+            { Control = control; Terminal = terminal; Cutoff = cutoff; }
+        }
 
         //◆ Invariant:    Public Record construction does not acquire the course.
         internal ExecutionFactsOffer Records()
@@ -407,7 +454,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         //◆ Duty:
         //◆   Actor:      The fixture
-        //◆   Do:         Join Review owners before closing Record courses. Remove roots only after owner confirmation.
+        //◆   Do:         Retire fact producers before Review and Record. Keep Record open while a producer's custody
+        //◆               is unconfirmed. Remove roots only after every owner confirms its end.
         private void Cleanup()
         {
             //◆ Invariant:    Confirmed cleanup runs once even if a using block disposes the fixture again.
@@ -415,6 +463,54 @@ namespace Mega.Tests.CooperationGuarantees
             MonotonicCut cut = Cut();
             List<string> failures = new List<string>();
             List<Exception> thrown = new List<Exception>();
+            List<OwnedCapture> owedCaptures = new List<OwnedCapture>();
+            foreach (OwnedCapture capture in this.captures)
+            {
+                try { capture.Control.StopCaptureSources(capture.Cutoff); }
+                catch (Exception failure)
+                { failures.Add("capture stop threw: " + failure.Message); thrown.Add(failure); }
+                try
+                {
+                    CaptureAnswer answer = capture.Control.RetireCapture(capture.Terminal, capture.Cutoff, cut,
+                        CancellationToken.None);
+                    if (answer == null || answer.Standing != CaptureStanding.Retired)
+                    {
+                        owedCaptures.Add(capture);
+                        failures.Add("capture retirement answered " + (answer == null ? "no answer"
+                            : answer.Standing + "/" + answer.Fault + ": " + answer.Reason));
+                    }
+                }
+                catch (Exception failure)
+                {
+                    owedCaptures.Add(capture);
+                    failures.Add("capture retirement threw: " + failure.Message);
+                    thrown.Add(failure);
+                }
+            }
+            this.captures.Clear();
+            this.captures.AddRange(owedCaptures);
+            List<IRecovery> owedRecoveries = new List<IRecovery>();
+            foreach (IRecovery recovery in this.recoveries)
+            {
+                try
+                {
+                    ReconcileAnswer answer = recovery.Retire(cut, CancellationToken.None);
+                    if (answer == null || answer.Status != ReconcileStatus.Settled || answer.NativeCustodyOwed)
+                    {
+                        owedRecoveries.Add(recovery);
+                        failures.Add("recovery retirement answered " + (answer == null ? "no answer"
+                            : answer.Status + ", native custody owed=" + answer.NativeCustodyOwed));
+                    }
+                }
+                catch (Exception failure)
+                {
+                    owedRecoveries.Add(recovery);
+                    failures.Add("recovery retirement threw: " + failure.Message);
+                    thrown.Add(failure);
+                }
+            }
+            this.recoveries.Clear();
+            this.recoveries.AddRange(owedRecoveries);
             //◆ Invariant:    One throwing or unconfirmed owner cannot prevent the fixture from attempting the others.
             List<IReviewRetirement> owedRetirements = new List<IReviewRetirement>();
             foreach (IReviewRetirement retirement in this.retirements)
@@ -440,6 +536,11 @@ namespace Mega.Tests.CooperationGuarantees
             List<IRecordControl> owedCourses = new List<IRecordControl>();
             foreach (IRecordControl course in this.courses)
             {
+                if (this.captures.Count != 0 || this.recoveries.Count != 0)
+                {
+                    owedCourses.Add(course);
+                    continue;
+                }
                 try
                 {
                     RecordCloseAnswer answer = course.Close(cut, CancellationToken.None);

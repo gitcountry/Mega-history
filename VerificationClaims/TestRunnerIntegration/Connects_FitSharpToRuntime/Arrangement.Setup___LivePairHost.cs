@@ -162,50 +162,51 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ BoundInference:
         //◆   From:       Commands returned by the public typed reader.
-        //◆   Warrants:   The returned facts were read from this execution's stored Commands prefix.
-        //◆   LeavesOpen: Writer acknowledgement and whether any read succeeded. Without requireComplete, a failed
-        //◆               source read, open or page can return the facts read so far, possibly none.
-        //◆               Only reaching End establishes completeness.
-        internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId, bool requireComplete = false)
+        //◆   Warrants:   A complete read through End of this execution's authenticated Commands prefix.
+        //◆   LeavesOpen: Writer acknowledgement and effects outside the recorded course.
+        internal ImmutableArray<RecordedCommand> ReadCommandFacts(string invocationId)
         {
             MonotonicCut cut = Cut();
             ExecutionBinding binding = Binding(invocationId);
             SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Commands == null)
-                return EmptyCommandFacts(requireComplete);
+                throw new InvalidDataException("Commands source was unavailable.");
             ICommandFactReader reader;
-            if (_facts.Read.OpenCommands(Root, sources.Commands, out reader, cut, CancellationToken.None)
-                != RecordReadStatus.Read || reader == null) return EmptyCommandFacts(requireComplete);
-            _readers.Add(reader);
-            var facts = new List<RecordedCommand>();
-            bool complete = false;
-            for (int page = 0; page < 64; page++)
+            RecordReadStatus opened = _facts.Read.OpenCommands(Root, sources.Commands, out reader, cut,
+                CancellationToken.None);
+            if (reader != null) _readers.Add(reader);
+            if (opened != RecordReadStatus.Read || reader == null)
+                throw new InvalidDataException("Commands cursor was unavailable.");
+            try
             {
-                CommandPage read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
-                if (read.Status == RecordReadStatus.End) { complete = true; break; }
-                if (read.Status != RecordReadStatus.Read) break;
-                for (int at = 0; at < read.Facts.Length; at++) facts.Add(read.Facts[at]);
+                var facts = ImmutableArray.CreateBuilder<RecordedCommand>();
+                for (int page = 0; page < 64; page++)
+                {
+                    CommandPage read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
+                    if (read.Status == RecordReadStatus.End) return facts.ToImmutable();
+                    if (read.Status != RecordReadStatus.Read) break;
+                    facts.AddRange(read.Facts);
+                }
+                throw new InvalidDataException("Commands read did not reach End.");
             }
-            if (reader.Close(cut, CancellationToken.None).Status == ReaderCloseStatus.Retired) _readers.Remove(reader);
-            if (requireComplete && !complete) throw new InvalidDataException("Commands read did not reach End.");
-            return ImmutableArray.Create(facts.ToArray());
-        }
-
-        private static ImmutableArray<RecordedCommand> EmptyCommandFacts(bool requireComplete)
-        {
-            if (requireComplete) throw new InvalidDataException("Commands source or cursor was unavailable.");
-            return ImmutableArray<RecordedCommand>.Empty;
+            finally
+            {
+                if (reader.Close(cut, CancellationToken.None).Status == ReaderCloseStatus.Retired)
+                    _readers.Remove(reader);
+            }
         }
 
         internal ImmutableArray<RecordedEvidence> ReadEvidenceFacts(string invocationId)
         {
             MonotonicCut cut = Cut();
             SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), cut, CancellationToken.None);
-            if (sources.Status != RecordReadStatus.Read || sources.Evidence == null
-                || _facts.Read.OpenEvidence(Root, sources.Evidence, out IEvidenceFactReader reader, out _, out _,
-                    cut, CancellationToken.None) != RecordReadStatus.Read || reader == null)
-                throw new InvalidDataException("Evidence source or cursor was unavailable.");
-            _evidenceReaders.Add(reader);
+            if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
+                throw new InvalidDataException("Evidence source was unavailable.");
+            RecordReadStatus opened = _facts.Read.OpenEvidence(Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, cut, CancellationToken.None);
+            if (reader != null) _evidenceReaders.Add(reader);
+            if (opened != RecordReadStatus.Read || reader == null)
+                throw new InvalidDataException("Evidence cursor was unavailable.");
             try
             {
                 var facts = ImmutableArray.CreateBuilder<RecordedEvidence>();
@@ -235,21 +236,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cut = Cut();
             foreach (ICommandFactReader reader in _readers.ToArray())
             {
-                if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
-                    failures.Add("an abandoned Commands reader did not retire");
-                else _readers.Remove(reader);
+                try
+                {
+                    if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
+                        failures.Add("an abandoned Commands reader did not retire");
+                    else _readers.Remove(reader);
+                }
+                catch (Exception failure) { failures.Add("Commands reader close threw: " + failure.Message); }
             }
             foreach (IEvidenceFactReader reader in _evidenceReaders.ToArray())
             {
-                if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
-                    failures.Add("an abandoned Evidence reader did not retire");
-                else _evidenceReaders.Remove(reader);
+                try
+                {
+                    if (reader.Close(cut, CancellationToken.None).Status != ReaderCloseStatus.Retired)
+                        failures.Add("an abandoned Evidence reader did not retire");
+                    else _evidenceReaders.Remove(reader);
+                }
+                catch (Exception failure) { failures.Add("Evidence reader close threw: " + failure.Message); }
             }
             bool retired = false;
             try { retired = Served.Retire(new RunRetireRequest(Cut()), CancellationToken.None).Status == RunRetireStatus.Retired; }
             catch (Exception failure) { failures.Add("run retire threw: " + failure.Message); }
             if (!retired) failures.Add("run retirement remains owed");
-            if (retired && _readers.Count == 0)
+            if (retired && _readers.Count == 0 && _evidenceReaders.Count == 0)
             {
                 try { Directory.Delete(_base, true); }
                 catch (IOException failure) { failures.Add("owned root removal failed: " + failure.Message); }

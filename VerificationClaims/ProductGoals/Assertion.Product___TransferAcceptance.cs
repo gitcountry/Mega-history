@@ -33,8 +33,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", CourseAttempt, "", CourseInvocation, CourseRun,
-                    CourseTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", CourseAttempt, CourseInvocation, CourseRun,
+                    CourseTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "SetOperationTimeout", "\t" + ColdSessionBoundMs),

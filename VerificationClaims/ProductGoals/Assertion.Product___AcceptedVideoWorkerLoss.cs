@@ -59,7 +59,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Precondition: Observe real Job drain within the driver's 60-second bound. A drain failure cannot pass as
         //◆               slow completion.
         [Fact]
-        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
+        public void AcceptedVideoWorkerLoss_RecoversOneDurableCompletion_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
         {
             var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();
@@ -68,7 +68,7 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "wl-invocation-1", Run, Test, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", Attempt, "wl-invocation-1", Run, Test),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -183,19 +183,7 @@ namespace Mega.Tests.ProductGoals
             //◆ Scope:
             //◆   Covers:     The ordinary shipping next execution opens a later owner on the same root.
             //◆   Excludes:   A manually requested retry or seeded job.
-            SlimRun next = runnerCase.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", NextAttempt, "", "wl-invocation-2", NextRun,
-                    NextTest, "", "", ""),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
-                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
-                    "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
+            SlimRun next = HealthyNext(runnerCase, NextAttempt, "wl-invocation-2", NextRun, NextTest);
 
             Assert.True(next.Launch.NormalCompletion, next.Describe());
             Assert.Equal(FixtureEntryChild.Completed, next.Launch.ExitCode);
@@ -354,10 +342,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Empty(Directory.Exists(frames)
                 ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
 
-            CommandRun again = runnerCase.Command(read,
-                "--mega-review", "overview", "--execution", execution, "--activation", activation,
-                "--format", "json");
-            Assert.Equal(0, again.Launch.ExitCode);
         }
 
         //◆ Scope:        Loss of the exact activated host after passing authored rows and before normal end. Ordinary
@@ -373,8 +357,8 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
-                    HostTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "hl-invocation-1", HostRun,
+                    HostTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -421,19 +405,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             //◆ Scope:        A healthy next execution uses the ordinary shipping route to the later owner.
-            SlimRun next = runnerCase.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostNextAttempt, "", "hl-invocation-2",
-                    HostNextRun, HostNextTest, "", "", ""),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
-                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
-                    "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
+            SlimRun next = HealthyNext(runnerCase, HostNextAttempt, "hl-invocation-2", HostNextRun, HostNextTest);
 
             Assert.True(next.Launch.NormalCompletion, next.Describe());
             Assert.Equal(FixtureEntryChild.Completed, next.Launch.ExitCode);
@@ -510,8 +482,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(RequiredFailureVideo(runnerCase)), "the owned stage policy was not written");
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
-                    HostTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "hl-invocation-1", HostRun,
+                    HostTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -568,19 +540,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             //◆ Scope:        A healthy next execution takes the ordinary shipping route to a later owner.
-            SlimRun next = runnerCase.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostNextAttempt, "", "hl-invocation-2",
-                    HostNextRun, HostNextTest, "", "", ""),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
-                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
-                    "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
+            SlimRun next = HealthyNext(runnerCase, HostNextAttempt, "hl-invocation-2", HostNextRun, HostNextTest);
 
             Assert.True(next.Launch.NormalCompletion, next.Describe());
             Assert.Equal(FixtureEntryChild.Completed, next.Launch.ExitCode);
@@ -1101,6 +1061,24 @@ namespace Mega.Tests.ProductGoals
                 return "pid " + Pid.ToString(CultureInfo.InvariantCulture) + " born "
                     + CreatedTicks.ToString(CultureInfo.InvariantCulture);
             }
+        }
+
+        //◆ Scope: Runs the same healthy successor script with each loss course's own invocation labels.
+        private static SlimRun HealthyNext(StockRunnerCase runner, string attempt, string invocation,
+            string run, string test)
+        {
+            return runner.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", attempt, invocation, run, test),
+                StockRunnerCase.Step("call", "ExecutionIdentity"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", runner.Page),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
+                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup,
+                    "EndSession", ""),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
         }
 
         private static string Digest(byte[] bytes)

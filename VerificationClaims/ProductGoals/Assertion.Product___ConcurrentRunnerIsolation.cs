@@ -151,8 +151,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", "", label + "-invocation",
-                    label + "-run", label + "-test", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", label + "-invocation",
+                    label + "-run", label + "-test"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "1", "PeerLoss", "EstablishSession", runner.Page)
             };
