@@ -98,9 +98,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal MonotonicCut Cut()
         { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Identify the Evidence file by the extent that actually grew under a public Evidence append.
-        //◇   Because:    This Pair does not own the Record file name or codec.
+        //◆ Scope:        Locks beyond an accepted Evidence end during a following public append.
         internal FactWriteAnswer AppendGapWithLockedEvidence(GapFact beforeFault, GapFact blocked)
         {
             MonotonicCut cut = Cut();
@@ -112,6 +110,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Identify the Evidence file by the extent that actually grew under a public Evidence append.
+        //◇   Because:    This Pair does not own the Record file name or codec.
         internal string AppendGapAndFindEvidence(GapFact gap, out RecordPrefix prefix)
         {
             var initial = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -135,6 +136,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return grown;
         }
 
+        //◆ Scope:        Holds the accepted Evidence prefix unreadable through a second handle, changing no bytes.
+        //◆ Duty:
+        //◆   When:       This read hold is returned.
+        //◆   Actor:      Caller.
+        //◆   Do:         Dispose the returned handle on every path; disposal releases the lock.
         internal IDisposable LockEvidencePrefix(string discoveredPath, RecordPrefix prefix)
         {
             var reader = new FileStream(discoveredPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
