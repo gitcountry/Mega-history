@@ -50,9 +50,9 @@ namespace Mega.Tests.ProductGoals
         private const int ConcurrentRunners = 4;
         //◇ CiteReliedOnFact:
         //◇   Source:     The authored motion page and the continued-failure window profile.
-        //◇   Fact:       Half-second paint passes last about six seconds after load. The retained window starts one
-        //◇               10-second lead-in before the failing row and ends at its default 10-second budget, so the
-        //◇               arranged window covers motion and stillness without a driver pause.
+        //◇   Fact:       Half-second paint passes last about six seconds after load; the verification's default budget
+        //◇               is ten seconds. Video uses up to ten seconds of available lead-in through observed failure,
+        //◇               while the page supplies motion followed by stillness without a driver pause.
         private const int MotionPasses = 12;
 
         //◆ Scope:
