@@ -74,11 +74,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const long ProfileReviewPageBytes = 33554432;
         internal const int ProfileReviewSourcePageFacts = 2048;
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Set the source page ceiling at least as high as the maximum row.
-        //◇   Because:    ReviewRetrieval answers Capacity when a source page cannot fit one legal row and makes no
-        //◇               wider retry.
-        internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;
-        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the largest buffer and total output ceiling that the supported courses require.
         //◇   Because:    A smaller ceiling would refuse output those courses produce.
         internal const int ProfileOutputBufferBytes = 65536;
@@ -120,10 +115,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             RetirementBudget = ProfileRetirementBudget;
             ReadBudget = ProfileReadBudget;
             OutputBudget = ProfileOutputBudget;
+            //◆ Invariant:    The Review source page uses the actual Record row ceiling, so one legal row fits without
+            //◆               a wider retry.
             Resources = new RuntimeResourceProfile(ProfileMaximumRowBytes,
                 new ReviewReadLimits(ProfileReviewMaximumConcurrentReads, ProfileReviewMaximumFoldEntries,
                     ProfileReviewPageItems, ProfileReviewPageBytes, ProfileReviewSourcePageFacts,
-                    ProfileReviewSourcePageBytes),
+                    ProfileMaximumRowBytes),
                 ProfileDispatchWindowItems, ProfileOutputBufferBytes, ProfileMaximumOutputBytes);
         }
         public StorageRoot DataRoot { get; }
