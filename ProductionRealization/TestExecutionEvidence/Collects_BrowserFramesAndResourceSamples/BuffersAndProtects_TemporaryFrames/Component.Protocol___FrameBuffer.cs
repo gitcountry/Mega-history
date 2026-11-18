@@ -396,8 +396,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
             else if (last != null && last.ReceiptTick < window.To.ReceiptTick)
             {
+                //◆ BoundInference:
+                //◆   From:       The trailing extent's reason.
+                //◆   Warrants:   No later image was selectable for this span under this window's own extent and
+                //◆               admission mark, and the last selected image is the one the encoded timeline keeps
+                //◆               showing through it.
+                //◆   LeavesOpen: Whether a later image was received, admitted or remains on disk.
                 missing[count] = new MissingExtent(last, window.To,
-                    "no borrowable frame covers this window's end");
+                    "no later image was available for this span; the last selected image stays on screen");
                 count++;
             }
             var exact = new MissingExtent[count];

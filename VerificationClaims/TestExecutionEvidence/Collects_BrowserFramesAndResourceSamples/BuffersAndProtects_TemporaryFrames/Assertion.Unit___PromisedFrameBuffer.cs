@@ -637,8 +637,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆ BoundInference:
                 //◆   From:       The clipped extents and the admitted frames still on disk.
                 //◆   Warrants:   Outside the standing protection, those frames are present but cannot be borrowed.
+                //◆               The lead-in says so, and the trailing extent claims only that no later image was
+                //◆               selectable for that span, never that none was received.
                 Assert.Contains("no borrowable frame", clipped.Missing[0].Reason);
-                Assert.Contains("no borrowable frame", clipped.Missing[1].Reason);
+                Assert.Equal("no later image was available for this span; the last selected image stays on screen",
+                    clipped.Missing[1].Reason);
                 WindowFrames uncovered = windows.Select(arrangement.Window(8000L, 9000L), 5L,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, uncovered.Standing);
