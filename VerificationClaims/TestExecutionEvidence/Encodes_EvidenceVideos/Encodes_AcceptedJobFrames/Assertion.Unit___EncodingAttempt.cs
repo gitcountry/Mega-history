@@ -1713,23 +1713,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(null, CancellationToken.None).Status);
             VideoVerificationRequest[] unbound =
             {
-                new VideoVerificationRequest(null, job, windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(new ExecutionBinding(null, Execution, "activation-1"), job, windows,
+                Verification(null, job, windows, specification, capture, "attempt-1", Output, cut),
+                Verification(new ExecutionBinding(null, Execution, "activation-1"), job, windows,
                     specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(new ExecutionBinding(new StorageRoot(""), Execution, "activation-1"), job,
+                Verification(new ExecutionBinding(new StorageRoot(""), Execution, "activation-1"), job,
                     windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(new ExecutionBinding(new StorageRoot("C:\\mega-root"), "", "activation-1"),
+                Verification(new ExecutionBinding(new StorageRoot("C:\\mega-root"), "", "activation-1"),
                     job, windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(new ExecutionBinding(new StorageRoot("C:\\mega-root"), Execution, null),
+                Verification(new ExecutionBinding(new StorageRoot("C:\\mega-root"), Execution, null),
                     job, windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, null, windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, Job(""), windows, specification, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, job, windows, specification, capture, "", Output, cut),
-                new VideoVerificationRequest(binding, job, windows, null, capture, "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, job, windows, specification, null, "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, job, default(ImmutableArray<WindowFact>), specification, capture,
+                Verification(binding, null, windows, specification, capture, "attempt-1", Output, cut),
+                Verification(binding, Job(""), windows, specification, capture, "attempt-1", Output, cut),
+                Verification(binding, job, windows, specification, capture, "", Output, cut),
+                Verification(binding, job, windows, null, capture, "attempt-1", Output, cut),
+                Verification(binding, job, windows, specification, null, "attempt-1", Output, cut),
+                Verification(binding, job, default(ImmutableArray<WindowFact>), specification, capture,
                     "attempt-1", Output, cut),
-                new VideoVerificationRequest(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)),
+                Verification(binding, job, ImmutableArray.Create(Window("w-1", 10000000, 0)),
                     specification, capture, "attempt-1", Output, cut)
             };
             foreach (VideoVerificationRequest request in unbound)
@@ -1742,7 +1742,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             };
             foreach (string path in unauthorized)
                 Assert.Equal(VideoProcessingStatus.Refused, subject.VerifyExisting(
-                    new VideoVerificationRequest(binding, job, windows, specification, capture, "attempt-1", path, cut),
+                    Verification(binding, job, windows, specification, capture, "attempt-1", path, cut),
                     CancellationToken.None).Status);
 
             Assert.Equal(VideoProcessingStatus.Expired, subject.VerifyExisting(
@@ -2552,8 +2552,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string attemptId, string output, VideoSpecification specification = null)
         {
             var binding = new ExecutionBinding(new StorageRoot("C:\\mega-root"), executionId, "activation-1");
-            return new VideoVerificationRequest(binding, Job(jobId), Windows(), specification ?? Specification(),
-                Capture(), attemptId, output, cut);
+            return Verification(binding, Job(jobId), Windows(), specification ?? Specification(), Capture(),
+                attemptId, output, cut);
+        }
+
+        //◆ Scope:        Arranges a verification request of the v1 layout rule, which these cases verify against.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Name the rule here rather than in each row.
+        //◇   Because:    The rule is a supported one in every row, so each refusal row stays attributable to its own
+        //◇               named fault. The legacy-versus-current layout claim names both ids at its own case.
+        private static VideoVerificationRequest Verification(ExecutionBinding binding, VideoJob job,
+            ImmutableArray<WindowFact> windows, VideoSpecification specification, CaptureTerms capture,
+            string attemptId, string output, MonotonicCut cut)
+        {
+            return new VideoVerificationRequest(binding, job, windows, specification, capture, attemptId, output,
+                cut, VideoRules.Mp4V1RuleId);
         }
 
         private static DecodeBackOutcome Decoded(DecodeBackStatus status, int frames, ContentBinding binding,

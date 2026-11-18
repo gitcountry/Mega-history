@@ -122,12 +122,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
     {
         public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
             VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
-            MonotonicCut cut)
-            : this(binding, job, windows, specification, capture, attemptId, outputRelativePath, cut,
-                VideoRules.Mp4V1RuleId) { }
-
-        public VideoVerificationRequest(ExecutionBinding binding, VideoJob job, ImmutableArray<WindowFact> windows,
-            VideoSpecification specification, CaptureTerms capture, string attemptId, string outputRelativePath,
             MonotonicCut cut, string qualificationRule)
         { Binding = binding; Job = job; Windows = windows; Specification = specification;
           Capture = capture; AttemptId = attemptId; OutputRelativePath = outputRelativePath; Cut = cut;
