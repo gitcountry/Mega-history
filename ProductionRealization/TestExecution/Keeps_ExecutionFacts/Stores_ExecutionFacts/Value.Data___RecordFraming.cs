@@ -10,17 +10,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆               A corrupt frame grants no repair authority.
     internal enum FrameScanOutcome { Frame, End, Incomplete, Corrupt }
 
-    //◆ Invariant:    Format belongs to the authenticated head of each stream. New streams write V8. V7 through V3 read
-    //◆               and extend only in their stated shape, without re-encoding accepted bytes or their chain.
-    //◆ Invariant:    V3 gaps carry no origin. V4 adds origin. V5 adds single observation, attribute name and the
-    //◆               associated codes. V6 adds conditional probe texts and the probe, selector-count and replacement
-    //◆               codes. V7 adds the length-framed expected pattern vector. V8 adds the disabled-state code, the
-    //◆               key element text of a table row, an activation's declared-request presence byte and the
-    //◆               status-check intent code.
-    //◆ Invariant:    A field or code beyond the stated layout is damage. V6 and earlier carry no pattern vector and
-    //◆               read as all-literal. Unknown versions are refused.
-    internal enum RecordFormat { V3, V4, V5, V6, V7, V8 }
-
     internal sealed class FrameHeadScan
     {
         internal FrameHeadScan(FrameScanOutcome outcome, int payloadLength, long sequence)
@@ -60,14 +49,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
     //◆ BoundInference:
     //◆   From:       A valid decoded head.
-    //◆   Warrants:   It states its own binding. The caller compares it to the requested binding.
+    //◆   Warrants:   It states the supported format and its own binding. The caller compares the binding to the
+    //◆               requested one.
+    //◆   LeavesOpen: UnsupportedFormat, which distinguishes a recognized Record family at an unsupported version
+    //◆               from bytes that are not a head at all.
     internal sealed class StreamHeadDecode
     {
-        internal StreamHeadDecode(bool valid, RecordFormat format, RecordStream stream, string rootIdentity,
+        internal StreamHeadDecode(bool valid, RecordStream stream, string rootIdentity,
             string executionId, string activationId, bool unsupportedFormat = false)
         {
             Valid = valid;
-            Format = format;
             Stream = stream;
             RootIdentity = rootIdentity;
             ExecutionId = executionId;
@@ -75,7 +66,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             UnsupportedFormat = unsupportedFormat;
         }
         internal bool Valid { get; }
-        internal RecordFormat Format { get; }
         internal RecordStream Stream { get; }
         internal string RootIdentity { get; }
         internal string ExecutionId { get; }
@@ -107,17 +97,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
     //◆               first-terminal rule latches.
     internal sealed class ScanFacts
     {
-        internal ScanFacts(RecordFormat format, ActivationSnapshot activation, HandoffFact handoff,
+        internal ScanFacts(ActivationSnapshot activation, HandoffFact handoff,
             FinalizedFact finalized, RecordPrefix finalizedCommands, TerminalSnapshot acceptedTerminal)
         {
-            Format = format;
             Activation = activation;
             Handoff = handoff;
             Finalized = finalized;
             FinalizedCommands = finalizedCommands;
             AcceptedTerminal = acceptedTerminal;
         }
-        internal RecordFormat Format { get; }
         internal ActivationSnapshot Activation { get; }
         internal HandoffFact Handoff { get; }
         internal FinalizedFact Finalized { get; }

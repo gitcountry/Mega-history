@@ -3231,6 +3231,69 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Extend an Evidence stream an earlier course closed, from a recovery course, and check that
+        //◆               the accepted bytes stay an exact prefix and that every row still reads back with its own
+        //◆               stated origin.
+        //◆   Excludes:   Repairing a torn tail, which has its own cases.
+        [Fact]
+        public void RecordGap_ExtendsAnAcceptedEvidenceStreamAsAnExactPrefixAndReadsEveryRowBack()
+        {
+            var arrangement = new RecordCourseArrangement("evidence-exact-prefix-append");
+            arrangement.Run(() =>
+            {
+                GapFact first = arrangement.Gap("gap-accepted", GapKind.Missing, "the series did not run", null,
+                    EvidenceSourceKind.ResourceSeries);
+                arrangement.Course(out IRecordControl author, out IRecordCommands authorCommands,
+                    out IRecordCapture authorCapture, out _);
+                RecordCloseAnswer authored;
+                try
+                {
+                    Assert.Equal(RecordOpenStatus.Opened, author.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                        arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed, authorCommands.Activate(
+                        arrangement.Activation("meaning-EP"), arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        authorCapture.RecordGap(first, arrangement.Cut(), CancellationToken.None).Status);
+                }
+                finally { authored = author.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(authored.EvidenceClosed, "the authored Evidence stream was not released");
+                byte[] accepted = BytesAfter("the authoring course released it", arrangement.EvidencePath);
+
+                GapFact appended = arrangement.Gap("gap-appended", GapKind.Unknown, "the source was not read",
+                    null, EvidenceSourceKind.BrowserFrames);
+                arrangement.Course(out IRecordControl recovery, out _, out IRecordCapture recoveryCapture, out _);
+                RecordCloseAnswer closed;
+                try
+                {
+                    Assert.Equal(RecordOpenStatus.Opened, recovery.Open(arrangement.Binding,
+                        RecordOpenPurpose.Recovery, arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        recoveryCapture.RecordGap(appended, arrangement.Cut(), CancellationToken.None).Status);
+                }
+                finally { closed = recovery.Close(arrangement.Cut(), CancellationToken.None); }
+                Assert.True(closed.EvidenceClosed, "the reopened Evidence stream was not released");
+
+                byte[] extended = BytesAfter("the reopened append", arrangement.EvidencePath);
+                Assert.True(extended.Length > accepted.Length, "nothing was appended");
+                for (int i = 0; i < accepted.Length; i++) Assert.Equal(accepted[i], extended[i]);
+
+                arrangement.Course(out _, out _, out _, out IRecordRead reopened);
+                ImmutableArray<RecordedEvidence> rows = EvidenceRows(arrangement, reopened, arrangement.Binding);
+                Assert.Equal(2, rows.Length);
+                Assert.Equal("gap-accepted", rows[0].Gap.Identity);
+                Assert.Equal(GapKind.Missing, rows[0].Gap.Kind);
+                Assert.Equal("the series did not run", rows[0].Gap.Reason);
+                Assert.Equal("window-3", rows[0].Gap.WindowId);
+                Assert.Equal(EvidenceRequirement.Required, rows[0].Gap.Obligation.Requirement);
+                Assert.Equal(EvidenceSourceKind.ResourceSeries, rows[0].Gap.Origin);
+                Assert.Equal("gap-appended", rows[1].Gap.Identity);
+                Assert.Equal(GapKind.Unknown, rows[1].Gap.Kind);
+                Assert.Equal("the source was not read", rows[1].Gap.Reason);
+                Assert.Equal(EvidenceSourceKind.BrowserFrames, rows[1].Gap.Origin);
+            });
+        }
+
         //◆ Scope:        Copy an older accepted pair after the actual origin grows. Check exact staged bytes, original
         //◆               provenance, ordinary readback and idempotent retry.
         [Fact]
