@@ -89,7 +89,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Because:    An old reader or override would take the wrong image/path or refuse. Exact worker launch
         //◇               arguments remain the separate recovery cohort's proof.
         [Fact]
-        public void RuntimeCommand_KicksRecoveryIgnoringEveryRetiredInput_NamingTheImageItAlreadyRuns()
+        public void RuntimeCommand_KicksRecoveryIgnoringFormerImagePolicyAndLimitInputs_NamingTheImageItAlreadyRuns()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -940,7 +940,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void FinalWait_RunsToItsReport_WhenTheReviewOnlyBudgetIsMissingMalformedOrOverflowing()
+        public void FinalWait_RunsToItsReport_WhenTheFormerReadBudgetInputIsMissingMalformedOrOverflowing()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -961,7 +961,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         [Fact]
-        public void Review_ReadsWithAnOverflowingWorkerOnlyDispatchLimit()
+        public void Review_ReadsWhileIgnoringAnOverflowingFormerDispatchLimitInput()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -1167,7 +1167,7 @@ namespace Mega.Tests.ProductGoals
             JobLaunchResult child = JobLaunch.Run(JobLaunch.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
                 + " /d /c mklink /J \"" + link + "\" \"" + target + "\"", root,
                 Path.Combine(root, "junction-" + token + ".out"),
-                Path.Combine(root, "junction-" + token + ".err"), StimulusTimeoutMs);
+                Path.Combine(root, "junction-" + token + ".err"), StimulusTimeoutMs, IntPtr.Zero);
             if (!child.NormalCompletion || child.ExitCode != 0)
                 throw new InvalidOperationException("junction stimulus failed: " + child.Describe());
             if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)

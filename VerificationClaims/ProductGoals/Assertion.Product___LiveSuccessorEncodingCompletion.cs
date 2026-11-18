@@ -187,8 +187,7 @@ namespace Mega.Tests.ProductGoals
                             + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
                     Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
 
-                    CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                        OriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                    CommandRun located = LocateAttempt(runnerCase, read, OriginalAttempt);
                     Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
                     Assert.Equal(0, located.Launch.ExitCode);
                     using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -327,8 +326,7 @@ namespace Mega.Tests.ProductGoals
 
                 AssertDurableNormalEnd(runnerCase, read, execution, activation, "Failed");
 
-                CommandRun successorLocated = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                    SuccessorAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                CommandRun successorLocated = LocateAttempt(runnerCase, read, SuccessorAttempt);
                 Assert.True(successorLocated.Launch.NormalCompletion && successorLocated.Launch.SingleProcess,
                     successorLocated.Describe());
                 Assert.Equal(0, successorLocated.Launch.ExitCode);
@@ -482,8 +480,7 @@ namespace Mega.Tests.ProductGoals
                             + course.OtherRequests.ToString(CultureInfo.InvariantCulture));
                     Assert.Equal("/" + course.NavigationNonce, course.RequestTarget);
 
-                    CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                        HeldOriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+                    CommandRun located = LocateAttempt(runnerCase, read, HeldOriginalAttempt);
                     Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
                     Assert.Equal(0, located.Launch.ExitCode);
                     using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -577,7 +574,7 @@ namespace Mega.Tests.ProductGoals
                 //◆   Covers:     One named shipping recovery of the exact binding, with natural end of its watched
                 //◆               cohort.
                 //◆   Excludes:   Using worker exit 0 or 1 as proof of settlement. Readiness, file absence and output
-                //◆               digest establish it.
+                //◆               unchanged recorded descriptor and physical bytes establish it.
                 string watchFolder = runnerCase.NewFile("held-input-recovery-watch");
                 Directory.CreateDirectory(watchFolder);
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(watchFolder, live, RecoveryWatchMs,
@@ -948,8 +945,7 @@ namespace Mega.Tests.ProductGoals
         private static void Located(StockRunnerCase runnerCase, Dictionary<string, string> read, string attempt,
             out string execution, out string activation)
         {
-            CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt", attempt,
-                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            CommandRun located = LocateAttempt(runnerCase, read, attempt);
             Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
             Assert.Equal(0, located.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -1154,8 +1150,7 @@ namespace Mega.Tests.ProductGoals
         private static void AssertOwedReadiness(StockRunnerCase runnerCase, Dictionary<string, string> read,
             string held, string phase)
         {
-            CommandRun located = runnerCase.Command(read, "--mega-review", "locate", "--attempt",
-                HeldOriginalAttempt, "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
+            CommandRun located = LocateAttempt(runnerCase, read, HeldOriginalAttempt);
             Assert.True(located.Launch.NormalCompletion && located.Launch.SingleProcess, located.Describe());
             Assert.Equal(0, located.Launch.ExitCode);
             using (JsonDocument document = JsonDocument.Parse(located.Output))
@@ -1275,6 +1270,12 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(outcome, repeated.GetProperty("outcome").GetString());
                 }
             }
+        }
+
+        private static CommandRun LocateAttempt(StockRunnerCase runner, Dictionary<string, string> read, string attempt)
+        {
+            return runner.Command(read, "--mega-review", "locate", "--attempt", attempt,
+                "--max-items", "2", "--max-bytes", "1048576", "--format", "json");
         }
 
         private static string RequiredContinuedFailureVideo(StockRunnerCase runnerCase, string admissionScope = null)

@@ -59,7 +59,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Precondition: Observe real Job drain within the driver's 60-second bound. A drain failure cannot pass as
         //◆               slow completion.
         [Fact]
-        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
+        public void AcceptedVideoWorkerLoss_RecoversOneDurableCompletion_WhenItsExactOwnedWorkerDiesWhileItsPromisedSourceFramesAreHeld()
         {
             var runnerCase = StockRunnerCase.OwnStage();
             Dictionary<string, string> live = runnerCase.CompleteEnvironment();

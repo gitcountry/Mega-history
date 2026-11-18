@@ -923,7 +923,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               appends leaves: its own artifact row committed by the real record, its authored completion
         //◆               never written, the published file standing and its inputs untouched. Returns that artifact.
         //◆   Excludes:   The successor's pass, which each case composes for itself against the unwrapped record, and
-        //◆               any physical death, which this seat cannot perform.
+        //◆               physical process death at the controlled completion-write boundary.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Learn the job from a real rebuild, then wrap that same offer's real course factory.
         //◇   Because:    The forwarding boundary is told which job to withhold rather than discovering it, and the
@@ -1021,7 +1021,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               state, re-authenticates that exact output once, completes the job on it without encoding
         //◆               or publishing again, keeps the artifact's own identity and observation, reclaims the input
         //◆               only after the completion stands, and appends nothing on a further pass.
-        //◆   Excludes:   Any physical process death, which stays owed and named in the freeze.
+        //◆   Excludes:   Physical process death at the controlled completion-write boundary.
         [Fact]
         public void Recovery_CompletesTheRealStandingArtifactOnce_WhenItsOwnCompletionNeverReachedTheRecord()
         {
@@ -1170,8 +1170,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Covers:     The named compatibility limit at the real record. An older accepted nonterminal progress
         //◆               row that names no output keeps the ordinary encode arm, so reading artifacts for a job is
         //◆               confined to a prefix carrying no progress at all. The older row survives verbatim.
-        //◆   Excludes:   The artifact-only prefix itself, which this file cannot construct through public surfaces;
-        //◆               the attempt-03 freeze records that limit and its alternatives.
+        //◆   Excludes:   The artifact-only prefix, covered separately by Recovery_CompletesTheRealStandingArtifactOnce.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Append the older row through a second real producer course after the rebuild.
         //◇   Because:    A nonterminal progress row needs its own Job row, and Recovery is what derives Job rows, so
