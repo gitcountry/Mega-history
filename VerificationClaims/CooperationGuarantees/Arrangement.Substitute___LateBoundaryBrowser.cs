@@ -1,0 +1,141 @@
+//◆ Scope: Supplies a retained browser-loss ledger at controlled source-join and browser-retirement boundaries.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
+namespace Mega.Tests.CooperationGuarantees
+{
+    //◆ Scope:
+    //◆   Covers:     Exact real Record issuance, one controlled session, a retained loss and a frame-source join.
+    //◆   Excludes:   A native browser, page callbacks and frame bytes.
+    internal sealed class LateBoundaryBrowser : IBrowserSessions, IBrowserEffects, IFrameStreamControl
+    {
+        private readonly IEffectAuthorization _authorization;
+        private readonly Func<ClockReading> _clock;
+        private readonly bool _duringOwnClosure;
+        private readonly object _gate = new object();
+        private int _frameStops;
+        private SessionRef _session;
+        private BrowserLoss _loss;
+        private bool _retired;
+        private bool _admissionClosed;
+        private readonly List<long> _reads = new List<long>();
+
+        internal LateBoundaryBrowser(IEffectAuthorization authorization, Func<ClockReading> clock,
+            bool duringOwnClosure)
+        { _authorization = authorization; _clock = clock; _duringOwnClosure = duringOwnClosure; }
+
+        internal BrowserLoss Loss { get { lock (_gate) return _loss; } }
+        internal ImmutableArray<long> Reads { get { lock (_gate) return ImmutableArray.Create(_reads.ToArray()); } }
+
+        public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
+        {
+            var actual = new OperationBinding(request.Binding, CommandIntent.EstablishSession, "",
+                request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
+            IssueAnswer issued = _authorization.Issue(request.Attempt.Command, actual, request.Attempt.AttemptId,
+                request.Attempt.Reason, request.Attempt.Justification, request.Cut, cancellation);
+            if (issued == null || issued.Status != IssueStatus.FreshIssued)
+                throw new InvalidOperationException("the controlled session requires real fresh Record issuance");
+            ClockReading started = _clock();
+            lock (_gate)
+            {
+                if (_admissionClosed || _session != null)
+                    throw new InvalidOperationException("the controlled session is already closed or established");
+                _session = new SessionRef(request.Binding.ExecutionId, "late-loss-session", 1);
+                return new SessionAnswer(SessionStatus.Established, _session, ImmutableArray<ProcessRef>.Empty,
+                    "controlled-session", started.Observed, true, true, _clock().Observed, BrowserRefusal.None,
+                    issued.Status, issued.Issuance, 0L);
+            }
+        }
+
+        public BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation)
+        {
+            lock (_gate)
+            {
+                _reads.Add(request.AfterSequence);
+                ImmutableArray<BrowserLoss> losses = _loss != null && request.AfterSequence < _loss.Sequence
+                    ? ImmutableArray.Create(_loss) : ImmutableArray<BrowserLoss>.Empty;
+                return new BrowserBoundaryReading(BoundaryReadingStatus.Read, losses,
+                    _loss == null ? request.AfterSequence : Math.Max(request.AfterSequence, _loss.Sequence));
+            }
+        }
+
+        public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
+        {
+            lock (_gate)
+            {
+                _admissionClosed = true;
+                if (_duringOwnClosure && _loss == null) PublishLoss(ClosureScope.Execution, _clock().Observed);
+                _retired = true;
+                return new BrowserRetireAnswer(BrowserRetireStatus.Retired, ImmutableArray<ProcessRef>.Empty,
+                    0, 0, ImmutableArray<BrowserProfileCleanup>.Empty, null, null);
+            }
+        }
+
+        public SessionDiagnosticsReading ReadSessionDiagnostics(ReadSessionDiagnosticsRequest request,
+            CancellationToken cancellation)
+        {
+            lock (_gate)
+                return new SessionDiagnosticsReading(SessionDiagnosticsReadingStatus.Read,
+                    ImmutableArray<SessionDiagnosticEvent>.Empty, request.AfterSequence,
+                    _session == null ? DiagnosticsCollection.NotApplicable : DiagnosticsCollection.Observed,
+                    0L, 0L, 0L, true, 0, _retired);
+        }
+
+        public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
+        {
+            lock (_gate) _admissionClosed = true;
+            return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, _clock().Observed);
+        }
+
+        public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink,
+            CancellationToken cancellation)
+        { return new FrameControlAnswer(FrameControlStatus.Started, BrowserRefusal.None); }
+
+        public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
+        { first = null; return false; }
+
+        public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
+
+        //◆ Invariant:    Stop first reports source delivery owed. The later join observation publishes the loss,
+        //◆               after Lifecycle's initial boundary read and before Capture can append its closure.
+        public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
+        {
+            lock (_gate)
+            {
+                _frameStops++;
+                if (_frameStops == 1)
+                    return new FrameRetireAnswer(FrameRetireStatus.Owed, 0L, 0L, FrameOwedStage.Delivery,
+                        ImmutableArray<FrameLoss>.Empty);
+                if (!_duringOwnClosure && _loss == null) PublishLoss(ClosureScope.None, null);
+                return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
+                    ImmutableArray<FrameLoss>.Empty);
+            }
+        }
+
+        private void PublishLoss(ClosureScope scope, ObservationTime closureBegan)
+        {
+            if (_session == null) throw new InvalidOperationException("a loss requires the established session");
+            _loss = new BrowserLoss(1L, BrowserLossKind.ControlDisconnected, _session, null, _clock().Observed,
+                null, scope, null, closureBegan);
+        }
+
+        public SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("this course ends the execution without an authored session end"); }
+
+        public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("this course establishes one session and dispatches no other action"); }
+
+        public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new NotSupportedException("this course admits no verification command"); }
+    }
+}
