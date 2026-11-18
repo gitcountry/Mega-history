@@ -103,11 +103,21 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◇   Because:    This Pair does not own the Record file name or codec.
         internal FactWriteAnswer AppendGapWithLockedEvidence(GapFact beforeFault, GapFact blocked)
         {
+            MonotonicCut cut = Cut();
+            string grown = AppendGapAndFindEvidence(beforeFault, out RecordPrefix prefix);
+            using (var reader = new FileStream(grown, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                reader.Lock(prefix.End, MaximumRowBytes);
+                return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
+            }
+        }
+
+        internal string AppendGapAndFindEvidence(GapFact gap, out RecordPrefix prefix)
+        {
             var initial = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (string path in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
                 initial.Add(path, new FileInfo(path).Length);
-            MonotonicCut cut = Cut();
-            FactWriteAnswer seeded = AppendGap(beforeFault);
+            FactWriteAnswer seeded = AppendGap(gap);
             if (seeded.Status != FactWriteStatus.Committed || seeded.Prefix == null)
                 throw new InvalidDataException("The real Evidence append did not establish a prefix.");
 
@@ -121,12 +131,23 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 grown = path;
             }
             if (grown == null) throw new InvalidDataException("No file matches the accepted Evidence extent.");
-            using (var reader = new FileStream(grown, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                reader.Lock(seeded.Prefix.End, MaximumRowBytes);
-                return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
-            }
+            prefix = seeded.Prefix;
+            return grown;
         }
+
+        internal IDisposable LockEvidencePrefix(string discoveredPath, RecordPrefix prefix)
+        {
+            var reader = new FileStream(discoveredPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            try
+            {
+                reader.Lock(0, prefix.End);
+                return reader;
+            }
+            catch { reader.Dispose(); throw; }
+        }
+
+        internal SourceRead ReadSources(string invocationId)
+        { return _facts.Read.ReadSources(Root, Binding(invocationId), Cut(), CancellationToken.None); }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry only Busy, within a short bound.
