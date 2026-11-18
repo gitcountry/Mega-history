@@ -17,6 +17,8 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ReadSelectionRecordCourse _course;
         private readonly IRunControl _live;
         private readonly LateBoundaryEnvironment _environment;
+        private readonly ICaptureControl _capture;
+        private bool _captureEndingCompleted;
         private RunActivationAnswer _activation;
 
         internal LateBoundaryCourse(ReadSelectionRecordCourse course, EvidenceRequirement? requirement,
@@ -28,6 +30,8 @@ namespace Mega.Tests.CooperationGuarantees
             Browser = new LateBoundaryBrowser(Record.Commands, _environment.ReadClock, duringOwnClosure);
             CaptureOffer capture = CaptureBox.Create(new CaptureOptions(course.Root, course.Clock), Record.Capture,
                 Browser, _environment, _environment, new FailLoudJpegFramingRules());
+            _capture = capture.Control;
+            course.OwnCapture(_capture, null, _environment.ReadClock().Observed);
             string settings = Path.Combine(course.OwnedRoot, "late-loss.settings");
             string text = File.ReadAllText(ShippedDefault());
             const string declared = "obligation=FailureVideo,Required,InterruptionOrBoundaryLoss";
@@ -71,6 +75,13 @@ namespace Mega.Tests.CooperationGuarantees
         {
             Ended = _live.End(new EndRequest(Binding, "normal-end", _course.Cut(), false),
                 CancellationToken.None);
+            if (Ended.Terminal != null && !_captureEndingCompleted)
+            {
+                if (Browser.FrameCutoff == null)
+                    throw new InvalidOperationException("the original capture cutoff was not observed");
+                _course.CompleteCaptureOwnership(_capture, Ended.Terminal, Browser.FrameCutoff);
+                _captureEndingCompleted = true;
+            }
             return Ended;
         }
 

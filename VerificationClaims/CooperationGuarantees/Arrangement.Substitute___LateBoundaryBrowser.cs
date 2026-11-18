@@ -1,6 +1,5 @@
 //◆ Scope: Supplies controlled browser, host and empty process ports for a loss at a foreground join.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Threading;
@@ -31,14 +30,14 @@ namespace Mega.Tests.CooperationGuarantees
         private BrowserLoss _loss;
         private bool _retired;
         private bool _admissionClosed;
-        private readonly List<long> _reads = new List<long>();
+        private ObservationTime _frameCutoff;
 
         internal LateBoundaryBrowser(IEffectAuthorization authorization, Func<ClockReading> clock,
             bool duringOwnClosure)
         { _authorization = authorization; _clock = clock; _duringOwnClosure = duringOwnClosure; }
 
         internal BrowserLoss Loss { get { lock (_gate) return _loss; } }
-        internal ImmutableArray<long> Reads { get { lock (_gate) return ImmutableArray.Create(_reads.ToArray()); } }
+        internal ObservationTime FrameCutoff { get { lock (_gate) return _frameCutoff; } }
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
         {
@@ -64,7 +63,6 @@ namespace Mega.Tests.CooperationGuarantees
         {
             lock (_gate)
             {
-                _reads.Add(request.AfterSequence);
                 ImmutableArray<BrowserLoss> losses = _loss != null && request.AfterSequence < _loss.Sequence
                     ? ImmutableArray.Create(_loss) : ImmutableArray<BrowserLoss>.Empty;
                 return new BrowserBoundaryReading(BoundaryReadingStatus.Read, losses,
@@ -117,8 +115,11 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 _frameStops++;
                 if (_frameStops == 1)
+                {
+                    _frameCutoff = request.CaptureCutoff;
                     return new FrameRetireAnswer(FrameRetireStatus.Owed, 0L, 0L, FrameOwedStage.Delivery,
                         ImmutableArray<FrameLoss>.Empty);
+                }
                 if (!_duringOwnClosure && _loss == null) PublishLoss(ClosureScope.None, null);
                 return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
                     ImmutableArray<FrameLoss>.Empty);
