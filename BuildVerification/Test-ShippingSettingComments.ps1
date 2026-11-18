@@ -119,7 +119,7 @@ foreach ($retired in @(
   '            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, live);',
   '            long a = RequirePositive(RuntimeDeployment.ASetting, live);',
   '            long a = ReadOptionalPositive(RuntimeDeployment.ASetting);')) {
-  $reader = $retired.Trim().Split(' ')[2].Split('(')[0]
+  $reader = $retired.Trim().Split(' ')[3].Split('(')[0]
   CheckRefused ('RetiredNumericReader_' + $reader + '_IsRefused') (MiniEntry @($retired)) $one 'unrecognised setting read'
 }
 # The two derivations are not reads: they are recognised and rowed as nothing, so the surface stays at three.

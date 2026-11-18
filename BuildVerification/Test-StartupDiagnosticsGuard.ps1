@@ -74,10 +74,7 @@ $cases = @(
   @{ Name = 'role.lifetime.stderr'; Body = "$stderrChain return 2;"; Marker = 'Component.Lifetime' }
   @{ Name = 'role.composition.stderr'; Body = "$stderrChain return 2;"; Marker = 'Wiring.Composition' }
   @{ Name = 'role.state.message'; Body = "$caughtMessage return 0;"; Extra = $probe; Marker = 'Component.State' }
-  # Not a refusal claim: a Mechanism is where technology is isolated, so TargetProblem already admits ANY
-  # external target there (ComponentGuard.cs "technology is isolated in Mechanism") and did so before this
-  # amendment too. The sound bar is therefore that both guards keep agreeing with each other, and that their
-  # agreed diagnostic set does not include MEGA012 - not that either one refuses it.
+  # A Mechanism admits external technology. This control must compile without MEGA012; it is not a refusal.
   @{ Name = 'role.mechanism.admitted'; Body = "$stderrChain return 2;"; Marker = 'Component.Mechanism'; Admitted = $true }
 )
 
