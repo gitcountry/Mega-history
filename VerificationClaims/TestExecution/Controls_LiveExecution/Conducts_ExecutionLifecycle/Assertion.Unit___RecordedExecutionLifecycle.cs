@@ -2997,6 +2997,62 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
+        public void End_KeepsRunnerLossAdmissionOpenUntilItsFinalBrowserReadIsAcknowledged()
+        {
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0), LifecycleValues.Proposal(TerminalOutcome.Succeeded,
+                        1, 800, BasisKind.Lifecycle, "normal-ending"));
+                arranged.Cleanup.BeforeProcessRetirement = () =>
+                {
+                    arranged.Cleanup.BeforeProcessRetirement = null;
+                    arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Unavailable;
+                };
+
+                EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
+                    arranged.CallerCut(CallerBound), false), CancellationToken.None);
+
+                Assert.True(ended.ReleaseOwed);
+                Assert.Contains(ReleaseBlocker.BrowserOwed, ended.Blockers);
+                Assert.Empty(arranged.Record.Closures);
+                TerminalSnapshot accepted = ended.Terminal;
+                Assert.NotNull(accepted);
+                int admittedWindows = arranged.Cleanup.AdmittedBoundaryCauses.Count;
+                ObservationTime received = arranged.Host.ReadClock().Observed;
+                var runner = LifecycleValues.Process(1111);
+
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.Disconnected, runner, received),
+                    CancellationToken.None));
+                Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(
+                    new BoundaryObservationRequest("invocation-1", arranged.Activation.Binding,
+                        BoundaryKind.Runner, BoundaryObservationKind.ProcessExitObserved, runner, received, true),
+                    CancellationToken.None));
+                int runnerFacts = 0;
+                foreach (LifecycleSubmission submission in arranged.Record.Lifecycles)
+                    if (submission.Fact.Participant != null && submission.Fact.Participant.Pid == runner.Pid)
+                        runnerFacts++;
+                Assert.Equal(2, runnerFacts);
+                Assert.Empty(arranged.Record.Closures);
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+
+                arranged.Cleanup.BoundaryReading = BoundaryReadingStatus.Read;
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(new AwaitReleaseRequest(
+                    arranged.Activation.Binding, accepted.Identity, arranged.CallerCut(CallerBound)),
+                    CancellationToken.None);
+
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                Assert.Same(accepted, arranged.Standing.ReadAcceptedTerminal());
+                Assert.True(arranged.Record.Calls.LastIndexOf("lifecycle")
+                    < arranged.Record.Calls.IndexOf("close-recording"));
+                Assert.Equal(admittedWindows, arranged.Cleanup.AdmittedBoundaryCauses.Count);
+            }
+        }
+
+        [Fact]
         public void End_KeepsTheSealOwedUntilItsPostRetirementBoundaryReadAnswers()
         {
             using (var arranged = new LifecycleUnderTest())
