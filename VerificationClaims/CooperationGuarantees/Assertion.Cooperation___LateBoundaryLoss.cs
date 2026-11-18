@@ -9,36 +9,46 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Covers:     Real foreground ending, durable facts, CaptureClosed and public Review over the same bytes.
+    //◆   Covers:     Real ending, durable facts, CaptureClosed and public Review over the same bytes.
     //◆   Excludes:   Native callback admission, footage, encoding and losses received after the final read.
     public sealed class LateBoundaryLossCooperationTest
     {
         [Fact]
         public void LossDuringCaptureJoin_PreservesTheAcceptedTerminal_AndRequiredFootageIsMissing()
-        { Check("late-loss-required", EvidenceRequirement.Required, false); }
+        { Check("late-loss-required", EvidenceRequirement.Required, false, false); }
 
         [Fact]
         public void LossDuringCaptureJoin_LeavesOptionalFootageDegraded()
-        { Check("late-loss-optional", EvidenceRequirement.Optional, false); }
+        { Check("late-loss-optional", EvidenceRequirement.Optional, false, false); }
 
         [Fact]
         public void LossDuringCaptureJoin_WithoutTheClassObligation_OwesNoFootage()
-        { Check("late-loss-unconfigured", null, false); }
+        { Check("late-loss-unconfigured", null, false, false); }
 
         [Fact]
         public void LossDuringOwnBrowserRetirement_IsRetainedWithoutAnOriginalLossFootageObligation()
-        { Check("late-loss-own-closure", EvidenceRequirement.Required, true); }
+        { Check("late-loss-own-closure", EvidenceRequirement.Required, true, false); }
 
-        private static void Check(string name, EvidenceRequirement? requirement, bool ownClosure)
+        [Fact]
+        public void LossDuringCaptureJoin_WithOwedBrowserRetirement_CompletesInALaterPassWithRequiredFootageMissing()
+        { Check("late-loss-later-pass", EvidenceRequirement.Required, false, true); }
+
+        private static void Check(string name, EvidenceRequirement? requirement, bool ownClosure,
+            bool deferFirstRetirement)
         {
             var course = new ReadSelectionRecordCourse(name);
-            course.Run(c => new LateBoundaryCourse(c, requirement, ownClosure).Run(live =>
+            course.Run(c => new LateBoundaryCourse(c, requirement, ownClosure, deferFirstRetirement).Run(live =>
             {
                 live.Start();
                 var ended = live.End();
+                if (deferFirstRetirement)
+                {
+                    Assert.True(live.Browser.RetirementDeferred, "the controlled retirement never answered Owed");
+                    Assert.True(live.Ended.ReleaseOwed, "the first actual End did not observe owed release");
+                }
+                Assert.False(ended.ReleaseOwed);
                 Assert.NotNull(ended.Terminal);
                 Assert.Equal(TerminalOutcome.Succeeded, ended.Terminal.Outcome);
-                Assert.False(ended.ReleaseOwed);
                 Assert.NotNull(live.Browser.Loss);
                 Assert.Equal(1L, live.Browser.Loss.Sequence);
                 RecordedCommand[] rows = live.Commands().ToArray();

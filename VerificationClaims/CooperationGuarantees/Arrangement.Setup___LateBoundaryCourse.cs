@@ -22,12 +22,13 @@ namespace Mega.Tests.CooperationGuarantees
         private RunActivationAnswer _activation;
 
         internal LateBoundaryCourse(ReadSelectionRecordCourse course, EvidenceRequirement? requirement,
-            bool duringOwnClosure)
+            bool duringOwnClosure, bool deferFirstRetirement)
         {
             _course = course;
             Record = course.Records();
             _environment = new LateBoundaryEnvironment(course.Clock);
-            Browser = new LateBoundaryBrowser(Record.Commands, _environment.ReadClock, duringOwnClosure);
+            Browser = new LateBoundaryBrowser(Record.Commands, _environment.ReadClock, duringOwnClosure,
+                deferFirstRetirement);
             CaptureOffer capture = CaptureBox.Create(new CaptureOptions(course.Root, course.Clock), Record.Capture,
                 Browser, _environment, _environment, new FailLoudJpegFramingRules());
             _capture = capture.Control;
