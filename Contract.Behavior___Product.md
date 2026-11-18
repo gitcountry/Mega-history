@@ -143,267 +143,145 @@ queue remains unverified/undelivered in the inspected documentation, complete pr
 Gists are navigation summaries, not requirement text. The original register has 44 entries; numbering gaps stay unfilled.
 Retention is governed separately by [REQ-PERSIST-004](#req-persist-004) and [REQ-PERSIST-005](#req-persist-005).
 
-| REQ | Area | Gist (summary only) | Confidence |
-|---|---|---|---|
-| [REQ-001](#req-001) | <a id="area-activation-and-identity"></a>Activation and identity | Gist: Bind each invocation to a unique durable execution; external ids remain lookup references. | H |
-| [REQ-033](#req-033) | Activation and identity | Gist: Freeze activation durably and atomically before authorizing effects. | H |
-| [REQ-022](#req-022) | <a id="area-commands-and-sessions"></a>Commands and sessions | Gist: Preserve exact authored commands, targets, order, results, timing, and session context. | H |
-| [REQ-023](#req-023) | Commands and sessions | Gist: Support current UI operations, distinct wait semantics, sequential sessions, and bounded cleanup. | H |
-| [REQ-036](#req-036) | Commands and sessions | Gist: Attempt effects once unless justified; keep provider facts separate from outcome decisions. | H |
-| [REQ-037](#req-037) | Commands and sessions | Gist: Keep distinct sequential UI sessions, with at most one active per execution. | H |
-| [REQ-020](#req-020) | <a id="area-timeouts-and-continuation"></a>Timeouts and continuation | Gist: Resolve operation failure classifications and enforce bounded continuation. | H |
-| [REQ-021](#req-021) | Timeouts and continuation | Gist: Enforce one command budget and an independent execution deadline. | H |
-| [REQ-042](#req-042) | Timeouts and continuation | Gist: Resolve exactly succeeded, failed, or interrupted while preserving uncertainty and external verdicts. | H |
-| [REQ-004](#req-004) | <a id="area-browser-and-migration"></a>Browser and migration | Gist: Keep authored commands provider-neutral; implement Chrome only. | H |
-| [REQ-024](#req-024) | Browser and migration | Gist: Migrate selected scripts incrementally with one UI engine per script. | H |
-| [REQ-006](#req-006) | <a id="area-evidence-capture"></a>Evidence capture | Gist: Preserve automation outcome when evidence fails. | H |
-| [REQ-027](#req-027) | Evidence capture | Gist: Protect bounded JPEG failure windows; encode off the active path. | H |
-| [REQ-030](#req-030) | Evidence capture | Gist: Begin approved capture before authentication without deliberate access-material extraction. | H |
-| [REQ-047](#req-047) | Evidence capture | Gist: Expose evidence degradation without changing automation flow or outcome. | H |
-| [REQ-005](#req-005) | <a id="area-time-and-attribution"></a>Time and attribution | Gist: Timestamp and correlate every observation and artifact. | H |
-| [REQ-019](#req-019) | Time and attribution | Gist: Preserve independent outcome, discontinuity, evidence, readiness, persistence, and projection facts. | H |
-| [REQ-025](#req-025) | Time and attribution | Gist: Preserve chronology, durations, order, source timing, and uncertainty. | H |
-| [REQ-029](#req-029) | Time and attribution | Gist: Keep evidence identity, provenance, time, integrity, and gaps traceable. | H |
-| [REQ-003](#req-003) | <a id="area-process-loss"></a>Process loss | Gist: Runner failure cannot invent terminal or evidence truth. | H |
-| [REQ-015](#req-015) | Process loss | Gist: Report distinguishable first-observed boundary losses without causal inference. | H |
-| [REQ-007](#req-007) | <a id="area-resources-and-admission"></a>Resources and admission | Gist: Bound capture, materialization, and persistence resources. | H |
-| [REQ-016](#req-016) | Resources and admission | Gist: Correlate bounded machine and owned-process resource observations. | H |
-| [REQ-046](#req-046) | Resources and admission | Gist: Keep automation distortion within accepted measured bounds. | H |
-| [REQ-017](#req-017) | <a id="area-background-video"></a>Background video | Gist: Release the test path after durable terminal truth and finite work handoff. | H |
-| [REQ-028](#req-028) | Background video | Gist: Retain accepted video work until verified MP4 success or explicit irrecoverable failure. | H |
-| [REQ-010](#req-010) | <a id="area-recovery"></a>Recovery | Gist: Recover exact durable facts without replaying uncertain browser effects. | H |
-| [REQ-009](#req-009) | <a id="area-finalization-and-publication"></a>Finalization and publication | Gist: Converge on one sealed authoritative source. | H |
-| [REQ-011](#req-011) | Finalization and publication | Gist: Qualify exact artifact candidates fail-closed without raw fallback. | H |
-| [REQ-012](#req-012) | Finalization and publication | Gist: Derive immutable review content by outcome from one foundation with versioned provenance. | H |
-| [REQ-043](#req-043) | Finalization and publication | Gist: Publish finalized source idempotently into isolated filesystem namespaces. | H |
-| [REQ-044](#req-044) | Finalization and publication | Gist: Keep derived projections immutable, provenance-bound, and separate from evidence completeness. | H |
-| [REQ-013](#req-013) | <a id="area-review-access"></a>Review access | Gist: Provide progressive, bounded, read-only review of discoverable evidence. | H |
-| [REQ-038](#req-038) | Review access | Gist: Expose one machine-consumable execution spine, command timeline, and evidence index. | H |
-| [REQ-040](#req-040) | Review access | Gist: Expose failure triggers, command detail, protected windows, degradation, and explicit uncertainty. | H |
-| [REQ-008](#req-008) | <a id="area-evidence-policy"></a>Evidence policy | Gist: Keep evidence and readiness states distinct without silent upgrades. | H |
-| [REQ-026](#req-026) | Evidence policy | Gist: Admit evidence by investigation value, cost, and prospective priority. | H |
-| [REQ-035](#req-035) | Evidence policy | Gist: Govern immutable prospective evidence policies centrally; preserve explicit resolution failures. | H |
-| [REQ-045](#req-045) | Evidence policy | Gist: Freeze explicit evidence bounds, priorities, admission, and disclosure per execution. | H |
-| [REQ-002](#req-002) | <a id="area-isolation"></a>Isolation | Gist: Authenticate and bound communication between stock FitSharp and a separate runtime. | H |
-| [REQ-014](#req-014) | Isolation | Gist: Isolate approximately five runners and their explicitly owned resources. | H |
-| [REQ-034](#req-034) | Isolation | Gist: Give each execution a private runtime host and single-writer authority. | H |
-| [REQ-039](#req-039) | <a id="area-retention"></a>Retention | Gist: Substantiate successful verification while declaring coverage limits and evidence gaps. | H |
+| REQ | Area | Gist (summary only) |
+|---|---|---|
+| [REQ-001](#req-001) | <a id="area-activation-and-identity"></a>Activation and identity | Gist: Bind each invocation to a unique durable execution; external ids remain lookup references. |
+| [REQ-033](#req-033) | Activation and identity | Gist: Freeze activation durably and atomically before authorizing effects. |
+| [REQ-022](#req-022) | <a id="area-commands-and-sessions"></a>Commands and sessions | Gist: Preserve exact authored commands, targets, order, results, timing, and session context. |
+| [REQ-023](#req-023) | Commands and sessions | Gist: Support current UI operations, distinct wait semantics, sequential sessions, and bounded cleanup. |
+| [REQ-036](#req-036) | Commands and sessions | Gist: Attempt effects once unless justified; keep provider facts separate from outcome decisions. |
+| [REQ-037](#req-037) | Commands and sessions | Gist: Keep distinct sequential UI sessions, with at most one active per execution. |
+| [REQ-020](#req-020) | <a id="area-timeouts-and-continuation"></a>Timeouts and continuation | Gist: Resolve operation failure classifications and enforce bounded continuation. |
+| [REQ-021](#req-021) | Timeouts and continuation | Gist: Enforce one command budget and an independent execution deadline. |
+| [REQ-042](#req-042) | Timeouts and continuation | Gist: Resolve exactly succeeded, failed, or interrupted while preserving uncertainty and external verdicts. |
+| [REQ-004](#req-004) | <a id="area-browser-and-migration"></a>Browser and migration | Gist: Keep authored commands provider-neutral; implement Chrome only. |
+| [REQ-024](#req-024) | Browser and migration | Gist: Migrate selected scripts incrementally with one UI engine per script. |
+| [REQ-006](#req-006) | <a id="area-evidence-capture"></a>Evidence capture | Gist: Preserve automation outcome when evidence fails. |
+| [REQ-027](#req-027) | Evidence capture | Gist: Protect bounded JPEG failure windows; encode off the active path. |
+| [REQ-030](#req-030) | Evidence capture | Gist: Begin approved capture before authentication without deliberate access-material extraction. |
+| [REQ-047](#req-047) | Evidence capture | Gist: Expose evidence degradation without changing automation flow or outcome. |
+| [REQ-005](#req-005) | <a id="area-time-and-attribution"></a>Time and attribution | Gist: Timestamp and correlate every observation and artifact. |
+| [REQ-019](#req-019) | Time and attribution | Gist: Preserve independent outcome, discontinuity, evidence, readiness, persistence, and projection facts. |
+| [REQ-025](#req-025) | Time and attribution | Gist: Preserve chronology, durations, order, source timing, and uncertainty. |
+| [REQ-029](#req-029) | Time and attribution | Gist: Keep evidence identity, provenance, time, integrity, and gaps traceable. |
+| [REQ-003](#req-003) | <a id="area-process-loss"></a>Process loss | Gist: Runner failure cannot invent terminal or evidence truth. |
+| [REQ-015](#req-015) | Process loss | Gist: Report distinguishable first-observed boundary losses without causal inference. |
+| [REQ-007](#req-007) | <a id="area-resources-and-admission"></a>Resources and admission | Gist: Bound capture, materialization, and persistence resources. |
+| [REQ-016](#req-016) | Resources and admission | Gist: Correlate bounded machine and owned-process resource observations. |
+| [REQ-046](#req-046) | Resources and admission | Gist: Keep automation distortion within accepted measured bounds. |
+| [REQ-017](#req-017) | <a id="area-background-video"></a>Background video | Gist: Release the test path after durable terminal truth and finite work handoff. |
+| [REQ-028](#req-028) | Background video | Gist: Retain accepted video work until verified MP4 success or explicit irrecoverable failure. |
+| [REQ-010](#req-010) | <a id="area-recovery"></a>Recovery | Gist: Recover exact durable facts without replaying uncertain browser effects. |
+| [REQ-009](#req-009) | <a id="area-finalization-and-publication"></a>Finalization and publication | Gist: Converge on one sealed authoritative source. |
+| [REQ-011](#req-011) | Finalization and publication | Gist: Qualify exact artifact candidates fail-closed without raw fallback. |
+| [REQ-012](#req-012) | Finalization and publication | Gist: Derive immutable review content by outcome from one foundation with versioned provenance. |
+| [REQ-043](#req-043) | Finalization and publication | Gist: Publish finalized source idempotently into isolated filesystem namespaces. |
+| [REQ-044](#req-044) | Finalization and publication | Gist: Keep derived projections immutable, provenance-bound, and separate from evidence completeness. |
+| [REQ-013](#req-013) | <a id="area-review-access"></a>Review access | Gist: Provide progressive, bounded, read-only review of discoverable evidence. |
+| [REQ-038](#req-038) | Review access | Gist: Expose one machine-consumable execution spine, command timeline, and evidence index. |
+| [REQ-040](#req-040) | Review access | Gist: Expose failure triggers, command detail, protected windows, degradation, and explicit uncertainty. |
+| [REQ-008](#req-008) | <a id="area-evidence-policy"></a>Evidence policy | Gist: Keep evidence and readiness states distinct without silent upgrades. |
+| [REQ-026](#req-026) | Evidence policy | Gist: Admit evidence by investigation value, cost, and prospective priority. |
+| [REQ-035](#req-035) | Evidence policy | Gist: Govern immutable prospective evidence policies centrally; preserve explicit resolution failures. |
+| [REQ-045](#req-045) | Evidence policy | Gist: Freeze explicit evidence bounds, priorities, admission, and disclosure per execution. |
+| [REQ-002](#req-002) | <a id="area-isolation"></a>Isolation | Gist: Authenticate and bound communication between stock FitSharp and a separate runtime. |
+| [REQ-014](#req-014) | Isolation | Gist: Isolate approximately five runners and their explicitly owned resources. |
+| [REQ-034](#req-034) | Isolation | Gist: Give each execution a private runtime host and single-writer authority. |
+| [REQ-039](#req-039) | <a id="area-retention"></a>Retention | Gist: Substantiate successful verification while declaring coverage limits and evidence gaps. |
 
 ## REQ texts
 
 ### REQ-001
 
-Confidence: H
-
-Area: [Activation and identity](#area-activation-and-identity)
-
-A Mega-enabled script explicitly activates Mega before its setup or test activity; each accepted activation binds one full script invocation to exactly one login-independent Mega execution that spans the invocation through one truthful terminal boundary. Login or session changes never split it, external run membership never aggregates it, and one durable identity, frozen effective context, and immutable terminal winner govern it.
-
-**Amended (O23):** Each accepted script invocation has a unique durable Mega execution identity. External run, test and attempt ids are explicit lookup references, not execution identity; repeated attempts stay distinct and independently retrievable without overwriting results. The original activation, login independence and terminal obligations remain.
+A Mega-enabled script explicitly activates Mega before its setup or test activity; each accepted activation binds one full script invocation to exactly one login-independent Mega execution that spans the invocation through one truthful terminal boundary. Login or session changes never split it, external run membership never aggregates it, and one durable identity, frozen effective context, and immutable terminal winner govern it. External run, test and attempt ids are lookup references, not execution identity; repeated attempts remain distinct and independently retrievable without overwriting results.
 
 ### REQ-002
 
-Confidence: H
-
-Area: [Isolation](#area-isolation)
-
-Stock FitSharp communicates with a separate Mega runtime through an authenticated, bounded named-pipe boundary.
-
-   **Redesign qualification:** This historical requirement explicitly prescribes a process/transport boundary. Preserve the observable isolation and authentication obligations; whether the named-pipe mechanism itself remains mandatory is an open question.
-
-**Amended (O23):** Stock FitSharp communicates with a separate Mega runtime through an authenticated, bounded boundary that preserves execution isolation. Named pipes are the current transport choice, not a requirement; another transport must preserve authentication, isolation and finite resource bounds. The private runtime-host process per execution remains required by REQ-034.
+Stock FitSharp communicates with a separate Mega runtime through an authenticated, bounded boundary that preserves execution isolation. Named pipes are the current transport choice, not a requirement; another transport must preserve authentication, isolation and finite resource bounds. The private runtime-host process per execution remains required by REQ-034.
 
 ### REQ-003
-
-Confidence: H
-
-Area: [Process loss](#area-process-loss)
 
 Runner failure cannot fabricate terminal, evidence, persistence, or projection truth.
 
 ### REQ-004
 
-Confidence: H
-
-Area: [Browser and migration](#area-browser-and-migration)
-
 Mega supports provider-neutral authored command semantics, but Chrome is the only browser implementation.
 
 ### REQ-005
 
-Confidence: H
-
-Area: [Time and attribution](#area-time-and-attribution)
-
-Every observation and artifact is objectively timestamped and correlated to exactly one execution and activity.
-
-**Amended (O74):** Every observation and artifact is objectively timestamped and correlated to exactly one owning execution; an activity is attached when it is known, and an observation whose activity is not known is still correlated and never dropped. Chronology and stated uncertainty belong to REQ-025 and the no-duplicate rule to REQ-029; this row owes no second proof for either.
+Every observation and artifact is objectively timestamped and correlated to exactly one owning execution; an activity is attached when it is known, and an observation whose activity is not known is still correlated and never dropped. Chronology and stated uncertainty belong to REQ-025 and the no-duplicate rule to REQ-029; this row owes no second proof for either.
 
 ### REQ-006
 
-Confidence: H
-
-Area: [Evidence capture](#area-evidence-capture)
-
-Evidence failure cannot rewrite the automation outcome.
-
-**Amended (O74):** Kept as a short principle, merged into REQ-047, which owns its proof. Evidence failure still cannot rewrite the automation outcome; no separate test or acceptance item is owed here.
+Evidence failure cannot rewrite the automation outcome. [REQ-047](#req-047) owns this principle and its proof; this stable ID owes no separate acceptance item.
 
 ### REQ-007
-
-Confidence: H
-
-Area: [Resources and admission](#area-resources-and-admission)
 
 Capture, materialization, and persistence remain finite and resource-bounded.
 
 ### REQ-008
 
-Confidence: H
-
-Area: [Evidence policy](#area-evidence-policy)
-
 Unknown, Ambiguous, Incomplete, Pending, Failed, Reduced, Deferred, Omitted, and domain-equivalent evidence or readiness states remain distinct where applicable and never silently upgrade one another.
 
 ### REQ-009
-
-Confidence: H
-
-Area: [Finalization and publication](#area-finalization-and-publication)
 
 Finalization converges to one sealed authoritative source without conflicting publication truth.
 
 ### REQ-010
 
-Confidence: H
-
-Area: [Recovery](#area-recovery)
-
 Recovery uses exact durable facts in a fresh process and never replays uncertain browser effects.
 
 ### REQ-011
 
-Confidence: H
-
-Area: [Finalization and publication](#area-finalization-and-publication)
-
-Artifact qualification is fail-closed, candidate-bound, and provides no raw fallback.
-
-**Amended (O74):** Qualification happens once, at acceptance. A later read verifies the returned bytes by digest, within the caller supplied bounds, against the record that binds those bytes to artifact, execution, representation and rule; byte-identical bytes are never requalified and there is no verify-then-reopen race. New or derived bytes, such as previews, reductions and re-encodes, never inherit acceptance and qualify on their own. Fail-closed, candidate-bound and no raw fallback remain.
+Artifact qualification is fail-closed, candidate-bound and has no raw fallback. Qualification happens once, at acceptance. A later read verifies the returned bytes by digest, within the caller supplied bounds, against the record that binds those bytes to artifact, execution, representation and rule; byte-identical bytes are never requalified and there is no verify-then-reopen race. New or derived bytes, such as previews, reductions and re-encodes, never inherit acceptance and qualify on their own.
 
 ### REQ-012
 
-Confidence: H
-
-Area: [Finalization and publication](#area-finalization-and-publication)
-
-The authoritative Mega outcome fixes the immutable review projection kind—succeeded yields a Proof Record, failed or interrupted yields an Investigation Case File—and deterministic provenance-bound versioned regeneration cannot mutate or reinterpret authoritative source.
-
-**Amended (O23):** Every outcome uses one review foundation over one authoritative history. Success and failure/interruption select the appropriate content specified by REQ-039 and REQ-040; Proof Record and Investigation Case File are content labels, not mandatory separate pages or stores. Separate pages are a presentation choice and must not duplicate authoritative evidence. Derived views remain immutable; deterministic, provenance-bound versioned regeneration cannot mutate or reinterpret authoritative source.
-
-**Amended (O74):** Merged into REQ-044, which owns the proof. Kept: a derived view states exactly which authoritative source it was built from, no conflicting finalized result is possible, and REQ-043 governs idempotency. The dedicated projection-version identity, with its same-version idempotency and conflict rules, is not required where nothing consumes it.
+Merged into [REQ-044](#req-044), which owns the derived-view source binding and proof. [REQ-043](#req-043) governs publication idempotency; this stable ID adds no projection-version identity or separate acceptance item.
 
 ### REQ-013
 
-Confidence: H
-
-Area: [Review access](#area-review-access)
-
-A reviewer manually locates one execution by its stable unique Jenkins item key, distinguishes unknown from Pending, Running, Completed, Failed, and Incomplete readiness, and progresses from a compact machine-consumable entry through filtered metadata or previews to selected bounded qualified payload retrieval while the full retained evidence index remains discoverable. Authoritative filters include applicable trigger, time interval, command, session, evidence or artifact type, provenance, readiness, and completeness or gap state; every filtered view discloses its selection and never claims to be the whole case. Commands, triggers, sessions, and views reference one authoritative evidence identity and payload; near-duplicate reduction is explicit Evidence Policy and never silently erases distinct evidence, while previews or extractions are disposable traceable views rather than new source or projection authority. Mega neither monitors Jenkins nor invokes AI.
-
-**Amended (O23):** A reviewer locates an execution by its unique Mega execution identity or explicit external run/test/attempt lookup references. An external Jenkins item key is a reference, not the uniqueness authority. Repeated attempts remain distinct and individually retrievable. All original readiness, progressive access, filtering, evidence identity, bounded retrieval and non-monitoring obligations remain.
-
-**Amended (O74):** Locate stays bounded, read-only and honest about its selection. The fixed eight-filter list becomes filters over the review index fields REQ-038 owns, and the readiness states are REQ-008 states; naming either here is not a second obligation.
+A reviewer locates one execution by its unique Mega execution identity or explicit external run/test/attempt lookup references, distinguishes the readiness states owned by REQ-008, and progresses from a compact machine-consumable entry through filtered metadata or previews to selected bounded qualified payload retrieval while the full retained evidence index remains discoverable. Locate is bounded and read-only; authoritative filters select the review-index fields owned by REQ-038; every filtered view discloses its selection and never claims to be the whole case. Commands, triggers, sessions, and views reference one authoritative evidence identity and payload; near-duplicate reduction is explicit Evidence Policy and never silently erases distinct evidence, while previews or extractions are disposable traceable views rather than new source or projection authority. Mega neither monitors Jenkins nor invokes AI. Repeated attempts remain distinct and individually retrievable.
 
 ### REQ-014
 
-Confidence: H
-
-Area: [Isolation](#area-isolation)
-
-Approximately five runners can operate on one Windows VM without cross-execution identity, database, artifact, session, browser, process, cleanup, or background-work contamination; membership is explicit and ambient similarity never authorizes adoption.
-
-**Amended (O74):** "Approximately five runners" names a representative rehearsal workload, not an architectural count or a capacity promise. The requirement is the isolation, the explicit membership and the refusal to adopt by ambient similarity.
+Independent runners can operate on one Windows VM without cross-execution identity, database, artifact, session, browser, process, cleanup, or background-work contamination; membership is explicit and ambient similarity never authorizes adoption. Approximately five runners is a representative rehearsal workload, not an architectural count or a capacity promise.
 
 ### REQ-015
-
-Confidence: H
-
-Area: [Process loss](#area-process-loss)
 
 Objective lifecycle evidence identifies the first observed stop, disconnect, or discontinuity where distinguishable among FitSharp or runner, Mega runtime host, Playwright or browser-control boundary, and Chrome with its relevant owned process tree; otherwise the result remains Unknown or Ambiguous without causal inference.
 
 ### REQ-016
 
-Confidence: H
-
-Area: [Resources and admission](#area-resources-and-admission)
-
-Bounded objective CPU, memory, disk capacity, relevant disk-I/O, and relevant owned-process lifetime and resource observations are attributable and correlated with the execution timeline.
-
-**Amended (O75, owner):** Every run records, at a steady cadence taken from the reviewed settings file and defaulting to once a second, machine CPU, memory in use and available, and free disk space, plus CPU and memory of Mega own processes; disk read and write counters stay where they are already recorded. The series is bounded and cheap and is shown on the run timeline. A missing sample is an explicit gap and never blocks a run, a test result or acceptance.
+Every run records a bounded, cheap series at the steady cadence from the reviewed settings file, defaulting to once a second: machine CPU, memory in use and available, free disk space, and CPU and memory of Mega-owned processes. Disk read/write counters remain where already recorded. Relevant owned-process lifetime and resource observations stay attributable and correlated with the execution timeline. Show the series on that timeline. A missing sample is an explicit gap and never blocks a run, test result or acceptance.
 
 ### REQ-017
 
-Confidence: H
-
-Area: [Background video](#area-background-video)
-
-After automation terminal truth and an attributable finite work handoff are durably committed, the originating test or runner path is releasable without waiting for deferrable evidence materialization or finalization, and the next queued test may start while the prior execution remains truthfully PendingForResources or otherwise processing. Expensive materialization remains off the active path and under accepted resource admission, but accepted retained-video work is never dropped and retains its durable success, failure, and recovery rules.
-
-**Amended (O23):** Real originating-runner next-test release is in scope for the handover. Release follows durable terminal facts and an attributable finite remaining-work handoff, without waiting for background video completion. The inspected next-test queue gap is an acceptance obligation, not delivered behavior; all original accepted-work, admission and recovery guarantees remain.
+After automation terminal truth and an attributable finite work handoff are durably committed, the originating test or runner path is releasable without waiting for deferrable evidence materialization or finalization, and the next queued test may start while the prior execution remains truthfully PendingForResources or otherwise processing. Expensive materialization remains off the active path and under accepted resource admission, but accepted retained-video work is never dropped and retains its durable success, failure, and recovery rules. Acceptance must show the next test starting through the real originating runner while the prior video remains pending; a queue model or terminal label alone does not prove release.
 
 ### REQ-019
-
-Confidence: H
-
-Area: [Time and attribution](#area-time-and-attribution)
 
 Mega outcome, objective first-observed stop or discontinuity, externally reported test verdict, evidence completeness, processing readiness, persistence result, and owner-issued projection state remain orthogonal facts; disagreement and uncertainty are preserved rather than collapsed. A layer discontinuity is evidence rather than outcome or root cause, and runner or FitSharp disappearance alone does not force interrupted when the separate Mega runtime can still establish truthful terminal state.
 
 ### REQ-020
 
-Confidence: H
-
-Area: [Timeouts and continuation](#area-timeouts-and-continuation)
-
 Every supported operation declares one safe default failure classification, continuation-permitted or blocking, and a script may request an override only where that exact operation contract explicitly permits it. Mega—not the script or provider—resolves and records the effective classification, applies it, and owns the execution-wide continuation threshold. Continuation-permitted failures use one counter with global default and effective soft maximum N = 4 and an explicit per-execution integer override limited to 0 through 4; the first four such failures may continue while the Mega outcome remains failed, failure N + 1 terminates, and the effective hard maximum is 1 because blocking bypasses the counter and terminates as failed immediately. Cancellation, deadline, boundary loss, and normal teardown remain distinct terminal inputs resolved by [Mega's terminal-outcome decision].
 
 ### REQ-021
 
-Confidence: H
-
-Area: [Timeouts and continuation](#area-timeouts-and-continuation)
-
-The operation polling timeout defaults to 10 seconds; a set accepts 100 milliseconds through 90 seconds inclusive and lasts for subsequent authored lines in that execution until another set or reset restores 10 seconds. Executions do not inherit settings. Each authored line receives one fresh total elapsed-time budget from [Mega's command execution rules]; appearance, lookup, clickability, internal waits, permitted retries, and remaining operation work consume that same budget without nested restart. Verification observations and comparisons repeat at the existing bounded polling interval until early satisfaction or one soft failure at expiry. An effectful action is never silently repeated; any permitted retry must be justified as idempotent or conclusively before effect and consume remaining time. The whole-execution production default is exactly 20 minutes with accepted overrides from 20 seconds through 20 minutes inclusive; its independent deadline can act while automation blocks and cannot be disabled, replaced, or extended by operation timeout. After [Mega accepts the execution-timeout terminal result], no later normal operation is admitted; through available explicitly owned or integration capabilities Mega makes a bounded attempt, where technically possible, to stop or interrupt the outstanding supported operation and originating script path. Each intervention records objective observed success, observed failure, or unknown or not-observed, and no unobserved effect is reported as successful. Intervention authorizes neither machine scans nor process killing by executable-name similarity, and the historical 20-second VS-004 proof value is not a product default.
-
-**Amended (O74):** The bounded best-effort attempt to stop both the outstanding supported operation and the originating script path, with observed success, observed failure or unknown recorded, is kept exactly as stated. Its mechanism is design, not requirement: the existing integration route carries the attempt unless it demonstrably cannot, and no dedicated lane is required. Deadline expiry remains Failed, never Interrupted.
+The operation polling timeout defaults to 10 seconds; a set accepts 100 milliseconds through 90 seconds inclusive and lasts for subsequent authored lines in that execution until another set or reset restores 10 seconds. Executions do not inherit settings. Each authored line receives one fresh total elapsed-time budget from [Mega's command execution rules]; appearance, lookup, clickability, internal waits, permitted retries, and remaining operation work consume that same budget without nested restart. Verification observations and comparisons repeat at the existing bounded polling interval until early satisfaction or one soft failure at expiry. An effectful action is never silently repeated; any permitted retry must be justified as idempotent or conclusively before effect and consume remaining time. The whole-execution production default is exactly 20 minutes with accepted overrides from 20 seconds through 20 minutes inclusive; its independent deadline can act while automation blocks and cannot be disabled, replaced, or extended by operation timeout. After [Mega accepts the execution-timeout terminal result], no later normal operation is admitted; through available explicitly owned or integration capabilities Mega makes a bounded attempt, where technically possible, to stop or interrupt the outstanding supported operation and originating script path. Each intervention records objective observed success, observed failure, or unknown or not-observed, and no unobserved effect is reported as successful. Intervention authorizes neither machine scans nor process killing by executable-name similarity, and the historical 20-second VS-004 proof value is not a product default. Deadline expiry is Failed, never Interrupted. The existing integration route carries the best-effort interruption attempt unless it demonstrably cannot; no dedicated intervention lane is required.
 
 ### REQ-022
-
-Confidence: H
-
-Area: [Commands and sessions](#area-commands-and-sessions)
 
 For every supported authored command Mega preserves exact authored identity and order, explicit operation intent, and the original supplied target identifier exactly as authored; target-derived meaning is only a separate non-authoritative hint, and later aliasing, standardization, or enrichment never overwrites the original. Authored section or group labels remain context rather than fake commands; composite children, provider calls, attempts, waits, and polls remain correlated execution detail beneath one authored command. The record preserves effective timeout and winning source, continuation policy, objective provider result, and explicit unknown or unobservable detail. Each completed authored line retains total elapsed duration including polling and its effective timeout, result and session identity with available authored group label. The first actual core session-establishment attempt supplies the login-start fact, including slow or failed establishment, distinct from activation, setup and later encoding. A failed collection verification retains the addressed row and each observed column expected/actual value; multiple mismatching cells remain one authored-line failure.
 
 ### REQ-023
 
-Confidence: H
+Current UI automation supports session establishment and ending, navigation, viewport configuration, target activation, text entry, option selection, property and collection verification, and observable-condition waits. Verification defaults to continuation after one failed authored line at polling expiry; any soft failure makes the final test failed. REQ-020 solely owns the soft-failure count, default and overrides. Pure standalone wait expiry is neutral with an explicit expired versus condition-met fact; it does not consume the soft count or determine downstream results. Explicitly verification-only waits may fail softly. Conclusive hard action failure or exhausted action budget blocks authored work; failed session establishment or authored end-session/Logout also blocks and fails. Every terminal path performs bounded cleanup of test-owned browser resources while preserving protected stills and accepted pending encoding/recovery inputs. Sequential sessions retain distinct identities within one execution and only one active UI session. Lifecycle and use target exact typed session identity and scope; ending a session does not end the execution, and provider handles and credentials remain private mechanics.
 
-Area: [Commands and sessions](#area-commands-and-sessions)
-
-Current UI automation supports session establishment and ending, navigation, viewport configuration, target activation, text entry, option selection, property and collection verification, and observable-condition waits. Verification defaults to continuation after one failed authored line at polling expiry; any soft failure makes the final test failed, with four allowed by default and termination on the fifth, preserving per-execution overrides from zero through four. Pure standalone wait expiry is neutral with an explicit expired versus condition-met fact; it does not consume the soft count or determine downstream results. Explicitly verification-only waits may fail softly. Conclusive hard action failure or exhausted action budget blocks authored work; failed session establishment or authored end-session/Logout also blocks and fails. Every terminal path performs bounded cleanup of test-owned browser resources while preserving protected stills and accepted pending encoding/recovery inputs. Sequential sessions retain distinct identities within one execution and only one active UI session.
-
-**Amended (O74):** The soft-failure count, its default of four and its per-execution overrides belong to REQ-020, their sole owner; this row states only that a soft failure makes the final test failed. REQ-037 is absorbed here: typed automation-session occurrences repeat within one execution with distinct identities retained, and at most one UI session is active.
-
-**Amended (2026-11-14, owner):** A target activation may also declare one browser request by exact method, origin and path, with an expected status and a close point strictly inside the budget the line runs under. An activation that does not complete keeps its own result. Once it completes, the line lasts until the close point. It succeeds only if exactly one request event with that method, origin and path was admitted from that page while the window was open, and the response to that same request, admitted before the close point, had the declared status. That is an observation at the client, not causation: the window opens just before the click, an event counts when the client admits it and not when the browser sent the request, and one unrelated request that matches inside the window satisfies the declaration. No admitted match, or that one answered with another status, fails the line as an action failure. Two or more matches, one not answered by the close point, or a window that did not stay open to its close point leave the line's result unobservable, which also fails the test and stops it. Only method, origin and path are compared; a request's query, headers and body are not compared, extracted or kept. A separate status check sends at most one GET, inside its budget, to a rooted path on the page's current origin from a request context of its own, which starts with no cookies and takes none of the browser context's credentials, headers, proxy, certificates or HTTPS-error policy, follows no redirect and retries nothing, and compares only the response status. A different status fails softly like a verification, a check that completes without a status is unobservable, and a check once issued is never sent again. The driver buffers the whole response before it gives the status; the operation budget bounds the check, not a size.
+A target activation may also declare one browser request by exact method, origin and path, with an expected status and a close point strictly inside the budget the line runs under. An activation that does not complete keeps its own result. Once it completes, the line lasts until the close point. It succeeds only if exactly one request event with that method, origin and path was admitted from that page while the window was open, and the response to that same request, admitted before the close point, had the declared status. That is an observation at the client, not causation: the window opens just before the click, an event counts when the client admits it and not when the browser sent the request, and one unrelated request that matches inside the window satisfies the declaration. No admitted match, or that one answered with another status, fails the line as an action failure. Two or more matches, one not answered by the close point, or a window that did not stay open to its close point leave the line's result unobservable, which also fails the test and stops it. Only method, origin and path are compared; a request's query, headers and body are not compared, extracted or kept. A separate status check sends at most one GET, inside its budget, to a rooted path on the page's current origin from a request context of its own, which starts with no cookies and takes none of the browser context's credentials, headers, proxy, certificates or HTTPS-error policy, follows no redirect and retries nothing, and compares only the response status. A different status fails softly like a verification, a check that completes without a status is unobservable, and a check once issued is never sent again. The driver buffers the whole response before it gives the status; the operation budget bounds the check, not a size.
 
 ### REQ-024
-
-Confidence: H
-
-Area: [Browser and migration](#area-browser-and-migration)
 
 A script uses one UI engine throughout. A Mega-enabled script may still call external non-UI setup fixtures. Their actions remain outside Mega's detailed UI evidence. Scripts adopt Mega's UI vocabulary area by area.
 
@@ -411,191 +289,83 @@ Mega owns its UI execution. It does not depend on the UI classes, code, methods,
 
 ### REQ-025
 
-Confidence: H
-
-Area: [Time and attribution](#area-time-and-attribution)
-
 Observation time preserves UTC chronology, monotonic duration and deadline measurement, deterministic per-execution order, occurrence versus receipt when known, point or interval shape, source precision and uncertainty, and never substitutes temporal proximity for an observed relationship.
 
 ### REQ-026
 
-Confidence: H
-
-Area: [Evidence policy](#area-evidence-policy)
-
-Evidence Policy may admit or promote a source, artifact type, or default review disclosure only when demonstrated marginal investigation value justifies its runtime, storage, transfer, and review or context cost. Before accepting new work under constrained capacity, policy prioritizes required trigger or failure evidence and the minimum authoritative record, readiness, and gap truth needed for investigation; then optional investigation depth; then optional successful-execution depth. This prospective selection never permits already accepted retained-video work to be discarded: REQ-028 governs it through verified success or explicit irrecoverable failure. Default exposure favors useful bounded evidence rather than an undifferentiated dump, while retained evidence not exposed by default remains discoverable. Duplicate authoritative payload capture, persistence, or exposure is forbidden when one identity plus references or deterministic derivation suffices.
-
-**Amended (O74):** The principle and its proportionate justification are kept: costly new evidence must be justified, and existing measurements or review evidence are an acceptable justification. No benchmark procedure is owed, no duplicate proof is owed, and this is not a Contract operation. The priority order is owned by REQ-045 and the no-duplicate rule by REQ-029.
+Evidence Policy may admit or promote a source, artifact type or default disclosure only when demonstrated marginal investigation value justifies its runtime, storage, transfer and review/context cost. Existing measurements or review evidence can supply proportionate justification; no separate benchmark procedure or Contract operation is owed. Default exposure favors useful bounded evidence; other retained evidence remains discoverable. REQ-045 owns the admission priority order, REQ-029 the no-duplicate rule, and REQ-028 protection of already accepted retained video.
 
 ### REQ-027
 
-Confidence: H
+Active browser visual capture uses lightweight JPEG frames within execution-owned, policy-bounded buffering. A failed authored operation's video uses up to 10 seconds of lead-in and covers the operation through observed failure. Bound the lead-in by the first comparable frame or reported loss known at operation start. If no frame activity has reached ingress, start the window at the operation. Preserve the full request when timing is unestablished. A video requested by an interruption or boundary loss uses the same bound when the known first activity is comparable and earlier than its observation; otherwise it keeps the full lead-in. Represent actual elapsed duration and multiple overlapping triggers. The default tail is zero. Protect active lead-in and in-progress frames before rolling eviction, disclose missing timing or capture, and keep MP4 encoding off the active automation path. Direct temporary-disk spooling is the current choice, not a requirement; alternative bounded buffering must preserve isolation, protected evidence and durable accepted-work recovery.
 
-Area: [Evidence capture](#area-evidence-capture)
-
-Active browser visual capture uses lightweight JPEG frames spooled directly to execution-owned temporary disk under bounded policy and supports failure windows from 10 seconds before the failed authored operation starts through observed failure, with zero trailing capture, actual elapsed duration, and multiple overlapping triggers. Active lead-in and in-progress source frames are protected before rolling eviction; missing timing or capture remains an explicit gap; MP4 encoding remains off the active automation path, and only later measurement may justify reconsidering direct spooling versus an explicit bounded RAM buffer.
-
-**Amended (O23 and owner, 2026-11-16):** Active browser visual capture uses lightweight JPEG frames within execution-owned, policy-bounded buffering. A failed authored operation's video uses up to 10 seconds of lead-in and covers the operation through observed failure. Bound the lead-in by the first comparable frame or reported loss known at operation start. If no frame activity has reached ingress, start the window at the operation. Preserve the full request when timing is unestablished. Represent actual elapsed duration and multiple overlapping triggers. The default tail is zero. Protect active lead-in and in-progress frames before rolling eviction, disclose missing timing or capture, and keep MP4 encoding off the active automation path. Direct temporary-disk spooling is the current choice, not a requirement; alternative bounded buffering must preserve isolation, protected evidence and durable accepted-work recovery.
-
-**Failure tail amendment:** The frozen `failure-tail-ms` setting requests 0–10000 ms after a continued or blocking authored failure. Omission means 0. The original failure observation and window identity stay fixed, and overlapping windows still form one job. The next authored command does not wait. A live normal End may keep frames running through a pending tail after its terminal is durable. The original execution deadline, an urgent stop or an observed loss can end capture first. Preserve the full request and disclose its uncovered extent. A tail that cannot leave capacity for the next command settles available coverage immediately. A deferred window can be lost before its first durable append if its capture owner dies. Once reserved, its append retries keep that settlement attempt's original cut.
+The frozen `failure-tail-ms` setting requests 0–10000 ms after a continued or blocking authored failure. Omission means 0. The original failure observation and window identity stay fixed, and overlapping windows still form one job. The next authored command does not wait. A live normal End may keep frames running through a pending tail after its terminal is durable. The original execution deadline, an urgent stop or an observed loss can end capture first. Preserve the full request and disclose its uncovered extent. A tail that cannot leave capacity for the next command settles available coverage immediately. A deferred window can be lost before its first durable append if its capture owner dies. Once reserved, its append retries keep that settlement attempt's original cut.
 
 ### REQ-028
-
-Confidence: H
-
-Area: [Background video](#area-background-video)
 
 Every recording that policy accepts for retained video eventually produces an integrity-verified MP4 or an explicit irrecoverable failure; accepted work is durable and recoverable, scarcity remains PendingForResources, source JPEGs remain until verified success permits removal, and separately policy-admitted important still frames may remain.
 
 ### REQ-029
 
-Confidence: H
-
-Area: [Time and attribution](#area-time-and-attribution)
-
 The authoritative record makes applicable execution and activity attribution, source and derivation provenance, represented time, integrity, availability or readiness, and incompleteness traceable; a retained payload must not acquire a second authoritative identity across references, lifecycle transitions, review views, or bounded extraction.
 
 ### REQ-030
-
-Confidence: H
-
-Area: [Evidence capture](#area-evidence-capture)
 
 Capture begins before authentication for synthetic or explicitly approved QA activity. Authored command arguments may retain an authored password for explicitly approved synthetic or fake-data QA activity; apart from that retention, Mega avoids deliberate plaintext password, token, cookie, authorization-header, or equivalent access-material extraction and serialization without creating scanning, redaction, sanitization, or confidentiality machinery.
 
 ### REQ-033
 
-Confidence: H
-
-Area: [Activation and identity](#area-activation-and-identity)
-
-Execution activation atomically freezes identity, lifecycle policy and provenance, and effective evidence-policy resolution or explicit failure; exact retries are idempotent, conflicting reuse fails, rejected activation creates no execution, and no external effect is authorized before its durable owner checkpoint.
-
-**Amended (O74):** Only the observable guarantees are required: an exact retry of activation is idempotent, conflicting reuse fails, the frozen context stays frozen, and no external effect is authorized before its durable owner record. The earlier checkpoint choreography is not mandated.
+Execution activation atomically freezes identity, lifecycle policy and provenance, and effective evidence-policy resolution or explicit failure; exact retries are idempotent, conflicting reuse fails, rejected activation creates no execution, and no external effect is authorized before its durable owner record. The observable idempotency, conflict, frozen-context and pre-effect guarantees are required; no particular checkpoint choreography is mandated.
 
 ### REQ-034
 
-Confidence: H
-
-Area: [Isolation](#area-isolation)
-
 Each accepted execution owns one private Mega runtime-host process for live execution owners; Mega introduces no persistent supervisor service, host-wide domain, discovery scan, or machine scheduler. Live execution ownership is single-writer authority: the host holds it from activation until its accepted terminal is delivered and settled, then relinquishes it, and any later writer (exact recovery or the shared worker) acquires the same authority. Serving that already-established terminal and refusals to a still-connected runner is not ownership: after release the host writes nothing.
-
-**Redesign qualification:** The process-isolation requirement is historical and explicit. It is included because it affects operation and crash behavior, not to prescribe internal modules.
-
-**Amended (O23):** One private Mega runtime-host process per accepted execution remains required. O23 transport and frame-buffering freedom does not remove this isolation boundary or alter the original single-writer, release and no-persistent-supervisor obligations.
 
 ### REQ-035
 
-Confidence: H
-
-Area: [Evidence policy](#area-evidence-policy)
-
-Evidence policy is centrally governed, immutable, versioned and prospective; trial, promotion and rollback never rewrite prior executions, each execution freezes exactly one effective policy reference or explicit invalid, incompatible, unavailable, or no-configured-coverage result, scripts cannot override it, and resolution failure neither blocks automation nor invents defaults.
-
-**Amended (O74, owner):** Operators change evidence settings by deploying a reviewed settings file and undo a change by restoring an earlier one; Mega offers no trial, promotion or rollback command. Each run freezes the exact validated terms and content digest it resolved, so a later deployment or restoration never rewrites a prior execution. A replacement in progress yields one complete configuration or an explicit failure. Resolution failure stays explicit, invents no default and blocks no automation.
+Evidence policy is centrally governed, immutable and prospective; scripts cannot override it. Each execution freezes exactly one effective policy reference or an explicit invalid, incompatible, unavailable or no-configured-coverage result. Operators change evidence settings by deploying a reviewed settings file and undo a change by restoring an earlier one; Mega offers no trial, promotion or rollback command. Each run freezes the exact validated terms and content digest it resolved, so a later deployment or restoration never rewrites a prior execution. A replacement in progress yields one complete configuration or an explicit failure. Resolution failure stays explicit, invents no default and blocks no automation.
 
 ### REQ-036
-
-Confidence: H
-
-Area: [Commands and sessions](#area-commands-and-sessions)
 
 State-changing provider effects are single-attempt unless idempotency or conclusive pre-effect evidence is established; effect-issued, completion-observed, completion-unknown, failure and diagnostic facts remain objective, and provider mechanics never decide continuation or execution outcome.
 
 ### REQ-037
 
-Confidence: H
-
-Area: [Commands and sessions](#area-commands-and-sessions)
-
-Multiple typed automation-session occurrences may coexist or repeat within one execution; lifecycle and use target exact session identity and scope, ending one session ends neither another session nor the execution, and provider handles and credentials remain private mechanics.
-
-**Amended (O23):** Typed automation-session occurrences may repeat within an execution, with distinct identities retained, but at most one UI session is active per execution, consistent with REQ-023. Sequential UI sessions are allowed; concurrent active UI sessions are outside the current scope. Lifecycle and use still target exact session identity and scope; ending a session does not end the execution, and provider handles and credentials remain private mechanics.
-
-**Amended (O74):** Merged into REQ-023, which owns the proof; the obligations above are unchanged and owe no separate test here.
+Merged into [REQ-023](#req-023), which owns typed sequential-session identity, exact targeting, one active UI session and their proof; this stable ID owes no separate acceptance item.
 
 ### REQ-038
-
-Confidence: H
-
-Area: [Review access](#area-review-access)
 
 Every execution exposes a logical machine-consumable review foundation comprising an execution spine, complete supported-command timeline, and artifact or observation index over one authoritative history rather than mandated duplicate files or stores. The spine exposes applicable execution identity and external correlation, lifecycle boundary, Mega outcome, termination cause, evidence completeness, processing readiness and persistence context, and declared coverage limits; the command timeline preserves every supported authored command with authoritative order and result; the index exposes stable identity, type, represented time, provenance, integrity, availability or readiness, correlations, and applicable gaps. Stable references permit traversal among execution, command, session, trigger, and evidence wherever those relationships are known.
 
 ### REQ-039
 
-Confidence: H
-
-Area: [Retention](#area-retention)
-
 A successful Proof Record exposes the common review foundation, complete supported-command history, and observations needed to substantiate supported verification, including applicable expected value, observed value, matcher, and comparison result; it also declares coverage limitations, Evidence Completeness and applicable degradation or gaps, and retained-evidence index entries. High-frequency rolling browser media is not retained merely because it was captured, and checkpoints or media beyond required verification evidence require explicit effective Evidence Policy admission for demonstrated investigation or comparison value. Any successful recording accepted for retained video still follows durable PendingForResources through verified MP4 or explicit irrecoverable failure.
-
-**Amended (O23):** Proof Record names the successful-execution content of the single common review foundation, not a mandatory separate page or store. All original success-content, verification, coverage, policy-admission, retention and durable-video obligations remain; authoritative evidence is not duplicated.
 
 ### REQ-040
 
-Confidence: H
-
-Area: [Review access](#area-review-access)
-
-A failed or interrupted Investigation Case File exposes the common review foundation and, where applicable, a trigger ledger with stable trigger identity, observed time, command or execution context, trigger type, and resolved continuation or termination effect; available operation lead-in up to 10 seconds and evidence through the requested failure window, including any configured authored failure tail; objective provider and failure facts; composite-child, polling, attempt, cleanup, finalization, termination, and termination-attempt detail; the last successfully completed supported command and whether affected-command completion was observed; continuation and later failures; unavailable artifacts, incomplete trigger windows, capture or resource degradation, and every applicable explicit gap or unknown. Bounded Evidence Policy can distinguish applicable qualifying trigger classes for continuation-permitted supported failure, blocking supported failure, continuation-threshold termination, execution timeout, objectively observed execution, runtime, browser-control, or Chrome interruption or boundary loss, and evidence-capture or evidence-processing degradation; multiple triggers remain policy-bounded and are categories rather than diagnoses. Accepted policy may add a stable comparison reference to a compatible successful Proof Record without copying its evidence. Trigger semantics remain objective and never add diagnosis, root-cause inference, or blame.
-
-**Amended (O23):** Investigation Case File names the failed/interrupted-execution content of the same review foundation, not a mandatory separate page or store. All original trigger, timing, failure-detail, gap, comparison-reference and no-diagnosis obligations remain; authoritative evidence is not duplicated.
-
-**Amended (O74):** The optional stable comparison reference to a compatible successful Proof Record is built only when a current consumer needs it. Every other obligation in this row stands.
+A failed or interrupted Investigation Case File exposes the common review foundation and, where applicable, a trigger ledger with stable trigger identity, observed time, command or execution context, trigger type, and resolved continuation or termination effect; available operation lead-in up to 10 seconds and evidence through the requested failure window, including any configured authored failure tail; objective provider and failure facts; composite-child, polling, attempt, cleanup, finalization, termination, and termination-attempt detail; the last successfully completed supported command and whether affected-command completion was observed; continuation and later failures; unavailable artifacts, incomplete trigger windows, capture or resource degradation, and every applicable explicit gap or unknown. Bounded Evidence Policy can distinguish applicable qualifying trigger classes for continuation-permitted supported failure, blocking supported failure, continuation-threshold termination, execution timeout, objectively observed execution, runtime, browser-control, or Chrome interruption or boundary loss, and evidence-capture or evidence-processing degradation; multiple triggers remain policy-bounded and are categories rather than diagnoses. Only when a current consumer needs it, accepted policy may add a stable comparison reference to a compatible successful Proof Record without copying its evidence. Trigger semantics remain objective and never add diagnosis, root-cause inference, or blame.
 
 ### REQ-042
-
-Confidence: H
-
-Area: [Timeouts and continuation](#area-timeouts-and-continuation)
 
 The Mega outcome vocabulary is exactly succeeded, failed, or interrupted. Truthful normal completion with no supported-operation failure is succeeded; any observed supported-operation failure is failed even when continuation was permitted; blocking failure, continuation-threshold termination, and execution_timeout are failed. Runner or FitSharp disappearance alone does not force interrupted when the separate runtime can establish truthful terminal state. Interrupted applies only when loss of a required execution boundary prevents Mega from truthfully establishing succeeded or failed and surviving durable facts establish neither ordinary outcome; already durable history remains preserved, Evidence Completeness is explicitly incomplete for unavailable required boundary or coverage, and missing outcome, effect, or evidence remains Unknown rather than inferred. The external framework verdict remains separate. A normal script end while the delivery of a permitted command remains unestablished is failed, because completion could not be established; that command stays Unknown in history and is never replayed (owner decision, 2026-10-19).
 
 ### REQ-043
 
-Confidence: H
-
-Area: [Finalization and publication](#area-finalization-and-publication)
-
 Finalized authoritative source and applicable retained artifacts are published idempotently to configured filesystem storage in an execution-unique namespace that prevents overlap, overwrite, or foreign adoption. Observable persistence result is completed, failed, or incomplete; staging files, partial MP4s, and incomplete writes never masquerade as finalized material, and persistence failure does not change normal automation outcome or test flow.
 
 ### REQ-044
 
-Confidence: H
-
-Area: [Finalization and publication](#area-finalization-and-publication)
-
-A projection is an immutable derived view of authoritative source: succeeded selects Proof Record and failed or interrupted selects Investigation Case File. No final projection-completeness claim is allowed while required source or materialization work is pending or running; projection structural completeness remains separate from Evidence Completeness, and an explicit Unknown, limitation, or Evidence Gap satisfies a field only where the projection contract permits without upgrading evidence truth. Projection identity includes type, version, source identity, and derivation provenance; identical execution, type, version, and source generation is idempotent, while a later version creates another immutable view rather than another execution or source. A newer schema exposes a limitation or rejects missing source facts and never invents them, and investigation filtering, preview, or extraction never implicitly creates a permanent projection.
-
-**Amended (O23):** A projection is an immutable derived view over one authoritative history and common review foundation. Outcome determines success or failure/interruption content, not mandatory separate pages or stores; no duplicated authoritative evidence is required or authorized. All original source-readiness, completeness, identity, versioning, idempotency, provenance and no-invention obligations remain.
-
-**Amended (O74):** Absorbs REQ-012. Kept: no final projection-completeness claim while required source or materialization work is pending or running, projection completeness separate from Evidence Completeness, and no invention of missing source facts. The dedicated projection-version identity and its same-version idempotency and conflict rules are dropped where nothing consumes them; the view binding to its exact source, and REQ-043 idempotency, carry what they carried.
+A projection is an immutable derived view over one authoritative history and common review foundation. Outcome selects the success or failure/interruption content in REQ-039 and REQ-040, not mandatory separate pages or stores; authoritative evidence is not duplicated. Each view states its exact source and derivation provenance. Regeneration never mutates or reinterprets authoritative source. No final projection-completeness claim is allowed while required source or materialization work is pending or running. Structural projection completeness remains separate from Evidence Completeness; an explicit Unknown, limitation or gap satisfies a field only where its contract permits, without upgrading evidence truth. No conflicting finalized result is possible; REQ-043 governs idempotent publication. A dedicated projection-version identity and same-version conflict rules are not required where nothing consumes them. A newer schema exposes a limitation or refuses missing source facts, never invents them. Investigation filtering, preview or extraction creates no permanent projection implicitly. This requirement absorbs REQ-012 and owns its proof.
 
 ### REQ-045
-
-Confidence: H
-
-Area: [Evidence policy](#area-evidence-policy)
 
 Every execution freezes one effective immutable Evidence Policy reference or explicit resolution failure. The effective policy deterministically defines applicable admitted sources and artifacts, required or optional classification, frame and capture parameters, rolling retention and operation-interval failure windows with up to 10 seconds of lead-in, active-operation protection through the supported 90-second polling maximum, the optional bounded authored failure tail, size and temporary-storage bounds, background and materialization bounds, resource-suitability or admission parameters, and evidence priority and default disclosure. Before acceptance under constrained capacity its priority is required trigger or failure evidence plus minimum authoritative investigation truth, then optional investigation depth, then optional successful-execution depth; accepted retained-video work cannot be discarded and remains governed by REQ-028. Individual tests cannot mutate policy, and exact target-VM thresholds, concurrency, and budgets remain measured configuration rather than architecture constants.
 
 ### REQ-046
 
-Confidence: H
-
-Area: [Resources and admission](#area-resources-and-admission)
-
-Active capture and post-test evidence processing must not materially distort supported automation behavior, command outcomes or timing, or the next queued test's start beyond explicitly accepted measured bounds.
-
-**Amended (O74):** This is a measured acceptance on representative workloads, not a Contract promise. It is proved once, by one measurement plan with one owner, and cited where the distortion originates: live capture, run control and video work.
+Measured acceptance on representative workloads: active capture and post-test evidence processing must not materially distort supported automation behavior, outcomes or timing, or next-test start beyond explicitly accepted measured bounds. One measurement plan and owner prove this once and are cited where distortion originates: live capture, run control and video work. This is not a Contract operation or a new per-component benchmark obligation.
 
 ### REQ-047
-
-Confidence: H
-
-Area: [Evidence capture](#area-evidence-capture)
 
 Evidence initialization, capture, materialization, or persistence degradation alone changes neither normal automation flow nor Mega automation outcome; surviving independent evidence sources continue best-effort without making the test wait for evidence recovery. Missing required evidence makes Evidence Completeness incomplete, while missing optional evidence creates an explicit optional gap and may leave the required-evidence baseline complete. Where observable, degradation records source or stage, beginning and end or affected interval, scope, useful objective diagnostics, and recovery status; automation or provider operation failure remains automation failure rather than evidence degradation. Degradation and surviving evidence stay attributable to the same execution, and applicable gaps or limitations are visible through [progressive reviewer access]. Before evidence or materialization is accepted, policy may reduce, sample, omit, or decline optional or candidate work; after retained-video work is accepted, temporary pressure is PendingForResources and never authorizes dropping it under REQ-028.
 
@@ -683,22 +453,11 @@ While a job waits:
 
 ## Bounds
 
-**Confidence: V. These are values in the inspected selected evidence profile, not universal redesign constants.
-H applies to the obligation to make bounds explicit and keep them fixed for an execution.**
+**Confidence: H that each execution's bounds are explicit and fixed ([REQ-007](#req-007), [REQ-045](#req-045)). The values are selected configuration, held by the sources named here; this section adds no numeric requirement.**
 
-The [selected evidence settings](BuildVerification/evidence.settings.default) give capture and video values for that profile. The capture window follows [REQ-027](#req-027). Configured cadence does not guarantee independently fresh images. The [runtime command contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md) carries the private wire bound and operator final-wait limits.
+The [selected evidence settings](BuildVerification/evidence.settings.default) define capture, video, retention and admission values. The capture window follows [REQ-027](#req-027); configured cadence does not guarantee independently fresh images. The [runtime command contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md) states operator inputs, the private wire bound and final-wait limits, and its [deployment and resources](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#deployment-and-resources) section names the owner of the runtime's internal operation budgets and row, read and output capacities.
 
-| Item | Inspected profile or recorded requirement |
-|---|---|
-| Encoding queue profile | **60 frames / 11,796,480 bytes — 11.25 MiB** |
-| Bounded evidence extraction | Up to **120 frames or 23,592,960 bytes — 22.5 MiB**, with continuation |
-| Browser diagnostic timeline | **4,096 entries**, **2 MiB** total, with individual-entry and text limits |
-| Individual browser diagnostics | Profile limits: **8,192 bytes per entry**, **4,096 message bytes**, **16 arguments**, **2,048 bytes per argument preview**, and **8,192 stack bytes**; all applicable total/entry bounds still apply |
-| Individual evidence-capture attempt | **5-second** bound in the inspected capture path; not the video-job lifetime |
-| Supported-command record count | **10,000 commands per execution** |
-| Durable execution-fact count | **10,000 facts per execution**; this is a separate count, not permission for each command to add 10,000 facts |
-| Durable record size | **256 KiB** base record limit; current framed records permit **524,800 bytes**. The older guide's blanket 256-KiB description is incomplete; neither is a whole-execution storage limit |
-| Investigation lookup page | The [selected read profile](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#review-selection) initially defaults to 20 items. Ordinary listed payload lengths consume the selected byte budget. An oversized item can appear as metadata marked over-bound without fetching its payload. Continuation is explicit |
+Investigation lookup uses the [selected read profile](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#review-selection). Its metadata byte budget bounds newly scanned Record ground; it does not charge listed payload lengths or establish physical availability. Payload retrieval is separately bounded and verifies the accepted whole content binding on the same open handle. Continuation is explicit.
 
 Additional operational rules:
 
@@ -743,26 +502,15 @@ refusal and capture scope. These are operating conditions, not a proposed intern
 
 ## Retention
 
-These older locked requirements fill a point not stated explicitly in the consolidated numeric register.
+These stable identifiers point to the finalized-results non-goal, their single governing home.
 
 ### REQ-PERSIST-004
 
-Confidence: H; original statement
-
-> After a successful disk write, Mega must not automatically archive, expire, delete, clean up, or track a retention lifecycle for the written execution record or retained artifacts.
-
-**Amended (O74):** Merged into the non-goal "Automatic archival, expiry or deletion of finalized results", which owns the prohibition and its proof. The prohibition itself is unchanged.
+Merged into the non-goal "Automatic archival, expiry or deletion of finalized results", which owns the prohibition and its proof. This stable ID adds no retention-management service.
 
 ### REQ-PERSIST-005
 
-Confidence: H; original statement
-
-> Manual deletion or modification of written files is an external action outside Mega's runtime and domain responsibility and does not require a Mega deletion event, expiry policy, or tracked state transition.
-
-These do not prohibit bounded temporary-buffer eviction or removal of encoding-owned JPEG inputs after verified
-MP4 success. They prohibit silently turning Mega into a retention-management service for finalized results.
-
-**Amended (O74):** Merged into the non-goal "Automatic archival, expiry or deletion of finalized results", which owns the prohibition and its proof. The prohibition itself is unchanged.
+Merged into the same finalized-results non-goal: external manual deletion or modification requires no Mega deletion event, expiry policy or tracked state transition. Bounded temporary-buffer eviction and verified-success input reclamation remain permitted.
 
 ## Review output
 
@@ -851,7 +599,7 @@ Operator final-wait results — V:
   requested new test execution with a new identity. **Confidence: H for the replay prohibition. Autonomous test repair/healing is not established
   as a product capability in the reviewed requirements; its exclusion is inferred, not an additional historical prohibition.**
 - **Retaining every captured frame or producing full-run video for every successful test.** Extra successful-run evidence needs explicit admission and value. **Confidence: H.**
-- **Automatic archival, expiry or deletion of finalized results.** That administration is external. **Confidence: H.**
+- **Automatic archival, expiry or deletion of finalized results.** Mega does not automatically archive, expire, delete, clean up or track a retention lifecycle for a written record or retained artifact. That administration is external. **Confidence: H.**
 - **A general data-loss-prevention, secret-scanning, redaction or confidentiality product.** Readable pixels can
   contain sensitive content; capture must remain within the approved operational boundary. **Confidence: H.**
 - **Managing Windows users, storage permissions or organizational authorization policy.** Denied access
@@ -942,38 +690,8 @@ Decided (O23): Required-evidence completeness still needs proof against expected
 Crash/recovery proof includes real process termination, fresh-process recovery and opening the reviewer result; absence must not silently become completeness.
 
 ### OQ-17
-**Which past persisted formats must remain readable?**
-Decided (O23): Compatibility is owed only to identified retained data or active consumers. The inventory below establishes real dependencies; it is not an assumption of none.
-Preserve identified results and their needed reader/recovery path; a fresh-root transition may isolate development formats without deleting old results or claiming unsupported readability.
-
-**Inventory snapshot — 2026-10-18, 13:09:45–13:14:03 UTC; launch revision `43a848c3f84e`.**
-Read-only first-header scan: 1833068 files enumerated, 864102 non-source/non-media candidates inspected;
-258013 files have 53 distinct leading `MEGA-*` tags, including duplicate copies, test receipts and malformed negative cases, not 258013 validated executions.
-
-| Inventory | Observed evidence |
-|---|---|
-| Retained execution/evidence roots | `E:/MT/rem-ev` (35392 tagged files), `E:/MT/t` (198344), `D:/MT/rem-ev` (204), `D:/MT/rem-wt-parked` (23014); additional small roots are listed in the snapshot. |
-| Concrete retained records | `E:/MT/t/ldrv` has current handoff/status, command facts, source manifests, projections, checkpoints and journals; `E:/MT/t/m2h` has older `MEGA-VNEXT-*` equivalents. Fixed filenames include `handoff.v1`, `status.v1`, `source-manifest.v1`, `terminal.v1` and `automation-command-facts.v1`. |
-| Current source/publication families found | `MEGA-FINALIZATION-HANDOFF-V4/V5/V6/V7`, `MEGA-FINALIZATION-STATUS-V2`, `MEGA-SOURCE-MANIFEST-V1/V2/V3`, `MEGA-REVIEW-PROJECTION-V1/V2`. Slash suffixes abbreviate separate full format names. |
-| Older source/publication families found | `MEGA-VNEXT-FINALIZATION-HANDOFF-V4/V5/V6/V7`, `MEGA-VNEXT-FINALIZATION-STATUS-V2`, `MEGA-VNEXT-SOURCE-MANIFEST-V1/V2/V3`, `MEGA-VNEXT-REVIEW-PROJECTION-V1/V2`. |
-| Other persisted product families found | `MEGA-EXECUTION-GENESIS-V3/V4`, `MEGA-FACT-ASSIGNMENT-V1/V2/V3`, `MEGA-FACT-LOCK-STATE-V1/V2`, `MEGA-TERMINAL-FACT-V2/V3`; `MEGA-C3-COMMAND-STATE-V1`, `MEGA-COMMAND-LOCK-STATE-V1`, `MEGA-C3-TERMINAL-COMMAND-FACTS-V1`. |
-| Evidence/configuration families found | `MEGA-B04-EVIDENCE-CHECKPOINT-V2/V3`, `MEGA-C5-VISUAL-SOURCE-FACTS-V1`, `MEGA-FAILURE-VIDEO-MANIFEST-V2`, `MEGA-BROWSER-DIAGNOSTIC-TIMELINE-V1`, `MEGA-OBJECTIVE-LIFECYCLE-QUALIFICATION-V1`, `MEGA-OBJECTIVE-LIFECYCLE-UNCONCLUDED-V1`, `MEGA-EVIDENCE-POLICY-V1`, `MEGA-EVIDENCE-SELECTION-V1`; remaining tags are test/diagnostic receipts in the snapshot. |
-| Active consumers | Repo recovery, finalization, retained/copied review, offline bundles and commissioning/final-wait routes read persisted results. Process snapshots observed Mega verification executables and a runtime host; the host executable/root was unavailable. No external deployed consumer was established by this scoped inventory. |
-| Configuration and scan limits | Journal/policy/finalization root variables were unset at process/user/machine scope in this seat; child-process roots are not inferred from that. Known campaign/checkouts/scratch/TEMP roots were scanned, including `C:/mega-tmp`, `C:/tmp`, `C:/MegaTools`, `D:/MC`, `D:/MN`, `E:/MN`. Three access refusals; symlinks, source/media/binaries and dependency/cache directories excluded. No whole-disk absence or data-validity claim. |
-
-| Repo readers / consumer evidence | Location at the launch revision |
-|---|---|
-| Durable handoff/status/source readers | `ProductionRealization/Execution/DurableSource/Adapter.Persistence___Source.cs:121,307,1027,1124,1176`: current handoff V4–V7, status V2 and source V1–V3; no `MEGA-VNEXT-*` parser in current production. |
-| Projection and retained/copied review readers | `ProductionRealization/EvidenceReview/BundlePublication/Adapter.Persistence___PublishedProjection.cs:330` accepts projection V1/V2; `ProductionRealization/EvidenceReview/Investigation/Composition___Investigation.cs:33,42` wires retained and copied readers. |
-| Journal and checkpoint readers | `ProductionRealization/Execution/Truth/Adapter.Persistence___CheckpointJournal.cs:428,516,535,874` reads legacy/current journal variants; `ProductionRealization/EvidenceProduction/Custody/Policy___EvidenceBinding.cs:175` accepts checkpoint V2/V3. |
-| Recovery and operator consumers | `ProductionRealization/Execution/Recovery/Coordinator.ApplicationSequencing___ExecutionRecovery.cs:230,296`; `SupportTooling/Commissioning/README.md` describes authoritative DataRoot, final wait and portable offline review. |
-| Historical reader evidence | At retained Git revision `685509125`, `ProductionRealization/Execution/DurableSource/Adapter.Persistence___Source.cs:120` and `ProductionRealization/EvidenceReview/BundlePublication/Adapter.Persistence___PublishedProjection.cs:310` use the older `MEGA-VNEXT-*` family. This is source availability, not proof that a historical executable was run in this inventory. |
-
-Evidence: `D:/MT/rem/pkg/product-canon/inventory-round1.json` (per-root counts, all tags and repo references), `inventory-round1-extra.json`,
-`inventory-round1.cjs` and `inventory-consumers-round1.log`; headers and metadata only, no execution payloads copied.
-Snapshot SHA-256: `ca63bd3215b27d028fca2d4eb56285567a7ec46cc02ba62ac91042eacffb42bf` (main); `4432fb9408bade4be5d4bea57e402f6d32664cac76d9421b8b2b9aed40020496` (extra).
-
-Decided (O25): development scratch and test evidence are not retained results and Mega's own readers are not external consumers; the redesign uses a clean transition to a fresh data root, leaves old development data untouched (never deleted), and new readers refuse old formats with a clear message. Compatibility is owed from the first real deployment onward.
+**Which persisted formats remain readable?**
+Compatibility decisions name the retained results or active consumers they protect. Owner decision, 2026-11-17: explicitly retire compatibility with Record V3 to V7, the first video qualification rule, the five suffixed authored spellings and the four empty Begin positions. The 2026-11-18 Root/TC decision also retires Jenkins canonical schema 1. This build reads, extends and writes Record V8 only, accepts the current video qualification rule only, and supports the current authored vocabulary and Begin fields. Unsupported authenticated Record heads refuse before row access or mutation. Keep old data untouched with its pinned compatible build; use fresh roots across incompatible versions. This grants no automatic migration or deletion.
 
 ### OQ-19
 **Are the historical review-type names still user-facing requirements?**

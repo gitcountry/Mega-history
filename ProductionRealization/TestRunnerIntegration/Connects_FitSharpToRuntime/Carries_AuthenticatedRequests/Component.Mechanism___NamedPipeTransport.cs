@@ -386,12 +386,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ BoundInference:
         //◆   From:       A wait result for a native operation.
-        //◆   Warrants:   Done means its outcome is published, independent of success. Expired leaves it held. A
-        //◆               token-ended wait cancels native I/O and disconnects admission.
+        //◆   Warrants:   Done admits a published outcome under the original cut, independent of success. Expired
+        //◆               leaves it held even if bytes already crossed. A token-ended unfinished wait cancels native
+        //◆               I/O and disconnects admission.
         private TransportStatus Settle(PipeOp op, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = WaitFor(op.Done.Task, cut, cancellation);
-            if (end == CutEnd.None) return TransportStatus.Done;
+            if (end == CutEnd.None)
+                return cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))
+                    ? TransportStatus.Expired : TransportStatus.Done;
             if (end == CutEnd.Expired) return TransportStatus.Expired;
             lock (_gate) _ended = true;
             CancelAll();

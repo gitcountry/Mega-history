@@ -40,8 +40,8 @@ namespace Mega.Tests.ProductGoals
 
                 SlimRun run = runnerCase.Run(
                     StockRunnerCase.Step("make"),
-                    StockRunnerCase.Step("call", "BeginExecution", "hs-attempt-1", "", "hs-invocation-1",
-                        "hs-runner-1", "hs-script-1", "", "", ""),
+                    StockRunnerCase.Step("call", "BeginExecution", "hs-attempt-1", "hs-invocation-1",
+                        "hs-runner-1", "hs-script-1"),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                         "EstablishSession", origin + "/form"),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
@@ -51,7 +51,7 @@ namespace Mega.Tests.ProductGoals
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                         "ActivateTarget", "#ping"),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
-                        "WaitCondition", "#status\tVerification\ttext_matches/v1\t^pinged 200$"),
+                        "WaitCondition", "#status\tVerification\ttext_matches\t^pinged 200$"),
                     StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
                         "EndSession", ""),
                     StockRunnerCase.Step("call", "EndExecution"),

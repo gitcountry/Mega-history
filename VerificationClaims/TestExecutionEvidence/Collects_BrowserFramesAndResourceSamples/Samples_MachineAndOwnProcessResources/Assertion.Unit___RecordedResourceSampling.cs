@@ -501,6 +501,55 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ BoundInference:
+        //◆   From:       An Owed answer carrying no write answer, then a definite refusal of the same value.
+        //◆   Warrants:   That admission established no port answer, so the interval keeps unknown custody and the
+        //◆               later definite refusal cannot upgrade it to a known miss (REQ-008).
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script Owed with a null write rather than Owed with an Uncertain write.
+        //◇   Because:    This is the shape the capture protocol actually returns when it contains a storage failure
+        //◇               at its own port; the Uncertain shape is already covered and takes the same route.
+        [Fact]
+        public void Offer_KeepsUnknownCustody_WhenAdmissionIsOwedWithNoWriteAnswer()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                MachineSample first = owned.Reading(29.0, 5800);
+                owned.Source.Script(owned.Found(first));
+                owned.Source.Script(owned.Found(owned.Reading(31.0, 6200)));
+                owned.Admission.Script(owned.OwedWithoutAnswer());
+                owned.Admission.Script(owned.Refused());
+                owned.Admission.Script(owned.Written());
+
+                owned.Series.Start(owned.Activation(Second), owned.Admission, owned.Cut(Run),
+                    CancellationToken.None);
+                owned.Clock.Advance(Second);
+                Assert.True(owned.Wake());
+                owned.Clock.Advance(Second);
+                Assert.True(owned.Wake());
+
+                Assert.Equal(3, owned.Admission.Offers);
+                Assert.Same(owned.Admission.SampleAt(0), owned.Admission.SampleAt(1));
+                Assert.Equal("tick-1", owned.Admission.SampleAt(1).TickId);
+                Assert.Equal("tick-2", owned.Admission.SampleAt(2).TickId);
+                Assert.Equal(2, owned.Source.Requests);
+                //◆ BoundInference:
+                //◆   From:       The predecessor of the next reading.
+                //◆   Warrants:   A sample of unknown custody never opened the next CPU interval.
+                Assert.Null(owned.Source.RequestAt(1).Previous);
+
+                SeriesStopAnswer retired = owned.Series.Retire(owned.Cut(Patience), CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Retired, retired.Standing);
+                GapFact gap = retired.Gap;
+                Assert.NotNull(gap);
+                Assert.Equal(GapKind.Unknown, gap.Kind);
+                Assert.Contains("samples of unknown custody 1", gap.Reason);
+                Assert.DoesNotContain("missed intervals", gap.Reason);
+            });
+        }
+
         //◆ Scope:        Exactly one unknown-custody disclosure while an admission remains unjoined, including late
         //◆               completion and repeated retirement.
         [Fact]

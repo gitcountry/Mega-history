@@ -11,7 +11,6 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Holds_OwnedProcessHandles\Holds_OwnedProcessHandles.csproj" />
-    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestConsoles\Controls_TestConsoles.Tests.csproj" />
     <ProjectReference Include="..\..\..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
     <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
   </ItemGroup>

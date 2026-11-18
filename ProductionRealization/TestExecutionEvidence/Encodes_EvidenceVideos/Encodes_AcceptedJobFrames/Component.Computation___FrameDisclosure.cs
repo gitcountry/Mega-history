@@ -6,8 +6,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal static class FrameDisclosure
     {
-        //◆ Invariant:    Between uses a near-black card and carries no held or Missing mark. Gap uses the striped
-        //◆               no-footage card. A held Frame keeps its amber border.
+        //◆ Invariant:    Between uses a near-black card and carries no held or Missing mark; its boundary and
+        //◆               selection marks follow the next invariant. Gap uses the striped no-footage card. A held
+        //◆               Frame keeps its amber border.
         //◆ Invariant:    Every interval with UnestablishedBoundary gets magenta, including Between. Otherwise blue
         //◆               marks the first Frame or Gap after a membership transition. Cyan marks unestablished image
         //◆               selection separately. The presentation carries no text or fabricated image.

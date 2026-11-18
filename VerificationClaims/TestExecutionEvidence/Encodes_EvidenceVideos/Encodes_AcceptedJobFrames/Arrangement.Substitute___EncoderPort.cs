@@ -358,7 +358,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal int FinalizeCalls { get; private set; }
         internal int AbandonCalls { get; private set; }
         internal TimeSpan SlicedFor { get; private set; }
-        internal MonotonicCut SlicedCut { get; private set; }
 
         internal void WillSlice(EncodeSlice answer) { _slices.Add(answer); }
 
@@ -394,7 +393,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             EncodeCalls++;
             SlicedFor = slice;
-            SlicedCut = cut;
             CancellationTokenSource withdraw = _withdrawOnSlice;
             _withdrawOnSlice = null;
             if (withdraw != null) withdraw.Cancel();

@@ -503,10 +503,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             int start = negative ? 1 : 0;
             if (start >= text.Length)
                 throw new ArgumentException("a represented coordinate's TICK is not an invariant signed Int64");
-            long magnitude = Decimal(Slice(text, start, text.Length - start), long.MaxValue);
-            if (magnitude < 0)
-                throw new ArgumentException("a represented coordinate's TICK is not an invariant signed Int64");
-            return negative ? -magnitude : magnitude;
+            //◆ Invariant:    Accumulate negatively so the minimum signed value needs no positive magnitude.
+            long limit = negative ? long.MinValue : -long.MaxValue;
+            long value = 0;
+            for (int at = start; at < text.Length; at++)
+            {
+                int digit = text[at] - '0';
+                if (digit < 0 || digit > 9 || value < (limit + digit) / 10)
+                    throw new ArgumentException("a represented coordinate's TICK is not an invariant signed Int64");
+                value = value * 10 - digit;
+            }
+            return negative ? value : -value;
         }
 
         private static string RequireNext(string[] arguments, int idx, string flag)

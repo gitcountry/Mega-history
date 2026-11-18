@@ -63,8 +63,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             //◆ Invariant:    The reserved format slot remains empty so later kinds keep their codes.
             TailRepair,
             Finalized,
-            Publication,
-            InputAbsence }
+            Publication }
 
     public sealed class RecordedCommand
     {
@@ -78,8 +77,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             RecordingClosure recordingClosed,
             HandoffFact handoff,
             FinalizedFact finalized,
-            PublicationFact publication,
-            InputAbsence inputAbsence)
+            PublicationFact publication)
         {
             Sequence = sequence;
             Kind = kind;
@@ -91,7 +89,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             Handoff = handoff;
             Finalized = finalized;
             Publication = publication;
-            InputAbsence = inputAbsence;
         }
         public long Sequence { get; }
         public CommandFactKind Kind { get; }
@@ -103,7 +100,6 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public HandoffFact Handoff { get; }
         public FinalizedFact Finalized { get; }
         public PublicationFact Publication { get; }
-        public InputAbsence InputAbsence { get; }
     }
 
     public sealed class RecordedEvidence

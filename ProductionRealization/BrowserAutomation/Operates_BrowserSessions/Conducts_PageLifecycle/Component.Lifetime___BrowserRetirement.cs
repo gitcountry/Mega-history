@@ -277,7 +277,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             try { operations = _operations.Retire(binding, cut, CancellationToken.None, out outstanding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OperationsRetirement, fault, true); }
-            ClosePages(cut);
             BrowserLaunchContainment containment;
             try { containment = _chrome.ReadBrowserLaunchContainment(); }
             catch (Exception fault)
@@ -325,12 +324,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             try { _operations.RequestStop(binding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
-            //◆ Invariant:    The zero-cut provider request starts context closure before page fan-out or any B1
+            //◆ Invariant:    The zero-cut provider request starts every owned context's closure before any B1
             //◆               retirement fact, and starts no connection teardown that could race a closure still
             //◆               pending here. The joins and that teardown belong to each caller's own cut below.
             try { _chrome.CloseOwnPages(request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
-            ClosePages(request);
         }
 
         //◆ Duty:
@@ -345,26 +343,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             try { _chrome.JoinOwnPagesThenDetach(cut, cancellation); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
-        }
-
-        private void ClosePages(MonotonicCut cut)
-        {
-            int pass = _pages.BeginClosePass();
-            SessionRef session;
-            IProviderPage page;
-            while (_pages.TryTakePageToClose(pass, out session, out page))
-            {
-                bool joined = false;
-                try { page.Unsubscribe(cut, CancellationToken.None); }
-                catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.PageUnsubscribe, fault, true); }
-                try
-                {
-                    ProviderCloseOutcome closed = page.Close(cut, CancellationToken.None);
-                    joined = closed != null && closed.Status == ProviderStatus.Done && closed.CallbacksStillRunning == 0;
-                }
-                catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.PageClose, fault, true); }
-                finally { _pages.PageCloseReturned(session, joined); }
-            }
         }
 
         private void Pause(long seen)

@@ -594,8 +594,8 @@ namespace Mega.Tests.ProductGoals
 
         private static string Begin(string label)
         {
-            return StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", "", label + "-invocation",
-                label + "-run", label + "-test", "", "", "");
+            return StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", label + "-invocation",
+                label + "-run", label + "-test");
         }
 
         private static string Row(string label, string number, string command, string input, string action = "call")

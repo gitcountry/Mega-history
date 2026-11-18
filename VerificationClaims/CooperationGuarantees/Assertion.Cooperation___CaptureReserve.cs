@@ -74,49 +74,37 @@ namespace Mega.Tests.CooperationGuarantees
                 var cutoff = c.Observed(350000000L);
                 var terminal = new TerminalSnapshot("capacity-terminal", TerminalOutcome.Failed, 2L, 2L, cutoff,
                     new TerminalBasis(BasisKind.Lifecycle, "capacity-close"));
-                bool retired = false;
                 bool verification = requestOptional && !optionalVideo;
                 bool optionalFailure = requestOptional && optionalVideo;
                 CaptureAnswer optionalEnd;
                 SinkAnswer requiredOffer;
                 CaptureClosure closure;
-                try
-                {
-                    Assert.Equal(CaptureStanding.Started,
-                        capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(optionalCommand,
-                        BoundaryPhase.Start, null, verification, c.Observed(200000000L),
-                        c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
-                        c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
-                    optionalEnd = capture.Control.RecordCommandBoundary(optionalCommand,
-                        optionalFailure ? BoundaryPhase.EndFailed : BoundaryPhase.EndSucceeded,
-                        optionalFailure ? (TriggerClass?)TriggerClass.ContinuedFailure : null,
-                        verification, c.Observed(210000000L), c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failureCommand,
-                        BoundaryPhase.Start, null, false, c.Observed(330000000L),
-                        c.Cut(), CancellationToken.None).Standing);
-                    requiredOffer = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId,
-                        session, jpeg, 16, 16, c.Observed(335000000L), 2L));
-                    Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failureCommand,
-                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
-                        c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(cutoff).Standing);
-                    CaptureAnswer close = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(CaptureStanding.Retired, close.Standing);
-                    retired = true;
-                    closure = close.Closure;
-                }
-                finally
-                {
-                    if (!retired)
-                    {
-                        capture.Control.StopCaptureSources(cutoff);
-                        capture.Control.RetireCapture(terminal, cutoff, c.Cut(), CancellationToken.None);
-                    }
-                }
+                c.OwnCapture(capture.Control, terminal, cutoff);
+                Assert.Equal(CaptureStanding.Started,
+                    capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(optionalCommand,
+                    BoundaryPhase.Start, null, verification, c.Observed(200000000L),
+                    c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
+                    c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
+                optionalEnd = capture.Control.RecordCommandBoundary(optionalCommand,
+                    optionalFailure ? BoundaryPhase.EndFailed : BoundaryPhase.EndSucceeded,
+                    optionalFailure ? (TriggerClass?)TriggerClass.ContinuedFailure : null,
+                    verification, c.Observed(210000000L), c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failureCommand,
+                    BoundaryPhase.Start, null, false, c.Observed(330000000L),
+                    c.Cut(), CancellationToken.None).Standing);
+                requiredOffer = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId,
+                    session, jpeg, 16, 16, c.Observed(335000000L), 2L));
+                Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failureCommand,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
+                    c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(cutoff).Standing);
+                CaptureAnswer close = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, close.Standing);
+                closure = close.Closure;
 
                 RecordCloseAnswer closed = record.Control.Close(c.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);

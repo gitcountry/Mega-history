@@ -60,41 +60,38 @@ namespace Mega.Tests.CooperationGuarantees
                     new EvidenceBytesOptions(course.RootPath, course.Clock), EvidenceBytesBox.CreateJpegRules());
                 IRecovery recovery = Spine(course, facts, encoder, qualifier: new AsksAgainWhileBusy(bytes.Qualification),
                     qualifierRetirement: bytes.Retirement);
-                ReconcileAnswer retired = null;
-                try
+                sibling.OwnRecovery(recovery);
+                var answered = new System.Collections.Generic.List<string>();
+                ReconcileStatus first = ReconcileStatus.Pending;
+                ReconcileStatus second = ReconcileStatus.Pending;
+                for (int round = 0; round < TurnRounds
+                    && (first != ReconcileStatus.Settled || second != ReconcileStatus.Settled); round++)
                 {
-                    var answered = new System.Collections.Generic.List<string>();
-                    ReconcileStatus first = ReconcileStatus.Pending;
-                    ReconcileStatus second = ReconcileStatus.Pending;
-                    for (int round = 0; round < TurnRounds
-                        && (first != ReconcileStatus.Settled || second != ReconcileStatus.Settled); round++)
-                    {
-                        if (first != ReconcileStatus.Settled) first = Turn(recovery, course, answered);
-                        if (second != ReconcileStatus.Settled) second = Turn(recovery, sibling, answered);
-                    }
-                    Assert.True(first == ReconcileStatus.Settled && second == ReconcileStatus.Settled,
-                        "both executions did not settle within " + TurnRounds + " rounds: "
-                            + string.Join(" | ", answered));
-                    Finished(course, facts, encoder, firstStill, firstInput);
-                    Finished(sibling, siblingFacts, encoder, secondStill, secondInput);
-                    Assert.Equal(2, encoder.Wrote.Count);
-
-                    ReviewReadsOffer reviews = course.Reviews(facts.Read);
-                    foreach (ExecutionBinding binding in new[] { course.Binding, sibling.Binding })
-                    {
-                        ReviewAnswer review = reviews.Review.OpenReview(new OpenReviewRequest(binding, course.Cut()),
-                            CancellationToken.None);
-                        Assert.Equal(ReviewStatus.Found, review.Status);
-                        Assert.True(review.Final);
-                        Assert.DoesNotContain(PendingWorkReason.FinalizeOwed, review.Readiness.Pending);
-                        Assert.DoesNotContain(PendingWorkReason.JobsPending, review.Readiness.Pending);
-                    }
-                    FinalWaitAnswer waited = reviews.Wait.Wait(new FinalWaitRequest(
-                        ImmutableArray.Create(course.Binding, sibling.Binding), TimeSpan.FromSeconds(2),
-                        TimeSpan.FromMilliseconds(50)), CancellationToken.None);
-                    Assert.Equal(FinalWaitExit.Ready, waited.Exit);
+                    if (first != ReconcileStatus.Settled) first = Turn(recovery, course, answered);
+                    if (second != ReconcileStatus.Settled) second = Turn(recovery, sibling, answered);
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.True(first == ReconcileStatus.Settled && second == ReconcileStatus.Settled,
+                    "both executions did not settle within " + TurnRounds + " rounds: "
+                        + string.Join(" | ", answered));
+                Finished(course, facts, encoder, firstStill, firstInput);
+                Finished(sibling, siblingFacts, encoder, secondStill, secondInput);
+                Assert.Equal(2, encoder.Wrote.Count);
+
+                ReviewReadsOffer reviews = course.Reviews(facts.Read);
+                foreach (ExecutionBinding binding in new[] { course.Binding, sibling.Binding })
+                {
+                    ReviewAnswer review = reviews.Review.OpenReview(new OpenReviewRequest(binding, course.Cut()),
+                        CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, review.Status);
+                    Assert.True(review.Final);
+                    Assert.DoesNotContain(PendingWorkReason.FinalizeOwed, review.Readiness.Pending);
+                    Assert.DoesNotContain(PendingWorkReason.JobsPending, review.Readiness.Pending);
+                }
+                FinalWaitAnswer waited = reviews.Wait.Wait(new FinalWaitRequest(
+                    ImmutableArray.Create(course.Binding, sibling.Binding), TimeSpan.FromSeconds(2),
+                    TimeSpan.FromMilliseconds(50)), CancellationToken.None);
+                Assert.Equal(FinalWaitExit.Ready, waited.Exit);
+                ReconcileAnswer retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             }));
@@ -156,12 +153,54 @@ namespace Mega.Tests.CooperationGuarantees
             QualifiedArtifact kept = Assert.Single(PersistedArtifacts(course, facts), row => row.JobId == null);
             Assert.Equal(StillPath, kept.RelativePath);
             Assert.Equal(ControlledEncoder.Binding(File.ReadAllBytes(still)).Sha256, kept.Content.Sha256);
+            AssertRecoveredStillSelection(course, facts, kept, File.ReadAllBytes(still));
             InputAbsence absence = Assert.Single(PersistedAbsences(course, facts));
             Assert.Equal(Disposition.Absent, absence.Absence);
             Assert.Equal(HeldFrameId, absence.FrameId);
             Assert.Equal(completed.JobId, absence.CompletedJobId);
             Assert.False(File.Exists(input), "the eligible frame still stands at " + input);
             Assert.True(File.Exists(still), "the still's own file is gone from " + still);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Review's exact role, representation and rule selection of the still Recovery qualified and
+        //◆               committed through the real Record, followed by retrieval of its actual bytes.
+        //◆   Excludes:   A payload-I/O count, which only the Review owner's controlled port can observe.
+        private static void AssertRecoveredStillSelection(ReadSelectionRecordCourse course, ExecutionFactsOffer facts,
+            QualifiedArtifact kept, byte[] expected)
+        {
+            Assert.True(string.IsNullOrEmpty(kept.JobId));
+            ReviewReadsOffer review = course.Reviews(facts.Read);
+            var wrong = new[]
+            {
+                new ArtifactReference(course.Binding, ArtifactRole.VideoOutput, kept.ArtifactId,
+                    kept.Representation, kept.QualificationRule, kept.Content),
+                new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                    kept.Representation + "-foreign", kept.QualificationRule, kept.Content),
+                new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                    kept.Representation, kept.QualificationRule + "-foreign", kept.Content),
+            };
+            foreach (ArtifactReference reference in wrong)
+            {
+                ReviewEvidenceAnswer refused = review.Review.ReadEvidence(new ReviewEvidenceRequest(reference,
+                    0L, expected.LongLength + 1L, course.Cut()), CancellationToken.None);
+                Assert.Equal(PayloadReadStatus.Changed, refused.Status);
+                Assert.Equal(ReviewFault.Changed, refused.Fault);
+                Assert.True(refused.Bytes.IsDefault);
+                Assert.Null(refused.Content);
+                Assert.Null(refused.WholeDigestMatched);
+            }
+
+            var exact = new ArtifactReference(course.Binding, ArtifactRole.AdmittedStill, kept.ArtifactId,
+                kept.Representation, kept.QualificationRule, kept.Content);
+            ReviewEvidenceAnswer healthy = review.Review.ReadEvidence(new ReviewEvidenceRequest(exact, 0L,
+                expected.LongLength + 1L, course.Cut()), CancellationToken.None);
+            Assert.Equal(PayloadReadStatus.Read, healthy.Status);
+            Assert.Equal(ReviewFault.None, healthy.Fault);
+            Assert.Equal<byte>(expected, healthy.Bytes);
+            Assert.Equal(expected.LongLength, healthy.Content.Length);
+            Assert.Equal(kept.Content.Sha256, healthy.Content.Sha256);
+            Assert.True(healthy.WholeDigestMatched);
         }
 
         //◆ Scope:
@@ -187,36 +226,33 @@ namespace Mega.Tests.CooperationGuarantees
                     ImmutableArray.Create(Eligible(sibling, out own))));
                 var delivery = new OneDelivery(course.RootPath);
                 IRecovery recovery = Spine(course, facts, delivery);
-                ReconcileAnswer retired = null;
-                try
+                sibling.OwnRecovery(recovery);
+                var answered = new List<string>();
+                ReconcileStatus first = ReconcileStatus.Pending;
+                ReconcileStatus second = ReconcileStatus.Pending;
+                for (int pass = 0; pass < SharedPasses && delivery.Kept == null; pass++)
+                    first = Turn(recovery, course, answered);
+                Assert.True(delivery.Kept != null, "no verification of a shared-input job was admitted: "
+                    + string.Join(" | ", answered));
+                for (int pass = 0; pass < SharedPasses && delivery.Count("busy", sibling.Binding, null) == 0;
+                    pass++)
+                    second = Turn(recovery, sibling, answered);
+                Assert.True(delivery.Count("busy", sibling.Binding, null) != 0, "the other execution's media were"
+                    + " never answered Busy while an answer was kept: " + string.Join(" | ", answered));
+                for (int round = 0; round < SharedPasses
+                    && (first != ReconcileStatus.Settled || second != ReconcileStatus.Settled); round++)
                 {
-                    var answered = new List<string>();
-                    ReconcileStatus first = ReconcileStatus.Pending;
-                    ReconcileStatus second = ReconcileStatus.Pending;
-                    for (int pass = 0; pass < SharedPasses && delivery.Kept == null; pass++)
-                        first = Turn(recovery, course, answered);
-                    Assert.True(delivery.Kept != null, "no verification of a shared-input job was admitted: "
-                        + string.Join(" | ", answered));
-                    for (int pass = 0; pass < SharedPasses && delivery.Count("busy", sibling.Binding, null) == 0;
-                        pass++)
-                        second = Turn(recovery, sibling, answered);
-                    Assert.True(delivery.Count("busy", sibling.Binding, null) != 0, "the other execution's media were"
-                        + " never answered Busy while an answer was kept: " + string.Join(" | ", answered));
-                    for (int round = 0; round < SharedPasses
-                        && (first != ReconcileStatus.Settled || second != ReconcileStatus.Settled); round++)
-                    {
-                        if (first != ReconcileStatus.Settled) first = Turn(recovery, course, answered);
-                        if (second != ReconcileStatus.Settled) second = Turn(recovery, sibling, answered);
-                    }
-                    Assert.True(first == ReconcileStatus.Settled && second == ReconcileStatus.Settled,
-                        "both executions did not settle within " + SharedPasses + " rounds: "
-                            + string.Join(" | ", answered) + "; media: " + delivery.Seen());
-                    VerifiedBeforeRemoval(course, facts, delivery, shared);
-                    Assert.Equal(JobStanding.Completed,
-                        Assert.Single(PersistedProgress(sibling, siblingFacts)).Standing);
-                    Assert.False(File.Exists(own), "the other execution's eligible frame still stands at " + own);
+                    if (first != ReconcileStatus.Settled) first = Turn(recovery, course, answered);
+                    if (second != ReconcileStatus.Settled) second = Turn(recovery, sibling, answered);
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.True(first == ReconcileStatus.Settled && second == ReconcileStatus.Settled,
+                    "both executions did not settle within " + SharedPasses + " rounds: "
+                        + string.Join(" | ", answered) + "; media: " + delivery.Seen());
+                VerifiedBeforeRemoval(course, facts, delivery, shared);
+                Assert.Equal(JobStanding.Completed,
+                    Assert.Single(PersistedProgress(sibling, siblingFacts)).Standing);
+                Assert.False(File.Exists(own), "the other execution's eligible frame still stands at " + own);
+                ReconcileAnswer retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             }));
@@ -240,34 +276,30 @@ namespace Mega.Tests.CooperationGuarantees
                 string shared = SharedByTwoProfiles(course, facts);
                 var delivery = new OneDelivery(course.RootPath);
                 IRecovery recovery = Spine(course, facts, delivery);
-                ReconcileAnswer retired = null;
-                try
+                var answered = new List<string>();
+                ReconcileStatus reached = ReconcileStatus.Pending;
+                int removedOn = -1;
+                for (int pass = 1; pass <= SharedPasses && reached != ReconcileStatus.Settled; pass++)
                 {
-                    var answered = new List<string>();
-                    ReconcileStatus reached = ReconcileStatus.Pending;
-                    int removedOn = -1;
-                    for (int pass = 1; pass <= SharedPasses && reached != ReconcileStatus.Settled; pass++)
-                    {
-                        delivery.Pass = pass;
-                        reached = Turn(recovery, course, answered);
-                        if (removedOn < 0 && PersistedAbsences(course, facts).Length != 0) removedOn = pass;
-                    }
-                    Assert.True(removedOn > 0, "the shared frame was never removed: " + string.Join(" | ", answered));
-                    string remover = Assert.Single(PersistedAbsences(course, facts)).CompletedJobId;
-                    string other = Assert.Single(PersistedProgress(course, facts), row => row.JobId != remover).JobId;
-                    int verified = delivery.At("delivered", course.Binding, remover);
-                    Assert.True(verified > 0 && verified < removedOn, "job " + remover + " removed the shared frame on"
-                        + " pass " + removedOn + " with no verification of its own delivered before it: "
-                        + delivery.Seen());
-                    Assert.True(delivery.At("admitted", course.Binding, other) == removedOn, "job " + other + "'s"
-                        + " verification was not admitted on the pass that removed the frame: " + delivery.Seen());
-                    Assert.True(delivery.At("delivered", course.Binding, other) > removedOn, "job " + other + "'s"
-                        + " verification, admitted as the frame was removed, was never delivered: " + delivery.Seen());
-                    Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
-                        + SharedPasses + " passes: " + string.Join(" | ", answered));
-                    VerifiedBeforeRemoval(course, facts, delivery, shared);
+                    delivery.Pass = pass;
+                    reached = Turn(recovery, course, answered);
+                    if (removedOn < 0 && PersistedAbsences(course, facts).Length != 0) removedOn = pass;
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.True(removedOn > 0, "the shared frame was never removed: " + string.Join(" | ", answered));
+                string remover = Assert.Single(PersistedAbsences(course, facts)).CompletedJobId;
+                string other = Assert.Single(PersistedProgress(course, facts), row => row.JobId != remover).JobId;
+                int verified = delivery.At("delivered", course.Binding, remover);
+                Assert.True(verified > 0 && verified < removedOn, "job " + remover + " removed the shared frame on"
+                    + " pass " + removedOn + " with no verification of its own delivered before it: "
+                    + delivery.Seen());
+                Assert.True(delivery.At("admitted", course.Binding, other) == removedOn, "job " + other + "'s"
+                    + " verification was not admitted on the pass that removed the frame: " + delivery.Seen());
+                Assert.True(delivery.At("delivered", course.Binding, other) > removedOn, "job " + other + "'s"
+                    + " verification, admitted as the frame was removed, was never delivered: " + delivery.Seen());
+                Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
+                    + SharedPasses + " passes: " + string.Join(" | ", answered));
+                VerifiedBeforeRemoval(course, facts, delivery, shared);
+                ReconcileAnswer retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             });
@@ -492,48 +524,44 @@ namespace Mega.Tests.CooperationGuarantees
                 var qualifier = new CountedQualification(bytes.Qualification);
                 IRecovery recovery = Spine(course, facts, new ControlledEncoder(new byte[] { 8, 8, 8, 8, 8, 8, 8, 8 }),
                     courses: lost, qualifier: qualifier, qualifierRetirement: bytes.Retirement, host: clock);
-                ReconcileAnswer retired = null;
-                try
+                var answered = new List<string>();
+                int asked = -1;
+                ReconcileStatus reached = ReconcileStatus.Pending;
+                for (int pass = 0; pass < SharedPasses && reached != ReconcileStatus.Settled; pass++)
                 {
-                    var answered = new List<string>();
-                    int asked = -1;
-                    ReconcileStatus reached = ReconcileStatus.Pending;
-                    for (int pass = 0; pass < SharedPasses && reached != ReconcileStatus.Settled; pass++)
+                    ReconcileAnswer answer = recovery.ReconcileExecution(
+                        new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
+                    reached = answer.Status;
+                    answered.Add(answer.Status + ": " + answer.Reason);
+                    if (asked < 0 && lost.Written.Count != 0)
                     {
-                        ReconcileAnswer answer = recovery.ReconcileExecution(
-                            new ReconcileRequest(course.Binding, null, course.Cut()), CancellationToken.None);
-                        reached = answer.Status;
-                        answered.Add(answer.Status + ": " + answer.Reason);
-                        if (asked < 0 && lost.Written.Count != 0)
-                        {
-                            Assert.True(reached == ReconcileStatus.Unavailable, "the pass whose still write answered"
-                                + " Uncertain answered " + reached + ": " + answer.Reason);
-                            Owned(course, facts);
-                            asked = qualifier.Asks;
-                            clock.Ahead = TimeSpan.FromMinutes(5);
-                            continue;
-                        }
-                        Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
-                            "a pass answered " + reached + ": " + string.Join(" | ", answered));
+                        Assert.True(reached == ReconcileStatus.Unavailable, "the pass whose still write answered"
+                            + " Uncertain answered " + reached + ": " + answer.Reason);
+                        Owned(course, facts);
+                        asked = qualifier.Asks;
+                        clock.Ahead = TimeSpan.FromMinutes(5);
+                        continue;
                     }
-                    Assert.True(asked >= 0, "no write of the still was made: " + string.Join(" | ", answered));
-                    Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
-                        + SharedPasses + " passes: " + string.Join(" | ", answered));
-                    Assert.True(qualifier.Asks == asked, "the still was qualified again after its write was lost: "
-                        + asked + " asks before the loss, " + qualifier.Asks + " in all");
-                    Assert.Equal(2, lost.Written.Count);
-                    ObservationTime first = lost.Written[0];
-                    Assert.True(SameObservation(first, lost.Written[1]), "the still's write after the loss carried"
-                        + " another observation than its first");
-                    ObservationTime durable = width > 1280
-                        ? Assert.Single(PersistedRows(course, facts), row => row.Gap != null
-                            && row.Gap.Origin == EvidenceSourceKind.VerificationStills).Gap.Observed
-                        : Assert.Single(PersistedArtifacts(course, facts), row => row.JobId == null).Observed;
-                    Assert.True(SameObservation(first, durable), "the durable still row carries another observation"
-                        + " than the first one authored");
-                    retried = lost.Retried;
+                    Assert.True(reached == ReconcileStatus.Pending || reached == ReconcileStatus.Settled,
+                        "a pass answered " + reached + ": " + string.Join(" | ", answered));
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.True(asked >= 0, "no write of the still was made: " + string.Join(" | ", answered));
+                Assert.True(reached == ReconcileStatus.Settled, "the execution did not settle within "
+                    + SharedPasses + " passes: " + string.Join(" | ", answered));
+                Assert.True(qualifier.Asks == asked, "the still was qualified again after its write was lost: "
+                    + asked + " asks before the loss, " + qualifier.Asks + " in all");
+                Assert.Equal(2, lost.Written.Count);
+                ObservationTime first = lost.Written[0];
+                Assert.True(SameObservation(first, lost.Written[1]), "the still's write after the loss carried"
+                    + " another observation than its first");
+                ObservationTime durable = width > 1280
+                    ? Assert.Single(PersistedRows(course, facts), row => row.Gap != null
+                        && row.Gap.Origin == EvidenceSourceKind.VerificationStills).Gap.Observed
+                    : Assert.Single(PersistedArtifacts(course, facts), row => row.JobId == null).Observed;
+                Assert.True(SameObservation(first, durable), "the durable still row carries another observation"
+                    + " than the first one authored");
+                retried = lost.Retried;
+                ReconcileAnswer retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             });
@@ -568,50 +596,47 @@ namespace Mega.Tests.CooperationGuarantees
                 var qualifier = new CountedQualification(bytes.Qualification);
                 IRecovery recovery = Spine(course, facts, new ControlledEncoder(new byte[] { 9, 9, 9, 9, 9, 9, 9, 9 }),
                     courses: rivals, qualifier: qualifier, qualifierRetirement: bytes.Retirement);
-                ReconcileAnswer retired = null;
-                try
-                {
-                    var answered = new List<string>();
-                    ReconcileAnswer first = Until(recovery, course, rivals, 1, answered);
-                    Assert.True(first.Status == ReconcileStatus.Refused, "the pass whose first still write was"
-                        + " rejected answered " + first.Status + ": " + first.Reason);
-                    Owned(course, facts, false);
-                    int asked = qualifier.Asks;
-                    ReconcileAnswer lost = Until(recovery, sibling, rivals, 2, answered);
-                    Assert.True(qualifier.Asks > asked, "the other execution's still was not asked after the first"
-                        + " course was given back: " + string.Join(" | ", answered));
-                    Assert.True(lost.Status == ReconcileStatus.Unavailable, "the pass whose still write answered"
-                        + " Uncertain answered " + lost.Status + ": " + lost.Reason);
-                    Owned(sibling, siblingFacts, true);
-                    ReconcileAnswer retried = Until(recovery, sibling, rivals, 3, answered);
-                    Assert.True(retried.Status == ReconcileStatus.Refused, "the pass whose exact retry was rejected"
-                        + " answered " + retried.Status + ": " + retried.Reason);
-                    Owned(sibling, siblingFacts, false);
-                    Assert.Equal(new[]
-                        { FactWriteStatus.Conflict, FactWriteStatus.Uncertain, FactWriteStatus.Conflict },
-                        rivals.Answered);
-                    Assert.True(SameObservation(rivals.Written[1], rivals.Written[2]), "the retry carried another"
-                        + " observation than the write it repeats");
+                sibling.OwnRecovery(recovery);
+                var answered = new List<string>();
+                ReconcileAnswer first = Until(recovery, course, rivals, 1, answered);
+                Assert.True(first.Status == ReconcileStatus.Refused, "the pass whose first still write was"
+                    + " rejected answered " + first.Status + ": " + first.Reason);
+                Owned(course, facts, false);
+                int asked = qualifier.Asks;
+                ReconcileAnswer lost = Until(recovery, sibling, rivals, 2, answered);
+                Assert.True(qualifier.Asks > asked, "the other execution's still was not asked after the first"
+                    + " course was given back: " + string.Join(" | ", answered));
+                Assert.True(lost.Status == ReconcileStatus.Unavailable, "the pass whose still write answered"
+                    + " Uncertain answered " + lost.Status + ": " + lost.Reason);
+                Owned(sibling, siblingFacts, true);
+                ReconcileAnswer retried = Until(recovery, sibling, rivals, 3, answered);
+                Assert.True(retried.Status == ReconcileStatus.Refused, "the pass whose exact retry was rejected"
+                    + " answered " + retried.Status + ": " + retried.Reason);
+                Owned(sibling, siblingFacts, false);
+                Assert.Equal(new[]
+                    { FactWriteStatus.Conflict, FactWriteStatus.Uncertain, FactWriteStatus.Conflict },
+                    rivals.Answered);
+                Assert.True(SameObservation(rivals.Written[1], rivals.Written[2]), "the retry carried another"
+                    + " observation than the write it repeats");
 
-                    ReconcileStatus one = ReconcileStatus.Pending;
-                    ReconcileStatus two = ReconcileStatus.Pending;
-                    for (int round = 0; round < TurnRounds
-                        && (one != ReconcileStatus.Settled || two != ReconcileStatus.Settled); round++)
-                    {
-                        if (one != ReconcileStatus.Settled) one = Turn(recovery, course, answered);
-                        if (two != ReconcileStatus.Settled) two = Turn(recovery, sibling, answered);
-                    }
-                    Assert.True(one == ReconcileStatus.Settled && two == ReconcileStatus.Settled,
-                        "both executions did not settle within " + TurnRounds + " rounds: "
-                            + string.Join(" | ", answered));
-                    Assert.Equal(3, rivals.Written.Count);
-                    Assert.True(SameObservation(rivals.Rivals[0], Assert.Single(PersistedArtifacts(course, facts),
-                        row => row.JobId == null).Observed), "the first execution's still row is not the rival's");
-                    Assert.True(SameObservation(rivals.Rivals[1], Assert.Single(PersistedArtifacts(sibling,
-                        siblingFacts), row => row.JobId == null).Observed), "the second execution's still row is not"
-                        + " the rival's");
+                ReconcileStatus one = ReconcileStatus.Pending;
+                ReconcileStatus two = ReconcileStatus.Pending;
+                for (int round = 0; round < TurnRounds
+                    && (one != ReconcileStatus.Settled || two != ReconcileStatus.Settled); round++)
+                {
+                    if (one != ReconcileStatus.Settled) one = Turn(recovery, course, answered);
+                    if (two != ReconcileStatus.Settled) two = Turn(recovery, sibling, answered);
                 }
-                finally { retired = recovery.Retire(course.Cut(), CancellationToken.None); }
+                Assert.True(one == ReconcileStatus.Settled && two == ReconcileStatus.Settled,
+                    "both executions did not settle within " + TurnRounds + " rounds: "
+                        + string.Join(" | ", answered));
+                Assert.Equal(3, rivals.Written.Count);
+                Assert.True(SameObservation(rivals.Rivals[0], Assert.Single(PersistedArtifacts(course, facts),
+                    row => row.JobId == null).Observed), "the first execution's still row is not the rival's");
+                Assert.True(SameObservation(rivals.Rivals[1], Assert.Single(PersistedArtifacts(sibling,
+                    siblingFacts), row => row.JobId == null).Observed), "the second execution's still row is not"
+                    + " the rival's");
+                ReconcileAnswer retired = recovery.Retire(course.Cut(), CancellationToken.None);
                 Assert.Equal(ReconcileStatus.Settled, retired.Status);
                 Assert.Empty(recovery.ReadRetainedBindings());
             }));

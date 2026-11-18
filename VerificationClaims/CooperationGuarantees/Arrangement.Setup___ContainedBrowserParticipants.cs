@@ -52,6 +52,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private const uint Synchronize = 0x00100000;
         private const uint QueryLimitedInformation = 0x00001000;
+        private const uint Terminate = 0x00000001;
         private readonly object _gate = new object();
         private readonly List<IntPtr> _held = new List<IntPtr>();
         private readonly HashSet<IntPtr> _unestablishedCloses = new HashSet<IntPtr>();
@@ -117,7 +118,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal void HoldRoot(ProcessRef root)
         {
-            IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, root.Pid);
+            IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation | Terminate, false, root.Pid);
             if (handle == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "the B1 root could not be opened by pid " + root.Pid);
             lock (_gate) _held.Add(handle);
             long creation, exit, kernel, user;
@@ -125,6 +126,28 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 throw new InvalidOperationException("pid " + root.Pid + " is not the B1 root started at " + root.StartTime.ToString("O"));
             }
+        }
+
+        //◆ Precondition: The case already holds this exact root. Termination is an external loss stimulus.
+        internal uint TerminateHeldRoot(ProcessRef root)
+        {
+            lock (_gate)
+            {
+                foreach (IntPtr handle in _held)
+                {
+                    if (GetProcessId(handle) != root.Pid) continue;
+                    long creation, exit, kernel, user;
+                    if (!GetProcessTimes(handle, out creation, out exit, out kernel, out user)
+                        || DateTimeOffset.FromFileTime(creation) != root.StartTime) continue;
+                    if (!TerminateProcess(handle, 9)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (WaitForSingleObject(handle, (uint)Watchdog.TotalMilliseconds) != 0)
+                        throw new InvalidOperationException("the exact held root's exit was not observed");
+                    uint code;
+                    if (!GetExitCodeProcess(handle, out code)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    return code;
+                }
+            }
+            throw new InvalidOperationException("the requested root has no matching held PID and birth");
         }
 
         //◆ Duty:
@@ -288,6 +311,10 @@ namespace Mega.Tests.CooperationGuarantees
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern uint GetProcessId(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool TerminateProcess(IntPtr handle, uint code);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetExitCodeProcess(IntPtr handle, out uint code);
     }
 
     //◆ Precondition: Keep real Chrome provider startup sequential within one testhost because its SDK mutates

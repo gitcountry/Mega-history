@@ -22,20 +22,14 @@ namespace Mega.Tests.ProductGoals
 
         private const string RuntimePackage = "Runs_RuntimeCommands.Entry";
 
-        //◆ Scope:
-        //◆   Covers:     The deployed image's absent-file failure at Begin.
-        //◆   Excludes:   Observing cached construction refusal. HostImage derives its path without checking file
-        //◆               presence.
-
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Plant retired variables with values a retained reader would reject.
         //◇   Because:    Successful construction distinguishes ignoring those names from tolerating those test values.
         //◇               It does not count private acquisitions.
         [Fact]
-        public void FixtureEntry_KeepsTheFirstRootAndIgnoresEveryRetiredSettingName_WhenTheEnvironmentChangesAfterConstruction()
+        public void FixtureEntry_IgnoresTheRetiredSettingNames_WhenTheEnvironmentChangesAfterConstruction()
         {
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 Dictionary<string, string> environment = entry.CompleteEnvironment();
                 environment["MEGA_CHANNEL_MAX_FRAME_BYTES"] = "65537";
@@ -55,7 +49,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Steps[0].Returned, run.Describe());
                 Assert.True(run.Steps[2].Returned, run.Describe());
                 Assert.Equal("Mega (no Activated answer)", run.Steps[3].Value);
-            }
+            });
         }
 
 
@@ -70,7 +64,7 @@ namespace Mega.Tests.ProductGoals
             string derived = SiblingPackageImage(runner.Deployment);
             Assert.Equal(derived, runner.RuntimeImage);
 
-            string[] labels = { "derive-attempt", "", "derive-invocation", "derive-run", "derive-test", "", "", "" };
+            string[] labels = { "derive-attempt", "derive-invocation", "derive-run", "derive-test" };
             SlimRun run = runner.Run(runner.CompleteEnvironment(),
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
@@ -95,7 +89,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FixtureEntry_AnswersItsMembersAndRetires_BeforeAnyBegin()
         {
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
@@ -113,7 +107,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(Refusal, run.Steps[4].ExceptionType);
                 Assert.StartsWith("Mega end did not release: ReleaseOwed", run.Steps[4].Message);
                 Assert.True(run.Steps[5].Returned, run.Describe());
-            }
+            });
         }
 
         //◆ Scope:        Check the timeout frozen at Begin through direct and table End on one stock runner.
@@ -134,8 +128,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make-as", "first"),
-                StockRunnerCase.Step("call-as", "first", "BeginExecution", firstAttempt, "",
-                    "release-invocation", runName, firstTest, "", "", ""),
+                StockRunnerCase.Step("call-as", "first", "BeginExecution", firstAttempt,
+                    "release-invocation", runName, firstTest),
                 StockRunnerCase.Step("observe-clock", began),
                 StockRunnerCase.Step("await-marker", marker, nonce, markerBoundMs.ToString(CultureInfo.InvariantCulture)),
                 StockRunnerCase.Step("call-as", "first", "EndExecution"),
@@ -178,40 +172,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("release timeout 12000 ms (settings)", next[1][0], StringComparison.Ordinal);
         }
         [Fact]
-        public void FixtureEntryBegin_RefusesEachUncarriedParameterByNameBeforeLaunch_WithoutPrintingItsValue()
+        public void FixtureEntryBegin_RefusesAnEmptyInvocationBeforeLaunch()
         {
-            string[] names = { "meaningFingerprint", "requiredEvidenceSchema", "evidenceCapabilityFingerprint", "decisionProvenance" };
-            int[] positions = { 1, 5, 6, 7 };
-            for (int i = 0; i < names.Length; i++)
-            {
-                using (var entry = new FixtureEntryCase())
-                {
-                    string[] refused = { "request-1", "", "invocation-1", "runner-1", "script-1", null, "", null };
-                    refused[positions[i]] = "unsupported-value-" + i;
-                    FixtureRun run = entry.Run(entry.CompleteEnvironment(),
-                        FixtureEntryCase.Step("new"),
-                        FixtureEntryCase.Step("begin", refused),
-                        FixtureEntryCase.Step("acknowledged"),
-                        FixtureEntryCase.Step("begin", refused));
-                    AssertRan(run, 4);
-                    Assert.True(run.Launch.SingleProcess, run.Describe());
-                    string refusal = "Mega begin refused: no contract carries " + names[i];
-                    Assert.Equal(Refusal, run.Steps[1].ExceptionType);
-                    Assert.Equal(refusal, run.Steps[1].Message);
-                    Assert.Equal("false", run.Steps[2].Value);
-                    Assert.Equal(Refusal, run.Steps[3].ExceptionType);
-                    Assert.Equal(refusal, run.Steps[3].Message);
-                }
-            }
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("begin", "request-1", "", "", "runner-1", "script-1", "", "", ""));
+                    FixtureEntryCase.Step("begin", "request-1", "", "runner-1", "script-1"));
                 AssertRan(run, 2);
                 Assert.True(run.Launch.SingleProcess, run.Describe());
                 Assert.Equal("Mega begin refused: scriptInvocationIdentity is empty", run.Steps[1].Message);
-            }
+            });
         }
 
         //◆ Scope:
@@ -223,10 +194,10 @@ namespace Mega.Tests.ProductGoals
         {
             const string Repeat = "Mega already started a runtime for this fixture; one start per fixture.";
             string[] labels =
-                { "duration-attempt", "", "duration-invocation", "duration-runner", "duration-test", "", "", "" };
+                { "duration-attempt", "duration-invocation", "duration-runner", "duration-test" };
             string[] valid = new[] { "BeginExecutionWithDuration" }.Concat(labels).Append("30").ToArray();
             string[] refused = valid.ToArray();
-            refused[8] = "unsupported-value";
+            refused[2] = "";
             var runner = new StockRunnerCase();
             SlimRun run = runner.Run(
                 StockRunnerCase.Step("make"),
@@ -241,7 +212,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("await-host-exit", runner.RuntimeImage, "20000"));
 
             AssertSlimRan(run, 8);
-            Assert.Equal("Mega begin refused: no contract carries decisionProvenance", Thrown(run.Answers[1]));
+            Assert.Equal("Mega begin refused: scriptInvocationIdentity is empty", Thrown(run.Answers[1]));
             Assert.False(run.Answers[2].StartsWith(SlimException, StringComparison.Ordinal), Thrown(run.Answers[2]));
             string execution = run.Answers[5];
             Assert.False(string.IsNullOrEmpty(execution));
@@ -261,12 +232,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FixtureEntryBegin_ThrowsTheExpiredStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
         {
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
-                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
-                    FixtureEntryCase.Step("begin", "request-1", "", "invocation-1", "runner-1", "script-1", "", "", ""),
+                    FixtureEntryCase.Step("begin", "request-1", "invocation-1", "runner-1", "script-1"),
+                    FixtureEntryCase.Step("begin", "request-1", "invocation-1", "runner-1", "script-1"),
                     FixtureEntryCase.Step("acknowledged"),
                     FixtureEntryCase.Step("dispose"));
                 AssertRan(run, 5);
@@ -276,7 +247,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
                 Assert.Equal("false", run.Steps[3].Value);
                 Assert.True(run.Steps[4].Returned, run.Describe());
-            }
+            });
         }
 
         [Fact]
@@ -309,7 +280,7 @@ namespace Mega.Tests.ProductGoals
                 steps.Add(FixtureEntryCase.Step("new"));
                 steps.Add(FixtureEntryCase.Step("row", "Page 9", row[0], "Group 9", row[1], row[2]));
             }
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(), steps.ToArray());
                 AssertRan(run, steps.Count);
@@ -325,13 +296,13 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(Refusal, outcome.ExceptionType);
                     Assert.Equal(i < 7 ? "Mega row refused: sourceRow is not a decimal row number" : "Mega row refused: originalCommand is empty", outcome.Message);
                 }
-            }
+            });
         }
 
         [Fact]
         public void FixtureEntryRow_StopsEveryLaterRowWithNothingSent_AfterTheEntryRefusesARow()
         {
-            using (var entry = new FixtureEntryCase())
+            FixtureEntryCase.With(entry =>
             {
                 FixtureRun run = entry.Run(entry.CompleteEnvironment(),
                     FixtureEntryCase.Step("new"),
@@ -350,7 +321,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(RowsStopped, run.Steps[5].Message);
                 Assert.Equal("Mega row refused: originalCommand is empty", run.Steps[7].Message);
                 Assert.Equal(RowsStopped, run.Steps[8].Message);
-            }
+            });
         }
 
         //◆ Scope:        Exact caller labels, runner birth and the effective duration default or override in the live
@@ -362,7 +333,7 @@ namespace Mega.Tests.ProductGoals
             const string runLabel = "fixture-run";
             const string testLabel = "fixture-test";
             const string attempt = "fixture-attempt";
-            string[] labels = { attempt, "", invocation, runLabel, testLabel, "", "", "" };
+            string[] labels = { attempt, invocation, runLabel, testLabel };
 
             foreach (bool overridden in new[] { false, true })
             {
@@ -440,7 +411,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(derived, runner.RuntimeImage);
             Assert.False(System.IO.File.Exists(derived), derived);
 
-            string[] labels = { "absent-attempt", "", "absent-invocation", "absent-run", "absent-test", "", "", "" };
+            string[] labels = { "absent-attempt", "absent-invocation", "absent-run", "absent-test" };
             SlimRun run = runner.Run(runner.CompleteEnvironment(),
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", new[] { "BeginExecution" }.Concat(labels).ToArray()),
@@ -463,8 +434,8 @@ namespace Mega.Tests.ProductGoals
         {
             StockRunnerCase runner = StockRunnerCase.WithoutHostPackage();
             string settings = System.IO.Path.GetDirectoryName(runner.Deployment) + ".fixture.settings";
-            string begin = StockRunnerCase.Step("call", "BeginExecution", "settings-attempt", "",
-                "settings-invocation", "settings-run", "settings-test", "", "", "");
+            string begin = StockRunnerCase.Step("call", "BeginExecution", "settings-attempt",
+                "settings-invocation", "settings-run", "settings-test");
             try
             {
                 string[] invalid =
@@ -520,8 +491,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "row-attempt", "", "row-invocation",
-                    "row-run", "row-test", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "row-attempt", "row-invocation",
+                    "row-run", "row-test"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
             };
             for (int i = 0; i < rows.Length; i++)
@@ -620,8 +591,8 @@ namespace Mega.Tests.ProductGoals
             var runner = new StockRunnerCase();
             SlimRun run = runner.Run(
                 StockRunnerCase.Step("make-as", "one"),
-                StockRunnerCase.Step("call-as", "one", "BeginExecution", "bound-attempt-1", "",
-                    "bound-invocation-1", "bound-run", "bound-test-1", "", "", ""),
+                StockRunnerCase.Step("call-as", "one", "BeginExecution", "bound-attempt-1",
+                    "bound-invocation-1", "bound-run", "bound-test-1"),
                 StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", small, "1", group,
                     "SetOperationTimeout", "\t10000"),
                 StockRunnerCase.Step("call-as", "one", "ExecuteAuthoredRow", near, "2", group,
@@ -633,8 +604,8 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call-as", "one", "EndExecution"),
                 StockRunnerCase.Step("call-as", "one", "Dispose"),
                 StockRunnerCase.Step("make-as", "two"),
-                StockRunnerCase.Step("call-as", "two", "BeginExecution", "bound-attempt-2", "",
-                    "bound-invocation-2", "bound-run", "bound-test-2", "", "", ""),
+                StockRunnerCase.Step("call-as", "two", "BeginExecution", "bound-attempt-2",
+                    "bound-invocation-2", "bound-run", "bound-test-2"),
                 StockRunnerCase.Step("call-as", "two", "ExecuteAuthoredRow", small, "1", group,
                     "SetOperationTimeout", "\t10000"),
                 StockRunnerCase.Step("call-as", "two", "EndExecution"),
@@ -662,8 +633,8 @@ namespace Mega.Tests.ProductGoals
             foreach (string fixture in new[] { "vocabulary", "entry", "healthy" })
             {
                 steps.Add(StockRunnerCase.Step("make-as", fixture));
-                steps.Add(StockRunnerCase.Step("call-as", fixture, "BeginExecution", fixture + "-attempt", "",
-                    fixture + "-invocation", "end-note-run", fixture + "-test", "", "", ""));
+                steps.Add(StockRunnerCase.Step("call-as", fixture, "BeginExecution", fixture + "-attempt",
+                    fixture + "-invocation", "end-note-run", fixture + "-test"));
                 steps.Add(StockRunnerCase.Step("call-as", fixture, "ExecuteAuthoredRow", "End page", "1", "Rows",
                     "SetOperationTimeout", "\t10000"));
                 if (fixture != "healthy")

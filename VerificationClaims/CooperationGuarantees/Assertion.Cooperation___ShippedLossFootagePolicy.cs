@@ -61,51 +61,38 @@ namespace Mega.Tests.CooperationGuarantees
                 var cutoff = c.Observed(240000000L);
                 var terminal = new TerminalSnapshot("loss-terminal", TerminalOutcome.Failed, 1L, 1L, cutoff,
                     new TerminalBasis(BasisKind.Lifecycle, originalLoss.Identity));
-                bool retired = false;
                 CaptureAnswer commandEnd, executionLoss, closure, ending;
                 CaptureClosure closed;
-                try
-                {
-                    Assert.Equal(CaptureStanding.Started,
-                        capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(lost,
-                        BoundaryPhase.Start, null, false, c.Observed(200000000L), c.Cut(),
-                        CancellationToken.None).Standing);
-                    Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
-                        c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
-                    //◇ CiteReliedOnFact:
-                    //◇   Source:     AuthoredLineExecution.Trigger.
-                    //◇   Fact:       An unsuccessful command with a positive loss sequence asks for this class.
-                    commandEnd = capture.Control.RecordCommandBoundary(lost, BoundaryPhase.EndFailed,
-                        TriggerClass.InterruptionOrBoundaryLoss, false, c.Observed(210000000L), c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
-                        c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(215000000L), 2L)));
-                    executionLoss = capture.Control.RecordExecutionBoundary(originalLoss, c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
-                        c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(225000000L), 3L)));
-                    closure = capture.Control.RecordExecutionBoundary(ownClosure, c.Cut(), CancellationToken.None);
-                    ending = capture.Control.RecordExecutionBoundary(new LifecycleFact("life-normal-end",
-                        LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None,
-                        ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, c.Observed(235000000L),
-                        null, null, OwnClosureScope.Execution, null, null, 0), c.Cut(), CancellationToken.None);
-                    Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(cutoff).Standing);
-                    CaptureAnswer retire = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(CaptureStanding.Retired, retire.Standing);
-                    retired = true;
-                    closed = retire.Closure;
-                }
-                finally
-                {
-                    if (!retired)
-                    {
-                        try { capture.Control.StopCaptureSources(cutoff); } catch { }
-                        try { capture.Control.RetireCapture(terminal, cutoff, c.Cut(), CancellationToken.None); }
-                        catch { }
-                    }
-                }
+                c.OwnCapture(capture.Control, terminal, cutoff);
+                Assert.Equal(CaptureStanding.Started,
+                    capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(lost,
+                    BoundaryPhase.Start, null, false, c.Observed(200000000L), c.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
+                    c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(205000000L), 1L)));
+                //◇ CiteReliedOnFact:
+                //◇   Source:     AuthoredLineExecution.Trigger.
+                //◇   Fact:       An unsuccessful command with a positive loss sequence asks for this class.
+                commandEnd = capture.Control.RecordCommandBoundary(lost, BoundaryPhase.EndFailed,
+                    TriggerClass.InterruptionOrBoundaryLoss, false, c.Observed(210000000L), c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
+                    c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(215000000L), 2L)));
+                executionLoss = capture.Control.RecordExecutionBoundary(originalLoss, c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
+                    c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(225000000L), 3L)));
+                closure = capture.Control.RecordExecutionBoundary(ownClosure, c.Cut(), CancellationToken.None);
+                ending = capture.Control.RecordExecutionBoundary(new LifecycleFact("life-normal-end",
+                    LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None,
+                    ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, c.Observed(235000000L),
+                    null, null, OwnClosureScope.Execution, null, null, 0), c.Cut(), CancellationToken.None);
+                Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(cutoff).Standing);
+                CaptureAnswer retire = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, retire.Standing);
+                closed = retire.Closure;
 
                 Assert.True(commandEnd.Standing == CaptureStanding.Recorded,
                     "the loss-attributed command answered " + commandEnd.Standing + ": " + commandEnd.Reason);

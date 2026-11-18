@@ -137,16 +137,16 @@ namespace Mega.Automation.RunnerIntegration
         //◆   Excludes:   Relying on stock FitSharp to call Dispose. Whether the pinned provider ever calls it is
         //◆               unestablished. An authored Dispose is an explicit retirement that waits for host retirement
         //◆               unless End confirmed this fixture's release.
-        public Mega BeginExecution(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
+        public Mega BeginExecution(string requestIdentity, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity)
         {
-            return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), null));
+            return Begun(Began(Terms(requestIdentity, scriptInvocationIdentity, runnerIdentity, scriptIdentity), null));
         }
 
         //◆ Invariant:    executionDurationSeconds crosses unchanged in DurationOverride. The fixture execution parses
         //◆               it and the runtime judges its range.
-        public Mega BeginExecutionWithDuration(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance, string executionDurationSeconds)
+        public Mega BeginExecutionWithDuration(string requestIdentity, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string executionDurationSeconds)
         {
-            return Begun(Began(Terms(requestIdentity, meaningFingerprint, scriptInvocationIdentity, runnerIdentity, scriptIdentity, requiredEvidenceSchema, evidenceCapabilityFingerprint, decisionProvenance), executionDurationSeconds));
+            return Begun(Began(Terms(requestIdentity, scriptInvocationIdentity, runnerIdentity, scriptIdentity), executionDurationSeconds));
         }
 
         private Mega Begun(string refusal)
@@ -308,13 +308,13 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Duty:
         //◆   Actor:      Table adapter.
-        //◆   Do:         Read Begin cells in the pinned parameter order. Use the tenth cell as duration only for
+        //◆   Do:         Read Begin cells in the pinned parameter order. Use the sixth cell as duration only for
         //◆               BeginExecutionWithDuration. Report refusal or failure on the Begin row so later rows get their
         //◆               own port answers.
         private string BeginCode(string[] cells)
         {
-            string refusal = Began(Terms(cells[1], cells[2], cells[3], cells[4], cells[5], cells[6], cells[7], cells[8]),
-                cells.Length == 10 ? cells[9] : null);
+            string refusal = Began(Terms(cells[1], cells[2], cells[3], cells[4]),
+                cells.Length == 6 ? cells[5] : null);
             return refusal == null ? PassCode : FailCode + refusal;
         }
 
@@ -338,7 +338,7 @@ namespace Mega.Automation.RunnerIntegration
             string first = rows[0][0];
             bool duration = first == BeginWithDurationName;
             if (!duration && first != BeginName) throw TableRefusal("row 0 is neither " + BeginName + " nor " + BeginWithDurationName);
-            int cells = duration ? 10 : 9;
+            int cells = duration ? 6 : 5;
             if (rows[0].Length != cells) throw TableRefusal("row 0 " + first + " needs exactly " + Number(cells) + " cells, not " + Number(rows[0].Length));
             int last = rows.Length - 1;
             for (int at = 1; at < rows.Length; at++)
@@ -403,7 +403,7 @@ namespace Mega.Automation.RunnerIntegration
             string credential = _randomness.DrawLaunchSecret();
             var bootstrap = new LaunchBootstrap(EndpointPrefix + _randomness.DrawLaunchSecret(), credential, ValueDigest.Of(ImmutableArray.Create(credential)));
             _started = true;
-            StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(terms.ScriptIdentity, _budgets.Start, bootstrap), CancellationToken.None);
+            StartRuntimeAnswer start = Execution.StartOwnedRuntime(new StartRuntimeRequest(_budgets.Start, bootstrap), CancellationToken.None);
             if (start.Status != StartRuntimeStatus.Started) return "Mega runtime did not start: " + start.Status;
             ScriptActivateAnswer activation = Execution.Activate(new ScriptActivateRequest(terms.InvocationId,
                 terms.References, durationOverride, null, _budgets.Activate, ReleaseBudget),
@@ -415,28 +415,20 @@ namespace Mega.Automation.RunnerIntegration
         }
 
         //◆ Precondition:
-        //◆   Requires:   A nonempty scriptInvocationIdentity and absent meaningFingerprint, requiredEvidenceSchema,
-        //◆               evidenceCapabilityFingerprint and decisionProvenance.
-        //◆   By:         Terms before launch. Refusals name the parameter and omit its value.
-        //◆ Invariant:    Use scriptInvocationIdentity as InvocationId and preserve scriptIdentity for start. Run, Test
-        //◆               and Attempt come from runnerIdentity, scriptIdentity and requestIdentity, with empty values
-        //◆               absent and other text unchanged. SoftMaximumOverride stays absent.
+        //◆   Requires:   A nonempty scriptInvocationIdentity.
+        //◆   By:         Terms before launch. Refusal names the parameter and omits its value.
+        //◆ Invariant:    Use scriptInvocationIdentity as InvocationId. Run, Test and Attempt come from runnerIdentity,
+        //◆               scriptIdentity and requestIdentity, with empty values absent and other text unchanged.
+        //◆               SoftMaximumOverride stays absent.
         //◆ BoundInference:
         //◆   From:       The three caller labels (REQ-001).
         //◆   Warrants:   External lookup references only. They grant no writer authority and establish no process
         //◆               identity, request idempotency or aggregated execution.
-        //◆ Scope:
-        //◆   Covers:     The current development argument mapping.
-        //◆   Excludes:   Commissioned compatibility for callers that supply the four refused fields.
-        private static BeginTerms Terms(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
+        private static BeginTerms Terms(string requestIdentity, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity)
         {
-            if (!string.IsNullOrEmpty(meaningFingerprint)) return BeginTerms.Refused("no contract carries meaningFingerprint");
-            if (!string.IsNullOrEmpty(requiredEvidenceSchema)) return BeginTerms.Refused("no contract carries requiredEvidenceSchema");
-            if (!string.IsNullOrEmpty(evidenceCapabilityFingerprint)) return BeginTerms.Refused("no contract carries evidenceCapabilityFingerprint");
-            if (!string.IsNullOrEmpty(decisionProvenance)) return BeginTerms.Refused("no contract carries decisionProvenance");
             if (string.IsNullOrEmpty(scriptInvocationIdentity)) return BeginTerms.Refused("scriptInvocationIdentity is empty");
             var references = new ExternalReferences(Absent(runnerIdentity), Absent(scriptIdentity), Absent(requestIdentity));
-            return new BeginTerms(null, scriptInvocationIdentity, references, scriptIdentity);
+            return new BeginTerms(null, scriptInvocationIdentity, references);
         }
 
         //◆ Precondition:
@@ -533,12 +525,11 @@ namespace Mega.Automation.RunnerIntegration
 
         private sealed class BeginTerms
         {
-            internal BeginTerms(string refusal, string invocationId, ExternalReferences references, string scriptIdentity) { Refusal = refusal; InvocationId = invocationId; References = references; ScriptIdentity = scriptIdentity; }
-            internal static BeginTerms Refused(string refusal) { return new BeginTerms(refusal, null, null, null); }
+            internal BeginTerms(string refusal, string invocationId, ExternalReferences references) { Refusal = refusal; InvocationId = invocationId; References = references; }
+            internal static BeginTerms Refused(string refusal) { return new BeginTerms(refusal, null, null); }
             internal string Refusal { get; }
             internal string InvocationId { get; }
             internal ExternalReferences References { get; }
-            internal string ScriptIdentity { get; }
         }
     }
 }

@@ -14,6 +14,7 @@
     <Reference Include="System.Drawing" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+    <ProjectReference Include="..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
     <!-- The writer handoff holds one real Windows oplock, so an actual Commands open is held inside the kernel. -->
     <ProjectReference Include="..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
     <!-- The cast restart cases hold a page's Load on one late loopback answer. -->

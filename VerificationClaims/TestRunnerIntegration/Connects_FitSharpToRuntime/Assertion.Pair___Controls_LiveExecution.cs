@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -41,6 +42,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◇   Because:    The row's own exchange must still be waiting when the lapse arrives, and the shared 20s
         //◇               pairing budget could not promise that.
         private static readonly TimeSpan DeadlineAllowance = TimeSpan.FromMinutes(2);
+
+        [Fact]
+        public void ReadCommandFacts_RefusesAnUnavailableCommandsSource()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                LivePairHost host = Host(hosts, "missing-command-source");
+                Assert.Throws<InvalidDataException>(() => host.ReadCommandFacts("never-activated"));
+            }
+            catch (Exception error) { primary = error; }
+            finally { DisposeHosts(hosts, primary); }
+        }
 
         private static ScriptActivateRequest Activation(string invocation, string durationOverride)
         {
@@ -158,7 +173,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Null(handoff.Evidence);
                     Assert.Equal(RecordFault.Unestablished, handoff.EvidenceFault);
                     Assert.Equal(ObservedEffect.Observed, handoff.ForegroundCleanup);
-                    var commands = original.ReadCommandFacts(Opening, requireComplete: true);
+                    var commands = original.ReadCommandFacts(Opening);
                     TerminalSnapshot terminal = commands.First(fact => fact.Terminal != null).Terminal;
                     Assert.Equal(TerminalOutcome.Succeeded, terminal.Outcome);
                     Assert.Equal(terminal.Basis.FactId, handoff.Terminal.FactId);
@@ -181,11 +196,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         //◆ Scope:
-        //◆   Covers:     Healthy Evidence beside a Commands-only fault on the lifecycle's combined history read, with
-        //◆               the real Commands writer and named probes, actual Record close and the next test.
+        //◆   Covers:     Healthy held Evidence and release without a combined history read, with the real Commands
+        //◆               writer and named probes, actual Record close and the next test.
         //◆   Excludes:   Native browser or external host exit. The Record unit owns the exact row selection.
         [Fact]
-        public void EndExecution_BindsTheHeldEvidenceAndReleasesTheSameRunner_WhenOnlyACommandsHistoryReadFails()
+        public void EndExecution_BindsHeldEvidenceAndReleasesTheSameRunner_WithoutReadingCombinedHistory()
         {
             var hosts = new List<LivePairHost>();
             Exception primary = null;
@@ -195,10 +210,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 {
                     RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
                     LivePairHost original = null;
-                    CommandsHistoryReadFault history = null;
+                    ForbidsCombinedHistoryRead history = null;
                     FactWriteAnswer appended = null;
                     Exception injection = null;
-                    original = new LivePairHost("commands-history-fault", ChannelPairing.SelfIdentity(),
+                    original = new LivePairHost("without-combined-history", ChannelPairing.SelfIdentity(),
                         TimeProvider.System, beforeLifecycleWrite: fact =>
                         {
                             if (fact.Kind != LifecycleFactKind.NormalEnd || appended != null || injection != null)
@@ -211,7 +226,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                             }
                             catch (Exception error) { injection = error; }
                         },
-                        arrangeRead: read => history = new CommandsHistoryReadFault(read));
+                        arrangeRead: read => history = new ForbidsCombinedHistoryRead(read));
                     hosts.Add(original);
                     ChannelPairing first = pairings.Create(runner, original.Served);
                     Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
@@ -241,7 +256,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     var evidence = original.ReadEvidenceFacts(Opening);
                     Assert.Single(evidence.Where(row => row.Gap?.Identity == "pair-healthy-gap"));
 
-                    LivePairHost admitted = Host(hosts, "after-commands-history-fault");
+                    LivePairHost admitted = Host(hosts, "after-without-combined-history");
                     ChannelPairing next = pairings.Create(runner, admitted.Served);
                     Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
                     AssertTheRuntimeActivated(next.Fixture.Activate(Activation(Successor, null),
@@ -275,7 +290,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
                     AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
                         CancellationToken.None), opened, Opening);
-                    ActivationSnapshot activation = opened.ReadCommandFacts(Opening, requireComplete: true)
+                    ActivationSnapshot activation = opened.ReadCommandFacts(Opening)
                         .Single(fact => fact.Kind == CommandFactKind.Activation).Activation;
                     var conflicting = new GapFact(gapId, "BrowserFrames", EvidenceSourceKind.BrowserFrames,
                         GapKind.Withdrawn, "different content", null, null, null, null, activation.Activated);
@@ -290,7 +305,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
                     ScriptEndAnswer end = first.Fixture.EndExecution(
                         new ScriptEndRequest(withhold ? TimeSpan.FromSeconds(3) : Budget), CancellationToken.None);
-                    var commands = opened.ReadCommandFacts(Opening, requireComplete: true);
+                    var commands = opened.ReadCommandFacts(Opening);
                     var evidence = opened.ReadEvidenceFacts(Opening);
                     GapFact seeded = evidence.Single(row => row.Gap?.Identity == gapId).Gap;
                     Assert.Equal(conflicting.Kind, seeded.Kind);
@@ -300,6 +315,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(TerminalOutcome.Succeeded, terminal.Outcome);
                     if (withhold)
                     {
+                        Exception primaryAssertion = null;
                         try
                         {
                             Assert.True(disclosure.Withheld.IsSet);
@@ -315,17 +331,47 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 blocked.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
                             Assert.Equal(0, held.Opens.OpenCalls);
                         }
-                        finally
+                        catch (Exception failure) { primaryAssertion = failure; }
+                        try
                         {
+                            disclosure.HoldNextEnabledWrite(Budget);
                             disclosure.Enable();
                             var request = new AwaitReleaseRequest(activation.Binding, terminal.Basis.FactId, opened.Cut());
-                            Assert.Equal(ReleaseStatus.Released, opened.Served.AwaitRelease(request, CancellationToken.None).Status);
+                            try
+                            {
+                                Assert.True(SpinWait.SpinUntil(() => disclosure.ForwardingEntered, Budget),
+                                    "the enabled real gap write did not reach its hold");
+                                ReleaseAnswer firstRelease = opened.Served.AwaitRelease(request, CancellationToken.None);
+                                Assert.Equal(ReleaseStatus.Owed, firstRelease.Status);
+                                Assert.Empty(firstRelease.Blockers);
+                                disclosure.ReleaseForwarding();
+                                while (firstRelease.Status == ReleaseStatus.Owed
+                                    && !request.Cut.Lapsed(TimeProvider.System.GetElapsedTime(request.Cut.EntryTimestamp)))
+                                {
+                                    Thread.Yield();
+                                    firstRelease = opened.Served.AwaitRelease(request, CancellationToken.None);
+                                }
+                                Assert.True(firstRelease.Status == ReleaseStatus.Released,
+                                    "enabled capture disclosure did not release: " + firstRelease.Status
+                                        + " [" + string.Join(",", firstRelease.Blockers) + "]");
+                            }
+                            finally { disclosure.ReleaseForwarding(); }
                         }
-                        return;
+                        catch (Exception cleanup)
+                        {
+                            if (primaryAssertion != null)
+                                throw new AggregateException(primaryAssertion, cleanup);
+                            throw;
+                        }
+                        if (primaryAssertion != null) ExceptionDispatchInfo.Capture(primaryAssertion).Throw();
                     }
-
-                    Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
-                    Assert.False(disclosure.Withheld.IsSet);
+                    else
+                    {
+                        Assert.True(end.Status == ScriptEndStatus.Released, end.Message);
+                        Assert.False(disclosure.Withheld.IsSet);
+                    }
+                    commands = opened.ReadCommandFacts(Opening);
+                    evidence = opened.ReadEvidenceFacts(Opening);
                     Assert.Single(evidence.Where(row => row.Gap?.Identity == disclosureId));
                     CaptureClosure closure = evidence.Single(row => row.Kind == EvidenceFactKind.CaptureClosed).CaptureClosed;
                     Assert.DoesNotContain(gapId, closure.GapIds);
@@ -333,6 +379,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     HandoffFact handoff = commands.Single(fact => fact.Kind == CommandFactKind.Handoff).Handoff;
                     Assert.Equal(terminal.Basis.FactId, handoff.Terminal.FactId);
                     Assert.Equal(closure.Identity, handoff.Capture.Identity);
+                    if (withhold) return;
 
                     LivePairHost admitted = Host(hosts, "capture-gap-successor");
                     ChannelPairing next = pairings.Create(runner, admitted.Served);
@@ -436,7 +483,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 CancellationToken.None);
                             return release.Status == ReleaseStatus.Released;
                         }, Budget), "The original lifecycle did not release after the held Record call returned");
-                        var facts = original.ReadCommandFacts(Opening, requireComplete: true);
+                        var facts = original.ReadCommandFacts(Opening);
                         LifecycleFact ended = facts.Single(fact => fact.Lifecycle?.Identity == endingIdentity).Lifecycle;
                         LifecycleFact disconnected = facts.Single(fact => fact.Lifecycle?.Observation
                             == BoundaryObservationKind.Disconnected).Lifecycle;
@@ -575,7 +622,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Scope:
         //◆   Covers:     An accepted-vocabulary over-bound row, a malformed authoring twin and a no-row twin over the
         //◆               real fixture, codec, authenticated pipe and lifecycle of one runner.
-        //◆   Excludes:   An independently observed browser effect or a complete absence check over Commands.
+        //◆   Excludes:   An independently observed browser effect outside the recorded course.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read SupportedCompletionFailed on the exact decoded End and assert its terminal.
         //◇   Because:    The unsent supported operation must elect Failed. The malformed and no-row twins end
@@ -664,7 +711,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆ Scope:
         //◆   Covers:     One pre-admission Unestablished reply over the real pipe. The runtime sees one Execute, End
         //◆               reports failed completion, and a later End keeps the Failed terminal.
-        //◆   Excludes:   A complete absence check for admission, issuance, result or uncertainty facts.
+        //◆   Excludes:   An independently observed browser effect outside the recorded course.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Withhold the real clock during the single Execute and require WithheldReads.
         //◇   Because:    The activation, cut and acknowledgement already exist, with no pending work. The observed
@@ -871,7 +918,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         //◆   Warrants:   The lapse was answered and recorded once. No second ending pass asked the
                         //◆               stop port again or bound a second handoff.
                         ImmutableArray<RecordedCommand> commands =
-                            deadlineHost.ReadCommandFacts(RowDeadline, requireComplete: true);
+                            deadlineHost.ReadCommandFacts(RowDeadline);
                         Assert.Single(commands.Where(fact => fact.Lifecycle != null
                             && fact.Lifecycle.Kind == LifecycleFactKind.Deadline));
                         Assert.Single(deadlineHost.Served.Executes);
@@ -936,8 +983,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ BoundInference:
         //◆   From:       The Commands facts returned by the reader.
-        //◆   Warrants:   None of the returned facts is an admission, issuance, result or uncertainty.
-        //◆   LeavesOpen: Whether the read reached End or a browser effect occurred.
+        //◆   Warrants:   The complete authenticated prefix contains no admission, issuance, result or uncertainty.
+        //◆   LeavesOpen: Effects outside the recorded course.
         private static void AssertNoOperationWasRecorded(LivePairHost host, string invocation)
         {
             ImmutableArray<RecordedCommand> accepted = host.ReadCommandFacts(invocation);

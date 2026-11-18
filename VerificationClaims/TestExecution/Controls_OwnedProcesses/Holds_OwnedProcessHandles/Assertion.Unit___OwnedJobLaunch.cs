@@ -17,8 +17,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆ Scope:        The scripted cases' Jobs and pins are inert (ScriptedProcessHost): they prove ownership order and
     //◆               honest answers, not OS behaviour; the real cases run the actual NativeProcessHost under the
     //◆               composed unit. A held native call is released by its case under this test's real-time watchdog.
-    public sealed class OwnedJobLaunchUnitTest : IDisposable
+    public sealed class OwnedJobLaunchUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+
         private const int KillExitCode = 137;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);
         private readonly List<ChildRoot> _roots = new List<ChildRoot>();
@@ -30,7 +32,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_OwnedJob_CreatesTheRootInItsOwnJob_AndAdmitsItAsAnOrdinaryExactMember()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
 
             LaunchResult launched = o.LaunchContainedNow();
 
@@ -54,7 +56,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_ASecondOwnedJob_IsRefusedInvalid_BeforeAnyCreation_WhetherTheFirstIsPendingOrOwned()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
             {
@@ -105,7 +107,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_AnUnknownContainmentOrAnOwnedJobIntoARetiredScope_IsRefusedWithNothingCreated()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
 
             LaunchResult unknown = o.Processes.Launch(o.Launch(o.Cut(), (ProcessContainment)7), CancellationToken.None);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
@@ -122,7 +124,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_WithNoOwnedJobLaunch_IsNoContainment_AndANoneLaunchIsNeverAJobMember()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult ordinary = o.LaunchNow();
 
             ContainedMembersResult observed = o.Observe();
@@ -138,7 +140,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_AfterAFailedOrFaultedOwnedJobLaunch_IsUnknown_NeverNoContainment()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnCreateContained = (spec, cut, token) => new NativeContainedLaunch(NativeLaunchStatus.Failed, null, null, 50);
 
             LaunchResult failed = o.LaunchContainedNow();
@@ -161,7 +163,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_WhileTheOwnedJobLaunchIsPending_IsUnknown_WithNoRound()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
             {
@@ -205,7 +207,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_ANewJobMemberInTime_IsAdmittedAsAnOrdinaryExactMember()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             PinnedProcess member = o.Host.NewProcess();
             ImmutableArray<PinnedProcess> heldFirst = default(ImmutableArray<PinnedProcess>);
@@ -235,7 +237,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_ARoundThatOutlivesItsCut_KeepsItsNewPinOwned_NeverAdmitsIt_AndStopsNothing()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             PinnedProcess late = o.Host.NewProcess();
             o.Host.OnObserveMembers = (job, held, cut, token) =>
@@ -266,7 +268,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ObserveContainedMembers_WhileAnotherRoundHoldsTheJob_IsRefusedAcquisitionBusy()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchContainedNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -310,7 +312,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_WhileARoundHoldsTheJob_StillRequestsItsStop_AndReleasesItOnlyAfterTheRoundReturns()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             using (var entered = new ManualResetEventSlim(false))
             using (var release = new ManualResetEventSlim(false))
@@ -361,7 +363,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_AnOwnedJob_RequestsEveryStopBeforeAnyWait_AndReleasesTheJobOnlyAfterItWasReadEmpty()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchNow();
             o.LaunchContainedNow();
             PinnedProcess member = o.Host.NewProcess();
@@ -388,9 +390,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_WhileARoundHoldsTheJob_ARefusedLentStopGrantsNothing() { LentStop(false); }
 
-        private static void LentStop(bool accepted)
+        private void LentStop(bool accepted)
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             o.Host.OnRequestContainmentStop = (job, cut, token) => accepted;
             using (var entered = new ManualResetEventSlim(false))
@@ -457,9 +459,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇   Because:    The late true answer is then the only receipt. The lapsed caller must gain nothing from
         //◇               it, a later in-cut caller on the exact scope must read it, and full retirement must stay owed
         //◇               until the hold ends. Both publication paths share this control.
-        private static void LateStop(bool lent)
+        private void LateStop(bool lent)
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             int armed = NoStep, unsubmitted = 0, exitHeld = 1;
             Thread lapsingCaller = null;
@@ -564,7 +566,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_APinOutsideTheJobSeenExited_IsReleasedBeforeTheJobEmptyWait_AndTheWaitEndsAtTheAcceptedStop()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             LaunchResult driver = o.LaunchNow();
             o.Host.OnObserveExit = (process, cut, token) => process.Pid == driver.Process.Pid ? ScriptedProcessHost.Exited() : ScriptedProcessHost.StillRunning();
@@ -603,7 +605,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_APinOutsideTheJobThatNeverSignals_GrantsNothing_AndTheJobDutyStillRunsInTheSameAttempt()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
             LaunchResult driver = o.LaunchNow();
             o.Host.OnAwaitExit = (process, cut, token) => process.Pid == driver.Process.Pid ? ScriptedProcessHost.StillRunning() : ScriptedProcessHost.Exited();
@@ -628,7 +630,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_EndingCaller_AnExitedOutsidePinBehindAHeldJobRoot_IsAwaitedFirst_AndItsReleaseEndsTheWaitInCut()
         {
-            var pins = new OrderedPins();
+            var pins = new OrderedPins(_case.Controlled());
             ControlledOwnedProcesses o = pins.O;
             pins.Park(pins.Root);
             pins.SignalAfterLook(pins.Outside);
@@ -658,7 +660,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_AnOutsidePinUnsignalledForAWholeAttempt_FollowsTheJobDuty_AndTheNextSweepSettlesASignalledPinBehindIt()
         {
-            var pins = new OrderedPins();
+            var pins = new OrderedPins(_case.Controlled());
             ControlledOwnedProcesses o = pins.O;
             pins.Park(pins.Outside);
             Exception fault = null;
@@ -699,9 +701,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             private int _parked, _signalAfterLook;
             private bool _free;
 
-            internal OrderedPins()
+            internal OrderedPins(ControlledOwnedProcesses processes)
             {
-                O = new ControlledOwnedProcesses();
+                O = processes;
                 Root = O.LaunchContainedNow().Process.Pid;
                 Outside = O.LaunchNow().Process.Pid;
                 PinnedProcess member = O.Host.NewProcess();
@@ -767,7 +769,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void NoteContainmentStop_LatchesOnlyTheClosedScopesExactOwnedJob_WithNothingPending()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             ContainmentJob job = ScriptedProcessHost.NewJob();
             o.Host.OnCreateContained = (spec, cut, token) => ScriptedProcessHost.Contained(job, o.Host.NewProcess());
             o.LaunchContainedNow();
@@ -775,26 +777,38 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var foreign = new OwnedScope("exec-foreign", OwnedScopeKind.Execution);
             var pendingScope = new OwnedScope("exec-pending", OwnedScopeKind.Execution);
             bool duplicate;
-            Assert.NotNull(registry.BeginContainedAcquisition(pendingScope, out duplicate));
-            registry.ClaimRetirement(pendingScope);
+            Reservation pending = registry.BeginContainedAcquisition(pendingScope, out duplicate);
+            ImmutableArray<PinnedProcess> claims = ImmutableArray<PinnedProcess>.Empty;
+            try
+            {
+                Assert.NotNull(pending);
+                registry.ClaimRetirement(pendingScope);
 
-            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a stop latched while admission was open");
-            registry.ClaimRetirement(o.Scope);
-            Assert.False(registry.NoteContainmentStop(foreign, job), "a foreign scope latched the Job's stop");
-            Assert.False(registry.NoteContainmentStop(o.Scope, ScriptedProcessHost.NewJob()), "another Job latched the scope's stop");
-            Assert.False(registry.NoteContainmentStop(pendingScope, job), "a pending containment latched a stop");
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted);
-            Assert.True(registry.NoteContainmentStop(o.Scope, job));
-            Assert.False(registry.NoteContainmentStop(o.Scope, job), "a second note claimed to set the latch");
-            Assert.True(registry.ReadRetirement(o.Scope).StopAccepted);
-            Assert.False(registry.ReadRetirement(pendingScope).StopAccepted);
-            Assert.False(registry.ReadRetirement(foreign).StopAccepted);
+                Assert.False(registry.NoteContainmentStop(o.Scope, job), "a stop latched while admission was open");
+                claims = registry.ClaimRetirement(o.Scope);
+                Assert.False(registry.NoteContainmentStop(foreign, job), "a foreign scope latched the Job's stop");
+                Assert.False(registry.NoteContainmentStop(o.Scope, ScriptedProcessHost.NewJob()), "another Job latched the scope's stop");
+                Assert.False(registry.NoteContainmentStop(pendingScope, job), "a pending containment latched a stop");
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted);
+                Assert.True(registry.NoteContainmentStop(o.Scope, job));
+                Assert.False(registry.NoteContainmentStop(o.Scope, job), "a second note claimed to set the latch");
+                Assert.True(registry.ReadRetirement(o.Scope).StopAccepted);
+                Assert.False(registry.ReadRetirement(pendingScope).StopAccepted);
+                Assert.False(registry.ReadRetirement(foreign).StopAccepted);
+            }
+            finally
+            {
+                //◆ Invariant:    No creation was submitted for pending. Return pin claims without claiming release;
+                //◆               the composed owner still owes their observed retirement.
+                if (pending != null) registry.SettleContained(pending, null, null);
+                foreach (PinnedProcess pin in claims) registry.FinishRetirement(pin, false);
+            }
         }
 
         [Fact]
         public void ReadRetirement_AnAcceptedStop_IsStopAcceptedOnlyOnceEveryRemainingEntryIsAnUnpendingJobPin()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             ContainmentJob job = ScriptedProcessHost.NewJob();
             PinnedProcess rootPin = o.Host.NewProcess();
             o.Host.OnCreateContained = (spec, cut, token) => ScriptedProcessHost.Contained(job, rootPin);
@@ -802,32 +816,42 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             LaunchResult outside = o.LaunchNow();
             OwnedProcessRegistry registry = o.Composed.Registry;
             Reservation pending = registry.BeginAcquisition(o.Scope);
-            ImmutableArray<PinnedProcess> claims = registry.ClaimRetirement(o.Scope);
-            PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
-            Assert.True(registry.OutsideOwnedJob(outsidePin));
-            Assert.False(registry.OutsideOwnedJob(rootPin));
-            Assert.True(registry.NoteContainmentStop(o.Scope, job));
+            ImmutableArray<PinnedProcess> claims = ImmutableArray<PinnedProcess>.Empty;
+            try
+            {
+                claims = registry.ClaimRetirement(o.Scope);
+                PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
+                Assert.True(registry.OutsideOwnedJob(outsidePin));
+                Assert.False(registry.OutsideOwnedJob(rootPin));
+                Assert.True(registry.NoteContainmentStop(o.Scope, job));
 
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
-            registry.FinishRetirement(outsidePin, true);
-            Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
-            registry.EndAcquisition(pending);
-            RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
+                registry.FinishRetirement(outsidePin, true);
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
+                registry.EndAcquisition(pending);
+                RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
 
-            Assert.Equal(RetireOwnedStatus.Owed, ledger.Status);
-            Assert.True(ledger.StopAccepted);
-            Assert.Equal(rootPin.Pid, ledger.StillOwned.Single().Pid);
-            registry.FinishRetirement(rootPin, true);
-            registry.FinishContainment(o.Scope, true);
-            RetireOwnedResult retired = registry.ReadRetirement(o.Scope);
-            Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
-            Assert.False(retired.StopAccepted);
+                Assert.Equal(RetireOwnedStatus.Owed, ledger.Status);
+                Assert.True(ledger.StopAccepted);
+                Assert.Equal(rootPin.Pid, ledger.StillOwned.Single().Pid);
+                registry.FinishRetirement(rootPin, true);
+                registry.FinishContainment(o.Scope, true);
+                RetireOwnedResult retired = registry.ReadRetirement(o.Scope);
+                Assert.Equal(RetireOwnedStatus.Retired, retired.Status);
+                Assert.False(retired.StopAccepted);
+            }
+            finally
+            {
+                //◆ Invariant:    Finished claims no longer match. Return remaining claims without asserting release.
+                registry.EndAcquisition(pending);
+                foreach (PinnedProcess pin in claims) registry.FinishRetirement(pin, false);
+            }
         }
 
         [Fact]
         public void Retire_AJobNotYetReadEmpty_StaysOwedAndUnreleased_UntilALaterAttemptReadsItEmpty()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.LaunchContainedNow();
             o.Host.OnTerminateContainment = (job, cut, token) => new NativeContainmentEnd(ContainmentEndStatus.Expired, null, 0, ScriptedProcessHost.StartOf);
 
@@ -844,7 +868,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_OwnedJob_CreatedAfterTheCallerLapsed_TakesTheUnpublishedContainedCleanup_AndIsNeverAdmitted()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess root = o.Host.NewProcess();
             o.Host.OnCreateContained = (spec, cut, token) =>
             {
@@ -868,7 +892,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_OwnedJob_UnpublishedCleanupThatCannotReadTheJobEmpty_LeavesItOwnedByTheScope_UntilRetire()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnCreateContained = (spec, cut, token) =>
             {
                 o.Lapse();
@@ -1015,7 +1039,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆   Do:         Whatever a failed case left: every release file is written, every scope retired (which kills
         //◆               and releases through the unit itself) and every composition joined, then each root removed;
         //◆               refusals are reported, never ignored.
-        public void Dispose()
+        public void Dispose() { _case.EndCase(ReleaseChildren); }
+
+        private void ReleaseChildren()
         {
             var problems = new List<string>();
             foreach (ChildRoot root in _roots)

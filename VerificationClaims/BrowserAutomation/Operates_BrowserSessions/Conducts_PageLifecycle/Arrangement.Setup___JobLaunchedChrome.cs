@@ -350,10 +350,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new RegisterResult(RegisterStatus.Registered, adopted, OwnedRefusal.None);
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            throw new NotSupportedException("the provider never intervenes on a process");
-        }
 
         //◆ Invariant:    Poll the retained pin once under the supplied cut and token, elapsed first. NoPin establishes
         //◆               only that no matching pin is held. Without a signal the pin stays Owed.

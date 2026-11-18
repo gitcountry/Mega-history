@@ -20,7 +20,7 @@ public sealed class JobLaunchResult
     public bool TimedOut;
     //◆ BoundInference:
     //◆   From:       The pre-launch console observation.
-    //◆   Warrants:   Whether the launcher was attached. This selects the child creation flags.
+    //◆   Warrants:   Whether the launcher was attached. Ordinary Run uses it to select child creation flags.
     //◆   LeavesOpen: Whether the child acquired the console.
     public bool LauncherConsoleAttached;
     //◆ Invariant:    The retained root handle prevents PID reuse until the deciding observation.
@@ -96,7 +96,20 @@ public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
     {
-        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0);
+        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0, false);
+    }
+
+    //◆ Scope: Uses the same owned Job and explicit inherited handles on a new hidden console.
+    //◇ JustifyNonobviousChoice:
+    //◇   Choice:     Observe the whole Job's natural exit inside the original cut for this mode.
+    //◇   Because:    Its requested console can still have a live system-started host when the root exits. This mode
+    //◇               accepts any exact member that ends inside that cut. Use ordinary Run when nothing may outlive
+    //◇               the root; executable names never authorize this difference.
+    public static JobLaunchResult RunOnFreshConsole(string commandLine, string workingDirectory,
+        string stdoutPath, string stderrPath, int timeoutMs)
+    {
+        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs,
+            IntPtr.Zero, IntPtr.Zero, 0, true);
     }
 
     //◆ Precondition: RunWithEnvironment requires a complete block. Use distinct case-insensitive names without equals
@@ -120,12 +133,14 @@ public static class JobLaunch
         IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
         try
         {
-            return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400);
+            return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400, false);
         }
         finally { Marshal.FreeHGlobal(native); }
     }
 
-    private static JobLaunchResult Launch(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable, IntPtr environment, uint environmentFlags)
+    private static JobLaunchResult Launch(string commandLine, string workingDirectory, string stdoutPath,
+        string stderrPath, int timeoutMs, IntPtr extraInheritable, IntPtr environment, uint environmentFlags,
+        bool freshConsole)
     {
         var result = new JobLaunchResult();
         var watch = Stopwatch.StartNew();
@@ -168,18 +183,23 @@ public static class JobLaunch
 
                     var info = new STARTUPINFOEX();
                     info.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-                    info.StartupInfo.dwFlags = 0x100;
+                    info.StartupInfo.dwFlags = freshConsole ? 0x101 : 0x100;
+                    info.StartupInfo.wShowWindow = 0;
                     info.StartupInfo.hStdInput = IntPtr.Zero;
                     info.StartupInfo.hStdOutput = stdout.DangerousGetHandle();
                     info.StartupInfo.hStdError = stderr.DangerousGetHandle();
                     info.lpAttributeList = attributes;
                     PROCESS_INFORMATION process;
                     //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Keep an attached launcher’s console.
-                    //◇   Because:    A child without one uses CREATE_NO_WINDOW. Standard handles are explicit in either
-                    //◇               case.
+                    //◇   Choice:     Keep ordinary Run's console behavior; the named fresh-console entry selects a
+                    //◇               new console with STARTF_USESHOWWINDOW/SW_HIDE.
+                    //◇   Because:    Console calibration may change only a console it owns. All modes keep the same
+                    //◇               explicit handles and at-creation Job custody.
                     result.LauncherConsoleAttached = LauncherConsoleAttached();
-                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | environmentFlags | (result.LauncherConsoleAttached ? 0u : 0x08000000u), environment, workingDirectory, ref info, out process)) throw new Win32Exception();
+                    uint consoleFlags = freshConsole ? 0x10u : (result.LauncherConsoleAttached ? 0u : 0x08000000u);
+                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true,
+                        0x4 | 0x80000 | environmentFlags | consoleFlags, environment, workingDirectory,
+                        ref info, out process)) throw new Win32Exception();
                     result.ChildPid = process.dwProcessId;
                     rootHandle = process.hProcess;
                     try
@@ -197,10 +217,12 @@ public static class JobLaunch
                             if (ResumeThread(process.hThread) == 0xFFFFFFFF) rootFailure = "root could not be resumed (error " + Marshal.GetLastWin32Error() + ")";
                             else rootResumed = true;
                         }
-                        uint wait = rootFailure == null ? WaitForSingleObject(process.hProcess, (uint)timeoutMs) : 0xFFFFFFFF;
+                        uint rootWaitMs = freshConsole ? (uint)Math.Max(0L, (long)timeoutMs - watch.ElapsedMilliseconds) : (uint)timeoutMs;
+                        uint wait = rootFailure == null ? WaitForSingleObject(process.hProcess, rootWaitMs) : 0xFFFFFFFF;
                         if (wait == 0x102)
                         {
                             result.TimedOut = true;
+                            result.ForcedCleanup = true;
                             TerminateJobObject(job, 2);
                             WaitForSingleObject(process.hProcess, 10000);
                         }
@@ -229,7 +251,9 @@ public static class JobLaunch
             //◆   From:       The deciding Job observation with the exact root held.
             //◆   Warrants:   Live or unestablished members fail the run. Later observations can confirm containment,
             //◆               not change the verdict.
-            JobObservation verdict = Observe(job, result.ChildPid, result.ChildCreatedUtc);
+            JobObservation verdict = freshConsole && result.RootExitEstablished && !result.TimedOut && rootFailure == null
+                ? AwaitFreshConsoleJob(job, result, watch, timeoutMs)
+                : Observe(job, result.ChildPid, result.ChildCreatedUtc);
             result.TotalProcesses = verdict.Total; result.AccountedActive = verdict.Active; result.Members = verdict.Members; result.LiveMembers = verdict.Live; result.MembershipChanged = verdict.Changed;
             result.Unestablished = rootFailure ?? verdict.Unestablished;
             if (verdict.Live > 0 || result.Unestablished != null)
@@ -265,6 +289,83 @@ public static class JobLaunch
         finally { if (rootHandle != IntPtr.Zero) CloseHandle(rootHandle); if (job != IntPtr.Zero) CloseHandle(job); }
         result.ElapsedMs = watch.ElapsedMilliseconds;
         return result;
+    }
+
+    //◆ Invariant:    One entry stopwatch bounds the root and every exact member wait. A later clean census cannot
+    //◆               turn an expired cut or unknown observation into normal completion.
+    private static JobObservation AwaitFreshConsoleJob(IntPtr job, JobLaunchResult result, Stopwatch watch,
+        int timeoutMs)
+    {
+        while (true)
+        {
+            JobObservation current = Observe(job, result.ChildPid, result.ChildCreatedUtc);
+            if (current.Unestablished != null) return current;
+            if (result.TimedOut || watch.ElapsedMilliseconds >= timeoutMs)
+            {
+                result.TimedOut = true;
+                return current;
+            }
+            if (current.Live == 0) return current;
+            JobMember live = null;
+            foreach (JobMember member in current.Members)
+                if (member.State == "live") { live = member; break; }
+            if (live == null)
+            {
+                current.Unestablished = "the Job's live count names no observed live member";
+                return current;
+            }
+            IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, live.Pid);
+            if (handle == IntPtr.Zero)
+            {
+                int error = Marshal.GetLastWin32Error();
+                if (error == 87) continue;
+                current.Unestablished = "pid " + live.Pid + " could not be opened for its wait (error " + error + ")";
+                return current;
+            }
+            try
+            {
+                bool inJob;
+                if (!IsProcessInJob(handle, job, out inJob))
+                {
+                    current.Unestablished = "membership of pid " + live.Pid + " could not be revalidated (error " + Marshal.GetLastWin32Error() + ")";
+                    return current;
+                }
+                if (inJob)
+                {
+                    long created, exited, kernel, user;
+                    if (!GetProcessTimes(handle, out created, out exited, out kernel, out user))
+                    {
+                        current.Unestablished = "times of pid " + live.Pid + " could not be revalidated (error " + Marshal.GetLastWin32Error() + ")";
+                        return current;
+                    }
+                    if (DateTime.FromFileTimeUtc(created) == live.CreatedUtc)
+                    {
+                        long left = (long)timeoutMs - watch.ElapsedMilliseconds;
+                        if (left <= 0) result.TimedOut = true;
+                        else
+                        {
+                            uint waited = WaitForSingleObject(handle, (uint)left);
+                            if (waited != 0 && waited != 0x102)
+                                current.Unestablished = "wait for pid " + live.Pid + " returned " + waited;
+                            else if (waited == 0x102 || watch.ElapsedMilliseconds >= timeoutMs)
+                                result.TimedOut = true;
+                        }
+                    }
+                    //◆ Invariant: A changed creation time establishes reuse, not permission to wait on that process.
+                }
+                //◆ Invariant: An opened PID outside this Job establishes that its old member is gone. Only a fresh
+                //◆            census may supply another identity to wait on.
+            }
+            finally
+            {
+                if (!CloseHandle(handle))
+                {
+                    string failure = "wait handle of pid " + live.Pid + " did not close";
+                    current.Unestablished = current.Unestablished == null ? failure : current.Unestablished + "; " + failure;
+                }
+            }
+            if (current.Unestablished != null) return current;
+        }
     }
 
     public static bool LauncherConsoleAttached() { return GetConsoleProcessList(new uint[1], 1) > 0; }

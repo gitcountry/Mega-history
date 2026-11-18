@@ -15,17 +15,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Invariant:    The stream head keeps its reserved kind code. Commands row codes are their kind plus one.
         internal const int StreamHeadCode = 0;
         private const string FormatFamily = "mega-record-frames/v";
+        //◆ Invariant:    The authenticated head of each stream states its format, and this is the only format Mega
+        //◆               reads, extends or writes. Every other authenticated version of this family is refused
+        //◆               without reading a row, appending, truncating or rewriting a byte, and a field or code
+        //◆               beyond this layout is damage.
         internal const string FormatId = FormatFamily + "8";
-        internal const string LatestRetainedFormatId = FormatFamily + "7";
-        internal const string RetainedFormatId = FormatFamily + "6";
-        internal const string PriorRetainedFormatId = FormatFamily + "5";
-        internal const string EarlierRetainedFormatId = FormatFamily + "4";
-        internal const string EarliestFormatId = FormatFamily + "3";
-        internal const RecordFormat WriteFormat = RecordFormat.V8;
         //◆ Invariant:    Evidence and Commands use separate code bands.
         private const int EvidenceCodeBase = 1000;
-        //◆ Invariant:    Session diagnostics requires its schema tag before Identity. The retained untagged shape is
-        //◆               distinguishable from the current one.
+        //◆ Invariant:    Session diagnostics requires this schema tag before Identity. A payload without it is
+        //◆               refused; there is no untagged shape to fall back to.
         private const byte UnassignedSchemaTag = 2;
 
         //◇ CiteReliedOnFact:
@@ -62,15 +60,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 using (var reader = new BinaryReader(buffer, new UTF8Encoding(false, true), true))
                 {
                     if (reader.ReadInt32() != StreamHeadCode) return NoStreamHead();
-                    //◆ Invariant:    Refuse an unestablished head version before reading later fields.
+                    //◆ Invariant:    Refuse an unsupported head version before reading later fields.
                     string stated = TakeText(reader, bytes.Length);
-                    RecordFormat? format = Established(stated);
-                    if (!format.HasValue) return NoStreamHead(IsRecordVersion(stated));
+                    if (!string.Equals(stated, FormatId, StringComparison.Ordinal))
+                        return NoStreamHead(IsRecordVersion(stated));
                     var stream = (RecordStream)TakeCode(reader, 1);
                     string root = TakeText(reader, bytes.Length);
                     string executionId = TakeText(reader, bytes.Length);
                     string activationId = TakeText(reader, bytes.Length);
-                    return new StreamHeadDecode(true, format.Value, stream, root, executionId, activationId);
+                    return new StreamHeadDecode(true, stream, root, executionId, activationId);
                 }
             }
             catch (InvalidDataException) { return NoStreamHead(); }
@@ -194,15 +192,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return ImmutableArray.Create(bytes);
         }
 
-        //◆ Invariant:    A Gap writes the shape its Evidence stream states.
-        internal static ImmutableArray<byte> BuildGap(GapFact gap, RecordFormat format)
+        internal static ImmutableArray<byte> BuildGap(GapFact gap)
         {
             byte[] bytes;
             using (var buffer = new MemoryStream())
             using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), true))
             {
                 PutEvidencePreamble(writer, EvidenceFactKind.Gap, gap.Identity);
-                PutGap(writer, gap, format);
+                PutGap(writer, gap);
                 writer.Flush();
                 bytes = buffer.ToArray();
             }
@@ -344,8 +341,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    An Evidence row must use its own supported code band and agree with its canonical payload key.
-        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence,
-            RecordFormat format)
+        internal static RecordedEvidenceDecode DecodeEvidence(ImmutableArray<byte> payload, long sequence)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -394,7 +390,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null, null,
                             null, null, null, null, TakeUnassigned(reader, cap)));
                     return DecodedEvidence(new RecordedEvidence(sequence, kind, null, null, null, null,
-                        TakeGap(reader, cap, format), null, null, null, null));
+                        TakeGap(reader, cap), null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedEvidenceDecode(false, null); }
@@ -501,8 +497,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    A Commands row must use a supported row kind and preserve its exact sequence. A head payload
         //◆               is not a row.
-        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence,
-            RecordFormat format)
+        internal static RecordedCommandDecode DecodeCommand(ImmutableArray<byte> payload, long sequence)
         {
             byte[] bytes = new byte[payload.Length];
             for (int i = 0; i < payload.Length; i++) bytes[i] = payload[i];
@@ -518,25 +513,25 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     TerminalSnapshot terminal = TakeTerminal(reader, cap);
                     var kind = (CommandFactKind)(code - 1);
                     if (kind == CommandFactKind.Activation)
-                        return Decoded(new RecordedCommand(sequence, kind, TakeActivation(buffer, reader, cap, format), null, null,
-                            terminal, null, null, null, null, null));
+                        return Decoded(new RecordedCommand(sequence, kind, TakeActivation(buffer, reader, cap),
+                            null, null, terminal, null, null, null, null));
                     if (kind == CommandFactKind.RecordingClosed)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal,
-                            TakeClosure(reader, cap), null, null, null, null));
+                            TakeClosure(reader, cap), null, null, null));
                     if (kind == CommandFactKind.Lifecycle)
-                        return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap, format),
-                            terminal, null, null, null, null, null));
+                        return Decoded(new RecordedCommand(sequence, kind, null, null, TakeLifecycle(reader, cap),
+                            terminal, null, null, null, null));
                     if (kind == CommandFactKind.Handoff)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            TakeHandoff(reader, cap), null, null, null));
+                            TakeHandoff(reader, cap), null, null));
                     if (kind == CommandFactKind.Finalized)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, TakeFinalized(reader, cap), null, null));
+                            null, TakeFinalized(reader, cap), null));
                     if (kind == CommandFactKind.Publication)
                         return Decoded(new RecordedCommand(sequence, kind, null, null, null, terminal, null,
-                            null, null, TakePublication(reader, cap), null));
-                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap, format), null, terminal,
-                        null, null, null, null, null));
+                            null, null, TakePublication(reader, cap)));
+                    return Decoded(new RecordedCommand(sequence, kind, null, TakeFact(reader, cap), null, terminal,
+                        null, null, null, null));
                 }
             }
             catch (InvalidDataException) { return new RecordedCommandDecode(false, null); }
@@ -570,22 +565,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 && fact.Command.Admission.Reference.AdmissionId != null;
             if (!admitted) return new RecordedCommandDecode(false, fact);
             if (fact.Kind == CommandFactKind.Admission) return new RecordedCommandDecode(true, fact);
-            //◆ Precondition: An issuance row requires its issuance and attempt identity.
             if (fact.Kind == CommandFactKind.Result || fact.Kind == CommandFactKind.Uncertainty)
                 return new RecordedCommandDecode(true, fact);
+            //◆ Precondition: An issuance row requires its issuance and attempt identity.
             return new RecordedCommandDecode(
                 fact.Command.Issuance != null && fact.Command.Issuance.AttemptId != null, fact);
-        }
-
-        private static RecordFormat? Established(string stated)
-        {
-            if (string.Equals(stated, FormatId, StringComparison.Ordinal)) return RecordFormat.V8;
-            if (string.Equals(stated, LatestRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V7;
-            if (string.Equals(stated, RetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V6;
-            if (string.Equals(stated, PriorRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V5;
-            if (string.Equals(stated, EarlierRetainedFormatId, StringComparison.Ordinal)) return RecordFormat.V4;
-            if (string.Equals(stated, EarliestFormatId, StringComparison.Ordinal)) return RecordFormat.V3;
-            return null;
         }
 
         private static bool IsRecordVersion(string format)
@@ -599,8 +583,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         private static StreamHeadDecode NoStreamHead(bool unsupportedFormat = false)
         {
-            return new StreamHeadDecode(false, WriteFormat, RecordStream.Commands, null, null, null,
-                unsupportedFormat);
+            return new StreamHeadDecode(false, RecordStream.Commands, null, null, null, unsupportedFormat);
         }
 
         private static void Put(BinaryWriter writer, string text)
@@ -766,48 +749,66 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new ExecutionBinding(root, executionId, TakeText(reader, cap));
         }
 
-        //◆ Invariant:    New authored command payloads use the current format. A retained stream cannot accept a field
-        //◆               or code absent from its stated layout.
+        //◆ Invariant:    One home decides which command meanings this layout can express. The box asks it before any
+        //◆               I/O so a malformed meaning gets the write contract's own Refused answer, and each encoder
+        //◆               below asks the same question as its last line of defence rather than restating the rule.
+        internal static bool Encodable(ProtectedCommandMeaning value)
+        {
+            return value == null
+                || (EncodableSelection(value.ReadSelection) && EncodablePatternFlags(value.ExpectedPatternFlags)
+                    && EncodableRequest(value.Intent, value.ExpectedRequest));
+        }
+
+        //◆ Invariant:    Only a table row carries the key element text, and a text probe carries both probe texts.
+        private static bool EncodableSelection(BrowserReadSelection value)
+        {
+            if (value == null) return true;
+            if (value.Kind != BrowserReadKind.TableRow && value.KeyElement != null) return false;
+            return !Probe(value.Kind) || (value.ProbeValue != null && value.ProbeText != null);
+        }
+
+        //◆ Invariant:    A present pattern vector states at least one position. Missing stays missing.
+        private static bool EncodablePatternFlags(ImmutableArray<bool> flags)
+        {
+            return flags.IsDefault || flags.Length != 0;
+        }
+
+        //◆ Invariant:    Only an activation carries a declared request.
+        private static bool EncodableRequest(CommandIntent intent, ExpectedRequest value)
+        {
+            return intent == CommandIntent.ActivateTarget || value == null;
+        }
+
         private static void PutSelection(BinaryWriter writer, BrowserReadSelection value)
         {
             writer.Write(value != null);
             if (value == null) return;
+            if (!EncodableSelection(value))
+                throw new InvalidDataException("A recorded read selection carries a key element or a probe side "
+                    + "its own kind cannot express.");
             writer.Write((int)value.Kind);
             Put(writer, value.KeyColumn);
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
-            //◆ Invariant:    Only table rows carry the key element text.
             if (value.Kind == BrowserReadKind.TableRow) Put(writer, value.KeyElement);
-            else if (value.KeyElement != null)
-                throw new InvalidDataException("A recorded key element names no table row.");
-            //◆ Invariant:    Only text probes carry the two probe texts.
             if (!Probe(value.Kind)) return;
-            if (value.ProbeValue == null || value.ProbeText == null)
-                throw new InvalidDataException("A recorded text probe states only one side.");
             Put(writer, value.ProbeValue);
             Put(writer, value.ProbeText);
         }
 
-        //◆ Invariant:    Read selection is decoded by the stated version. V3 and V4 carry no AttributeName. V5 adds
-        //◆               Attribute and its name. V6 and later add probe texts and the widened kind range. V8 adds
-        //◆               the disabled-state code and a table row's key element.
-        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap, RecordFormat format)
+        //◆ Invariant:    A kind code beyond the stated layout's range is damage. Only a table row carries the key
+        //◆               element text and only a text probe carries the two probe texts.
+        private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
-                ? (int)BrowserReadKind.TableRow
-                : format == RecordFormat.V5 ? (int)BrowserReadKind.ChildElementCount
-                : format == RecordFormat.V8 ? (int)BrowserReadKind.DisabledState
-                : (int)BrowserReadKind.SelectorMatchCount);
+            var kind = (BrowserReadKind)TakeCode(reader, (int)BrowserReadKind.DisabledState);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
             ImmutableArray<string> columns = TakeTexts(reader, cap);
-            string attributeName = format == RecordFormat.V3 || format == RecordFormat.V4
-                ? null : TakeText(reader, cap);
-            string keyElement = format == RecordFormat.V8 && kind == BrowserReadKind.TableRow
-                ? TakeText(reader, cap) : null;
-            if (format == RecordFormat.V3 || format == RecordFormat.V4 || format == RecordFormat.V5 || !Probe(kind))
+            string attributeName = TakeText(reader, cap);
+            string keyElement = kind == BrowserReadKind.TableRow ? TakeText(reader, cap) : null;
+            if (!Probe(kind))
                 return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName,
                     keyElement: keyElement);
             //◆ Precondition: A decoded text probe needs both sides of its predicate.
@@ -851,15 +852,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Invariant:    Only an activation carries the declared-request presence byte and, when present, method,
-        //◆               origin, path, status and close ticks. A declaration on any other intent is refused.
+        //◆               origin, path, status and close ticks.
         private static void PutDeclaredRequest(BinaryWriter writer, CommandIntent intent, ExpectedRequest value)
         {
-            if (intent != CommandIntent.ActivateTarget)
-            {
-                if (value != null)
-                    throw new InvalidDataException("A recorded request declaration rides no activation.");
-                return;
-            }
+            if (!EncodableRequest(intent, value))
+                throw new InvalidDataException("A recorded request declaration rides no activation.");
+            if (intent != CommandIntent.ActivateTarget) return;
             writer.Write(value != null);
             if (value == null) return;
             Put(writer, value.Method);
@@ -869,7 +867,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutSpan(writer, value.CloseAfter);
         }
 
-        //◆ Invariant:    Read the presence byte only after a V8 activation; field validity stays with the rules owner.
+        //◆ Invariant:    Read the presence byte only on an activation; field validity stays with the rules owner.
         private static ExpectedRequest TakeDeclaredRequest(BinaryReader reader, int cap, CommandIntent intent)
         {
             if (intent != CommandIntent.ActivateTarget || !TakeFlag(reader)) return null;
@@ -886,9 +884,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◇               vector length. One canonical byte represents each flag.
         private static void PutPatternFlags(BinaryWriter writer, ImmutableArray<bool> flags)
         {
-            if (flags.IsDefault) { writer.Write(false); return; }
-            if (flags.Length == 0)
+            if (!EncodablePatternFlags(flags))
                 throw new InvalidDataException("A recorded pattern vector states no position at all.");
+            if (flags.IsDefault) { writer.Write(false); return; }
             writer.Write(true);
             writer.Write(flags.Length);
             for (int at = 0; at < flags.Length; at++) writer.Write(flags[at]);
@@ -916,17 +914,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return value == 1;
         }
 
-        //◆ Invariant:    V3 and V4 accept intents through WaitCondition and derive the old comparison defaults. V5
-        //◆               reaches SetVerificationPoint, V6 and V7 reach ReplaceText, and V8 reaches CheckHttpStatus. V7
-        //◆               and V8 read a pattern vector. V8 reads an activation's declared-request presence byte.
-        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap, RecordFormat format)
+        //◆ Invariant:    An intent code beyond the stated layout's range is damage. Every field below belongs to this
+        //◆               layout, including the length-framed pattern vector and an activation's declared-request
+        //◆               presence byte.
+        private static ProtectedCommandMeaning TakeMeaning(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, format == RecordFormat.V3 || format == RecordFormat.V4
-                ? (int)CommandIntent.WaitCondition : format == RecordFormat.V5 ? (int)CommandIntent.SetVerificationPoint
-                : format == RecordFormat.V8 ? (int)CommandIntent.CheckHttpStatus : (int)CommandIntent.ReplaceText);
+            var intent = (CommandIntent)TakeCode(reader, (int)CommandIntent.CheckHttpStatus);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);
@@ -938,19 +934,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             string collectionRowKey = TakeText(reader, cap);
             var effectiveTimeout = new TimeSpan(reader.ReadInt64());
             string timeoutSource = TakeText(reader, cap);
-            BrowserReadSelection selection = TakeSelection(reader, cap, format);
-            if (format == RecordFormat.V3 || format == RecordFormat.V4)
-                return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
-                    sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey,
-                    effectiveTimeout, timeoutSource, selection);
+            BrowserReadSelection selection = TakeSelection(reader, cap);
             bool singleObservation = reader.ReadBoolean();
             var match = (MatchRule)TakeCode(reader, (int)MatchRule.EqualsAsciiIgnoreCase);
             bool negated = reader.ReadBoolean();
-            //◆ Invariant:    V6 and earlier read as all-literal from their own layout. A newer field cannot be sought
-            //◆               in older bytes.
-            ImmutableArray<bool> patternFlags = format == RecordFormat.V5 || format == RecordFormat.V6
-                ? default(ImmutableArray<bool>) : TakePatternFlags(reader, cap);
-            ExpectedRequest declared = format == RecordFormat.V8 ? TakeDeclaredRequest(reader, cap, intent) : null;
+            ImmutableArray<bool> patternFlags = TakePatternFlags(reader, cap);
+            ExpectedRequest declared = TakeDeclaredRequest(reader, cap, intent);
             return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group,
                 sessionId, protectedInputDigest, waitIntent, page, originalFields, collectionRowKey, effectiveTimeout,
                 timeoutSource, selection, singleObservation, match, negated, patternFlags, declared);
@@ -984,11 +973,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap, RecordFormat format)
+        private static CommandAdmission TakeAdmission(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
             CommandReference reference = TakeReference(reader, cap);
-            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap, format);
+            ProtectedCommandMeaning meaning = TakeMeaning(reader, cap);
             var classification = (EffectiveClassification)TakeCode(reader, 2);
             ObservationTime started = TakeTime(reader, cap);
             return new CommandAdmission(reference, meaning, classification, started, reader.ReadInt64());
@@ -1219,10 +1208,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static CommandFact TakeFact(BinaryReader reader, int cap, RecordFormat format)
+        private static CommandFact TakeFact(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
-            CommandAdmission admission = TakeAdmission(reader, cap, format);
+            CommandAdmission admission = TakeAdmission(reader, cap);
             var stage = (CommandStage)TakeCode(reader, 3);
             EffectIssuance issuance = TakeIssuance(reader, cap);
             ObjectiveResult result = TakeResult(reader, cap);
@@ -1314,12 +1303,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             writer.Write(value.Revision);
         }
 
-        private static LifecycleFact TakeLifecycle(BinaryReader reader, int cap, RecordFormat format)
+        //◆ Invariant:    A lifecycle kind code beyond the stated layout's range is damage.
+        private static LifecycleFact TakeLifecycle(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
-            var kind = (LifecycleFactKind)TakeCode(reader, format == RecordFormat.V7 || format == RecordFormat.V8
-                ? (int)LifecycleFactKind.RunnerLost : (int)LifecycleFactKind.LiveOwnershipEnded);
+            var kind = (LifecycleFactKind)TakeCode(reader, (int)LifecycleFactKind.RunnerLost);
             var boundary = (BoundaryKind)TakeCode(reader, 6);
             var observation = (BoundaryObservationKind)TakeCode(reader, 7);
             var effect = (ObservedEffect)TakeCode(reader, 3);
@@ -1886,9 +1875,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             return new VideoJob(jobId, profileDigest, clockDomain, firstTick, lastTick, TakeTexts(reader, cap));
         }
 
-        //◆ Invariant:    Preserve typed gap kind, original reason, extent and obligation. V3 carries no typed origin.
-        //◆               Later versions preserve a stated or unestablished origin without parsing the raw source text.
-        private static void PutGap(BinaryWriter writer, GapFact value, RecordFormat format)
+        //◆ Invariant:    Preserve typed gap kind, original reason, extent and obligation, and a stated or
+        //◆               unestablished origin, without parsing the raw source text.
+        private static void PutGap(BinaryWriter writer, GapFact value)
         {
             writer.Write(value != null);
             if (value == null) return;
@@ -1901,14 +1890,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             PutExtent(writer, value.Extent);
             PutObligation(writer, value.Obligation);
             PutTime(writer, value.Observed);
-            if (format == RecordFormat.V3) return;
             writer.Write(value.Origin.HasValue);
             if (value.Origin.HasValue) writer.Write((int)value.Origin.Value);
         }
 
-        //◆ Invariant:    V4 and later require the origin presence field. A missing field or unknown source code is
-        //◆               damage.
-        private static GapFact TakeGap(BinaryReader reader, int cap, RecordFormat format)
+        //◆ Invariant:    The origin presence field is required. A missing field or unknown source code is damage.
+        private static GapFact TakeGap(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
             string identity = TakeText(reader, cap);
@@ -1921,7 +1908,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             EvidenceObligation obligation = TakeObligation(reader);
             ObservationTime observed = TakeTime(reader, cap);
             EvidenceSourceKind? origin = null;
-            if (format != RecordFormat.V3 && reader.ReadBoolean())
+            if (reader.ReadBoolean())
                 origin = (EvidenceSourceKind)TakeCode(reader, (int)EvidenceSourceKind.FailureVideo);
             return new GapFact(identity, source, origin, kind, reason, command, windowId, extent, obligation,
                 observed);
@@ -2177,8 +2164,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (capture != null && capture.FailureTail > TimeSpan.Zero) PutSpan(writer, capture.FailureTail);
         }
 
-        private static ActivationSnapshot TakeActivation(MemoryStream buffer, BinaryReader reader, int cap,
-            RecordFormat format)
+        private static ActivationSnapshot TakeActivation(MemoryStream buffer, BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
             ExecutionBinding binding = TakeBinding(reader, cap);
@@ -2193,20 +2179,19 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             long revision = reader.ReadInt64();
             string meaning = TakeText(reader, cap);
             long trailerBytes = buffer.Length - buffer.Position;
-            if (trailerBytes != 0) policy = TakeFailureTail(reader, format, policy, trailerBytes);
+            if (trailerBytes != 0) policy = TakeFailureTail(reader, policy, trailerBytes);
             return new ActivationSnapshot(binding, invocationId, external, settings, policy, deadline, host, runner,
                 activated, revision, meaning);
         }
 
-        //◆ Invariant:    Only positive V7 and V8 tails add a trailer to the framed Activation. Omitted and zero
+        //◆ Invariant:    Only a positive failure tail adds a trailer to the framed Activation. Omitted and zero
         //◆               settings preserve the original payload bytes.
-        private static FrozenPolicyResolution TakeFailureTail(BinaryReader reader, RecordFormat format,
+        private static FrozenPolicyResolution TakeFailureTail(BinaryReader reader,
             FrozenPolicyResolution policy, long trailerBytes)
         {
             PolicyTerms terms = policy?.Terms;
             CaptureTerms capture = terms?.Capture;
-            if ((format != RecordFormat.V7 && format != RecordFormat.V8) || capture == null
-                || trailerBytes != sizeof(long))
+            if (capture == null || trailerBytes != sizeof(long))
                 throw new InvalidDataException("The activation's failure tail trailer is invalid.");
             long ticks = reader.ReadInt64();
             if (ticks <= 0 || ticks % TimeSpan.TicksPerMillisecond != 0

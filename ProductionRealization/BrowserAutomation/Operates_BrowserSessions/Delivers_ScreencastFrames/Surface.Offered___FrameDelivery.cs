@@ -6,10 +6,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     {
         //◆ BoundInference:
         //◆   From:       Start
-        //◆   Warrants:   Started binds this sink and bounds. AlreadyStarted keeps the original sink. Stopped follows a
+        //◆   Warrants:   Started binds this sink. AlreadyStarted keeps the original sink. Stopped follows a
         //◆               joined stop.
         //◆ Invariant:    Only the delivery activity calls the sink, one frame at a time, outside the queue gate.
-        FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds);
+        FrameDeliveryStart Start(IFrameSink sink);
 
         //◆ BoundInference:
         //◆   From:       Notify

@@ -21,8 +21,146 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private void Bind()
         {
-            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             _queue.Activate();
+        }
+
+        [Fact]
+        public void ClosingCadence_UsesTheActualCutoffThroughBothEnqueueRoutesAndLatchTimes_OnAThreeKhzClock()
+        {
+            foreach (bool olderStart in new[] { false, true })
+            foreach (bool earlyLatch in new[] { false, true })
+            foreach (int cutoffMs in new[] { 50, 230 })
+            {
+                var clock = new FrameCadenceClock();
+                var queue = CadenceQueue(clock, FrameSamples.Domain);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(0)));
+                Assert.Equal(1, CadenceTaken(queue).Sequence);
+                clock.AdvanceMilliseconds(40);
+                FrameEvent pending = CadenceFrame(40, olderStart ? 1 : 0);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(pending));
+                int latchMs = earlyLatch ? cutoffMs : 240;
+                clock.AdvanceMilliseconds(latchMs - 40);
+                Assert.True(queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(10000000L + cutoffMs * 10000L)));
+                clock.AdvanceMilliseconds(250 - latchMs);
+                FrameEvent arriving = CadenceFrame(olderStart ? 20 : 45);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(arriving));
+
+                if (cutoffMs == 50) Assert.Empty(queue.Losses());
+                else
+                {
+                    FrameLoss loss = Assert.Single(queue.Losses());
+                    Assert.Equal(FrameLossGroup.Ordinary, loss.Group);
+                    Assert.Equal(FrameLossReason.Full, loss.Reasons);
+                    Assert.Equal(1, loss.KnownCount);
+                    Assert.Equal(10400000L, loss.FirstSource.ReceiptTick);
+                }
+                QueuedFrame selected = CadenceTaken(queue);
+                Assert.Equal(2, selected.Sequence);
+                Assert.Same(olderStart ? pending : arriving, selected.Frame);
+                Assert.True(queue.Close());
+            }
+        }
+
+        [Fact]
+        public void ClosingCadence_PreservesAnEarlierChargeWithoutChargingPostCutoffDelayAgain()
+        {
+            foreach (bool olderStart in new[] { false, true })
+            {
+                var clock = new FrameCadenceClock();
+                var queue = CadenceQueue(clock, FrameSamples.Domain);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(0)));
+                CadenceTaken(queue);
+                clock.AdvanceMilliseconds(40);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(40, olderStart ? 1 : 0)));
+                clock.AdvanceMilliseconds(210);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 45)));
+                Assert.Equal(1, Assert.Single(queue.Losses()).KnownCount);
+                clock.AdvanceMilliseconds(10);
+                Assert.True(queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(12300000L)));
+                clock.AdvanceMilliseconds(190);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 46)));
+                FrameLoss kept = Assert.Single(queue.Losses());
+                Assert.Equal(FrameLossReason.Full, kept.Reasons);
+                Assert.Equal(1, kept.KnownCount);
+                Assert.Equal(10400000L, kept.FirstSource.ReceiptTick);
+                CadenceTaken(queue);
+                Assert.True(queue.Close());
+            }
+        }
+
+        [Fact]
+        public void ClosingCadence_DisclosesUnorderedAccountingInsteadOfANewFullCharge_WhenClockAssociationIsMissingOrForeign()
+        {
+            foreach (string domain in new[] { null, "another-producing-clock" })
+            foreach (bool olderStart in new[] { false, true })
+            foreach (bool earlierCharge in new[] { false, true })
+            {
+                var clock = new FrameCadenceClock();
+                var queue = CadenceQueue(clock, domain);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(0)));
+                CadenceTaken(queue);
+                clock.AdvanceMilliseconds(40);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(40, olderStart ? 1 : 0)));
+                if (earlierCharge)
+                {
+                    clock.AdvanceMilliseconds(210);
+                    Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 45)));
+                    Assert.Equal(1, Assert.Single(queue.Losses()).KnownCount);
+                    clock.AdvanceMilliseconds(10);
+                }
+                else clock.AdvanceMilliseconds(200);
+                Assert.True(queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(12300000L)));
+                clock.AdvanceMilliseconds(earlierCharge ? 190 : 10);
+                Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(CadenceFrame(olderStart ? 20 : 46)));
+                Assert.Equal(earlierCharge ? 2 : 1, queue.Losses().Length);
+                FrameLoss uncertain = Assert.Single(queue.Losses(), loss => loss.Group == FrameLossGroup.Cutoff);
+                Assert.Equal(FrameLossGroup.Cutoff, uncertain.Group);
+                Assert.Equal(FrameLossReason.UnorderedCutoff, uncertain.Reasons);
+                Assert.Equal(0, uncertain.KnownCount);
+                Assert.False(uncertain.CountComplete);
+                Assert.False(uncertain.SourceComplete);
+                Assert.Equal(1, uncertain.Reports);
+                Assert.Equal(1, uncertain.UnknownCountReports);
+                Assert.Null(uncertain.FirstSource);
+                Assert.Null(uncertain.FirstReceipt);
+                if (earlierCharge)
+                {
+                    FrameLoss known = Assert.Single(queue.Losses(), loss => loss.Group == FrameLossGroup.Ordinary);
+                    Assert.Equal(FrameLossReason.Full, known.Reasons);
+                    Assert.Equal(1, known.KnownCount);
+                    Assert.True(known.CountComplete && known.SourceComplete);
+                    Assert.Equal(10400000L, known.FirstSource.ReceiptTick);
+                }
+                CadenceTaken(queue);
+                Assert.True(queue.Close());
+            }
+        }
+
+        private static FrameIngressQueue CadenceQueue(FrameCadenceClock clock, string domain)
+        {
+            var queue = new FrameIngressQueue(clock);
+            Assert.Equal(BindAnswer.Bound, queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), domain));
+            queue.Activate();
+            return queue;
+        }
+
+        private static FrameEvent CadenceFrame(int milliseconds, long restart = 0)
+        {
+            return new FrameEvent(FrameEventKind.Frame, FrameSamples.Execution, FrameSamples.Session,
+                FrameSamples.Image(FrameSamples.SampleBytes, 100, 100),
+                FrameSamples.Point(10000000L + milliseconds * 10000L), null, null, restart);
+        }
+
+        private static QueuedFrame CadenceTaken(FrameIngressQueue queue)
+        {
+            FrameEvent due;
+            TimeSpan wait;
+            Assert.True(queue.TryClaimDue(out due, out wait));
+            Assert.Equal(IngressAnswer.Accepted, queue.Admit(due, EncodedFrameSample.Decoded(due.Encoded)));
+            QueuedFrame taken;
+            Assert.True(queue.TryTake(out taken));
+            return taken;
         }
 
         //◆ Invariant:    Run one selection without a delivery thread. No due candidate fails the arrangement rather
@@ -421,7 +559,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.Close());
 
             var unordered = new FrameIngressQueue(_clock);
-            Assert.Equal(BindAnswer.Bound, unordered.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.Bound, unordered.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             unordered.Activate();
             Assert.Equal(IngressAnswer.Buffered, unordered.TryEnqueue(FrameSamples.Frame(1001)));
             Assert.True(unordered.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
@@ -656,11 +794,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation)));
             Assert.Equal(0, _queue.AdmittedFor(null));
 
-            Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
-            Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
+            Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.True(_queue.Close());
-            Assert.Equal(BindAnswer.Closed, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.Closed, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
         }
 
@@ -671,12 +809,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame("EXECUTION-1", 100)));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame("execution-10", 110)));
             Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding("root-1", "Execution-1", FrameSamples.Activation)));
-            Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.Equal(FrameSubscriptionStatus.Active, _queue.Reading("Execution-1").Status);
 
             Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("ROOT-1", FrameSamples.Execution, FrameSamples.Activation)));
             Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1")));
-            Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.False(_queue.BeginClosing(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Point(1000)));
             Assert.True(_queue.BeginSubscription(), "a refused latch must leave admission open");
             Assert.True(_queue.EndSubscription());
@@ -691,7 +829,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         {
             _queue.Activate();
             FrameBounds bounds = FrameSamples.Bounds();
-            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), bounds));
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), bounds, FrameSamples.Domain));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame(100)));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 50, 60), 100, null)));
             FrameSubscriptionReading inactive = _queue.Reading(FrameSamples.Execution);

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -77,7 +78,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             internal StartRuntimeAnswer Start()
             {
-                return Subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
+                return Subject.StartOwnedRuntime(new StartRuntimeRequest(Budget, Bootstrap), CancellationToken.None);
             }
 
             internal ScriptActivateAnswer Activate(string invocation = "inv-1", string duration = null, string soft = null,
@@ -170,16 +171,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             admitted.Answer(WriterBusy());
             admitted.Answer(new RunActivationAnswer(RunActivationStatus.Activated, e2, null, RefusalExplanation.None));
             ScriptActivateAnswer answer = null;
-            var asking = new Thread(() => answer = admitted.Activate("inv-2"));
-            asking.Start();
-            Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-            Assert.Equal(1, admitted.Channel.Sent.Count);
-            paced.TimerCreated.Reset();
-            paced.Advance(TimeSpan.FromMilliseconds(100));
-            Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-            Assert.Equal(2, admitted.Channel.Sent.Count);
-            paced.Advance(TimeSpan.FromMilliseconds(100));
-            Assert.True(asking.Join(TimeSpan.FromSeconds(20)));
+            RunPacedCaller(paced, cancellation => answer = admitted.Subject.Activate(
+                new ScriptActivateRequest("inv-2", new ExternalReferences("run", "test", "1"), null, null, Budget, Budget),
+                cancellation), asking =>
+            {
+                Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                Assert.Equal(1, admitted.Channel.Sent.Count);
+                paced.TimerCreated.Reset();
+                paced.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.True(paced.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                Assert.Equal(2, admitted.Channel.Sent.Count);
+                paced.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.True(asking.Join(TimeSpan.FromSeconds(20)));
+            });
             Assert.Equal(ScriptActivateStatus.Activated, answer.Status);
             Assert.Equal("e2", answer.ExecutionId);
             Assert.Equal(3, admitted.Channel.Sent.Count);
@@ -205,19 +209,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             waiting.Answer(WriterBusy());
             waiting.Answer(WriterBusy());
             ScriptActivateAnswer expired = null;
-            var holding = new Thread(() => expired = waiting.Subject.Activate(new ScriptActivateRequest("inv-3",
+            RunPacedCaller(slow, cancellation => expired = waiting.Subject.Activate(new ScriptActivateRequest("inv-3",
                 new ExternalReferences("run", "test", "1"), null, null, TimeSpan.FromMilliseconds(250), Budget),
-                CancellationToken.None));
-            holding.Start();
-            for (int armed = 0; armed < 2; armed++)
+                cancellation), holding =>
             {
+                for (int armed = 0; armed < 2; armed++)
+                {
+                    Assert.True(slow.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                    slow.TimerCreated.Reset();
+                    slow.Advance(TimeSpan.FromMilliseconds(100));
+                }
                 Assert.True(slow.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-                slow.TimerCreated.Reset();
-                slow.Advance(TimeSpan.FromMilliseconds(100));
-            }
-            Assert.True(slow.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-            slow.Advance(TimeSpan.FromMilliseconds(50));
-            Assert.True(holding.Join(TimeSpan.FromSeconds(20)));
+                slow.Advance(TimeSpan.FromMilliseconds(50));
+                Assert.True(holding.Join(TimeSpan.FromSeconds(20)));
+            });
             Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, expired.Status);
             Assert.Equal("the runner's earlier execution is not settled", expired.Message);
             Assert.Null(expired.ExecutionId);
@@ -288,7 +293,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             StartRuntimeAnswer answer = c.Start();
             Assert.Equal(StartRuntimeStatus.Started, answer.Status);
             Assert.Same(Host, answer.Host);
-            Assert.Equal("script-1", c.Launch.StartScript);
             Assert.Same(Bootstrap, c.Launch.StartBootstrap);
             Assert.Same(c.Launch.StartAnswer.Binding, c.Channel.ConnectBinding);
             Assert.Equal(before, c.Launch.StartCut.EntryTimestamp);
@@ -1791,7 +1795,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             var codec = new RecordingCodec();
             var gate = (NextTestGate)FixtureFactory.CreateGate();
             var subject = (FixtureEndpoint)FixtureFactory.CreateFixture(channel, launch, codec, gate, clock);
-            subject.StartOwnedRuntime(new StartRuntimeRequest("script-1", Budget, Bootstrap), CancellationToken.None);
+            subject.StartOwnedRuntime(new StartRuntimeRequest(Budget, Bootstrap), CancellationToken.None);
             channel.Queue(frame => Reply(frame, codec.EncodeActivationAnswer(new RunActivationAnswer(RunActivationStatus.Activated, E1, null, RefusalExplanation.None))));
             Assert.Equal(ScriptActivateStatus.Activated, subject.Activate(new ScriptActivateRequest("inv-1", null, null, null, Budget, Budget), CancellationToken.None).Status);
             var owed = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
@@ -1799,19 +1803,69 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             ScriptEndAnswer ended = null;
-            var ending = new Thread(() => ended = subject.EndExecution(new ScriptEndRequest(TimeSpan.FromMilliseconds(150)), CancellationToken.None));
-            ending.Start();
-            Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-            Assert.Equal(3, channel.Sent.Count);
-            clock.TimerCreated.Reset();
-            clock.Advance(TimeSpan.FromMilliseconds(100));
-            Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
-            Assert.Equal(4, channel.Sent.Count);
-            clock.Advance(TimeSpan.FromMilliseconds(50));
-            Assert.True(ending.Join(TimeSpan.FromSeconds(20)));
+            RunPacedCaller(clock, cancellation => ended = subject.EndExecution(
+                new ScriptEndRequest(TimeSpan.FromMilliseconds(150)), cancellation), ending =>
+            {
+                Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                Assert.Equal(3, channel.Sent.Count);
+                clock.TimerCreated.Reset();
+                clock.Advance(TimeSpan.FromMilliseconds(100));
+                Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                Assert.Equal(4, channel.Sent.Count);
+                clock.Advance(TimeSpan.FromMilliseconds(50));
+                Assert.True(ending.Join(TimeSpan.FromSeconds(20)));
+            });
             Assert.Equal(ScriptEndStatus.Expired, ended.Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease, ChannelFrameKind.AwaitRelease, ChannelFrameKind.Retire }, channel.Sent.Select(frame => frame.Kind).ToArray());
             Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
+        }
+
+        [Fact]
+        public void PacedActivation_JoinsItsCallerAndPreservesAnAssertionFailure_DuringTheSecondPause()
+        {
+            var clock = new TimerSignallingClock();
+            var fixture = new Case(paced: clock);
+            fixture.Start();
+            fixture.Answer(WriterBusy());
+            fixture.Answer(WriterBusy());
+            var primary = new InvalidOperationException("assertion during second pause");
+            Exception observed = Assert.Throws<InvalidOperationException>(() => RunPacedCaller(clock,
+                cancellation => fixture.Subject.Activate(new ScriptActivateRequest("held", null, null, null,
+                    Budget, Budget), cancellation), asking =>
+                {
+                    Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                    clock.TimerCreated.Reset();
+                    clock.Advance(TimeSpan.FromMilliseconds(100));
+                    Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
+                    throw primary;
+                }));
+            Assert.Same(primary, observed);
+        }
+
+        private static void RunPacedCaller(TimerSignallingClock clock, Action<CancellationToken> call,
+            Action<Thread> check)
+        {
+            var cancellation = new CancellationTokenSource();
+            Exception primary = null, caller = null;
+            var asking = new Thread(() =>
+            {
+                try { call(cancellation.Token); }
+                catch (Exception error) { caller = error; }
+            });
+            asking.Start();
+            try { check(asking); }
+            catch (Exception error) { primary = error; }
+            cancellation.Cancel();
+            if (!asking.Join(TimeSpan.FromSeconds(20)))
+                caller = new InvalidOperationException("the paced fixture caller did not join after cancellation");
+            else
+            {
+                cancellation.Dispose();
+                clock.TimerCreated.Dispose();
+            }
+            if (primary != null && caller != null) throw new AggregateException(primary, caller);
+            if (caller != null) ExceptionDispatchInfo.Capture(caller).Throw();
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         //◇ JustifyNonobviousChoice:

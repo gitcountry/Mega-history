@@ -1,11 +1,13 @@
 //◆ Scope: Owns an independent compiled raw-pipe peer with hand-written frames in the test Job.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
@@ -74,6 +76,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆ Invariant:    The delayed host publishes identity before the listen order, then creates its pipe and echoes.
         private static int Host(string endpoint, string expectedCredential, string script, string control)
         {
+            if (script == "malformedready")
+            {
+                Publish(control, "ready", "ready not-a-pid not-a-time");
+                return AwaitOrder(control, "exit") ? Completed : Abandoned;
+            }
             bool delayed = script == "delayhost";
             if (delayed)
             {
@@ -329,7 +336,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Close the case transport before Complete and Dispose finish.
         //◇   Because:    The child can see the pipe end even after assertion failure, without waiting for its watchdog.
-        internal Action Release;
+        internal Func<TransportCloseStatus> Release;
         internal readonly string Control;
         internal int Pid;
         internal long StartTicks;
@@ -348,6 +355,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 catch (Exception failure) { _failure = failure; }
             }) { IsBackground = true };
             _launcher.Start();
+        }
+
+        internal void AwaitReady()
+        {
             string[] ready = Await("ready").Split(' ');
             if (ready.Length != 3 || ready[0] != "ready") throw new InvalidOperationException("the child did not publish its identity: " + Diagnostics());
             Pid = int.Parse(ready[1], System.Globalization.CultureInfo.InvariantCulture);
@@ -398,10 +409,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◆               completion unless the case killed it.
         internal JobLaunchResult Complete()
         {
-            RunRelease();
-            Order("exit");
-            Join();
-            if (!_result.CleanupConfirmed || !_result.SingleProcess) throw new InvalidOperationException("the owned child's cleanup was not confirmed as one process: " + _result.Describe());
+            Drain();
             if (!_killed && (!_result.NormalCompletion || _result.ExitCode != PipePeerChild.Completed)) throw new InvalidOperationException("the owned child did not complete normally: " + Diagnostics());
             if (_killed && _result.ExitCode != (int)PipePeerChild.AbruptExit) throw new InvalidOperationException("the killed child reported another exit: " + Diagnostics());
             return _result;
@@ -409,18 +417,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         public void Dispose()
         {
-            if (!_joined)
-            {
-                RunRelease();
-                Order("exit");
-                Join();
-            }
-            if (_result != null && _result.CleanupConfirmed)
-            {
-                try { Directory.Delete(Control, true); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            Drain();
+        }
+
+        internal void RemoveControl()
+        {
+            Drain();
+            Directory.Delete(Control, true);
         }
 
         internal string Diagnostics()
@@ -430,11 +433,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         private void RunRelease()
         {
-            Action release = Release;
+            Func<TransportCloseStatus> release = Release;
             Release = null;
             if (release == null) return;
-            try { release(); }
-            catch (Exception failure) { Console.Error.WriteLine(failure); }
+            if (release() != TransportCloseStatus.Closed)
+                throw new InvalidOperationException("the case transport did not confirm closure");
+        }
+
+        private void Drain()
+        {
+            var failures = new List<Exception>();
+            if (!_joined)
+            {
+                try { RunRelease(); }
+                catch (Exception failure) { failures.Add(failure); }
+                try { Order("exit"); }
+                catch (Exception failure) { failures.Add(failure); }
+                try { Join(); }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (_result == null || !_result.CleanupConfirmed || !_result.SingleProcess)
+                failures.Add(new InvalidOperationException("the owned child's cleanup was not confirmed as one process: " + Diagnostics()));
+            if (failures.Count != 0)
+                throw new AggregateException("peer cleanup failed at " + Control, failures);
         }
 
         private void Join()

@@ -659,12 +659,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             if (artifact == null) return true;
             if (!page.Admits(EvidenceStream, sequence, 0)) return false;
-            bool video = !string.IsNullOrEmpty(artifact.JobId);
-            Keep(new IndexEntry(video ? ArtifactRole.VideoOutput : ArtifactRole.AdmittedStill, artifact.ArtifactId,
+            ArtifactRole role = RoleOf(artifact);
+            Keep(new IndexEntry(role, artifact.ArtifactId,
                 artifact, null, ArtifactAvailability.Unknown, Attribution(artifact.Command),
-                default(ImmutableArray<string>), video ? ImmutableArray.Create(artifact.JobId) : ImmutableArray.Create<string>(),
+                default(ImmutableArray<string>), role == ArtifactRole.VideoOutput
+                    ? ImmutableArray.Create(artifact.JobId) : ImmutableArray.Create<string>(),
                 default(ImmutableArray<string>)), filter, page);
             return true;
+        }
+
+        private static ArtifactRole RoleOf(QualifiedArtifact artifact)
+        {
+            return string.IsNullOrEmpty(artifact.JobId) ? ArtifactRole.AdmittedStill : ArtifactRole.VideoOutput;
         }
 
         private static void Keep(IndexEntry entry, ReviewFilter filter, Page page)
@@ -1477,11 +1483,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 || accepted.Content == null || string.IsNullOrEmpty(accepted.Content.Sha256))
                 return NoEvidence(PayloadReadStatus.Unqualified, ReviewFault.None,
                     "that recorded artifact carries no admitted qualification rule, own path and content binding");
-            //◆ Precondition: The requested length and SHA-256 must match the accepted output binding. The digest of
-            //◆               encoded input frames cannot stand for output content.
-            if (!SameContent(request.Artifact.Content, accepted.Content))
+            if (request.Artifact.Role != RoleOf(accepted)
+                || !string.Equals(request.Artifact.Representation, accepted.Representation, StringComparison.Ordinal)
+                || !string.Equals(request.Artifact.QualificationRule, accepted.QualificationRule, StringComparison.Ordinal)
+                || !SameContent(request.Artifact.Content, accepted.Content))
                 return NoEvidence(PayloadReadStatus.Changed, ReviewFault.Changed,
-                    "the requested content binding is not the one this source accepted for that artifact");
+                    "the requested role, representation, qualification rule or content differs from the accepted artifact");
             if (request.Offset > accepted.Content.Length)
                 return NoEvidence(PayloadReadStatus.Refused, ReviewFault.Invalid,
                     "the requested offset is past the accepted length of that artifact");

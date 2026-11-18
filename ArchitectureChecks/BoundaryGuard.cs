@@ -331,11 +331,6 @@ namespace Mega.ArchitectureChecks
                     nameofArguments.Add(expression.Type);
                     Link(context, head, "declared", context.SemanticModel.GetSymbolInfo(expression.Type, context.CancellationToken).Symbol, places, seen);
                 }
-                foreach (TypeOfExpressionSyntax typeOf in body.DescendantNodes().OfType<TypeOfExpressionSyntax>())
-                {
-                    nameofArguments.Add(typeOf.Type);
-                    Link(context, head, "declared", context.SemanticModel.GetSymbolInfo(typeOf.Type, context.CancellationToken).Symbol, places, seen);
-                }
                 foreach (SyntaxNode node in body.DescendantNodes().Where(n => n is IdentifierNameSyntax || n is GenericNameSyntax))
                 {
                     if (node.AncestorsAndSelf().Any(nameofArguments.Contains)) continue;

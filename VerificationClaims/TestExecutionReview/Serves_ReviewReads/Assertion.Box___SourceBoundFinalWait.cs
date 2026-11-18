@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null,
                 Observed(0), 0, "meaning-01");
-            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null);
         }
 
         //◆ Scope:
@@ -58,7 +58,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 PublicationFact publicationReady = new PublicationFact("pub-ready", finalizedCommandsReady, finalizedEvidenceReady,
                     PublicationScope.Local, "local-destination", PublicationStanding.Verified, null, Observed(5));
                 RecordedCommand summaryReady = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
-                    terminalReady, null, handoffReady, finalizedReady, publicationReady, null);
+                    terminalReady, null, handoffReady, finalizedReady, publicationReady);
 
                 BoxRecordSource recordReady = new BoxRecordSource();
                 recordReady.SetSource(bindingReady.ExecutionId, root.Physical, commandsReady, null,
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 PublicationFact publicationFailed = new PublicationFact("pub-failed", finalizedCommandsFailed, finalizedEvidenceFailed,
                     PublicationScope.Local, "local-destination", PublicationStanding.Failed, "publication write failed", Observed(3));
                 RecordedCommand summaryFailed = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
-                    terminalFailed, null, null, null, publicationFailed, null);
+                    terminalFailed, null, null, null, publicationFailed);
 
                 BoxRecordSource recordFailed = new BoxRecordSource();
                 recordFailed.SetSource(bindingFailed.ExecutionId, root.Physical, commandsFailed, null,
@@ -151,13 +151,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         //◆   Covers:     Exercise a pending and a zero-budget selection through the ordinary system-clock wait.
         //◆   Excludes:   Injected delayed callbacks, withdrawal or timing guarantees.
         [Fact]
-        public void Wait_UsesOneOriginalBudgetAcrossPollsAndObservesDelayedCallbacks()
+        public void Wait_ObservesRunningAtTheSystemClockDeadlineAndWithZeroBudget()
         {
             new LocateWaitRoot("wait-budget").Run(root =>
             {
                 BoxRecordSource record = new BoxRecordSource();
                 record.SetRunning("exec-running");
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
+                root.RegisterRetirements(offer.Retirements);
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-running", "act-1");
 
                 //◇ JustifyNonobviousChoice:
@@ -183,33 +184,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     CancellationToken.None);
                 Assert.Equal(FinalWaitExit.DeadlineUnresolved, zero.Exit);
 
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
             });
         }
 
-        //◆ Scope:
-        //◆   Covers:     Observe a pending read through the composed Locate, Review and Wait capabilities.
-        //◆   Excludes:   An exercised recovery, encoder or publication port.
-        [Fact]
-        public void Wait_DoesNotStartRecoveryEncodingOrPublication()
-        {
-            new LocateWaitRoot("wait-no-mutation").Run(root =>
-            {
-                BoxRecordSource record = new BoxRecordSource();
-                record.SetRunning("exec-pending");
-                //◆ Invariant:    The composed offer provides no recovery, encoding or publication capability.
-                ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
-                ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-pending", "act-1");
-
-                FinalWaitAnswer answer = offer.Wait.Wait(new FinalWaitRequest(ImmutableArray.Create(binding),
-                    TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(50)), CancellationToken.None);
-                Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
-                Assert.Equal(ReadinessKind.Running, answer.Readiness[0].Kind);
-
-                foreach (IReviewRetirement retirement in offer.Retirements)
-                    retirement.Retire(Cut(), CancellationToken.None);
-            });
-        }
     }
 }

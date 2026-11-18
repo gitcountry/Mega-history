@@ -32,8 +32,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "viewport-attempt", "", "viewport-invocation",
-                    "viewport-run", "audited-page-viewport", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "viewport-attempt", "viewport-invocation",
+                    "viewport-run", "audited-page-viewport"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", new Uri(path).AbsoluteUri),
             };
@@ -66,8 +66,8 @@ namespace Mega.Tests.ProductGoals
             var fixture = new StockRunnerCase();
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "attribute-attempt", "", "attribute-invocation",
-                    "attribute-run", "attribute-test", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "attribute-attempt", "attribute-invocation",
+                    "attribute-run", "attribute-test"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "VerifyProperty", "#greeting\ttextContent\tEquals\tHello Mega"),
                 StockRunnerCase.Step("call", "EndExecution"),
@@ -91,8 +91,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "stop-attempt", "", "stop-invocation",
-                    "stop-run", "stop-test", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "stop-attempt", "stop-invocation",
+                    "stop-run", "stop-test"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", fixture.Page),
             };
@@ -144,8 +144,8 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string>
             {
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "", "sb-invocation-1",
-                    "sb-runner-1", "sb-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "sb-attempt-1", "sb-invocation-1",
+                    "sb-runner-1", "sb-script-1"),
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Pin the host while the course is active under a short wait.
                 //◇   Because:    Running must be observed on its live handle rather than inferred from setup.
@@ -330,13 +330,13 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "", "", "repeated-label-invocation-1",
-                    "", TestName, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "", "repeated-label-invocation-1",
+                    "", TestName),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "", "", "repeated-label-invocation-2",
-                    "", TestName, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "", "repeated-label-invocation-2",
+                    "", TestName),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"));
 
@@ -391,8 +391,8 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
             SlimRun run = runnerCase.Run(environment,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "", "", "missing-host-invocation",
-                    "", TestName, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "", "missing-host-invocation",
+                    "", TestName),
                 StockRunnerCase.Step("observe"));
 
             Assert.True(run.Launch.NormalCompletion, run.Describe());

@@ -19,7 +19,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         public FrameIngressQueueRestartUnitTest()
         {
             _queue = new FrameIngressQueue(_clock);
-            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds()));
+            Assert.Equal(BindAnswer.Bound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             _queue.Activate();
         }
 

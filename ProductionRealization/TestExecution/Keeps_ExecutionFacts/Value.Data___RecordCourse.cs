@@ -109,9 +109,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public RecordPrefix Evidence { get; }
         //◆ BoundInference:
         //◆   From:       UnsupportedFormat on Open.
-        //◆   Warrants:   The declared format is unrecognized by this build or is retained for recovery rather than live
-        //◆               append. The refusal appends nothing and releases the acquired exclusion.
-        //◆               It is not damage to an otherwise supported frame.
+        //◆   Warrants:   The authenticated head names this record family at a version this build does not support.
+        //◆               The refusal reads no row, appends nothing, rewrites nothing and releases the acquired
+        //◆               exclusion. It is not damage to an otherwise supported frame.
         public bool UnsupportedFormat { get; }
     }
 

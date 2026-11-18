@@ -1,4 +1,4 @@
-//◆ Scope: Checks one accepted union footage job, its exact output binding and retained stills.
+//◆ Scope: Checks accepted capture windows' exact union job, output binding and retained stills.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,8 +7,13 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -16,10 +21,10 @@ namespace Mega.Tests.ProductGoals
     public sealed class TransferAcceptanceTest
     {
         //◆ Scope:
-        //◆   Covers:     Two real continuing failures, one accepted union job and exact output binding, and qualified
-        //◆               retained stills per promised frame.
-        //◆   Excludes:   The number of physical encoding attempts and independently decoded sample timing. Native
-        //◆               encoder cases own decoded overlap behavior.
+        //◆   Covers:     Two real continuing failures' accepted windows, their exact union job and output binding,
+        //◆               and qualified retained stills per promised frame.
+        //◆   Excludes:   Physical encoding attempt count, independently decoded sample timing and the full clipping
+        //◆               rule matrix. Native encoder cases own decoded overlap; capture-layer cases own clipping.
         [Fact]
         public void FailureFootage_RecordsOneAcceptedUnionJobAndVerifiesItsOutputBindingAndRetainedStills()
         {
@@ -33,8 +38,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", CourseAttempt, "", CourseInvocation, CourseRun,
-                    CourseTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", CourseAttempt, CourseInvocation, CourseRun,
+                    CourseTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "SetOperationTimeout", "\t" + ColdSessionBoundMs),
@@ -130,29 +135,39 @@ namespace Mega.Tests.ProductGoals
                     + " after the first: " + first.StartedTick + " then " + second.StartedTick);
                 Assert.Equal(first.StartedDomain, second.StartedDomain);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Derive each interval from its own observation and frozen terms before reading jobs.
-                //◇   Because:    A later start preceding the first ending establishes the positive overlap
-                //◇               independently.
-                long firstFrom = WindowFrom(first);
-                long firstTo = WindowTo(first);
-                long secondFrom = WindowFrom(second);
-                long secondTo = WindowTo(second);
-                Assert.True(secondFrom <= firstTo, "the two configured capture windows do not overlap or touch: ["
-                    + firstFrom + "," + firstTo + "] then [" + secondFrom + "," + secondTo + "]");
-                long unionFrom = firstFrom;
-                long unionTo = secondTo < firstTo ? firstTo : secondTo;
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Require the merged extent to be shorter than the sum of the individual intervals.
-                //◇   Because:    Overlapping time must count once in the durable union.
-                Assert.True(unionTo - unionFrom < firstTo - firstFrom + (secondTo - secondFrom),
-                    "the merged extent " + (unionTo - unionFrom) + " is not shorter than the two windows' sum");
-
                 Dictionary<string, WindowMembership> windows = Windows(answer);
                 Assert.Equal(2, windows.Count);
                 string firstWindow = Window(windows, first, "the first failing operation");
                 string secondWindow = Window(windows, second, "the second failing operation");
                 Assert.NotEqual(firstWindow, secondWindow);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Read Capture's accepted inputs before comparing the worker's job.
+                //◇   Because:    Known frame activity can shorten lead-in; job bounds cannot establish their own union.
+                List<WindowFact> accepted = AcceptedWindows(runnerCase.DataRoot, execution, activation,
+                    answer.GetProperty("source").GetProperty("evidence"));
+                Assert.Equal(2, accepted.Count);
+                WindowFact firstInput = AcceptedWindow(accepted, firstWindow, first, windows[firstWindow]);
+                WindowFact secondInput = AcceptedWindow(accepted, secondWindow, second, windows[secondWindow]);
+                Assert.False(string.IsNullOrEmpty(firstInput.ProfileDigest));
+                Assert.Equal(firstInput.ProfileDigest, secondInput.ProfileDigest);
+                long firstFrom = firstInput.From.ReceiptTick;
+                long firstTo = firstInput.To.ReceiptTick;
+                long secondFrom = secondInput.From.ReceiptTick;
+                long secondTo = secondInput.To.ReceiptTick;
+                Console.WriteLine("accepted footage windows: {0} requestedFrom={1} acceptedFrom={2}; "
+                    + "{3} requestedFrom={4} acceptedFrom={5}", firstWindow, first.StartedTick - LeadInTicks,
+                    firstFrom, secondWindow, second.StartedTick - LeadInTicks, secondFrom);
+                Assert.True(Math.Max(firstFrom, secondFrom) < Math.Min(firstTo, secondTo),
+                    "the two accepted capture windows do not overlap positively: ["
+                    + firstFrom + "," + firstTo + "] then [" + secondFrom + "," + secondTo + "]");
+                long unionFrom = Math.Min(firstFrom, secondFrom);
+                long unionTo = Math.Max(firstTo, secondTo);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Require the merged extent to be shorter than the sum of the individual intervals.
+                //◇   Because:    Overlapping time must count once in the durable union.
+                Assert.True(unionTo - unionFrom < firstTo - firstFrom + (secondTo - secondFrom),
+                    "the merged extent " + (unionTo - unionFrom) + " is not shorter than the two windows' sum");
 
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require a shared raw frame identity as well as coordinate overlap.
@@ -171,6 +186,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(unionFrom, Number(job.GetProperty("firstTick")));
                 Assert.Equal(unionTo, Number(job.GetProperty("lastTick")));
                 Assert.Equal(first.StartedDomain, job.GetProperty("clockDomain").GetString());
+                Assert.Equal(firstInput.ProfileDigest, job.GetProperty("profileDigest").GetString());
                 string jobId = job.GetProperty("jobId").GetString();
                 Assert.False(string.IsNullOrEmpty(jobId));
 
@@ -293,14 +309,14 @@ namespace Mega.Tests.ProductGoals
 
         //◇ CiteReliedOnFact:
         //◇   Source:     The deployed profile and SETTINGS-FILE-V1.
-        //◇   Fact:       The lead-in is 10000 ms and active-protection maximum 90000 ms. Independent expected intervals
-        //◇               also use the recorded operation observations.
+        //◇   Fact:       The lead-in maximum is 10000 ms and active-protection maximum 90000 ms. Authored observations
+        //◇               independently bound the accepted capture inputs.
         private const long LeadInTicks = 10000L * TimeSpan.TicksPerMillisecond;
         private const long ActiveMaximumTicks = 90000L * TimeSpan.TicksPerMillisecond;
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give Chrome startup a larger cut and the two failing verifications short cuts.
-        //◇   Because:    The 10-second lead-ins still overlap while the script stays bounded.
+        //◇   Because:    Up to ten seconds of lead-in permits overlap while the script stays bounded.
         private const string ColdSessionBoundMs = "45000";
         private const string FailingVerifyBoundMs = "3000";
 
@@ -386,6 +402,9 @@ namespace Mega.Tests.ProductGoals
                 }
                 string identity = admission.GetProperty("reference").GetProperty("admissionId").GetString();
                 if (!operation.Admissions.Contains(identity)) operation.Admissions.Add(identity);
+                JsonElement reference = admission.GetProperty("reference");
+                operation.Command = new CommandReference(reference.GetProperty("executionId").GetString(), identity,
+                    Number(reference.GetProperty("sequence")));
                 operation.BudgetTicks = Number(meaning.GetProperty("effectiveTimeoutTicks"));
                 JsonElement started = admission.GetProperty("started");
                 if (started.ValueKind != JsonValueKind.Null)
@@ -420,19 +439,128 @@ namespace Mega.Tests.ProductGoals
             return operation;
         }
 
-        //◇ CiteReliedOnFact:
-        //◇   Source:     The frozen window rule in Contract.Behavior___Product.md.
-        //◇   Fact:       From is the start minus lead-in. To clamps the observed ending by lead-in plus the protection
-        //◇               maximum. The frozen budget bounds the operation, not its window.
-        private static long WindowFrom(AuthoredOperation operation)
-        {
-            return operation.StartedTick - LeadInTicks;
-        }
-
         private static long WindowTo(AuthoredOperation operation)
         {
-            long capped = WindowFrom(operation) + LeadInTicks + ActiveMaximumTicks;
+            long capped = operation.StartedTick + ActiveMaximumTicks;
             return capped < operation.EndedTick ? capped : operation.EndedTick;
+        }
+
+        private static WindowFact AcceptedWindow(List<WindowFact> accepted, string identity,
+            AuthoredOperation operation, WindowMembership indexed)
+        {
+            WindowFact window = Assert.Single(accepted.Where(item => item.WindowId == identity));
+            Assert.NotNull(window.Command);
+            Assert.Equal(operation.Command.ExecutionId, window.Command.ExecutionId);
+            Assert.Equal(operation.Command.AdmissionId, window.Command.AdmissionId);
+            Assert.Equal(operation.Command.Sequence, window.Command.Sequence);
+            Assert.Equal(TriggerClass.ContinuedFailure, window.TriggerClass);
+            Assert.NotNull(window.From);
+            Assert.NotNull(window.To);
+            Assert.Equal(operation.StartedDomain, window.From.ClockDomain);
+            Assert.Equal(operation.StartedDomain, window.To.ClockDomain);
+            Assert.InRange(window.From.ReceiptTick, operation.StartedTick - LeadInTicks, operation.StartedTick);
+            Assert.Equal(WindowTo(operation), window.To.ReceiptTick);
+            Assert.True(window.From.ReceiptTick < window.To.ReceiptTick);
+            Assert.Equal(operation.EndedTick > operation.StartedTick + ActiveMaximumTicks, window.Clamped);
+            Assert.False(window.Frames.IsDefault);
+            Assert.Equal(indexed.Frames.OrderBy(frame => frame, StringComparer.Ordinal).ToArray(),
+                window.Frames.Select(frame => frame.Identity).Distinct().OrderBy(frame => frame,
+                    StringComparer.Ordinal).ToArray());
+            return window;
+        }
+
+        //◆ Scope: Reads all accepted windows from the final Rows Evidence prefix and retires its reader and Record.
+        private static List<WindowFact> AcceptedWindows(string dataRoot, string execution, string activation,
+            JsonElement source)
+        {
+            JsonElement binding = source.GetProperty("binding");
+            var root = new StorageRoot(dataRoot);
+            Assert.Equal(dataRoot, binding.GetProperty("root").GetProperty("identity").GetString());
+            Assert.Equal(execution, binding.GetProperty("executionId").GetString());
+            Assert.Equal(activation, binding.GetProperty("activationId").GetString());
+            Assert.Equal("Evidence", source.GetProperty("stream").GetString());
+            var prefix = new RecordPrefix(new ExecutionBinding(root, execution, activation), RecordStream.Evidence,
+                source.GetProperty("sourceId").GetString(), Number(source.GetProperty("end")),
+                Number(source.GetProperty("lastSequence")), source.GetProperty("chainDigest").GetString());
+            var time = TimeProvider.System;
+            var cut = new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10));
+            ExecutionFactsOffer record = ExecutionFactsBox.Create(time, 1048576L);
+            IEvidenceFactReader reader = null;
+            Exception primary = null;
+            try
+            {
+                RecordReadStatus opened = record.Read.OpenEvidence(root, prefix, out reader, out RecordFault fault,
+                    out ReaderCloseAnswer close, cut, CancellationToken.None);
+                Assert.True(opened == RecordReadStatus.Read && fault == RecordFault.None && close != null
+                    && close.Status == ReaderCloseStatus.Retired && close.Fault == RecordFault.None,
+                    "Evidence open: " + opened + "/" + fault + "; close: "
+                    + (close == null ? "absent" : close.Status + "/" + close.Fault));
+                Assert.NotNull(reader);
+                var windows = new List<WindowFact>();
+                long next = 0;
+                while (true)
+                {
+                    EvidencePage page = reader.ReadNext(32, prefix.End, cut, CancellationToken.None);
+                    Assert.NotNull(page);
+                    Assert.Equal(RecordFault.None, page.Fault);
+                    if (page.Status == RecordReadStatus.End)
+                    {
+                        Assert.Equal(prefix.LastSequence + 1, page.NextSequence);
+                        break;
+                    }
+                    Assert.Equal(RecordReadStatus.Read, page.Status);
+                    Assert.NotNull(page.Prefix);
+                    Assert.Equal(prefix.SourceId, page.Prefix.SourceId);
+                    Assert.Equal(prefix.End, page.Prefix.End);
+                    Assert.Equal(prefix.LastSequence, page.Prefix.LastSequence);
+                    Assert.Equal(prefix.ChainDigest, page.Prefix.ChainDigest);
+                    Assert.True(page.NextSequence > next && page.NextSequence <= prefix.LastSequence + 1);
+                    next = page.NextSequence;
+                    Assert.False(page.Facts.IsDefault);
+                    foreach (RecordedEvidence fact in page.Facts)
+                    {
+                        Assert.NotNull(fact);
+                        if (fact.Kind != EvidenceFactKind.Window) continue;
+                        Assert.NotNull(fact.Window);
+                        windows.Add(fact.Window);
+                    }
+                }
+                return windows;
+            }
+            catch (Exception failure)
+            {
+                primary = failure;
+                throw;
+            }
+            finally
+            {
+                var cleanup = new List<Exception>();
+                var closeCut = new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10));
+                try
+                {
+                    if (reader != null)
+                    {
+                        ReaderCloseAnswer closed = reader.Close(closeCut, CancellationToken.None);
+                        Assert.NotNull(closed);
+                        Assert.Equal(ReaderCloseStatus.Retired, closed.Status);
+                        Assert.Equal(RecordFault.None, closed.Fault);
+                    }
+                }
+                catch (Exception failure) { cleanup.Add(failure); }
+                try
+                {
+                    RecordCloseAnswer closed = record.Control.Close(closeCut, CancellationToken.None);
+                    Assert.NotNull(closed);
+                    Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+                    Assert.Equal(RecordFault.None, closed.Fault);
+                }
+                catch (Exception failure) { cleanup.Add(failure); }
+                if (cleanup.Count != 0)
+                {
+                    if (primary != null) cleanup.Insert(0, primary);
+                    throw new AggregateException("accepted-window read or retirement failed", cleanup);
+                }
+            }
         }
 
         private static Dictionary<string, WindowMembership> Windows(JsonElement answer)
@@ -566,6 +694,7 @@ namespace Mega.Tests.ProductGoals
         private sealed class AuthoredOperation
         {
             internal readonly List<string> Admissions = new List<string>();
+            internal CommandReference Command;
             internal string ResultKind;
             internal string StartedDomain;
             internal string EndedDomain;

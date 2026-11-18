@@ -32,7 +32,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             foreach (bool excludeWriters in new[] { true, false })
             {
-                using (var arrangement = new RecordCourseArrangement("native-reader-close"))
+                var arrangement = new RecordCourseArrangement("native-reader-close");
+                arrangement.Run(() =>
                 {
                     const int size = 16 * 1024 * 1024;
                     var block = new byte[1024 * 1024];
@@ -133,7 +134,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         Assert.Equal((long)size, reopened.Length);
                     _output.WriteLine("Native reader {0}: {1} metadata samples, zero pending; data pending {2:F3} ms before Owed/Busy and still pending after, {3} bytes, Retired and exclusive reopen; 64-bit host {4}.",
                         share, metadataSamples, 1000.0 * pendingTicks / Stopwatch.Frequency, size, Environment.Is64BitProcess);
-                }
+                });
             }
         }
     }

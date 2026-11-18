@@ -11,16 +11,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal enum EstablishAdmission { Allowed, ActiveSessionExists, Closed }
 
     //◆ Invariant:    One gate spans only pure comparison and value construction. Retain every started session so later
-    //◆               losses remain attributable and retirement reaches each page.
+    //◆               losses remain attributable.
     //◆ Invariant:    A page use lasts through return of its last provider call. An unsettled SDK tail then stays with
-    //◆               the mechanism and its Retire. Retirement may close only a page with no use.
+    //◆               the mechanism and its Retire. The provider owns every acquired page's close and join.
     internal sealed class PageTable
     {
         private readonly object _gate = new object();
         private readonly List<Entry> _entries = new List<Entry>();
         private int _occurrences;
         private bool _closed;
-        private int _passes;
 
         internal EstablishAdmission CanEstablish()
         {
@@ -114,8 +113,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Invariant:    EndSession closes admission and owns the page until its calls return, excluding concurrent
-        //◆               close.
+        //◆ Invariant:    EndSession closes authored admission and retains its use until its provider calls return.
         internal PageAdmission TryBeginEnd(SessionRef session, out IProviderPage page)
         {
             page = null;
@@ -125,25 +123,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (entry == null) return PageAdmission.Foreign;
                 if (!Usable(entry)) return PageAdmission.Closed;
                 entry.Ending = true;
-                entry.Closing = true;
                 entry.Uses++;
                 page = entry.Page;
                 return PageAdmission.InUse;
             }
         }
 
-        //◆ BoundInference:
-        //◆   From:       Joined page close
-        //◆   Warrants:   Done with no acting callback. Otherwise retirement retains the page for another close.
-        internal void EndEnd(SessionRef session, bool joined)
+        internal void EndEnd(SessionRef session)
         {
             lock (_gate)
             {
                 Entry entry = Find(session);
                 if (entry == null) return;
                 entry.Active = false;
-                entry.Closing = false;
-                if (joined) entry.Joined = true;
                 if (entry.Uses > 0) entry.Uses--;
             }
         }
@@ -151,42 +143,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal void CloseAdmission()
         {
             lock (_gate) _closed = true;
-        }
-
-        internal int BeginClosePass()
-        {
-            lock (_gate) return ++_passes;
-        }
-
-        //◆ Invariant:    One eligible unjoined page at most once per close pass; no acting use or concurrent close.
-        internal bool TryTakePageToClose(int pass, out SessionRef session, out IProviderPage page)
-        {
-            session = null;
-            page = null;
-            lock (_gate)
-            {
-                foreach (Entry entry in _entries)
-                {
-                    if (entry.Page == null || entry.Joined || entry.Closing || entry.Uses > 0 || entry.Pass == pass) continue;
-                    entry.Closing = true;
-                    entry.Pass = pass;
-                    session = entry.Session;
-                    page = entry.Page;
-                    return true;
-                }
-                return false;
-            }
-        }
-
-        internal void PageCloseReturned(SessionRef session, bool joined)
-        {
-            lock (_gate)
-            {
-                Entry entry = Find(session);
-                if (entry == null) return;
-                entry.Closing = false;
-                if (joined) entry.Joined = true;
-            }
         }
 
         internal int UsesActing()
@@ -300,10 +256,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal ImmutableArray<ProcessRef> Members { get; set; }
             internal bool Active { get; set; }
             internal bool Ending { get; set; }
-            internal bool Closing { get; set; }
-            internal bool Joined { get; set; }
             internal int Uses { get; set; }
-            internal int Pass { get; set; }
         }
     }
 }

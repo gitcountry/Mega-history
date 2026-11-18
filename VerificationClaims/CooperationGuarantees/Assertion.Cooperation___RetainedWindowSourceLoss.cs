@@ -54,37 +54,25 @@ namespace Mega.Tests.CooperationGuarantees
 
                 SinkAnswer kept, refused;
                 CaptureClosure closure;
-                bool retired = false;
-                try
-                {
-                    Assert.Equal(CaptureStanding.Started, capture.Control.StartCapture(activation, c.Cut(),
-                        c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failure,
-                        BoundaryPhase.Start, null, false, c.Observed(330000000L),
-                        c.Cut(), CancellationToken.None).Standing);
-                    kept = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
-                        jpeg, 16, 16, c.Observed(335000000L), 1L));
-                    refused = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
-                        jpeg, 16, 16, c.Observed(336000000L), 2L));
-                    Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failure,
-                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
-                        c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
-                    Assert.Equal(CaptureStanding.StopRequested,
-                        capture.Control.StopCaptureSources(cutoff).Standing);
-                    CaptureAnswer close = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(CaptureStanding.Retired, close.Standing);
-                    retired = true;
-                    closure = close.Closure;
-                }
-                finally
-                {
-                    if (!retired)
-                    {
-                        capture.Control.StopCaptureSources(cutoff);
-                        capture.Control.RetireCapture(terminal, cutoff, c.Cut(), CancellationToken.None);
-                    }
-                }
+                c.OwnCapture(capture.Control, terminal, cutoff);
+                Assert.Equal(CaptureStanding.Started, capture.Control.StartCapture(activation, c.Cut(),
+                    c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failure,
+                    BoundaryPhase.Start, null, false, c.Observed(330000000L),
+                    c.Cut(), CancellationToken.None).Standing);
+                kept = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
+                    jpeg, 16, 16, c.Observed(335000000L), 1L));
+                refused = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
+                    jpeg, 16, 16, c.Observed(336000000L), 2L));
+                Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failure,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
+                    c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.StopRequested,
+                    capture.Control.StopCaptureSources(cutoff).Standing);
+                CaptureAnswer close = capture.Control.RetireCapture(terminal, cutoff, c.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(CaptureStanding.Retired, close.Standing);
+                closure = close.Closure;
 
                 Assert.Equal(SinkAnswer.Accepted, kept);
                 Assert.Equal(SinkAnswer.OverBound, refused);

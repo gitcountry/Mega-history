@@ -1,4 +1,4 @@
-# Jenkins evidence companion V1
+# Jenkins evidence companion
 
 `Invoke-JenkinsEvidence.ps1` is standalone, data-only Windows PowerShell5 tooling.
 Keep `mega-viewer.css` and `mega-offline-player.js` beside the script for Report.
@@ -37,6 +37,8 @@ requested operation, Completed status and a nonnull operation-specific result.
 Empty/null output plus exit0 is not success. Refusals exit2 and write a reason to
 stderr. They are not data. No mode follows continuations or performs a new Mega
 read implicitly; the producer supplies the actual bounded public read pages.
+
+Canonical `mega.jenkins-evidence` facts and Query/Compare result payloads use schemaVersion2. Archived canonical schemaVersion1 refuses; use its pinned reader or rerender from retained raw public inputs where available. Input, front-door and operation wrapper schemas remain schemaVersion1. There is no compatibility decoder or new Query selector.
 
 * `-Mode Report -InputFile <manifest> -OutputDirectory <build workspace>` creates
   new reserved outputs; existing front doors/run directories are refused.
@@ -170,19 +172,15 @@ itself a cause of anything. The deterministic `run/<runId>/tests/<nameKey>/index
 per-run immutable `run/<runId>/**` archive above are the only navigation this needs; no artifact-root
 listing is read to find either.
 
+Report checks the canonical serialized UTF8 length against the existing 64MiB JSON-read ceiling before writing facts or success front doors. A refusal may retain reserved diagnostic directories; it publishes no success.
+
 ## HTTP and resource meaning
 
 The exact admitted HTTP V1 profile is owned by its current source, read fresh from this build rather
 than a pinned historical byte identity: `ProductionRealization/BrowserAutomation/Operates_BrowserSessions
 /Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs` and `Component.Mechanism
 ___ChromeProvider.cs` in that same directory define the actual response/collection grammar this tool
-admits. Main `dd5dd4020219baf762420ab755c7a3c314faf3b0` (HTTP source originally frozen at
-`161ae368e6bd052a0b699f064ae8f553c1880b49`, SHA256 `e51aefdbf58ba5dd564a5cce197cc023e6d0e0b1af36b2f0d4dc
-029978f894eb` / `b727e62ec1dd6c348b335d54c1b1f0eb0c60b5a963f4c76dab237cf9527532c2`) is retained here as
-historical provenance only: those exact hashes no longer match this branch's own files and are never read
-as live authority, same as the earlier HTTP-SEAM02 proposal. The accepted native02 exported-byte Query
-replay exercises this actual producer format; it does not establish shipping-entry, Jenkins or whole-run
-coverage.
+admits. Exported-byte Query controls exercise the producer format; they do not establish shipping-entry, Jenkins or whole-run coverage.
 A timeline row's diagnostics are read from either its command's own observations
 or, when no command owns it, the row's own sibling unassigned-diagnostics record
 (Contract.Format___OfflineReviewJson.md); both carry the identical `{kind,message,omittedBytes,observed}`
@@ -243,17 +241,26 @@ and exported by `Runs_RuntimeCommands/Component.Mechanism___ReviewOutput.cs`.
 Repeated/overlapping pages of the same pinned state yield one logical command
 with every original export path/hash/timeline locator in `commands[].sources`.
 Object property order does not change content; array order and every value do.
-If any command content, including a revision, differs for the same reference,
-the operation refuses with `conflicting-command-reference`. Supply coherent
-same-pinned-state pages; there is no latest-wins merge of mixed revisions.
+Conflicting snapshots of the same command phase, or disagreement in a command's
+shared admission or established issuance, refuse with `conflicting-command-reference`.
+Distinct coherent phases retain their original snapshots; the latest observed phase
+represents the command. Supply coherent same-pinned-state pages; there is no
+latest-wins merge of conflicting revisions.
 Diagnostics still retain every actual source locator, and distinct HTTP response
 ordinals remain distinct even when endpoint/status/time coincide.
 
 Lifecycle panels preserve PID+birth+role, boundary/session/command and own-closure
-coordinates. Resource panels retain full original samples, own identities and
-units/dispositions/raw values/gaps. Around-failure placement uses compatible
-known source domains plus precision, or disjoint observed UTC brackets; otherwise
-Unordered. Receipt ticks are not occurrence time. Extrema use only finite
+coordinates. Canonical facts retain each raw resource series once in
+`reads[].envelope`. `review.resourceSeries` binds qualified series by exact source
+path/hash; `aroundFailures` retains each failure's row and observation anchors
+with its limits. Query resolves the raw series once alongside those anchors.
+Compare retains canonical occurrences once per side and adds compact summaries
+and anchors. The occurrence HTML retains the raw series and all failure anchors,
+and derives locator-only sample placement for the first failure displayed in
+this export. It labels that returned row sequence; this does not establish the
+first failure in the whole execution. Placement uses compatible known source
+domains plus precision, or disjoint observed UTC brackets; otherwise Unordered.
+Receipt ticks are not occurrence time. Extrema use only finite
 Observed values, with unsupported/unobserved counts visible; large byte values
 are not routed through Double. These views do not establish pressure caused a
 failure. Actual collection on an accessible host still needs genuine Observed

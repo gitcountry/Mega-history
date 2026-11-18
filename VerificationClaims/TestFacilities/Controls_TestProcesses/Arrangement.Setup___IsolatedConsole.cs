@@ -1,4 +1,4 @@
-//◆ Scope: Runs a console image on an isolated console at a set code page and reads console standing.
+//◆ Scope: Owns process console launch and standing in the existing neutral process facility.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -7,8 +7,9 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
-namespace Mega.Tests.TestFacilities.Controls_TestConsoles
+namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
     //◆ Invariant:    One reading of a console's standing, never of the reader alone. Attached: the reader was on a
     //◆               console, whose code pages and other attached processes were read then. Otherwise Error is the
@@ -72,15 +73,18 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
     }
 
     //◆ Scope:
-    //◆   Covers:     The facility image's two vectors and the standing reads behind them. report FILE writes the
+    //◆   Covers:     The facility image's vectors and the standing reads behind them. report FILE writes the
     //◆               standing of the console it started on. own CODEPAGE FILE IMAGE [ARGUMENT...] sets the fresh
     //◆               console it alone is on to CODEPAGE, starts IMAGE on that console with its own standard handles,
-    //◆               names the child in FILE.child, and reports the console again after the child ended.
+    //◆               names the child in FILE.child, and reports the console again after the child ended. hold FILE
+    //◆               EVENT reports its identity, then waits for the caller-owned event as a timeout calibration child.
+    //◆               leave-held REPORT READY CHILD_EVENT ROOT_EVENT publishes both identities, waits for ROOT_EVENT,
+    //◆               then exits while its hold child still awaits CHILD_EVENT. It changes no console code page.
     //◆   Excludes:   Any console another process shares: own refuses it and changes nothing. No vector uses the
     //◆               framework Console, so no read here sets an encoding.
     public static class IsolatedConsole
     {
-        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestConsoles.exe";
+        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestProcesses.exe";
         public const int Usage = 2;
         public const int Refused = 3;
         private const int StdInput = -10;
@@ -109,9 +113,22 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
                 Write(args[1], new[] { "pid=" + Number(Process.GetCurrentProcess().Id), "standing=" + Own().Describe() });
                 return 0;
             }
+            if (args.Length == 3 && args[0] == "hold")
+            {
+                using (EventWaitHandle release = EventWaitHandle.OpenExisting(args[2]))
+                {
+                    using (Process self = Process.GetCurrentProcess())
+                        Write(args[1], new[] { "pid=" + Number(self.Id),
+                            "created=" + self.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) });
+                    release.WaitOne();
+                    return 0;
+                }
+            }
+            if (args.Length == 5 && args[0] == "leave-held")
+                return Run(0, args[1], ExecutablePath, new[] { "hold", args[2], args[3] }, args[4]);
             int codePage;
             if (args.Length >= 4 && args[0] == "own" && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out codePage) && codePage > 0)
-                return Run(codePage, args[2], args[3], Tail(args, 4));
+                return Run(codePage, args[2], args[3], Tail(args, 4), null);
             return Usage;
         }
 
@@ -155,27 +172,14 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 
         //◆ Duty:
         //◆   Actor:      The calling test
-        //◆   Do:         Start this image with the given arguments on a fresh windowless console of its own and
-        //◆               piped standard handles, and wait for it at most the bound. Answer its exit code, or null
-        //◆               after killing one still running then.
-        internal static int? RunOnFreshConsole(string arguments, string directory, int boundMs)
+        //◆   Do:         Start this image on a fresh hidden console inside the existing owned Job, with explicit
+        //◆               standard handles. Return its complete normal/forced and cleanup observations.
+        internal static JobLaunchResult RunOnFreshConsole(string arguments, string directory, int boundMs)
         {
-            var start = new ProcessStartInfo(ExecutablePath, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = directory,
-            };
-            using (Process started = Process.Start(start))
-            {
-                if (started.WaitForExit(boundMs)) return started.ExitCode;
-                started.Kill();
-                started.WaitForExit(boundMs);
-                return null;
-            }
+            string token = Guid.NewGuid().ToString("N");
+            return JobLaunch.RunOnFreshConsole(JobLaunch.Quote(ExecutablePath) + " " + arguments, directory,
+                Path.Combine(directory, "console-" + token + ".out"),
+                Path.Combine(directory, "console-" + token + ".err"), boundMs);
         }
 
         public static Dictionary<string, string> ReadReport(string path)
@@ -190,20 +194,24 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Refuse unless this process is the console's only attached process.
+        //◇   Choice:     The own vector refuses unless this process is the console's only attached process.
         //◇   Because:    A shared console is someone else's, such as the shell that runs the tests. Setting its code
         //◇               page would change their session; only a console made for this process is changed.
-        private static int Run(int codePage, string reportPath, string image, string[] arguments)
+        private static int Run(int codePage, string reportPath, string image, string[] arguments,
+            string rootExitEvent)
         {
             var lines = new List<string> { "pid=" + Number(Process.GetCurrentProcess().Id) };
             ConsoleStanding start = Own();
             lines.Add("start=" + start.Describe());
-            if (!start.Attached || start.Clients.Length != 0) return Refuse(reportPath, lines, "the console is not this process's alone");
-            if (!SetConsoleCP((uint)codePage) || !SetConsoleOutputCP((uint)codePage))
-                return Refuse(reportPath, lines, "the code page could not be set: " + Number(Marshal.GetLastWin32Error()));
-            ConsoleStanding set = Own();
-            lines.Add("set=" + set.Describe());
-            if (set.InputCodePage != codePage || set.OutputCodePage != codePage) return Refuse(reportPath, lines, "the code page read back differs");
+            if (rootExitEvent == null)
+            {
+                if (!start.Attached || start.Clients.Length != 0) return Refuse(reportPath, lines, "the console is not this process's alone");
+                if (!SetConsoleCP((uint)codePage) || !SetConsoleOutputCP((uint)codePage))
+                    return Refuse(reportPath, lines, "the code page could not be set: " + Number(Marshal.GetLastWin32Error()));
+                ConsoleStanding set = Own();
+                lines.Add("set=" + set.Describe());
+                if (set.InputCodePage != codePage || set.OutputCodePage != codePage) return Refuse(reportPath, lines, "the code page read back differs");
+            }
             IntPtr input = GetStdHandle(StdInput), output = GetStdHandle(StdOutput), error = GetStdHandle(StdError);
             foreach (IntPtr handle in new[] { input, output, error })
             {
@@ -226,6 +234,14 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
                 //◇   Because:    Then the child is their last holder here, so a reader of those pipes sees their end
                 //◇               when the child ends, exactly as if the child had been started directly.
                 foreach (IntPtr handle in Distinct(input, output, error)) CloseHandle(handle);
+                if (rootExitEvent != null)
+                {
+                    using (Process self = Process.GetCurrentProcess())
+                        lines.Add("created=" + self.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture));
+                    Write(reportPath, lines);
+                    using (EventWaitHandle exit = EventWaitHandle.OpenExisting(rootExitEvent)) exit.WaitOne();
+                    return 0;
+                }
                 WaitForSingleObject(child.hProcess, Infinite);
                 uint code;
                 if (!GetExitCodeProcess(child.hProcess, out code)) throw new Win32Exception();
@@ -259,24 +275,9 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 
         private static StringBuilder CommandLine(string image, string[] arguments)
         {
-            var line = new StringBuilder(Quote(image));
-            foreach (string argument in arguments) line.Append(' ').Append(Quote(argument));
+            var line = new StringBuilder(JobLaunch.Quote(image));
+            foreach (string argument in arguments) line.Append(' ').Append(JobLaunch.Quote(argument));
             return line;
-        }
-
-        private static string Quote(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         private static string[] Tail(string[] args, int from)

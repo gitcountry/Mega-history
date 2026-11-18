@@ -47,11 +47,11 @@ namespace Mega.Tests.ProductGoals
             string oracleRecordPath = Path.Combine(temp, "giga-vs1-oracle-" + runIdentity + ".json");
             int port = 20000 + (int)((uint)runIdentity.GetHashCode() % 20000);
 
-            string line = Quoted(powershell) + " -NoProfile -ExecutionPolicy Bypass -File " + Quoted(script) +
-                " -RunnerMode external -ExternalRunnerPath " + Quoted(runner) +
-                " -Profile walking-green -RunIdentity " + Quoted(runIdentity) +
-                " -OracleRecordPath " + Quoted(oracleRecordPath) +
-                " -GigaRuntimeCoordinate " + Quoted(GigaWalkingTruth.RuntimeCoordinate) +
+            string line = JobLaunch.Quote(powershell) + " -NoProfile -ExecutionPolicy Bypass -File " + JobLaunch.Quote(script) +
+                " -RunnerMode external -ExternalRunnerPath " + JobLaunch.Quote(runner) +
+                " -Profile walking-green -RunIdentity " + JobLaunch.Quote(runIdentity) +
+                " -OracleRecordPath " + JobLaunch.Quote(oracleRecordPath) +
+                " -GigaRuntimeCoordinate " + JobLaunch.Quote(GigaWalkingTruth.RuntimeCoordinate) +
                 " -GigaPort " + port.ToString(CultureInfo.InvariantCulture);
             string stdoutPath = Path.Combine(temp, "giga-launcher-" + runIdentity + ".out");
             string stderrPath = Path.Combine(temp, "giga-launcher-" + runIdentity + ".err");
@@ -155,11 +155,11 @@ namespace Mega.Tests.ProductGoals
             string oracleRecordPath = Path.Combine(temp, "giga-vs1-oracle-" + runIdentity + ".json");
             int port = 20000 + (int)((uint)runIdentity.GetHashCode() % 20000);
 
-            string line = Quoted(powershell) + " -NoProfile -ExecutionPolicy Bypass -File " + Quoted(script) +
-                " -RunnerMode external -ExternalRunnerPath " + Quoted(runner) +
-                " -Profile walking-soft -RunIdentity " + Quoted(runIdentity) +
-                " -OracleRecordPath " + Quoted(oracleRecordPath) +
-                " -GigaRuntimeCoordinate " + Quoted(GigaWalkingTruth.RuntimeCoordinate) +
+            string line = JobLaunch.Quote(powershell) + " -NoProfile -ExecutionPolicy Bypass -File " + JobLaunch.Quote(script) +
+                " -RunnerMode external -ExternalRunnerPath " + JobLaunch.Quote(runner) +
+                " -Profile walking-soft -RunIdentity " + JobLaunch.Quote(runIdentity) +
+                " -OracleRecordPath " + JobLaunch.Quote(oracleRecordPath) +
+                " -GigaRuntimeCoordinate " + JobLaunch.Quote(GigaWalkingTruth.RuntimeCoordinate) +
                 " -GigaPort " + port.ToString(CultureInfo.InvariantCulture);
             string stdoutPath = Path.Combine(temp, "giga-launcher-" + runIdentity + ".out");
             string stderrPath = Path.Combine(temp, "giga-launcher-" + runIdentity + ".err");
@@ -654,22 +654,5 @@ namespace Mega.Tests.ProductGoals
             return environment;
         }
 
-        //◇ CiteReliedOnFact:
-        //◇   Source:     Windows argument parsing.
-        //◇   Fact:       Use quoting the CLR and CommandLineToArgvW invert.
-        private static string Quoted(string argument)
-        {
-            if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
-            var text = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char c in argument)
-            {
-                if (c == '\\') { slashes++; continue; }
-                text.Append('\\', c == '"' ? slashes * 2 + 1 : slashes);
-                slashes = 0;
-                text.Append(c);
-            }
-            return text.Append('\\', slashes * 2).Append('"').ToString();
-        }
     }
 }

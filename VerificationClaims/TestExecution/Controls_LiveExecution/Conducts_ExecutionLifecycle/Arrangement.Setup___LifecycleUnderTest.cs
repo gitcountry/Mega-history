@@ -81,13 +81,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ BoundInference:
-        //◆   From:       The real Activate with a neutral scripted proposal.
-        //◆   Warrants:   The lifecycle's binding and use of the outcome port.
+        //◆   From:       The real Activate over the scripted Record course.
+        //◆   Warrants:   The lifecycle's accepted binding.
         //◆   LeavesOpen: The real outcome rule's policy decision.
         internal RunActivationAnswer Activate(RunnerPredecessor predecessor)
         {
-            Outcomes.Script(LifecycleValues.Decision(ContinuationKind.Continue,
-                LifecycleValues.Summary(0, false, 0), null));
             RunActivationAnswer answered = Subject.Activate(new RunActivationRequest("invocation-1",
                 LifecycleValues.References(), false, TimeSpan.Zero, false, 0, LifecycleValues.Process(1111),
                 predecessor, CallerCut(TimeSpan.FromSeconds(30))), Host, CancellationToken.None);

@@ -735,8 +735,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆               is the only one that ends a tenure here. Any other changes nothing but the owed-close fact,
         //◆               except that a concluded tenure has its binding marked with the frame sweep owed before the
         //◆               close answer is known; an existing marker is kept. The entry is never swapped to null. A
-        //◆               retained attempt is lost only by a concluded tenure whose close is observed. A marker answers
-        //◆               nothing while its entry is still held.
+        //◆               retained attempt is lost only by a concluded tenure whose close is observed.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Let the reserved pass slot travel with the replacement course.
         //◇   Because:    Closing admission is not available to the pass ending its own tenure, so its own
@@ -805,15 +804,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        //◆ Invariant:    A marker answers only while no course of its execution is held again.
-        internal bool TryReadReleased(ExecutionBinding binding, out ParticipantIdentity host,
-            out MonotonicCut? firstUnopened)
+        //◆ Invariant:    The marked host and first-unopened cut are reported whenever this exact binding has a
+        //◆               marker, including while a course of its execution is held again. The returned standing
+        //◆               adds that no course of this execution is held, which answering or sweeping requires.
+        internal bool MarkerStandsUnheld(ExecutionBinding binding, out ParticipantIdentity markedHost,
+            out MonotonicCut? markedFirstUnopened)
         {
             lock (_gate)
             {
                 int at = ReleasedAt(binding);
-                host = at < 0 ? null : _released[at].Host;
-                firstUnopened = at < 0 ? null : _released[at].FirstUnopened;
+                markedHost = at < 0 ? null : _released[at].Host;
+                markedFirstUnopened = at < 0 ? null : _released[at].FirstUnopened;
                 return at >= 0 && !HeldExecution(binding);
             }
         }

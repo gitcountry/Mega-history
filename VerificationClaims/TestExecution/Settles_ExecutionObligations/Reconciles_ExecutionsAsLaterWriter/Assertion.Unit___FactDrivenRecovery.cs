@@ -289,7 +289,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(2, offers.Created.Count);
             Assert.Equal(1, offers.Created[1].Opens);
             Assert.Equal(1, offers.Created[1].Closes);
-            Assert.True(custody.TryReadReleased(binding, out ParticipantIdentity host, out _));
+            Assert.True(custody.MarkerStandsUnheld(binding, out ParticipantIdentity host, out _));
             Assert.Same(ReleasedHost, host);
         }
 
@@ -319,7 +319,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, offers.Created[1].Opens);
             Assert.Equal(1, offers.Created[1].Closes);
             Assert.Single(recovery.ReadRetainedBindings());
-            Assert.False(custody.TryReadReleased(binding, out ParticipantIdentity left, out _));
+            Assert.False(custody.MarkerStandsUnheld(binding, out ParticipantIdentity left, out _));
             Assert.Null(left);
 
             Published(read, 6);
@@ -393,7 +393,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, course.Opens);
             Assert.Equal(1, course.Closes);
             Assert.Empty(recovery.ReadRetainedBindings());
-            Assert.True(custody.TryReadReleased(binding, out _, out _));
+            Assert.True(custody.MarkerStandsUnheld(binding, out _, out _));
         }
 
         //◆ Scope:
@@ -2748,22 +2748,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     One artifact of this job whose every other field is a produced one's, but whose source
-        //◆               digest names other frames than the job now selects. The pass must complete nothing on it
-        //◆               and encode nothing beside it.
+        //◆   Covers:     Two artifacts of this job, each with every other field of a produced one: one whose source
+        //◆               digest names other frames than the job now selects, one whose rule alone is the retired
+        //◆               layout id. The pass must complete nothing on either, encode nothing beside it and reclaim
+        //◆               no input.
         //◆   Excludes:   Any judgement of which binding is correct, or repair of either.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Change only the source digest on a really produced artifact.
-        //◇   Because:    Key, path, bytes, rule and observation stay exactly as a producer wrote them, so the source
-        //◇               binding is the only fact that can carry this refusal.
+        //◇   Choice:     Change exactly one field of a really produced artifact per arm.
+        //◇   Because:    Key, path, bytes and observation stay as a producer wrote them, so the changed fact is the
+        //◇               only one that can carry each refusal.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Spell the retired layout id as a literal.
+        //◇   Because:    No constant names it any more, and a prefix written before it was retired can still record
+        //◇               it. The recorded rule reaches this gate through the fold, which counts the job's artifact
+        //◇               before judging its rule, so the encoder's own refusal cannot stand for this one.
         [Fact]
-        public void ReconcileExecution_CompletesNothingAndEncodesNothing_WhenTheStandingArtifactNamesForeignInputs()
+        public void ReconcileExecution_CompletesNothingAndEncodesNothing_WhenTheStandingArtifactNamesForeignInputsOrTheRetiredRule()
         {
             string lost;
             QualifiedArtifact produced = PublishedByALostAttempt(4242, "a", out lost);
-            var foreign = new QualifiedArtifact(produced.ArtifactId, produced.JobId, null,
-                produced.Representation, produced.QualificationRule, produced.RelativePath, produced.Content,
-                "source-digest-of-frames-this-job-does-not-select", produced.Observed);
+            SettlesNothingOnAnUnusableStandingArtifact(new QualifiedArtifact(produced.ArtifactId, produced.JobId,
+                null, produced.Representation, produced.QualificationRule, produced.RelativePath, produced.Content,
+                "source-digest-of-frames-this-job-does-not-select", produced.Observed));
+            SettlesNothingOnAnUnusableStandingArtifact(new QualifiedArtifact(produced.ArtifactId, produced.JobId,
+                null, produced.Representation, "mp4-mega-encoder-layout-v1", produced.RelativePath,
+                produced.Content, produced.SourceDigest, produced.Observed));
+        }
+
+        //◆ Precondition:
+        //◆   Requires:   One standing artifact whose only unusable fact is the one its caller names.
+        //◆   By:         The calling case.
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Script media answers that would let a second encode and a verification happen, then require
+        //◆               that neither did, that no payload was staged or published, that no artifact or progress was
+        //◆               appended and that no input was reclaimed.
+        private static void SettlesNothingOnAnUnusableStandingArtifact(QualifiedArtifact standing)
+        {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
             var video = new ScriptedVideo();
@@ -2772,8 +2793,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             host.ScriptAdvancing();
             video.ScriptEncode(ScriptedVideo.Verified(@"C:\data\exec-01\.video-scratch\job-1-b.mp4",
                 new ContentBinding(4096, "sha-256-of-a-second-encode")));
-            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", foreign.Content));
-            Settling(read, ArtifactRow(4, foreign));
+            video.ScriptAnswer(ScriptedVideo.Verified(@"C:\data\exec-01\videos\stands.mp4", standing.Content));
+            Settling(read, ArtifactRow(4, standing));
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
                 new ScriptedOutcomePolicy(), Assessed(), video, files, new ScriptedQualifier(), Successor(), host);
 
@@ -2785,11 +2806,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Empty(video.Encodes);
             Assert.Empty(files.Scratches);
             Assert.Empty(files.PublishedOutputs);
+            //◆ Invariant:    An unusable standing artifact withdraws nothing: its own inputs stay, so the refusal
+            //◆               cannot pass by reclaiming what it would not complete.
+            Assert.Empty(files.Removed);
             Assert.Empty(offers.Created[0].Artifacts);
             Assert.Empty(offers.Created[0].Progress);
             Assert.Equal(Ending(), offers.Created[0].Appends);
         }
-
         //◆ Scope:
         //◆   Covers:     The standing output's bytes no longer match the artifact that names them. The recovered arm
         //◆               must inherit the existing mismatch law: no completion, no rebinding and no re-encode.
@@ -3459,13 +3482,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ObservedEffect.None, TerminalDeliveryStanding.None, participant.Role, participant, null,
                 Finding(8000000L), null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null);
+                null, null);
         }
 
         private static RecordedCommand LifecycleRow(long sequence, LifecycleFact fact)
         {
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null);
+                null, null);
         }
 
         //◆ Invariant:    The scripted host finding uses a distinct receipt domain from the worker's clock.
@@ -3932,7 +3955,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ClosureRow(3, "recovered-recording-closed-exec-01"),
                 HostLossRow(4),
                 new RecordedCommand(5, CommandFactKind.Finalized, null, null, null, null, null, null, finalized,
-                    null, null),
+                    null),
                 PublicationRow(6, "recovered-published-local-exec-01", finalCommands, sealedEvidence,
                     PublicationScope.Local),
                 PublicationRow(7, "recovered-published-configured-exec-01", finalCommands, sealedEvidence,
@@ -3983,7 +4006,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private static RecordedEvidence ProgressRow(long sequence, string jobId, string attemptId,
             JobStanding standing)
         {
-            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", VideoRules.Mp4V1RuleId,
+            var output = new QualifiedArtifact("artifact-1", jobId, null, "Mp4", VideoRules.Mp4V2RuleId,
                 "video/" + jobId + ".mp4", PublishedBytes(), null,
                 null);
             var progress = new JobProgress(jobId, attemptId, standing, null, null, "its own original reason",
@@ -4033,7 +4056,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var handoff = new HandoffFact(identity, terminal, ObservedEffect.Observed,
                 TerminalDeliveryStanding.Delivered, null, null, RecordFault.Missing, host, null);
             return new RecordedCommand(sequence, CommandFactKind.Handoff, null, null, null, null, null, handoff,
-                null, null, null);
+                null, null);
         }
 
         private static RecordedCommand ClosureRow(long sequence, string identity, ObservationTime observed)
@@ -4041,14 +4064,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
                 observed);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedCommand ClosureRow(long sequence, string identity)
         {
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ Invariant:    The scripted prior world has accepted closure, exact finalized source pair and local
@@ -4095,7 +4118,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             rows[next] = CaptureClosedRow(at++, ImmutableArray.Create(new[] { "window-a" }), StillIds(stills));
             rows[next + 1] = JobRow(at++, Job("job-1", "window-a"));
             rows[next + 2] = ProgressRow(at++, "job-1", "attempt-1", JobStanding.Completed);
-            rows[next + 3] = ArtifactRow(at++, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V1RuleId,
+            rows[next + 3] = ArtifactRow(at++, "artifact-1", "job-1", "Mp4", VideoRules.Mp4V2RuleId,
                 "videos/job-1.mp4");
             rows[next + 4] = ArtifactRow(at++, "artifact-2", null, "Jpeg", RepresentationRules.JpegV1RuleId,
                 "stills/still-1.jpg");
@@ -4187,7 +4210,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var finalized = new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null,
                 EvidenceCompleteness.Complete, ObservedEffect.Unknown, null);
             return new RecordedCommand(sequence, CommandFactKind.Finalized, null, null, null, null, null, null,
-                finalized, null, null);
+                finalized, null);
         }
 
         private static RecordedCommand PublicationRow(long sequence, PublicationScope scope,
@@ -4196,7 +4219,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact("recovered-published-exec-01", null, null, scope, Destination,
                 standing, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, publication, null);
+                null, publication);
         }
 
         private static RecordedCommand PublicationRow(long sequence, string identity, RecordPrefix commands,
@@ -4205,7 +4228,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact(identity, commands, evidence, scope, Destination,
                 PublicationStanding.Verified, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, publication, null);
+                null, publication);
         }
 
         private static FrameReference Frame(string frameId)
@@ -4233,7 +4256,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             CommandFactKind kind = fact.Stage == CommandStage.Uncertain ? CommandFactKind.Uncertainty
                 : fact.Result != null ? CommandFactKind.Result : CommandFactKind.Admission;
-            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null);
         }
 
         private static RecordedCommand LifecycleRow(long sequence, string identity, CommandReference named,
@@ -4243,7 +4266,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
                 named, null, null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, terminal, null, null,
-                null, null, null);
+                null, null);
         }
 
         //◆ Invariant:    The scripted accepted terminal binds the original elected cause rather than the later

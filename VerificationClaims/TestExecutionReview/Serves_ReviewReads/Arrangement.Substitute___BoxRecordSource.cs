@@ -1,4 +1,4 @@
-//◆ Scope: One controlled Record read port, at the exact depth each Box fact actually needs.
+//◆ Scope: Control Record reads and retirement answers at the depth each Box fact actually exercises.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,9 +7,26 @@ using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
+    internal sealed class CleanupRetirement : IReviewRetirement
+    {
+        private readonly Exception failure;
+        private readonly ReaderCloseStatus status;
+        internal CleanupRetirement(ReaderCloseStatus status, Exception failure = null)
+        { this.status = status; this.failure = failure; }
+        internal int Calls { get; private set; }
+        public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Calls++;
+            if (this.failure != null) throw this.failure;
+            return new ReaderCloseAnswer(this.status,
+                this.status == ReaderCloseStatus.Retired ? RecordFault.None : RecordFault.IoFailure);
+        }
+    }
+
     //◆ Scope:        Model an absent execution, one running activation, or the caller's exact typed prefixes and rows.
     //◆ Invariant:    Configured sources refuse the wrong physical root and unregistered prefixes. Only SetRunning
     //◆               supplies the single-activation fallback.
@@ -223,7 +240,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     prefix.Binding, "invocation-1", null,
                     new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null, null, 0L, "meaning");
                 RecordedCommand row = new RecordedCommand(0, CommandFactKind.Activation, activation, null, null,
-                    null, null, null, null, null, null);
+                    null, null, null, null, null);
                 return new CommandPage(RecordReadStatus.Read, RecordFault.None, prefix, 1, ImmutableArray.Create(row));
             }
             public ReaderCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)

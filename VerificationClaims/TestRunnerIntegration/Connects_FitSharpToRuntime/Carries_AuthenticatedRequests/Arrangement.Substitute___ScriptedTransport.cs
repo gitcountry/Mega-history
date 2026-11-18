@@ -16,6 +16,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
     internal sealed class ScriptedTransport : ITransport
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
+        internal TimeSpan HoldBound = Watchdog;
+        internal Exception HoldFailure;
 
         private readonly object _gate = new object();
         private readonly Queue<TransportRead> _reads = new Queue<TransportRead>();
@@ -72,7 +74,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 AcceptCut = cut;
             }
             AcceptEntered.Set();
-            AcceptGate.Wait(Watchdog);
+            AwaitHold(AcceptGate, "Accept");
             if (AcceptFailure != null) throw AcceptFailure;
             return new TransportOutcome(AcceptAnswer, AcceptAnswer == TransportStatus.Done ? 4242 : 0);
         }
@@ -108,7 +110,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Monitor.PulseAll(_gate);
             }
             WriteEntered.Set();
-            WriteGate.Wait(Watchdog);
+            AwaitHold(WriteGate, "Write");
             return new TransportOutcome(answer, 0);
         }
 
@@ -148,7 +150,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 _tokenDisposedAtClose.Add(IsDisposed(LastToken));
             }
             CloseEntered.Set();
-            CloseGate.Wait(Watchdog);
+            AwaitHold(CloseGate, "Close");
             lock (_gate) return _closeAnswers.Count > 0 ? _closeAnswers.Dequeue() : CloseDefault;
         }
 
@@ -228,6 +230,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             AcceptGate.Set();
             WriteGate.Set();
             CloseGate.Set();
+        }
+
+        private void AwaitHold(ManualResetEventSlim gate, string operation)
+        {
+            if (gate.Wait(HoldBound)) return;
+            var failure = new TimeoutException("the scripted transport's " + operation + " hold was not released");
+            lock (_gate) HoldFailure = failure;
+            throw failure;
         }
 
         private void Notify()

@@ -20,6 +20,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         private int _mostActing;
         private bool _holdNext;
         private int _faultOn;
+        private bool _holdTimedOut;
 
         internal SinkAnswer Answer { get; set; } = SinkAnswer.Accepted;
 
@@ -64,7 +65,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             try
             {
                 if (during != null) during();
-                if (hold) _release.Wait(HoldBound);
+                if (hold && !_release.Wait(HoldBound))
+                    lock (_gate) _holdTimedOut = true;
                 if (number == _faultOn) throw new InvalidOperationException("scripted sink fault");
                 return Answer;
             }
@@ -97,6 +99,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        public void Dispose() { _release.Set(); }
+        public void Dispose()
+        {
+            _release.Set();
+            var elapsed = Stopwatch.StartNew();
+            lock (_gate)
+            {
+                while (_acting != 0)
+                {
+                    TimeSpan left = WaitBound - elapsed.Elapsed;
+                    if (left <= TimeSpan.Zero) throw new InvalidOperationException("the sink's acting offer did not return during cleanup");
+                    Monitor.Wait(_gate, left);
+                }
+                if (_holdTimedOut) throw new InvalidOperationException("the held sink offer reached its watchdog without release");
+            }
+        }
     }
 }

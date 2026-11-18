@@ -27,8 +27,8 @@ namespace Mega.Tests.ProductGoals
             const string group = "Verification";
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rp-attempt", "", "rp-invocation",
-                    "rp-runner", "rp-script", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rp-attempt", "rp-invocation",
+                    "rp-runner", "rp-script"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", group,
                     "EstablishSession", new Uri(page).AbsoluteUri),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", group,
@@ -40,7 +40,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", group,
                     "SetOperationTimeout", "\t300"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", group,
-                    "WaitCondition", "#status\tNeutral\ttext_matches/v1\t^Busy$"),
+                    "WaitCondition", "#status\tNeutral\ttext_matches\t^Busy$"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "7", group,
                     "ResetOperationTimeout", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "8", group,
@@ -110,8 +110,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "nw-attempt-1", "", "nw-invocation-1",
-                    "nw-runner-1", "nw-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "nw-attempt-1", "nw-invocation-1",
+                    "nw-runner-1", "nw-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
@@ -136,7 +136,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "10", courseGroup,
                     "SetOperationTimeout", "\t300"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "11", courseGroup,
-                    "WaitCondition", "#transient\tNeutral\tvisible/v1"),
+                    "WaitCondition", "#transient\tNeutral\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "12", courseGroup,
                     "ResetOperationTimeout", ""),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "13", courseGroup,
@@ -203,8 +203,8 @@ namespace Mega.Tests.ProductGoals
             const string courseGroup = "Session";
             SlimRun run = fixture.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "required-visibility-attempt", "", "required-visibility-invocation",
-                    "required-visibility-run", "required-visibility-test", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "required-visibility-attempt", "required-visibility-invocation",
+                    "required-visibility-run", "required-visibility-test"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", fixture.Page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
@@ -266,8 +266,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "tr-attempt-1", "", "tr-invocation-1",
-                    "tr-runner-1", "tr-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "tr-attempt-1", "tr-invocation-1",
+                    "tr-runner-1", "tr-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
@@ -356,8 +356,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "tp-attempt-1", "", "tp-invocation-1",
-                    "tp-runner-1", "tp-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "tp-attempt-1", "tp-invocation-1",
+                    "tp-runner-1", "tp-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
@@ -367,7 +367,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
                     "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextPartial\tOT-2\tOT-2"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", courseGroup,
-                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull/v1\tnot on this page"
+                    "VerifyProperty", baseTarget + "\tselfOrChildValueOrTextFull\tnot on this page"
                         + "\tnot on this page"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", courseGroup,
                     "ReplaceText", "#entry\tOT-3"),
@@ -484,12 +484,12 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "ds-attempt-1", "", "ds-invocation-1",
-                    "ds-runner-1", "ds-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "ds-attempt-1", "ds-invocation-1",
+                    "ds-runner-1", "ds-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
-                    "WaitCondition", "#submit\tVerification\tvisible/v1"),
+                    "WaitCondition", "#submit\tVerification\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyProperty", "#submit\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
@@ -513,7 +513,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "13", courseGroup,
                     "WaitCondition", "#submit\tVerification\tdisabled_state_equals\tfalse"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "14", courseGroup,
-                    "WaitCondition", "#submit\tVerification\tvisible/v1"),
+                    "WaitCondition", "#submit\tVerification\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "15", courseGroup,
                     "VerifyProperty", "#submit\tdisabledState\tEquals\ttrue"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "16", courseGroup,
@@ -618,12 +618,12 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "ke-attempt-1", "", "ke-invocation-1",
-                    "ke-runner-1", "ke-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "ke-attempt-1", "ke-invocation-1",
+                    "ke-runner-1", "ke-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
-                    "WaitCondition", "#pay\tVerification\tvisible/v1"),
+                    "WaitCondition", "#pay\tVerification\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyCollectionByKeyElement", "#pay\tEmployee\t" + ada + "\tResult\tApproved\tHours\t40"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
@@ -720,12 +720,12 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "cf-attempt-1", "", "cf-invocation-1",
-                    "cf-runner-1", "cf-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "cf-attempt-1", "cf-invocation-1",
+                    "cf-runner-1", "cf-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,
-                    "WaitCondition", table + "\tVerification\tvisible/v1"),
+                    "WaitCondition", table + "\tVerification\tvisible"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", courseGroup,
                     "VerifyProperty", table + " >> tbody\tchildElementCount\tEquals\t1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", courseGroup,
@@ -779,8 +779,8 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "mc-attempt-1", "", "mc-invocation-1",
-                    "mc-runner-1", "mc-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "mc-attempt-1", "mc-invocation-1",
+                    "mc-runner-1", "mc-script-1"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", courseGroup,
                     "EstablishSession", page),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", courseGroup,

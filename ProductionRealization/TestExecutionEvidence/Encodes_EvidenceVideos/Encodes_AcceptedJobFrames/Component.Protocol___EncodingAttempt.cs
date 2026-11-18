@@ -489,8 +489,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (!Identified(request.Binding, request.Job, request.AttemptId)
                 || request.Specification == null || request.Capture == null
                 || !Contained(request.OutputRelativePath)
-                || (request.QualificationRule != VideoRules.Mp4V1RuleId
-                    && request.QualificationRule != VideoRules.Mp4V2RuleId))
+                || request.QualificationRule != VideoRules.Mp4V2RuleId)
                 return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(request.Windows);
             if (represented.IsDefault) return Answer(VideoProcessingStatus.Refused, VideoPendingReason.None);
@@ -524,8 +523,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (standing == SlotStanding.SameAttempt) represented = EncodeTimeline.Represented(held.Windows);
             var target = new VideoDecodeTarget(held.Binding, held.Job.JobId, held.AttemptId,
                 VideoFileLocation.PublishedOutput, held.OutputRelativePath);
-            long closingSample = held.QualificationRule == VideoRules.Mp4V2RuleId
-                ? EncodeTimeline.ClosingSampleDuration(represented, held.Specification.FramesPerSecond) : 0;
+            long closingSample = EncodeTimeline.ClosingSampleDuration(represented,
+                held.Specification.FramesPerSecond);
             DecodeBackOutcome decoded;
             try
             {

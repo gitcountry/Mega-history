@@ -11,12 +11,15 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    public sealed class OwnedProcessBoundaryChallengesUnitTest
+    public sealed class OwnedProcessBoundaryChallengesUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+        public void Dispose() { _case.Dispose(); }
+
         [Fact]
         public void Register_RefusesLateSuccess_WhenExitObservationConsumesTheRemainingCut()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveExit = (process, cut, token) =>
             {
                 o.Lapse();
@@ -34,7 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_RefusesSuccess_WhenCancellationArrivesDuringExitObservation()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 o.Host.OnObserveExit = (process, cut, token) =>
@@ -56,7 +59,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new ComposedOwnedProcesses(host, clock).Processes;
+            var processes = _case.Compose(host, clock).Processes;
             var execution = new OwnedScope("x", OwnedScopeKind.Execution);
             var worker = new OwnedScope("x", OwnedScopeKind.SharedWorker);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
@@ -79,7 +82,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_ReleasesAnObservedExactExitOnce_AndNoPinEstablishesNoExit()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Exited();
             var neverOwned = new ProcessRef(launched.Process.Pid, launched.Process.StartTime.AddTicks(1), o.Scope);
@@ -101,7 +104,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_KeepsLiveUnknownOrExpiredPinsOwned_AndNeverKills()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             Func<MonotonicCut, ExitPinRelease> release = cut => o.Processes.ReleaseExited(launched.Process, cut, CancellationToken.None);
 
@@ -128,7 +131,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void ReleaseExited_HandlesDuplicateHeldPins_NeitherKillsNorClosesAdmission()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             RegisterResult duplicate = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             Assert.Equal(2, o.Processes.ReadMembers(o.Scope).Members.Length);
@@ -154,13 +157,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Also ask with the exact PID and start time in a scope with no matching pin.
         //◇   Because:    Control: a reference with the right pid and start time but a scope that holds nothing is
-        //◇               Foreign and NoPin.
+        //◇               NoPin and cannot release either held pin.
         [Fact]
         public void ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes()
         {
             var host = new ScriptedProcessHost();
             var clock = new UndeliveredTimerClock();
-            var processes = new ComposedOwnedProcesses(host, clock).Processes;
+            var processes = _case.Compose(host, clock).Processes;
             var scopeA = new OwnedScope("a", OwnedScopeKind.Execution);
             var scopeB = new OwnedScope("b", OwnedScopeKind.Execution);
             Func<MonotonicCut> cut = () => new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
@@ -173,50 +176,19 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             };
             RegisterResult inA = processes.Register(new RegisterRequest(scopeA, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);
             processes.Register(new RegisterRequest(scopeB, 77, ScriptedProcessHost.StartOf, cut()), CancellationToken.None);
-            PinnedProcess killed = null;
-            host.OnTerminate = (process, terminateCut, token) =>
-            {
-                killed = process;
-                return ScriptedProcessHost.Exited();
-            };
             host.OnObserveExit = (process, observeCut, token) => ScriptedProcessHost.Exited();
             var elsewhere = new ProcessRef(77, ScriptedProcessHost.StartOf, new OwnedScope("c", OwnedScopeKind.Execution));
 
-            InterveneResult intervened = processes.Intervene(new InterveneRequest(inA.Process, InterventionKind.Kill, cut()), CancellationToken.None);
             ExitPinRelease released = processes.ReleaseExited(inA.Process, cut(), CancellationToken.None);
-            InterveneResult foreign = processes.Intervene(new InterveneRequest(elsewhere, InterventionKind.Kill, cut()), CancellationToken.None);
             ExitPinRelease noPin = processes.ReleaseExited(elsewhere, cut(), CancellationToken.None);
 
-            Assert.Equal(InterventionStatus.Observed, intervened.Status);
-            Assert.Same(pins[0], killed);
-            Assert.Equal(1, host.Count("Terminate"));
+            Assert.Equal(0, host.Count("Terminate"));
             Assert.Equal(ExitPinRelease.Released, released);
             Assert.Same(pins[0], host.Released.Single());
             Assert.Empty(processes.ReadMembers(scopeA).Members);
             Assert.Equal(77, processes.ReadMembers(scopeB).Members.Single().Pid);
-            Assert.Equal(InterventionStatus.Refused, foreign.Status);
-            Assert.Equal(OwnedRefusal.Foreign, foreign.Refusal);
             Assert.Equal(ExitPinRelease.NoPin, noPin);
         }
 
-        [Fact]
-        public void Intervene_DuplicatePins_LapseDuringTheFirstKill_SkipsTheSecond_AndKeepsBoth()
-        {
-            var o = new ControlledOwnedProcesses();
-            o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
-            RegisterResult duplicate = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
-            o.Host.OnTerminate = (process, cut, token) =>
-            {
-                o.Lapse();
-                return ScriptedProcessHost.Exited();
-            };
-
-            InterveneResult expired = o.Processes.Intervene(new InterveneRequest(duplicate.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None);
-
-            Assert.Equal(InterventionStatus.Expired, expired.Status);
-            Assert.Equal(1, o.Host.Count("Terminate", 77));
-            Assert.Empty(o.Host.Released);
-            Assert.Equal(2, o.Processes.ReadMembers(o.Scope).Members.Length);
-        }
     }
 }

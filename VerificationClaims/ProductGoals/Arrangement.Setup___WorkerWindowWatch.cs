@@ -182,14 +182,25 @@ namespace Mega.Tests.ProductGoals
                 return;
             }
             if (_workers.Count == 0) _report(Unavailable(_fault ?? "no matching worker appeared while the observer ran"));
+            var failures = new List<Exception>();
             foreach (Watched worker in _workers)
             {
-                string standing = SlimSteps.WaitForSingleObject(worker.Handle, 0) == 0 ? "exited" : "running";
-                _report("worker-window " + ChildText.Encode(Number(worker.Pid)) + " " + ChildText.Encode(Number(worker.Created)) + " "
-                    + ChildText.Encode(standing) + " " + ChildText.Encode(Number(worker.Samples)) + " "
-                    + ChildText.Encode(string.Join("\n", worker.Visible)) + " " + (_fault == null ? "~" : ChildText.Encode(_fault)));
-                SlimSteps.CloseHandle(worker.Handle);
+                try
+                {
+                    string standing = SlimSteps.WaitForSingleObject(worker.Handle, 0) == 0 ? "exited" : "running";
+                    _report("worker-window " + ChildText.Encode(Number(worker.Pid)) + " " + ChildText.Encode(Number(worker.Created)) + " "
+                        + ChildText.Encode(standing) + " " + ChildText.Encode(Number(worker.Samples)) + " "
+                        + ChildText.Encode(string.Join("\n", worker.Visible)) + " " + (_fault == null ? "~" : ChildText.Encode(_fault)));
+                }
+                catch (Exception failure) { failures.Add(failure); }
+                finally
+                {
+                    if (!SlimSteps.CloseHandle(worker.Handle))
+                        failures.Add(new InvalidOperationException("worker-window pin close failed: "
+                            + Marshal.GetLastWin32Error()));
+                }
             }
+            if (failures.Count != 0) throw new AggregateException("worker-window report or pin cleanup failed", failures);
         }
 
         private static string Unavailable(string reason)

@@ -8,7 +8,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    internal sealed class FixtureEntryCase : IDisposable
+    internal sealed class FixtureEntryCase
     {
         internal const string Executable = "Mega.Tests.ProductGoals.exe";
         //◇ JustifyNonobviousChoice:
@@ -23,6 +23,25 @@ namespace Mega.Tests.ProductGoals
         {
             _root = Path.Combine(Path.GetTempPath(), "mega-fe-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(_root, "temp"));
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The fixture-entry course.
+        //◆   Do:         Retain child inputs and reports after any failed assertion or cleanup, with the original
+        //◆               failure attached to the diagnostic path.
+        internal static void With(Action<FixtureEntryCase> assertion)
+        {
+            var entry = new FixtureEntryCase();
+            try { assertion(entry); }
+            catch (Exception failure)
+            {
+                throw new AggregateException("fixture-entry failure; retained " + entry._root, failure);
+            }
+            try { if (Directory.Exists(entry._root)) Directory.Delete(entry._root, true); }
+            catch (Exception cleanup)
+            {
+                throw new AggregateException("fixture-entry cleanup failed; retained " + entry._root, cleanup);
+            }
         }
 
         internal static string ExecutablePath
@@ -68,10 +87,6 @@ namespace Mega.Tests.ProductGoals
             return new FixtureRun(launch, reported, File.Exists(stderr) ? File.ReadAllText(stderr) : "");
         }
 
-        public void Dispose()
-        {
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
-        }
     }
 
     internal sealed class FixtureRun

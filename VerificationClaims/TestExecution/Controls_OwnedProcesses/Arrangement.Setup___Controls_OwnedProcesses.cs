@@ -1,4 +1,4 @@
-//◆ Scope: Composes the public process box and ends every waitfor process a case starts.
+//◆ Scope: Owns the public process box, its scope and every waitfor process a case starts.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -18,8 +18,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
     //◆ Duty:
     //◆   Actor:      The arrangement
     //◆   Do:         Watches require an exact start-time match; a disposal kill uses that handle and fails the case.
-    //◆               Acquisition/retirement calls run on watched threads; other calls use the real public offer
-    //◆               unchanged.
+    //◆               Acquisition/retirement calls stay on their actual caller with elapsed checks after return. A
+    //◆               stalled call remains under the acceptance run's owned watchdog.
     internal sealed class ControlsOwnedProcessesSetup : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -77,31 +77,56 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
         public void Dispose()
         {
-            var problems = new List<string>();
+            var problems = new List<Exception>();
+            try
+            {
+                RetireOwnedResult retired = Offer.Control.Retire(new RetireOwnedRequest(Scope, Cut()), CancellationToken.None);
+                if (retired.Status != RetireOwnedStatus.Retired)
+                    problems.Add(new InvalidOperationException("the case's process scope retired " + retired.Status));
+            }
+            catch (Exception failure) { problems.Add(failure); }
+            try
+            {
+                AcquisitionRetirementStatus retired = Offer.Retirement.Retire(Cut(), CancellationToken.None);
+                if (retired != AcquisitionRetirementStatus.Retired)
+                    problems.Add(new InvalidOperationException("the case's acquisition activity retired " + retired));
+            }
+            catch (Exception failure) { problems.Add(failure); }
             foreach (Process watched in _watched)
             {
-                if (!watched.HasExited)
+                try
                 {
-                    problems.Add("pid " + watched.Id + " was still running and was killed by the test");
-                    watched.Kill();
-                    watched.WaitForExit((int)Watchdog.TotalMilliseconds);
+                    if (!watched.HasExited)
+                    {
+                        problems.Add(new InvalidOperationException("pid " + watched.Id + " was still running and was killed by the test"));
+                        watched.Kill();
+                        if (!watched.WaitForExit((int)Watchdog.TotalMilliseconds))
+                            problems.Add(new InvalidOperationException("the case's emergency stop did not observe process exit"));
+                    }
                 }
-                watched.Dispose();
+                catch (Exception failure) { problems.Add(failure); }
+                finally
+                {
+                    try { watched.Dispose(); }
+                    catch (Exception failure) { problems.Add(failure); }
+                }
             }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0) throw new AggregateException("process case cleanup failed", problems);
         }
 
         private static T Within<T>(Func<T> call, string what)
         {
+            var watch = Stopwatch.StartNew();
             T answer = default(T);
             ExceptionDispatchInfo failure = null;
-            var thread = new Thread(() =>
-            {
-                try { answer = call(); }
-                catch (Exception thrown) { failure = ExceptionDispatchInfo.Capture(thrown); }
-            }) { IsBackground = true, Name = "bounded box call" };
-            thread.Start();
-            Assert.True(thread.Join(CallWatchdog), what + " did not answer within the test's watchdog");
+            try { answer = call(); }
+            catch (Exception thrown) { failure = ExceptionDispatchInfo.Capture(thrown); }
+            watch.Stop();
+            bool timely = watch.Elapsed <= CallWatchdog;
+            if (!timely && failure != null)
+                throw new AggregateException(failure.SourceException,
+                    new TimeoutException(what + " threw after the test's watchdog elapsed"));
+            Assert.True(timely, what + " answered after the test's watchdog elapsed");
             if (failure != null) failure.Throw();
             return answer;
         }
@@ -114,7 +139,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
             public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { return Within(() => _inner.Launch(request, cancellation), "Launch"); }
             public RegisterResult Register(RegisterRequest request, CancellationToken cancellation) { return Within(() => _inner.Register(request, cancellation), "Register"); }
-            public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { return _inner.Intervene(request, cancellation); }
             public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { return _inner.Retire(request, cancellation); }
             public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { return _inner.ReleaseExited(process, cut, cancellation); }
             public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { return Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers"); }

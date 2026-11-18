@@ -50,9 +50,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public sealed class StartRuntimeRequest
     {
-        public StartRuntimeRequest(string scriptIdentity, TimeSpan budget, LaunchBootstrap bootstrap) { Bootstrap = bootstrap; ScriptIdentity = scriptIdentity; Budget = budget; }
+        public StartRuntimeRequest(TimeSpan budget, LaunchBootstrap bootstrap) { Bootstrap = bootstrap; Budget = budget; }
         public LaunchBootstrap Bootstrap { get; }
-        public string ScriptIdentity { get; }
         public TimeSpan Budget { get; }
     }
 

@@ -165,9 +165,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(new[] { "Done" }, verification.ExpectedValues.ToArray());
             Assert.Equal(BrowserReadKind.TextContent, verification.ReadSelection.Kind);
             Refused("WaitCondition", "#status", "Verification", "visible", "extra");
-            Refused("WaitCondition", "#status", "Verification", "visible/v1", "extra");
             Refused("WaitCondition", "#status", "Verification", "text_equals");
-            Refused("WaitCondition", "#status", "Verification", "text_equals/v1");
             Refused("WaitCondition", "#status", "Verification", "text_equals", "a", "extra");
             Refused("WaitCondition", "#status", "Verification", "Visible");
             Refused("WaitCondition", "#status", "Verification", "visible/V1");
@@ -382,18 +380,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("VerifyProperty", "#cell", "childElementCount", "Matches", "[0-9]+");
             Refused("VerifyProperty", "#cell", "childElementCount", "NotMatches", "[0-9]+");
 
-            AuthoredLine wait = Crosses("WaitCondition", "#status", "Verification", "text_matches/v1", "Do.e");
+            AuthoredLine wait = Crosses("WaitCondition", "#status", "Verification", "text_matches", "Do.e");
             Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
             Assert.Equal(BrowserReadKind.TextContent, wait.ReadSelection.Kind);
             Assert.Equal(new[] { "Do.e" }, wait.ExpectedValues.ToArray());
             Assert.Equal(new[] { true }, wait.ExpectedPatternFlags.ToArray());
-            Assert.True(Crosses("WaitCondition", "#spinner", "Neutral", "visible/v1").ExpectedPatternFlags.IsDefault);
-            Assert.True(Crosses("WaitCondition", "#status", "Verification", "text_equals/v1", "Done")
+            Assert.True(Crosses("WaitCondition", "#spinner", "Neutral", "visible").ExpectedPatternFlags.IsDefault);
+            Assert.True(Crosses("WaitCondition", "#status", "Verification", "text_equals", "Done")
                 .ExpectedPatternFlags.IsDefault);
-            Refused("WaitCondition", "#status", "Verification", "text_matches/v1", "");
-            Refused("WaitCondition", "#status", "Verification", "text_matches/v1");
-            Refused("WaitCondition", "#status", "Verification", "text_matches/v1", "a", "extra");
+            Refused("WaitCondition", "#status", "Verification", "text_matches", "");
+            Refused("WaitCondition", "#status", "Verification", "text_matches");
+            Refused("WaitCondition", "#status", "Verification", "text_matches", "a", "extra");
 
             AuthoredLine mixed = Crosses("VerifyCollectionMatches", "#grid", "Id", "row-3",
                 "Name", "Ada", "Note", "", "Code", "REGEX(a.c)");
@@ -414,11 +412,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use the two probe words and their attribute case twins.
-        //◇   Because:    Only the exact probe words, or each one's earlier /v1 form, select the five-cell probe with
-        //◇               two distinct sides. A case twin still uses attribute fallback, and the probe supplies no
+        //◇   Because:    Only the exact probe words select the five-cell probe with two distinct sides. A case twin
+        //◇               still uses attribute fallback, and the probe supplies no
         //◇               expected value, comparison or single-read request.
         [Fact]
-        public void TextProbe_SelectsItsKindFromTwoClosedAliases_CarriesBothSidesVerbatim_AndCompareNothing()
+        public void TextProbe_SelectsItsKindFromTwoExactWords_CarriesBothSidesVerbatim_AndComparesNothing()
         {
             AuthoredLine full = Crosses("VerifyProperty", "xpath=//*[@id='t']",
                 "selfOrChildValueOrTextFull", "Submit", "Submit");
@@ -460,10 +458,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             {
                 Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull", blank, "b");
                 Refused("VerifyProperty", "#t", "selfOrChildValueOrTextPartial", "a", blank);
-                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", blank, "b");
-                Refused("VerifyProperty", "#t", "selfOrChildValueOrTextPartial/v1", "a", blank);
             }
-            Assert.Equal(" ", Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull/v1", " ",
+            Assert.Equal(" ", Crosses("VerifyProperty", "#t", "selfOrChildValueOrTextFull", " ",
                 " ").ReadSelection.ProbeValue);
 
             Refused("VerifyProperty", "#t", "selfOrChildValueOrTextFull", "a");
@@ -757,7 +753,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void OlderWords_CrossOneTypedLine_WhetherTypedPlainOrWithTheirEarlierSuffix()
+        public void CurrentWords_KeepTheirCanonicalProtectedValues_AndSuffixedWaitOrProbeFormsAreRefused()
         {
             string[][] plain =
             {
@@ -768,39 +764,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 new[] { "VerifyProperty", "#s", "selfOrChildValueOrTextPartial", "a", "b" },
             };
             int[] word = { 3, 3, 3, 2, 2 };
+            string[] protectedValues = { "visible/v1", "text_equals/v1", "text_matches/v1",
+                "selfOrChildValueOrTextFull/v1", "selfOrChildValueOrTextPartial/v1" };
             var kinds = new[] { BrowserReadKind.Visibility, BrowserReadKind.TextContent, BrowserReadKind.TextContent,
                 BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial };
             for (int at = 0; at < plain.Length; at++)
             {
-                string[] earlier = (string[])plain[at].Clone();
-                earlier[word[at]] += "/v1";
                 AuthoredLine typed = Crosses(plain[at]);
-                AuthoredLine suffixed = Crosses(earlier);
-                Assert.Equal(earlier[word[at]], typed.ProtectedValue);
-                Assert.Equal(suffixed.ProtectedValue, typed.ProtectedValue);
+                Assert.Equal(protectedValues[at], typed.ProtectedValue);
                 Assert.Equal(kinds[at], typed.ReadSelection.Kind);
-                Assert.Equal(suffixed.Intent, typed.Intent);
-                Assert.Equal(suffixed.WaitIntent, typed.WaitIntent);
-                Assert.Equal(suffixed.OperationTimeout, typed.OperationTimeout);
-                Assert.Equal(suffixed.ExpectedValues.ToArray(), typed.ExpectedValues.ToArray());
-                Assert.Equal(suffixed.CollectionRowKey, typed.CollectionRowKey);
-                Assert.Equal(suffixed.SingleObservationRequested, typed.SingleObservationRequested);
-                Assert.Equal(suffixed.Match, typed.Match);
-                Assert.Equal(suffixed.Negated, typed.Negated);
-                Assert.Equal(suffixed.ExpectedPatternFlags.IsDefault, typed.ExpectedPatternFlags.IsDefault);
-                if (!typed.ExpectedPatternFlags.IsDefault)
-                    Assert.Equal(suffixed.ExpectedPatternFlags.ToArray(), typed.ExpectedPatternFlags.ToArray());
+                Assert.Equal(plain[at], typed.OriginalFields);
                 Assert.Null(typed.ExpectedRequest);
-                Assert.Null(suffixed.ExpectedRequest);
-                BrowserReadSelection mine = typed.ReadSelection, theirs = suffixed.ReadSelection;
-                Assert.Equal(theirs.Kind, mine.Kind);
-                Assert.Equal(theirs.KeyColumn, mine.KeyColumn);
-                Assert.Equal(theirs.RowKey, mine.RowKey);
-                Assert.Equal(theirs.Columns.ToArray(), mine.Columns.ToArray());
-                Assert.Equal(theirs.AttributeName, mine.AttributeName);
-                Assert.Equal(theirs.ProbeValue, mine.ProbeValue);
-                Assert.Equal(theirs.ProbeText, mine.ProbeText);
-                Assert.Equal(theirs.KeyElement, mine.KeyElement);
+                string[] suffixed = (string[])plain[at].Clone();
+                suffixed[word[at]] = protectedValues[at];
+                if (at >= 3)
+                {
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Use sides that would be a valid ordinary attribute comparison.
+                    //◇   Because:    Refusal must prevent silent reinterpretation of the suffixed probe word.
+                    suffixed[3] = "Equals";
+                    suffixed[4] = "x";
+                }
+                Assert.Equal(at < 3 ? "unsupported Condition field" : "unsupported Property field",
+                    FitSharpVocabulary.Refusal(Row(suffixed)));
             }
             Assert.Equal(Crosses("RequireVisibleWithin", "#s", "1500").ProtectedValue,
                 Crosses("WaitCondition", "#s", "Verification", "visible").ProtectedValue);

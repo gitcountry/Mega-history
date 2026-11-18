@@ -184,8 +184,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Warrants:   Retired establishes absence of unpromised files in the observed listing. Degraded leaves
         //◆               listing or removal unestablished. Expired or Cancelled can leave a remainder unexamined.
         //◆               Refused rejects the request.
-        public CaptureAnswer RemoveUnpromised(ActivationSnapshot activation, ImmutableArray<FrameReference> promised,
-            MonotonicCut cut, CancellationToken cancellation)
+        public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
+            ImmutableArray<FrameReference> promised, MonotonicCut cut, CancellationToken cancellation)
         {
             if (activation == null || activation.Binding == null || activation.Binding.Root == null || _root == null
                 || string.IsNullOrEmpty(_root.Identity) || !ContainedName(activation.Binding.ExecutionId))
@@ -238,12 +238,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 return Answer(CaptureStanding.Degraded, RecordFault.IoFailure,
                     Counted(removed, retained, failed) + ", first failure: " + firstFailure);
             return Answer(CaptureStanding.Retired, RecordFault.None, Counted(removed, retained, failed));
-        }
-
-        public CaptureAnswer RemoveUnpromisedFrames(ActivationSnapshot activation,
-            ImmutableArray<FrameReference> promised, MonotonicCut cut, CancellationToken cancellation)
-        {
-            return RemoveUnpromised(activation, promised, cut, cancellation);
         }
 
         //◆ Duty:

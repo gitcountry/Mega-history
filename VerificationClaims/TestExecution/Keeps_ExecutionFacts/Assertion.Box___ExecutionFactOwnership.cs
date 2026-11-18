@@ -21,11 +21,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Open_IsBusyForARealCompetingWriterUntilItsOwnedHandleCloses()
         {
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Report the body failure together with a cleanup failure.
-            //◇   Because:    The cleanup exception must not hide the original test failure.
             var arrangement = new BoxArrangement("exclusion");
-            try
+            arrangement.Run(() =>
             {
                 ExecutionBinding held = arrangement.Bind("held");
 
@@ -70,7 +67,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, other.Commands.Admit(
                     arrangement.Admission("adm-n1", 1L, binding: neighbour), arrangement.Cut(),
                     CancellationToken.None).Write.Status);
-                ImmutableArray<RecordedCommand> neighbourFacts = ReadBack(arrangement, other, neighbour);
+                ImmutableArray<RecordedCommand> neighbourFacts = arrangement.ReadBackCommands(other, neighbour);
                 Assert.Equal(2, neighbourFacts.Length);
                 Assert.Equal(CommandFactKind.Activation, neighbourFacts[0].Kind);
                 Assert.Equal("meaning-neighbour", neighbourFacts[0].Activation.MeaningDigest);
@@ -102,7 +99,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, successor.Commands.Admit(
                     arrangement.Admission("adm-h1", 1L, binding: held), arrangement.Cut(),
                     CancellationToken.None).Write.Status);
-                ImmutableArray<RecordedCommand> heldFacts = ReadBack(arrangement, successor, held);
+                ImmutableArray<RecordedCommand> heldFacts = arrangement.ReadBackCommands(successor, held);
                 Assert.Equal(2, heldFacts.Length);
                 Assert.Equal(CommandFactKind.Activation, heldFacts[0].Kind);
                 Assert.Equal("meaning-A", heldFacts[0].Activation.MeaningDigest);
@@ -110,17 +107,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal("adm-h1", heldFacts[1].Command.Admission.Reference.AdmissionId);
                 RecordCloseAnswer retired = successor.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
-            catch (Exception primary)
-            {
-                arrangement.RetainOwnedInputs();
-                var errors = new List<Exception> { primary };
-                try { arrangement.Dispose(); }
-                catch (Exception cleanup) { errors.Add(cleanup); }
-                throw new AggregateException("the case failed; its owned inputs are retained at "
-                    + arrangement.OwnedRoot, errors);
-            }
-            arrangement.Dispose();
+            });
         }
 
         //◆ Invariant:    Resolve the subject file by the exact published extent inside the case-owned root.
@@ -133,29 +120,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             return matched[0];
         }
 
-        private static ImmutableArray<RecordedCommand> ReadBack(BoxArrangement arrangement,
-            ExecutionFactsOffer offer, ExecutionBinding binding)
-        {
-            SourceRead sources = offer.Read.ReadSources(arrangement.Root, binding, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, sources.Status);
-            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(arrangement.Root, sources.Commands,
-                out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-            arrangement.Retain(reader);
-            CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 4, arrangement.Cut(),
-                CancellationToken.None);
-            Assert.Equal(RecordReadStatus.Read, page.Status);
-            Assert.Equal(ReaderCloseStatus.Retired,
-                reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            return page.Facts;
-        }
-
         //◆ Scope:        Positively hold lazy Evidence acquisition with a real oplock while ordinary Commands appends
         //◆               progress.
         [Fact]
         public void Open_KeepsCommandsAndEvidenceIndependentWhenEvidenceIoIsHeld()
         {
-            using (var arrangement = new BoxArrangement("evidence-held"))
+            var arrangement = new BoxArrangement("evidence-held");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer author = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -232,7 +203,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     evidenceReader.Close(arrangement.Cut(), CancellationToken.None).Status);
 
-                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, held, arrangement.Binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(held, arrangement.Binding);
                 Assert.Equal(3, facts.Length);
                 Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
                 Assert.Equal("adm-held-1", facts[1].Command.Admission.Reference.AdmissionId);
@@ -240,7 +211,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 RecordCloseAnswer retired = held.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Hold acquiring Commands and Evidence opens separately. Check Close remains owed and cannot
@@ -248,7 +219,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Close_RemainsOwedUntilNativeCustodyAndEvidenceEndBeforeCommands()
         {
-            using (var arrangement = new BoxArrangement("close-owed"))
+            var arrangement = new BoxArrangement("close-owed");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer author = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -330,21 +302,22 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordOpenStatus.Opened, reopened.Status);
                 Assert.Equal("meaning-close-owed", reopened.Activation.MeaningDigest);
-                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, successor, arrangement.Binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(successor, arrangement.Binding);
                 Assert.Equal(2, facts.Length);
                 Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
                 Assert.Equal("adm-close-owed", facts[1].Command.Admission.Reference.AdmissionId);
                 RecordCloseAnswer successorClosed = successor.Control.Close(arrangement.Cut(),
                     CancellationToken.None);
                 Assert.True(successorClosed.CommandsClosed && successorClosed.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Observe actual Close and reopen before checking accepted activation convergence.
         [Fact]
         public void Open_RecoversAcceptedFactsWithoutReopeningActivationAfterVerifiedWriterEnd()
         {
-            using (var arrangement = new BoxArrangement("recovers-without-reopen"))
+            var arrangement = new BoxArrangement("recovers-without-reopen");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer owner = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, owner.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -379,7 +352,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, changed.Status);
 
-                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, successor, arrangement.Binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(successor, arrangement.Binding);
                 Assert.Equal(3, facts.Length);
                 Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
                 Assert.Equal("meaning-verified-end", facts[0].Activation.MeaningDigest);
@@ -389,7 +362,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 RecordCloseAnswer retired = successor.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Mutate a byte inside a complete acknowledged frame. Both live and recovery must preserve the
@@ -397,7 +370,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Open_ReportsCompleteCommittedDamageWithoutRepairingIt()
         {
-            using (var arrangement = new BoxArrangement("committed-damage"))
+            var arrangement = new BoxArrangement("committed-damage");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer owner = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, owner.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -449,7 +423,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal("meaning-damage", reopened.Activation.MeaningDigest);
                 RecordCloseAnswer finalClose = restored.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(finalClose.CommandsClosed && finalClose.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:
@@ -458,7 +432,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Open_HandlesATornUnacknowledgedTailWithoutLosingAcceptedFacts()
         {
-            using (var arrangement = new BoxArrangement("torn-tail"))
+            var arrangement = new BoxArrangement("torn-tail");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer owner = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, owner.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -518,7 +493,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 Assert.Equal(FactWriteStatus.Committed, resubmitted.Write.Status);
                 Assert.Equal(3L, resubmitted.Write.Prefix.LastSequence);
 
-                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, recovery, arrangement.Binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(recovery, arrangement.Binding);
                 Assert.Equal(3, facts.Length);
                 Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
                 Assert.Equal("meaning-torn", facts[0].Activation.MeaningDigest);
@@ -527,7 +502,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 RecordCloseAnswer retired = recovery.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Hold a real native Evidence open, advance the original logical cut, then observe the answer
@@ -535,7 +510,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         [Fact]
         public void Write_ReportsElapsedOrUncertainAfterLateNativeReturnWithoutFalseCommit()
         {
-            using (var arrangement = new BoxArrangement("late-native-return"))
+            var arrangement = new BoxArrangement("late-native-return");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer author = arrangement.ScheduledOffer();
                 Assert.Equal(RecordOpenStatus.Opened, author.Control.Open(arrangement.Binding,
@@ -617,14 +593,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 RecordCloseAnswer retired = subject.Control.Close(
                     arrangement.ScheduledCut(TimeSpan.FromMinutes(2)), CancellationToken.None);
                 Assert.True(retired.CommandsClosed && retired.EvidenceClosed);
-            }
+            });
         }
 
         //◆ Scope:        Discriminate process birth and command attribution even when PID or ordinal coincides.
         [Fact]
         public void Record_KeepsExactExecutionAndBoundaryProcessBirthIdentity()
         {
-            using (var arrangement = new BoxArrangement("boundary-birth"))
+            var arrangement = new BoxArrangement("boundary-birth");
+            arrangement.Run(() =>
             {
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,
@@ -682,7 +659,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                         admitted.Reference), null, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, healthyBinding.Status);
 
-                ImmutableArray<RecordedCommand> facts = ReadBack(arrangement, offer, arrangement.Binding);
+                ImmutableArray<RecordedCommand> facts = arrangement.ReadBackCommands(offer, arrangement.Binding);
                 Assert.Equal(4, facts.Length);
                 Assert.Equal(CommandFactKind.Activation, facts[0].Kind);
                 Assert.Equal(CommandFactKind.Lifecycle, facts[1].Kind);
@@ -700,7 +677,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 RecordCloseAnswer closed = offer.Control.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
-            }
+            });
         }
 
         private static ResourceSample MinimalSample(string tickId, ObservationTime observed)
