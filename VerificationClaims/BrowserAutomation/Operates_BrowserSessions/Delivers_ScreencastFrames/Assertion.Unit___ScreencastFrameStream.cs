@@ -40,8 +40,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         public void Dispose()
         {
-            _delivery.Dispose();
-            _sink.Dispose();
+            Exception failure = null;
+            try { _delivery.Dispose(); }
+            catch (Exception cleanup) { failure = cleanup; }
+            try { _sink.Dispose(); }
+            catch (Exception cleanup)
+            {
+                failure = failure == null ? cleanup : new AggregateException("delivery and sink cleanup failed", failure, cleanup);
+            }
+            if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         private void Started()

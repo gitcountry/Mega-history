@@ -1171,6 +1171,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
+        //◆ Invariant: Custody cases keep their own positive exit oracle. A failed oracle still requests cleanup;
+        //◆            an unestablished provider join remains a cleanup failure alongside the original failure.
+        private void WithCustodyFailureCleanup(ChromeProvider provider, JobLaunchedChrome launcher, TimeProvider clock,
+            Action body)
+        {
+            try { body(); }
+            catch (Exception primary)
+            {
+                try { RetiredWithAccountedCleanup(provider, launcher, clock); }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException("custody case and cleanup failed", primary, cleanup);
+                }
+                throw;
+            }
+        }
+
         private void RetiredWithAccountedCleanup(ChromeProvider provider, JobLaunchedChrome launcher)
         {
             RetiredWithAccountedCleanup(provider, launcher, TimeProvider.System);
@@ -1912,29 +1929,38 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
-                ProcessRef driver = launcher.Driver;
-                Assert.NotNull(driver);
-                Assert.Equal(1, launcher.Registrations);
+                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    Opened(provider, launcher);
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
+                    ProcessRef driver = launcher.Driver;
+                    Assert.NotNull(driver);
+                    Assert.Equal(1, launcher.Registrations);
 
-                bool wasSignalled;
-                Assert.True(launcher.DropDriverPinWithoutTerminating(out wasSignalled));
-                Assert.False(wasSignalled, "the driver had already exited, so this control cannot establish NoPin over a live driver");
-                Assert.False(launcher.DriverPinHeld);
-                Assert.Equal(0, launcher.Releases);
-                Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+                    using (Process observed = Process.GetProcessById(driver.Pid))
+                    {
+                        Assert.Equal(driver.StartTime.UtcTicks, observed.StartTime.ToUniversalTime().Ticks);
+                        bool wasSignalled;
+                        Assert.True(launcher.DropDriverPinWithoutTerminating(out wasSignalled));
+                        Assert.False(wasSignalled, "the driver had already exited, so this control cannot establish NoPin over a live driver");
+                        Assert.False(launcher.DriverPinHeld);
+                        Assert.Equal(0, launcher.Releases);
+                        Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
 
-                ProviderCloseOutcome refused = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Unknown, refused.Status);
-                Assert.Contains("release NoPin", provider.ReadRetirementDiagnosis());
-                Assert.Contains("exitObserved false", provider.ReadRetirementDiagnosis());
-                Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
+                        ProviderCloseOutcome refused = provider.Retire(null, null, Cut(Budget), CancellationToken.None);
+                        Assert.Equal(ProviderStatus.Unknown, refused.Status);
+                        Assert.Contains("release NoPin", provider.ReadRetirementDiagnosis());
+                        Assert.Contains("exitObserved false", provider.ReadRetirementDiagnosis());
+                        Assert.Contains("custody released", provider.ReadRetirementDiagnosis());
+                        Assert.True(observed.WaitForExit(JobLaunchedChrome.ExitWaitMilliseconds),
+                            "the test's exact driver observer did not establish exit after SDK disposal");
 
-                Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
-                DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
-                while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-                Assert.Equal(0, launcher.ActiveProcesses());
+                        Assert.Equal(RetireOwnedStatus.Retired, launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None).Status);
+                        DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+                        while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+                        Assert.Equal(0, launcher.ActiveProcesses());
+                    }
+                });
             }
         }
 
@@ -1948,65 +1974,68 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                Opened(provider, launcher);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
-                ProcessRef driver = launcher.Driver;
-                Assert.NotNull(driver);
-                Assert.Equal(1, launcher.Registrations);
-
-                Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None).Status);
-                Assert.Equal(0, launcher.Releases);
-                Assert.True(launcher.DriverPinHeld);
-
-                RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
-                Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
-                Assert.False(settled.StillOwned.IsDefault);
-                Assert.Empty(settled.StillOwned);
-                Assert.Equal(1, launcher.Releases);
-                Assert.False(launcher.DriverPinHeld);
-
-                Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
-
-                var refused = new[]
+                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId + "-other", Scope.Kind), settled),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId, OwnedScopeKind.SharedWorker), settled),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(driver), true)),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, default(ImmutableArray<ProcessRef>), true)),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create((ProcessRef)null))),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Expired, ImmutableArray<ProcessRef>.Empty)),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Cancelled, ImmutableArray<ProcessRef>.Empty)),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty)),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, default(ImmutableArray<ProcessRef>))),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray.Create(driver))),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, null),
-                    new KeyValuePair<OwnedScope, RetireOwnedResult>(null, settled)
-                };
-                foreach (KeyValuePair<OwnedScope, RetireOwnedResult> offered in refused)
-                {
-                    ProviderCloseOutcome answer = provider.Retire(offered.Key, offered.Value, Cut(Budget), CancellationToken.None);
-                    string disclosed = provider.ReadRetirementDiagnosis();
-                    Assert.Equal(ProviderStatus.Unknown, answer.Status);
-                    Assert.Contains("release NoPin", disclosed);
-                    Assert.Contains("exitObserved false", disclosed);
-                }
+                    Opened(provider, launcher);
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
+                    ProcessRef driver = launcher.Driver;
+                    Assert.NotNull(driver);
+                    Assert.Equal(1, launcher.Registrations);
 
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Accept an Owed relay whose only entry reuses the driver's PID at another start.
-                //◇   Because:    Absence of the exact driver identity, not the status, is the witness. The next case
-                //◇               accepts Retired with an empty list.
-                var reused = new ProcessRef(driver.Pid, driver.StartTime.AddTicks(1), Scope);
-                var owedWithoutDriver = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(reused), true);
-                ProviderCloseOutcome accepted = provider.Retire(Scope, owedWithoutDriver, Cut(Budget), CancellationToken.None);
-                Assert.Equal(ProviderStatus.Done, accepted.Status);
-                Assert.Equal(0, accepted.CallbacksStillRunning);
-                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
-                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
+                    Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None).Status);
+                    Assert.Equal(0, launcher.Releases);
+                    Assert.True(launcher.DriverPinHeld);
 
-                Assert.Equal(1, launcher.Releases);
-                DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
-                while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
-                Assert.Equal(0, launcher.ActiveProcesses());
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                    Assert.False(settled.StillOwned.IsDefault);
+                    Assert.Empty(settled.StillOwned);
+                    Assert.Equal(1, launcher.Releases);
+                    Assert.False(launcher.DriverPinHeld);
+
+                    Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+
+                    var refused = new[]
+                    {
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId + "-other", Scope.Kind), settled),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(new OwnedScope(Scope.ScopeId, OwnedScopeKind.SharedWorker), settled),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(driver), true)),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, default(ImmutableArray<ProcessRef>), true)),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create((ProcessRef)null))),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Expired, ImmutableArray<ProcessRef>.Empty)),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Cancelled, ImmutableArray<ProcessRef>.Empty)),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Unavailable, ImmutableArray<ProcessRef>.Empty)),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, default(ImmutableArray<ProcessRef>))),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray.Create(driver))),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(Scope, null),
+                        new KeyValuePair<OwnedScope, RetireOwnedResult>(null, settled)
+                    };
+                    foreach (KeyValuePair<OwnedScope, RetireOwnedResult> offered in refused)
+                    {
+                        ProviderCloseOutcome answer = provider.Retire(offered.Key, offered.Value, Cut(Budget), CancellationToken.None);
+                        string disclosed = provider.ReadRetirementDiagnosis();
+                        Assert.Equal(ProviderStatus.Unknown, answer.Status);
+                        Assert.Contains("release NoPin", disclosed);
+                        Assert.Contains("exitObserved false", disclosed);
+                    }
+
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Accept an Owed relay whose only entry reuses the driver's PID at another start.
+                    //◇   Because:    Absence of the exact driver identity, not status, is the witness. The next case
+                    //◇               accepts Retired with an empty list.
+                    var reused = new ProcessRef(driver.Pid, driver.StartTime.AddTicks(1), Scope);
+                    var owedWithoutDriver = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(reused), true);
+                    ProviderCloseOutcome accepted = provider.Retire(Scope, owedWithoutDriver, Cut(Budget), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Done, accepted.Status);
+                    Assert.Equal(0, accepted.CallbacksStillRunning);
+                    Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
+                    Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
+
+                    Assert.Equal(1, launcher.Releases);
+                    DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(JobLaunchedChrome.ExitWaitMilliseconds);
+                    while (launcher.ActiveProcesses() > 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+                    Assert.Equal(0, launcher.ActiveProcesses());
+                });
             }
         }
 
@@ -2018,54 +2047,57 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                IProviderPage page = Opened(provider, launcher);
-                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
-                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadRetirementDiagnosis());
-                Assert.Equal(1, launcher.Registrations);
-                Assert.NotEmpty(provider.ReadProfiles());
-                ProcessRef driver = launcher.Driver;
-                Assert.NotNull(driver);
-
-                provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
-                RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
-                Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
-                Assert.False(settled.StillOwned.IsDefault);
-                Assert.Empty(settled.StillOwned);
-                Assert.Equal(1, launcher.Releases);
-                Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
-
-                int passes = 0;
-                ProviderCloseOutcome retired = null;
-                ProviderStatus firstStatus = ProviderStatus.Unknown;
-                Stopwatch wall = Stopwatch.StartNew();
-                while (passes < RetirePasses)
+                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
-                    TimeSpan left = Budget - wall.Elapsed;
-                    if (passes > 0 && left <= TimeSpan.Zero) break;
-                    retired = provider.Retire(Scope, settled, Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
-                    if (passes == 0) firstStatus = retired.Status;
-                    passes++;
-                    if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
-                    if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
-                    if (Budget - wall.Elapsed > TimeSpan.Zero) Thread.Sleep(RetirePauseMilliseconds);
-                }
-                wall.Stop();
-                _output.WriteLine("relayed-fact retirement first pass answered " + firstStatus.ToString()
-                    + "; converged to " + retired.Status.ToString()
-                    + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes in "
-                    + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s of this course's own "
-                    + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
-                    + "; driver " + provider.ReadRetirementDiagnosis());
-                if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
-                    throw new InvalidOperationException(DriverDiagnosis(provider, retired, firstStatus, passes));
-                Assert.Equal(ProviderStatus.Done, retired.Status);
-                Assert.Equal(0, retired.CallbacksStillRunning);
-                Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
-                Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
-                Assert.Equal(1, launcher.Releases);
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about it: " + provider.ReadRetirementDiagnosis());
+                    Assert.Equal(1, launcher.Registrations);
+                    Assert.NotEmpty(provider.ReadProfiles());
+                    ProcessRef driver = launcher.Driver;
+                    Assert.NotNull(driver);
 
-                Assert.NotEmpty(provider.ReadProfiles());
-                AccountedCleanupAfterCustody(provider, launcher);
+                    provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                    Assert.False(settled.StillOwned.IsDefault);
+                    Assert.Empty(settled.StillOwned);
+                    Assert.Equal(1, launcher.Releases);
+                    Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+
+                    int passes = 0;
+                    ProviderCloseOutcome retired = null;
+                    ProviderStatus firstStatus = ProviderStatus.Unknown;
+                    Stopwatch wall = Stopwatch.StartNew();
+                    while (passes < RetirePasses)
+                    {
+                        TimeSpan left = Budget - wall.Elapsed;
+                        if (passes > 0 && left <= TimeSpan.Zero) break;
+                        retired = provider.Retire(Scope, settled, Cut(left < PassBudget ? left : PassBudget), CancellationToken.None);
+                        if (passes == 0) firstStatus = retired.Status;
+                        passes++;
+                        if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                        if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                        if (Budget - wall.Elapsed > TimeSpan.Zero) Thread.Sleep(RetirePauseMilliseconds);
+                    }
+                    wall.Stop();
+                    _output.WriteLine("relayed-fact retirement first pass answered " + firstStatus.ToString()
+                        + "; converged to " + retired.Status.ToString()
+                        + " after " + passes.ToString(CultureInfo.InvariantCulture) + " passes in "
+                        + wall.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + " s of this course's own "
+                        + Budget.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture) + " s wall"
+                        + "; driver " + provider.ReadRetirementDiagnosis());
+                    if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                        throw new InvalidOperationException(DriverDiagnosis(provider, retired, firstStatus, passes));
+                    Assert.Equal(ProviderStatus.Done, retired.Status);
+                    Assert.Equal(0, retired.CallbacksStillRunning);
+                    Assert.Contains("release scope-retired:Execution/scope-chrome", provider.ReadRetirementDiagnosis());
+                    Assert.Contains("exitObserved true", provider.ReadRetirementDiagnosis());
+                    Assert.Equal(1, launcher.Releases);
+
+                    Assert.NotEmpty(provider.ReadProfiles());
+                    AccountedCleanupAfterCustody(provider, launcher);
+                });
             }
         }
 
@@ -2378,16 +2410,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                Assert.Equal(ProviderStatus.Done, provider.Retire(null, null, Cut(Budget), CancellationToken.None).Status);
-                IProviderPage page;
-                ImmutableArray<ProcessRef> members;
-                string code;
-            ProviderDiagnostics diagnostics;
-                Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope, new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
-                Assert.Null(page);
-                Assert.Empty(members);
-                Assert.Equal(0, launcher.Launches);
-                Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
+                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    Assert.Equal(ProviderStatus.Done, provider.Retire(null, null, Cut(Budget), CancellationToken.None).Status);
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                ProviderDiagnostics diagnostics;
+                    Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope, new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
+                    Assert.Null(page);
+                    Assert.Empty(members);
+                    Assert.Equal(0, launcher.Launches);
+                    Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
+                });
             }
         }
 
@@ -2398,7 +2433,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     new RecordingIngress(), TimeProvider.System, () => null);
-                try
+                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2410,12 +2445,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Null(page);
                     Assert.Empty(members);
                     Assert.Equal(0, launcher.Launches);
-                }
-                finally
-                {
-                    Assert.Equal(ProviderStatus.Done,
-                        provider.Retire(null, null, Cut(Budget), CancellationToken.None).Status);
-                }
+                });
             }
         }
 
@@ -2470,80 +2500,83 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                IProviderPage page;
-                ImmutableArray<ProcessRef> members;
-                string code;
-                ProviderDiagnostics diagnostics;
-                ProviderStatus opened = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
-
-                Assert.Equal(ProviderStatus.Expired, opened);
-                Assert.Equal("driver:Expired", code);
-                Assert.Null(page);
-
-                string channel = clock.Channel;
-                Assert.NotNull(channel);
-                Assert.True(Directory.Exists(channel), "the started driver's own channel was not retained: " + channel);
-
-                string unidentified = provider.ReadRetirementDiagnosis();
-                Assert.Equal("none", Field(unidentified, "adopted"));
-                Assert.Contains(Field(unidentified, "custody"), new[] { "channel", "pinned" });
-                Assert.Contains("exitObserved false", unidentified);
-                Assert.Equal(0, launcher.Registrations);
-                Assert.False(launcher.DriverPinHeld);
-
-                using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                WithCustodyFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.NotEqual(IntPtr.Zero, node.Handle);
-                    Assert.False(node.HasExited);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    ProviderDiagnostics diagnostics;
+                    ProviderStatus opened = provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics);
 
-                    ProviderCloseOutcome stop = null;
-                    Assert.True(Within(() =>
-                    {
-                        stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
-                        return stop.CallbacksStillRunning == 0;
-                    }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
-                    Assert.NotEqual(ProviderStatus.Done, stop.Status);
-                    Assert.False(node.HasExited, "the stop fan-out disposed the acquired driver before its one admitted cleanup pass");
-                    Assert.Equal("not-admitted", Field(provider.ReadRetirementDiagnosis(), "resume"));
+                    Assert.Equal(ProviderStatus.Expired, opened);
+                    Assert.Equal("driver:Expired", code);
+                    Assert.Null(page);
 
-                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
-                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
-                    Assert.False(settled.StillOwned.IsDefault);
-                    Assert.Empty(settled.StillOwned);
+                    string channel = clock.Channel;
+                    Assert.NotNull(channel);
+                    Assert.True(Directory.Exists(channel), "the started driver's own channel was not retained: " + channel);
 
-                    int passes = 0;
-                    ProviderCloseOutcome retired = null;
-                    while (passes < RetirePasses)
-                    {
-                        retired = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
-                        passes++;
-                        if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
-                        if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
-                        if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
-                    }
-                    string observed = provider.ReadRetirementDiagnosis();
-                    _output.WriteLine("unidentified start converged to " + retired.Status.ToString()
-                        + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
-                        + " passes; driver " + observed);
-                    if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
-                        throw new InvalidOperationException(DriverDiagnosis(provider, retired, stop.Status, passes));
-                    Assert.Equal(ProviderStatus.Done, retired.Status);
-                    Assert.Equal(0, retired.CallbacksStillRunning);
-
-                    Assert.Equal("Established", Field(observed, "resume"));
-                    Assert.Equal("pin-exit-observed", Field(observed, "release"));
-                    Assert.Contains("exitObserved true", observed);
-                    Assert.Equal("released", Field(observed, "custody"));
-                    Assert.Equal("none", Field(observed, "adopted"));
+                    string unidentified = provider.ReadRetirementDiagnosis();
+                    Assert.Equal("none", Field(unidentified, "adopted"));
+                    Assert.Contains(Field(unidentified, "custody"), new[] { "channel", "pinned" });
+                    Assert.Contains("exitObserved false", unidentified);
                     Assert.Equal(0, launcher.Registrations);
-                    Assert.Equal(0, launcher.Releases);
+                    Assert.False(launcher.DriverPinHeld);
 
-                    Assert.True(node.HasExited);
-                }
+                    using (Process node = Process.GetProcessById(AnnouncedPid(channel)))
+                    {
+                        Assert.NotEqual(IntPtr.Zero, node.Handle);
+                        Assert.False(node.HasExited);
 
-                Assert.False(Directory.Exists(channel), "the released custody left its channel behind: " + channel);
-                AccountedCleanupAfterCustody(provider, launcher);
+                        ProviderCloseOutcome stop = null;
+                        Assert.True(Within(() =>
+                        {
+                            stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
+                            return stop.CallbacksStillRunning == 0;
+                        }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
+                        Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                        Assert.False(node.HasExited, "the stop fan-out disposed the acquired driver before its one admitted cleanup pass");
+                        Assert.Equal("not-admitted", Field(provider.ReadRetirementDiagnosis(), "resume"));
+
+                        RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
+                        Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                        Assert.False(settled.StillOwned.IsDefault);
+                        Assert.Empty(settled.StillOwned);
+
+                        int passes = 0;
+                        ProviderCloseOutcome retired = null;
+                        while (passes < RetirePasses)
+                        {
+                            retired = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
+                            passes++;
+                            if (retired.Status == ProviderStatus.Done && retired.CallbacksStillRunning == 0) break;
+                            if (retired.Status == ProviderStatus.Failed || retired.Status == ProviderStatus.Closed) break;
+                            if (passes < RetirePasses) Thread.Sleep(RetirePauseMilliseconds);
+                        }
+                        string observed = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("unidentified start converged to " + retired.Status.ToString()
+                            + " after " + passes.ToString(CultureInfo.InvariantCulture) + " of " + RetirePasses.ToString(CultureInfo.InvariantCulture)
+                            + " passes; driver " + observed);
+                        if (retired.Status != ProviderStatus.Done || retired.CallbacksStillRunning != 0)
+                            throw new InvalidOperationException(DriverDiagnosis(provider, retired, stop.Status, passes));
+                        Assert.Equal(ProviderStatus.Done, retired.Status);
+                        Assert.Equal(0, retired.CallbacksStillRunning);
+
+                        Assert.Equal("Established", Field(observed, "resume"));
+                        Assert.Equal("pin-exit-observed", Field(observed, "release"));
+                        Assert.Contains("exitObserved true", observed);
+                        Assert.Equal("released", Field(observed, "custody"));
+                        Assert.Equal("none", Field(observed, "adopted"));
+                        Assert.Equal(0, launcher.Registrations);
+                        Assert.Equal(0, launcher.Releases);
+
+                        Assert.True(node.HasExited);
+                    }
+
+                    Assert.False(Directory.Exists(channel), "the released custody left its channel behind: " + channel);
+                    AccountedCleanupAfterCustody(provider, launcher);
+                });
             }
         }
 
@@ -2558,57 +2591,60 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
-                IProviderPage page;
-                ImmutableArray<ProcessRef> members;
-                string code;
-                ProviderDiagnostics diagnostics;
-                Assert.Equal(ProviderStatus.Expired, provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
-                Assert.Equal("driver:Expired", code);
-                string channel = clock.Channel;
-                Assert.NotNull(channel);
-                Assert.True(Directory.Exists(channel));
-                int announced = AnnouncedPid(channel);
-
-                using (Process node = Process.GetProcessById(announced))
+                WithCustodyFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.NotEqual(IntPtr.Zero, node.Handle);
-                    File.Delete(Path.Combine(channel, "announce.json"));
-                    Assert.False(node.HasExited);
+                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    ProviderDiagnostics diagnostics;
+                    Assert.Equal(ProviderStatus.Expired, provider.Open(Terms(), Scope, Session, clock.Cut(Budget), CancellationToken.None, out page, out members, out code, out diagnostics));
+                    Assert.Equal("driver:Expired", code);
+                    string channel = clock.Channel;
+                    Assert.NotNull(channel);
+                    Assert.True(Directory.Exists(channel));
+                    int announced = AnnouncedPid(channel);
 
-                    ProviderCloseOutcome stop = null;
-                    Assert.True(Within(() =>
+                    using (Process node = Process.GetProcessById(announced))
                     {
-                        stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
-                        return stop.CallbacksStillRunning == 0;
-                    }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
-                    Assert.NotEqual(ProviderStatus.Done, stop.Status);
-                    Assert.False(node.HasExited);
+                        Assert.NotEqual(IntPtr.Zero, node.Handle);
+                        File.Delete(Path.Combine(channel, "announce.json"));
+                        Assert.False(node.HasExited);
 
-                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
-                    Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
+                        ProviderCloseOutcome stop = null;
+                        Assert.True(Within(() =>
+                        {
+                            stop = provider.Retire(null, null, clock.Cut(TimeSpan.Zero), CancellationToken.None);
+                            return stop.CallbacksStillRunning == 0;
+                        }), "the driver start never settled: " + provider.ReadRetirementDiagnosis());
+                        Assert.NotEqual(ProviderStatus.Done, stop.Status);
+                        Assert.False(node.HasExited);
 
-                    Assert.True(Within(() =>
-                    {
-                        ProviderCloseOutcome pass = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
-                        Assert.NotEqual(ProviderStatus.Done, pass.Status);
-                        return node.HasExited;
-                    }), "the deferred driver disposal never proceeded: " + provider.ReadRetirementDiagnosis());
+                        RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, clock.Cut(Budget)), CancellationToken.None);
+                        Assert.Equal(RetireOwnedStatus.Retired, settled.Status);
 
-                    string owed = provider.ReadRetirementDiagnosis();
-                    _output.WriteLine("unidentifiable custody settled as " + owed);
-                    Assert.Contains(Field(owed, "resume"), new[] { "lease-ended", "Refused" });
-                    Assert.Equal("released", Field(owed, "custody"));
-                    Assert.Contains("exitObserved false", owed);
-                    Assert.Equal("none", Field(owed, "adopted"));
-                    Assert.True(node.HasExited);
-                }
+                        Assert.True(Within(() =>
+                        {
+                            ProviderCloseOutcome pass = provider.Retire(Scope, settled, clock.Cut(PassBudget), CancellationToken.None);
+                            Assert.NotEqual(ProviderStatus.Done, pass.Status);
+                            return node.HasExited;
+                        }), "the deferred driver disposal never proceeded: " + provider.ReadRetirementDiagnosis());
 
-                Assert.False(Directory.Exists(channel), "an unidentifiable custody kept its channel: " + channel);
+                        string owed = provider.ReadRetirementDiagnosis();
+                        _output.WriteLine("unidentifiable custody settled as " + owed);
+                        Assert.Contains(Field(owed, "resume"), new[] { "lease-ended", "Refused" });
+                        Assert.Equal("released", Field(owed, "custody"));
+                        Assert.Contains("exitObserved false", owed);
+                        Assert.Equal("none", Field(owed, "adopted"));
+                        Assert.True(node.HasExited);
+                    }
 
-                for (int pass = 0; pass < 3; pass++)
-                    Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, clock.Cut(PassBudget), CancellationToken.None).Status);
-                AccountedCleanupAfterCustody(provider, launcher);
+                    Assert.False(Directory.Exists(channel), "an unidentifiable custody kept its channel: " + channel);
+
+                    for (int pass = 0; pass < 3; pass++)
+                        Assert.NotEqual(ProviderStatus.Done, provider.Retire(null, null, clock.Cut(PassBudget), CancellationToken.None).Status);
+                    AccountedCleanupAfterCustody(provider, launcher);
+                });
             }
         }
 
