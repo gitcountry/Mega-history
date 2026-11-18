@@ -72,6 +72,22 @@ coverage text in an older archive leaves coverage unestablished. Technical
 details preserve the original `course` facts, including `course.gates`, and
 the public source exports. Producer-owned gates, the test assertion, and the
 Mega terminal remain separate.
+Available stills are grouped by the public index's recorded command reference,
+in command sequence order and original item order within a command. Four stills
+fit inline on the attempt page. Larger collections continue on static
+`run/<runId>/occurrences/<occurrenceId>/stills-<nnn>.html` pages beside the attempt's
+`index.html`, with previous/next and back links above and below the stills, and
+the current page and total in the title. A command and all its stills are
+never divided; a unit larger than four occupies its own page. Non-image stills
+remain links in that unit. An authored group is a label, not a page break.
+An attributed still whose row was not exported keeps its recorded row number
+without a row link. Explicitly unattributed and unrecorded associations are
+labelled distinctly, each in its own unit after the attributed units. Attempt
+boundaries are absolute. Video, failure cards, requested-coverage statements,
+unavailable/pending lines, technical details and existing recorded-row anchors
+stay on the attempt page. When a failure selects exactly one exported row with
+available stills, its still link names that unit's exact anchor on the attempt
+or numbered page. Paged images are not repeated on the attempt page.
 Relative links work after copying the complete archived subtree. Each run has one
 presentation stylesheet. The four-square logo switches the current page between
 light and dark. The HTML preserves its reading order and evidence links without
@@ -153,6 +169,15 @@ The request and answer offsets must be zero. Require Read,
 the exact byte count, a successful whole digest check and a Written output
 whose path, length and SHA match the file. Only those bytes become media links.
 A partial export, absent file or guessed local path is never usable evidence.
+An Available item's optional `reference.command` is copied directly from the
+same public index artifact entry that qualified the payload, without a content
+hash join or a second artifact lookup. When present and nonnull it has exactly
+`executionId`, `admissionId` and decimal-text Int64 `sequence`; its execution
+must match the occurrence. Explicit null means the index recorded no command.
+An absent field, including in an older schemaVersion2 archive or public export,
+means that association was not recorded. This is additive in canonical version2;
+Query validates the field when present and still accepts its absence. It does
+not change the public export, input or operation schemas or add a Query option.
 
 ## Layers: a test assertion, a process exit, Mega readiness and cleanup are four different facts
 

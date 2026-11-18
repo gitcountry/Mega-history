@@ -280,7 +280,7 @@ if($Course -eq 'LocalHttp'){
  $html=New-Object Text.StringBuilder
  [void]$html.Append('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GIGA walking course '+(HtmlText $RunId)+'</title>'+
   '<link rel="stylesheet" href="mega-viewer.css"><input hidden class="viewer-theme" id="dark-theme" type="checkbox" aria-label="Dark theme">'+
-  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> MEGA</header><main>')
+  '<div class="viewer-shell"><div class="viewer-window"><header class="viewer-title"><label class="viewer-logo" for="dark-theme"><span aria-hidden="true"></span></label> <span class="viewer-word">MEGA</span></header><main>')
  $outcome=switch -CaseSensitive ($receipt.verdict){
   'FAIL' {'<strong class="viewer-failed">Failed</strong>'}
   'PASS' {'<strong>Passed</strong>'}
