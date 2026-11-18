@@ -5343,23 +5343,31 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 InterruptedWalk(arrangement, healthy, true, RecordOpenStatus.Expired);
 
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Pin the ordinary lazy create-mode answer for the same interrupted walk here.
-                //◇   Because:    This case's subject is the existing-only disposition, so the create path's own
-                //◇               answer must be seen to stay exactly as it is, on the identical stimulus.
-                var createPorts = new RecordFilePorts(arrangement.Clock);
-                arrangement.InstrumentedCourse(createPorts, out IRecordControl creating,
-                    out IRecordCommands creatingCommands, out IRecordCapture creatingCapture,
-                    out IRecordWork creatingWork, out IRecordRead creatingRead);
-                Assert.Equal(RecordOpenStatus.Opened,
-                    creating.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
-                createPorts.ExpireReadAt(RecordStream.Evidence, 0L);
-                FactWriteAnswer lazy = creatingCapture.RecordSample(arrangement.Sample("tick-XE9", 99.0), cut,
-                    token);
-                Assert.Equal(FactWriteStatus.Unavailable, lazy.Status);
-                Assert.Equal(RecordFault.None, lazy.Fault);
-                Assert.Equal(0, createPorts.EvidenceAppends);
-                Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
-                Assert.True(creating.Close(cut, token).EvidenceClosed);
+                //◇   Choice:     Observe the ordinary lazy create-mode answer for the same interrupted walk here.
+                //◇   Because:    This case's subject is the existing-only disposition, and create mode is the
+                //◇               branch that used to ask for a repair it could never be granted and so reported the
+                //◇               elapsed walk as unestablished. Judging both on the identical stimulus is what
+                //◇               establishes that the acquisition mode does not decide the standing.
+                foreach (bool elapse in new[] { true, false })
+                {
+                    var createPorts = new RecordFilePorts(arrangement.Clock);
+                    arrangement.InstrumentedCourse(createPorts, out IRecordControl creating,
+                        out IRecordCommands creatingCommands, out IRecordCapture creatingCapture,
+                        out IRecordWork creatingWork, out IRecordRead creatingRead);
+                    Assert.Equal(RecordOpenStatus.Opened,
+                        creating.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                    if (elapse) createPorts.ExpireReadAt(RecordStream.Evidence, 0L);
+                    else createPorts.CancelReadAt(RecordStream.Evidence, 0L);
+                    FactWriteAnswer lazy = creatingCapture.RecordSample(arrangement.Sample("tick-XE9", 99.0), cut,
+                        token);
+                    Assert.Equal(elapse ? FactWriteStatus.Expired : FactWriteStatus.Cancelled, lazy.Status);
+                    Assert.Equal(RecordFault.None, lazy.Fault);
+                    Assert.Equal(0, createPorts.EvidenceAppends);
+                    Assert.Equal(healthy.Length, new FileInfo(arrangement.EvidencePath).Length);
+                    Assert.True(creating.Close(cut, token).EvidenceClosed);
+                    Assert.Equal(healthy, BytesAfter("the interrupted create-mode acquisition",
+                        arrangement.EvidencePath));
+                }
             });
         }
 
@@ -5376,6 +5384,70 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 byte[] healthy = AuthoredEvidence(arrangement, "meaning-XC1", cut, token);
 
                 InterruptedWalk(arrangement, healthy, false, RecordOpenStatus.Cancelled);
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Keep the Commands walk's own elapsed or cancelled standing when the acquiring Open's cut
+        //◆               ends inside its native read, for both open purposes, and leave the stream openable by its
+        //◆               next healthy try.
+        //◆   Excludes:   A torn tail, whose repair has its own cases.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Judge both purposes.
+        //◇   Because:    Recovery is the purpose that may repair a tail, so it is the one whose repair request used
+        //◇               to overwrite this walk's standing; Live never could. The same answer for both is what
+        //◇               establishes that the purpose does not decide it either.
+        [Fact]
+        public void Open_KeepsTheCommandsWalksOwnElapsedOrCancelledStanding_AndOpensOnTheHealthyRetry()
+        {
+            var arrangement = new RecordCourseArrangement("commands-open-interrupted");
+            arrangement.Run(() =>
+            {
+                MonotonicCut cut = arrangement.Cut();
+                CancellationToken token = CancellationToken.None;
+                arrangement.Course(out IRecordControl live, out IRecordCommands commands, out _);
+                Assert.Equal(RecordOpenStatus.Opened,
+                    live.Open(arrangement.Binding, RecordOpenPurpose.Live, cut, token).Status);
+                Assert.Equal(FactWriteStatus.Committed,
+                    commands.Activate(arrangement.Activation("meaning-CO1"), cut, token).Status);
+                Assert.True(live.Close(cut, token).CommandsClosed);
+                byte[] healthy = BytesAfter("the authoring course released it", arrangement.CommandsPath);
+
+                foreach (RecordOpenPurpose purpose in
+                    new[] { RecordOpenPurpose.Live, RecordOpenPurpose.Recovery })
+                    foreach (bool elapse in new[] { true, false })
+                    {
+                        var ports = new RecordFilePorts(arrangement.Clock);
+                        arrangement.InstrumentedCourse(ports, out IRecordControl interrupted, out _, out _);
+                        //◆ Invariant:    Arm the fault at the head frame's own offset, so only this acquisition's
+                        //◆               first Commands read can consume it.
+                        if (elapse) ports.ExpireReadAt(RecordStream.Commands, 0L);
+                        else ports.CancelReadAt(RecordStream.Commands, 0L);
+
+                        RecordOpenAnswer stopped = interrupted.Open(arrangement.Binding, purpose, cut, token);
+
+                        Assert.Equal(elapse ? RecordOpenStatus.Expired : RecordOpenStatus.Cancelled,
+                            stopped.Status);
+                        Assert.Equal(RecordFault.None, stopped.Fault);
+                        Assert.False(stopped.UnsupportedFormat);
+                        Assert.Null(stopped.Commands);
+                        Assert.Null(stopped.Activation);
+                        Assert.Equal(0, ports.Appends);
+                        Assert.Equal(healthy, BytesAfter("the interrupted " + purpose + " open",
+                            arrangement.CommandsPath));
+
+                        //◆ BoundInference:
+                        //◆   From:       Opened on the next ask by the same course, with the armed fault spent.
+                        //◆   Warrants:   The interrupted acquisition installed nothing and kept no handle, so the
+                        //◆               identical stream remains openable and still names its accepted activation.
+                        RecordOpenAnswer retried = interrupted.Open(arrangement.Binding, purpose, cut, token);
+                        Assert.Equal(RecordOpenStatus.Opened, retried.Status);
+                        Assert.Equal("meaning-CO1", retried.Activation.MeaningDigest);
+                        Assert.Equal((long)healthy.Length, retried.Commands.End);
+                        Assert.Equal(0, ports.Appends);
+                        Assert.True(interrupted.Close(cut, token).CommandsClosed);
+                        Assert.Equal(healthy, BytesAfter("the healthy retry", arrangement.CommandsPath));
+                    }
             });
         }
 
