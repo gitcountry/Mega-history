@@ -441,8 +441,27 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        public void Dispose() { _case.EndCase(ReleaseChildren); }
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Release and join every child inside the case's own end, then remove the tree directories only
+        //◆               once that end returned. EndCase runs this callback before it disposes the registered
+        //◆               compositions, and those disposals are what retire and join the scopes' processes, so a
+        //◆               successful return establishes both the watched processes joined here and those owners. A
+        //◆               refused end keeps every tree with its release file and reports its own error.
+        public void Dispose()
+        {
+            _case.EndCase(ReleaseChildren);
+            RemoveTrees();
+        }
 
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Ask every release first, each owned child through its own owner, and only then establish the
+        //◆               actual exit of each process this case watched, through the handle it already holds and inside
+        //◆               the bound its cases use. A case that failed before its own release leaves a real worker —
+        //◆               including the uncontained one created directly on a host — waiting inside a tree root, and
+        //◆               closing a watch handle observes nothing. An unestablished exit is a refusal, so this end
+        //◆               fails and the trees keep their release files; every handle is still closed.
         private void ReleaseChildren()
         {
             var problems = new List<string>();
@@ -451,15 +470,28 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 tree.Release();
                 LaunchedChild.ReleaseGrandchild(tree.Path);
             }
-            foreach (SafeWaitHandle watched in _watched) watched.Dispose();
-            foreach (ChildRoot tree in _trees)
-            {
-                try { tree.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
             foreach (OwnedChildSetup child in _children)
             {
                 try { child.Dispose(); }
+                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+            }
+            foreach (SafeWaitHandle watched in _watched)
+            {
+                if (!watched.IsInvalid && !watched.IsClosed && !LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
+                    problems.Add("a process this case watched did not end within its bound, so its exit was not established");
+                watched.Dispose();
+            }
+            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+        }
+
+        //◆ Invariant:    Every tree's own removal is attempted and every refusal stays visible; one refused removal
+        //◆               never hides another tree's.
+        private void RemoveTrees()
+        {
+            var problems = new List<string>();
+            foreach (ChildRoot tree in _trees)
+            {
+                try { tree.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));

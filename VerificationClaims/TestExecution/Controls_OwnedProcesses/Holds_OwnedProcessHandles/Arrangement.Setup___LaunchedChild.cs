@@ -1,4 +1,4 @@
-//◆ Scope: Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
+//◆ Scope: Owns the compiled worker, descendant, launcher and probe modes, and each owned child root's cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -816,6 +816,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return exitCode;
         }
 
+        //◆ Precondition: For a root that expects a grandchild, its caller has already joined the creator of that tree.
+        //◆   By:         Each caller's own cleanup gate. Only then does an absent grandchild folder mean no grandchild
+        //◆               exists, because the tree worker creates that folder after its first managed act; a live
+        //◆               creator could otherwise make it, or recreate this root, after the removal.
         //◆ Duty:
         //◆   Actor:      This root, as the only owner that removes it
         //◆   Do:         Join the grandchild this root already published before removing anything, because the removal

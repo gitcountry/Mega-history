@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -1037,8 +1038,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆ Duty:
         //◆   Actor:      The test arrangement
         //◆   Do:         Whatever a failed case left: every release file is written, every scope retired (which kills
-        //◆               and releases through the unit itself) and every composition joined, then each root removed;
-        //◆               refusals are reported, never ignored.
+        //◆               and releases through the unit itself) and every composition joined, then each root removed
+        //◆               once that retirement was established; a scope that did not retire keeps its root, named,
+        //◆               because its creator may still act under that path. Refusals are reported, never ignored.
         public void Dispose() { _case.EndCase(ReleaseChildren); }
 
         private void ReleaseChildren()
@@ -1057,8 +1059,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 if (quiesced != AcquisitionRetirementStatus.Retired) problems.Add(_scopes[at].ScopeId + " root retirement " + quiesced);
             }
             foreach (SafeWaitHandle process in _watched) process.Dispose();
+            bool retirementEstablished = problems.Count == 0;
             foreach (ChildRoot root in _roots)
             {
+                if (!retirementEstablished)
+                {
+                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because the retirement of its tree's creator was not established: " + root.Path);
+                    continue;
+                }
                 try { root.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }

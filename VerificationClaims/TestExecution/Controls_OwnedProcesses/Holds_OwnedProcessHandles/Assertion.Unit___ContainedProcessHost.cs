@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -15,7 +16,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆ Duty:
     //◆   Actor:      The test arrangement
     //◆   Do:         Every pin and containment a case receives leaves through the port (Release, ReleaseContainment);
-    //◆               Dispose does the same for whatever a failed case left, after writing every release file.
+    //◆               Dispose does the same for whatever a failed case left, after writing every release file. A root
+    //◆               is removed only once every pin this class tracked was joined, since those pins are the creators
+    //◆               of its trees; an unjoined creator keeps its root, named, with its release and identity.
     public sealed class ContainedProcessHostUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -476,8 +479,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 if (!job.Handle.IsClosed) _cleanup.ReleaseContainment(job);
             }
+            bool creatorsJoined = problems.Count == 0;
             foreach (ChildRoot root in _roots)
             {
+                if (!creatorsJoined)
+                {
+                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because a creator of its tree was not joined: " + root.Path);
+                    continue;
+                }
                 try { root.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }

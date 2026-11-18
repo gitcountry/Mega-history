@@ -138,17 +138,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         //◆ Duty:
         //◆   Actor:      This test arrangement
-        //◆   Do:         Ask for the kept child's own shutdown first, terminate through the handle this case retained
-        //◆               only when its release path is gone, and report that termination, an unestablished exit or an
-        //◆               unjoined pin as a refusal, so no case leaves a child running past its own end. The retained
-        //◆               handle is closed on every path.
+        //◆   Do:         Ask every surviving root for its own and its grandchild's release before any join, because a
+        //◆               case that failed before its release left the parent waiting inside that root. Then end a kept
+        //◆               child's hold, join it through the retained handle, join the creator pins, and remove
+        //◆               directories only once both joins are established; otherwise keep those roots and name them.
+        //◆               A termination, an unestablished exit or an unjoined pin is reported as a refusal, and the
+        //◆               retained handle is closed on every path.
         public void Dispose()
         {
             var problems = new List<string>();
+            foreach (ChildRoot root in _roots) RequestRelease(root, problems);
+            bool joined = false;
             try
             {
                 string unaccounted = EndKeptChild();
                 if (unaccounted != null) problems.Add(unaccounted);
+                joined = unaccounted == null;
             }
             finally
             {
@@ -161,24 +166,53 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             foreach (PinnedProcess pin in _pins)
             {
                 if (pin.Handle.IsClosed) continue;
-                if (AwaitExit(pin).Status != NativeExitStatus.Exited) problems.Add("pid " + pin.Pid.ToString(CultureInfo.InvariantCulture) + " did not end after its release");
+                if (AwaitExit(pin).Status != NativeExitStatus.Exited)
+                {
+                    problems.Add("pid " + pin.Pid.ToString(CultureInfo.InvariantCulture) + " did not end after its release");
+                    joined = false;
+                }
                 _host.Release(pin);
             }
             foreach (ChildRoot root in _roots)
             {
+                if (!joined)
+                {
+                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because its own children were not joined: " + root.Path);
+                    continue;
+                }
                 try { root.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
         }
 
+        //◆ Duty:
+        //◆   Actor:      This test arrangement
+        //◆   Do:         Ask one surviving root for the parent's release and its grandchild's, each independently, so
+        //◆               one refusal does not skip the other or the remaining roots. A root a case body already
+        //◆               removed is left alone: nothing here recreates a removed root or its release path.
+        private static void RequestRelease(ChildRoot root, List<string> problems)
+        {
+            if (!Directory.Exists(root.Path)) return;
+            Attempt(root.Release, "the parent release in " + root.Path, problems);
+            Attempt(() => LaunchedChild.ReleaseGrandchild(root.Path), "the grandchild release under " + root.Path, problems);
+        }
+
+        private static void Attempt(Action release, string what, List<string> problems)
+        {
+            try { release(); }
+            catch (IOException failure) { problems.Add(what + " was refused: " + failure.Message); }
+            catch (UnauthorizedAccessException failure) { problems.Add(what + " was refused: " + failure.Message); }
+        }
+
         //◆ Invariant:    Null only on a positively established exit of the kept child: by itself, or once its hold was
-        //◆               removed. Otherwise the exact identity and what actually happened to it. A refused or
-        //◆               ambiguous answer is reported as unaccounted, never as cleanup success.
+        //◆               removed. Otherwise the exact identity and what actually happened to it, with the observed
+        //◆               cause of a termination. A refused or ambiguous answer is reported, never cleanup success.
         private string EndKeptChild()
         {
             if (_kept == null || Ended(TimeSpan.Zero)) return null;
-            if (Directory.Exists(_keptFolder))
+            bool pathGone = !Directory.Exists(_keptFolder);
+            if (!pathGone)
             {
                 ChildRoot.EndHold(_keptFolder);
                 if (Ended(Watchdog)) return null;
@@ -189,7 +223,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             catch (System.ComponentModel.Win32Exception failure) { refused = failure.Message; }
             bool ended = Ended(Watchdog);
             if (refused != null) return _keptIdentity + (ended ? " ended while this case requested its termination, which was refused: " : " is unaccounted: its exit was not established and the termination through this case's retained handle was refused: ") + refused;
-            if (ended) return _keptIdentity + " was terminated through this case's own retained handle because its release path was gone";
+            if (ended) return _keptIdentity + " was terminated through this case's own retained handle " + (pathGone ? "because its release path was gone" : "because it did not end after its release path was asked");
             return _keptIdentity + " is unaccounted: it did not end after this case terminated it through its retained handle";
         }
 
