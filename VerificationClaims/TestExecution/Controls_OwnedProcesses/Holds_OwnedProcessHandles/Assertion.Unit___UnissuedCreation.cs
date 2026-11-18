@@ -89,6 +89,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var clock = new SteppingClock();
             var host = new NativeProcessHost(clock);
             host.KeepUnissued(limited, IntPtr.Zero);
+            HandOver(limited);
             try
             {
                 var lateCut = new MonotonicCut(clock.GetTimestamp(), Generous);
@@ -460,8 +461,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆               actual exit of each process this case watched, through the handle it already holds and inside
         //◆               the bound its cases use. A case that failed before its own release leaves a real worker —
         //◆               including the uncontained one created directly on a host — waiting inside a tree root, and
-        //◆               closing a watch handle observes nothing. An unestablished exit is a refusal, so this end
-        //◆               fails and the trees keep their release files; every handle is still closed.
+        //◆               closing a watch handle observes nothing. Each owned child is disposed through its own owner
+        //◆               before these waits, since that is what writes its release. An unestablished exit, or a
+        //◆               handle this fixture still owns that can no longer answer, is a refusal: this end fails and
+        //◆               the trees keep their release files, while every handle is still closed.
         private void ReleaseChildren()
         {
             var problems = new List<string>();
@@ -477,7 +480,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
             foreach (SafeWaitHandle watched in _watched)
             {
-                if (!watched.IsInvalid && !watched.IsClosed && !LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
+                if (watched.IsInvalid || watched.IsClosed)
+                    problems.Add("a process this fixture still watched can no longer answer: its handle is " + (watched.IsInvalid ? "invalid" : "closed") + ", so its exit is unknown");
+                else if (!LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
                     problems.Add("a process this case watched did not end within its bound, so its exit was not established");
                 watched.Dispose();
             }
@@ -527,11 +532,29 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◆ Scope:        A handle that only waits and reads the exit code (never terminates), opened while it is alive.
+        //◆ Duty:
+        //◆   Actor:      A case that hands a watched handle to the subject
+        //◆   Do:         Give up this fixture's cleanup ownership of that exact handle once the subject accepted it,
+        //◆               with that process's own exit already established through it. The subject closes such a
+        //◆               handle on its own settlement, so one still owned here that cannot answer stays a refusal
+        //◆               rather than being passed over or falsely blamed on the subject.
+        private void HandOver(SafeWaitHandle watched)
+        {
+            _watched.Remove(watched);
+        }
+
+        //◆ Precondition: Only a handle that can actually answer is kept, so cleanup never skips an unobservable one as
+        //◆               if it were clean: an invalid handle is disposed and refused here, with its pid, instead of
+        //◆               being stored and then silently passed over.
         private SafeWaitHandle Watch(int pid)
         {
             SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);
+            if (watched.IsInvalid)
+            {
+                watched.Dispose();
+                throw new InvalidOperationException("pid " + pid + " could not be watched, so its exit cannot be established");
+            }
             _watched.Add(watched);
-            Assert.False(watched.IsInvalid, "pid " + pid + " could not be watched");
             return watched;
         }
 

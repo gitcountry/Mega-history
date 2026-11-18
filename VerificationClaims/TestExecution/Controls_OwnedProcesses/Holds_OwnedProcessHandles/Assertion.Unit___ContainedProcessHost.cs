@@ -37,14 +37,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆               observation.
         //◆ Duty:
         //◆   Actor:      This case, the only creator of an uncontained tree here
-        //◆   Do:         Expect the grandchild before that tree can run, and establish its published identity before
-        //◆               releasing the parent, so this root's disposal can join a descendant no Job reclaims and a
-        //◆               failed setup leaves a kept root rather than an unnamed child.
+        //◆   Do:         Establish that the uncontained tree actually started its descendant before releasing the
+        //◆               parent, since no Job reclaims that one and the parent's own 29 is what accounts for it.
         [Fact]
         public void CreateContained_RootIsListedByItsFreshJobAtItsFirstAct_WhereAnUncontainedCreateIsNot()
         {
             ChildRoot contained = Root("tree-"), plain = Root("tree-");
-            plain.ExpectGrandchild();
             var host = new NativeProcessHost(TimeProvider.System);
             int self = host.ObserveSelf().Pid;
 
@@ -138,6 +136,54 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             ReleaseAll(host);
             host.ReleaseContainment(Untrack(job));
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the pinned grandchild, then read the parent's own exit code.
+        //◇   Because:    The parent's code is the whole claim: a tree worker that could not establish its child's end
+        //◇               must not answer the normal 29, which every neighbour reads as that tree having finished.
+        //◇               Writing the hold before the parent's release makes the child alive by order, not by timing,
+        //◇               and this tree is contained so its Job owns both processes even if this case fails.
+        //◆ BoundInference:
+        //◆   From:       The parent's distinct not-joined code while its pinned grandchild is read still running, then
+        //◆               that same pin's own exit 29 once the hold ends, and a membership round with no active
+        //◆               process.
+        //◆   Warrants:   The parent did not report normal completion while its own descendant still ran, and the
+        //◆               containment still accounted for that descendant after the parent failed its join.
+        //◆   LeavesOpen: What a parent answers for a child that ends with an unexpected code, which no case arranges.
+        [Fact]
+        public void CreateContained_AParentThatCannotJoinItsHeldGrandchild_AnswersTheNotJoinedCode_AndTheJobStillAccountsForIt()
+        {
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            string folder = LaunchedChild.GrandchildOf(tree.Path);
+            int grandPid;
+            DateTimeOffset grandBirth;
+            Assert.True(ChildRoot.ReadPublished(folder, Watchdog, out grandPid, out grandBirth), "the grandchild published nothing");
+            PinnedProcess grandchild = AwaitPinned(host, job, root, grandPid).Pinned.Single(pin => pin.Pid == grandPid);
+            Assert.Equal(grandBirth, grandchild.StartTime.Value);
+            try
+            {
+                ChildRoot.Hold(folder);
+
+                tree.Release();
+
+                Assert.Equal(LaunchedChild.UnjoinedChildExitCode, AwaitExit(host, root).ExitCode);
+                Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(grandchild, SystemCut(), CancellationToken.None).Status);
+            }
+            finally
+            {
+                ChildRoot.EndHold(folder);
+            }
+
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
+            Assert.Equal(0, AwaitNoneActive(host, job).After.ActiveProcesses);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
         }
 
         //◇ JustifyNonobviousChoice:
