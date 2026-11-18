@@ -1,6 +1,7 @@
 //◆ Scope: Checks real JPEG and PNG decoding, held-slot custody and decoder retirement.
 using System;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -112,17 +113,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            DecodeRetirement retired = DecodeRetirement.Owed;
-            try
+            Warmed(decoder, () =>
             {
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
                 Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
-            }
-            finally
-            {
-                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
-            }
-            Assert.Equal(DecodeRetirement.Retired, retired);
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -205,8 +200,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan measured;
             TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
-            DecodeRetirement retired = DecodeRetirement.Owed;
-            try
+            Warmed(decoder, () =>
             {
                 var watch = Stopwatch.StartNew();
                 ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
@@ -224,12 +218,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     withdrawn.Cancel();
                     Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
                 }
-            }
-            finally
-            {
-                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
-            }
-            Assert.Equal(DecodeRetirement.Retired, retired);
+            });
             Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
@@ -501,6 +490,44 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         private static MonotonicCut Cut(TimeSpan bound)
         {
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retire the warmed decoder on every exit and observe its actual answer, so a failed
+        //◆               discriminator still releases the owner thread and its GDI+ custody. Report a primary
+        //◆               failure together with a non-Retired or thrown retirement, never one in place of the other.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Combine the two failures here instead of asserting the retirement in a finally block.
+        //◇   Because:    A finally assertion replaces the primary failure with its own, and an assertion after the
+        //◇               block is skipped when the body already failed, so an Owed, Expired or Failed cleanup
+        //◇               answer would be lost exactly when it matters.
+        private static void Warmed(DecodedImage decoder, Action body)
+        {
+            Exception primary = null;
+            try { body(); }
+            catch (Exception failure) { primary = failure; }
+            string cleanup = null;
+            try
+            {
+                DecodeRetirement retired = decoder.Retire(Cut(Ample), CancellationToken.None);
+                if (retired != DecodeRetirement.Retired) cleanup = "the warmed decoder answered " + retired;
+            }
+            catch (Exception failure)
+            { cleanup = "retiring the warmed decoder threw " + failure.GetType().Name + ": " + failure.Message; }
+            if (cleanup != null)
+            {
+                var unconfirmed = new InvalidOperationException(
+                    "Owned GDI+ decoder cleanup was not confirmed: " + cleanup);
+                if (primary != null)
+                    throw new AggregateException("the case failed and its cleanup was not confirmed", primary,
+                        unconfirmed);
+                throw unconfirmed;
+            }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Rethrow through ExceptionDispatchInfo.
+            //◇   Because:    The runner keeps the primary failure's original stack.
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
     }
 }
