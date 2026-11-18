@@ -65,6 +65,7 @@ namespace Mega.Tests.CooperationGuarantees
             var stream = new LocalFrameStreamControl { WithholdRetirement = true };
             var primary = new InvalidOperationException("authored capture assertion failure");
             ICaptureControl capture = null;
+            ExecutionFactsOffer facts = null;
             string commands = Path.Combine(course.RootPath, course.Binding.ExecutionId.ToLowerInvariant(),
                 "commands.mrf");
             Exception failure = null;
@@ -72,26 +73,24 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 AggregateException reported = Assert.Throws<AggregateException>(() => course.Run(active =>
                 {
-                    ExecutionFactsOffer facts = active.Records();
+                    facts = active.Records();
                     Assert.Equal(RecordOpenStatus.Opened, active.Open(facts).Status);
                     ActivationSnapshot activation = active.Activation(
                         active.VideoObligation(TriggerClass.ExecutionTimeout));
                     Assert.Equal(FactWriteStatus.Committed,
                         facts.Commands.Activate(activation, active.Cut(), CancellationToken.None).Status);
                     var cutoff = active.Observed(80000000L);
-                    var terminal = new TerminalSnapshot("capture-cleanup-terminal", TerminalOutcome.Failed, 0L, 1L,
-                        cutoff, new TerminalBasis(BasisKind.Lifecycle, "capture-cleanup"));
                     capture = CaptureBox.Create(new CaptureOptions(active.Root, active.Clock), facts.Capture,
                         stream, new LocalHostObservation(), new LocalOwnedProcessRead(),
                         new FailLoudJpegFramingRules()).Control;
-                    active.OwnCapture(capture, terminal, cutoff);
+                    active.OwnCapture(capture, null, cutoff);
                     Assert.Equal(CaptureStanding.Started,
                         capture.StartCapture(activation, active.Cut(), active.Cut(), CancellationToken.None).Standing);
                     throw primary;
                 }));
 
                 Assert.Same(primary, reported.InnerExceptions[0]);
-                Assert.Contains("capture retirement answered Owed", reported.InnerExceptions[1].ToString());
+                Assert.Contains("capture retirement answered Refused", reported.InnerExceptions[1].ToString());
                 Assert.Contains(course.OwnedRoot, reported.Message);
                 Assert.True(Directory.Exists(course.OwnedRoot));
                 IOException held = Assert.Throws<IOException>(() =>
@@ -99,6 +98,25 @@ namespace Mega.Tests.CooperationGuarantees
                     using (File.Open(commands, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
                 });
                 Assert.Equal(32, held.HResult & 0xffff);
+
+                var observed = course.Observed(80000000L);
+                var ending = new LifecycleFact("capture-cleanup-ending", LifecycleFactKind.NormalEnd,
+                    BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
+                    TerminalDeliveryStanding.None, null, null, null, observed, null, null,
+                    OwnClosureScope.None, null, null, 1L);
+                ExecutionDecision decision = facts.Outcome.Propose(new OutcomeFacts(
+                    new CommandOutcomeSummary(0, false, 0), null, null, null, 0L, 3), null, ending);
+                FactWriteAnswer accepted = facts.Commands.RecordLifecycle(ending, decision.Terminal,
+                    course.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, accepted.Status);
+                Assert.NotNull(accepted.Terminal);
+                course.CompleteCaptureOwnership(capture, accepted.Terminal, observed);
+                InvalidOperationException owed = Assert.Throws<InvalidOperationException>(() => course.Dispose());
+                Assert.Contains("capture retirement answered Owed", owed.Message);
+                Assert.Throws<IOException>(() =>
+                {
+                    using (File.Open(commands, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                });
 
                 stream.WithholdRetirement = false;
                 course.Dispose();
