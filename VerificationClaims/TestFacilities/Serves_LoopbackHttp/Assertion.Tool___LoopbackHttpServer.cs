@@ -137,11 +137,13 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Leave the gate closed and let the explicit Dispose end it, then use the port again.
+        //◇   Choice:     Leave the gate closed and let the explicit Dispose end it, then use the port and ask the
+        //◇               retired server for another gate.
         //◇   Because:    A gate that only its release could end would hold a connection thread, so Dispose would wait
-        //◇               out its bound or close a handle another thread is still using.
+        //◇               out its bound or close a handle another thread is still using. A gate handed out after that
+        //◇               disposal would have no owner left to close it.
         [Fact]
-        public void LoopbackHttpServer_DisposeEndsAnUnreleasedGate_AndJoinsItsHeldConnection()
+        public void LoopbackHttpServer_DisposeEndsAnUnreleasedGateAndJoinsItsConnection_ThenRefusesANewGate()
         {
             using (var server = new LoopbackHttpServer())
             {
@@ -158,6 +160,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                 Assert.True(held.Wait(Watchdog), "the gated connection stayed open after Dispose");
                 Assert.Equal("", held.Result);
                 Assert.Throws<SocketException>(() => new TcpClient("127.0.0.1", port).Close());
+                Assert.Throws<ObjectDisposedException>(() => server.CreateAnswerGate());
             }
         }
 

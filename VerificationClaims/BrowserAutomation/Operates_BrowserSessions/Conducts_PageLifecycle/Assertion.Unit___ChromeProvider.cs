@@ -687,9 +687,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇   Choice:     Hold the page's own main thread inside a synchronous request the loopback server answers
         //◇               only on release, and take that request's logged arrival as the premise of the late read.
         //◇   Because:    A click that starts a timed busy loop only assumes the page is still busy when the
-        //◇               one-second read runs, and on a faster host it was not. The server logs an arrival before it
-        //◇               holds its answer, so the blocked page is established, not inferred from elapsed time. The
-        //◇               page's first request is held as well, so navigation completes before anything blocks it.
+        //◇               one-second read runs. On the laptop the click's own answer came after that busy interval had
+        //◇               been consumed, leaving no busy page for the read; the direction of host speed was not
+        //◇               established and is not the premise here. The server logs an arrival before it holds its
+        //◇               answer, so the blocked page is established, not inferred from elapsed time. The page's first
+        //◇               request is held as well, so navigation completes before anything blocks it.
         [Fact]
         public void ChromeProvider_KeyedReadReleasesWithNoUnobservedFault_WhenItsReadFaultsOrItsFirstAnswerIsLate()
         {
