@@ -96,6 +96,25 @@ namespace Mega.Tests.CooperationGuarantees
             this.captures.Add(new OwnedCapture(capture, terminal, cutoff));
         }
 
+        //◆ Precondition: Complete one pending registration only after the real ending is accepted. Preserve its exact
+        //◆               terminal and cutoff on every retirement retry; never replace an already established ending.
+        internal void CompleteCaptureOwnership(ICaptureControl capture, TerminalSnapshot terminal,
+            ObservationTime cutoff)
+        {
+            if (terminal == null) throw new ArgumentNullException(nameof(terminal));
+            if (cutoff == null) throw new ArgumentNullException(nameof(cutoff));
+            foreach (OwnedCapture owned in this.captures)
+            {
+                if (!ReferenceEquals(owned.Control, capture)) continue;
+                if (owned.Terminal != null)
+                    throw new InvalidOperationException("this capture already has its accepted ending");
+                owned.Terminal = terminal;
+                owned.Cutoff = cutoff;
+                return;
+            }
+            throw new InvalidOperationException("this capture was not registered before starting");
+        }
+
         internal IRecovery OwnRecovery(IRecovery recovery)
         {
             if (recovery == null) throw new ArgumentNullException(nameof(recovery));
@@ -106,8 +125,8 @@ namespace Mega.Tests.CooperationGuarantees
         private sealed class OwnedCapture
         {
             internal readonly ICaptureControl Control;
-            internal readonly TerminalSnapshot Terminal;
-            internal readonly ObservationTime Cutoff;
+            internal TerminalSnapshot Terminal;
+            internal ObservationTime Cutoff;
 
             internal OwnedCapture(ICaptureControl control, TerminalSnapshot terminal, ObservationTime cutoff)
             { Control = control; Terminal = terminal; Cutoff = cutoff; }
