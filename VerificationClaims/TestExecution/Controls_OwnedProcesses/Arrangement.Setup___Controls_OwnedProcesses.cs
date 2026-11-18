@@ -137,7 +137,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
             public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { return Within(() => _inner.Launch(request, cancellation), "Launch"); }
             public RegisterResult Register(RegisterRequest request, CancellationToken cancellation) { return Within(() => _inner.Register(request, cancellation), "Register"); }
-            public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { return _inner.Intervene(request, cancellation); }
             public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { return _inner.Retire(request, cancellation); }
             public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { return _inner.ReleaseExited(process, cut, cancellation); }
             public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { return Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers"); }

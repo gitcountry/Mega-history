@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         //◆ BoundInference:
-        //◆   From:       The real Activate with a neutral scripted proposal.
+        //◆   From:       The real Activate over the scripted Record course.
         //◆   Warrants:   The lifecycle's accepted binding.
         //◆   LeavesOpen: The real outcome rule's policy decision.
         internal RunActivationAnswer Activate(RunnerPredecessor predecessor)

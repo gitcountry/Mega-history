@@ -44,11 +44,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return BoundedCall.Within(() => { Volatile.Write(ref _lastCaller, Environment.CurrentManagedThreadId); return _inner.LaunchIndependent(request, cancellation); }, "LaunchIndependent");
         }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            return _inner.Intervene(request, cancellation);
-        }
-
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {
             if (request != null) _rememberScope(request.Scope);

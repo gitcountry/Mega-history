@@ -11,7 +11,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Execute the conflicting call inside the recorded port call.
-    //◇   Because:    A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
+    //◇   Because:    A script runs inside the port call, so a Retire or ReleaseExited it makes is exactly
     //◇               concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
     public sealed class OwnedProcessOwnershipUnitTest : System.IDisposable
     {
@@ -179,15 +179,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             ExitPinRelease passive = ExitPinRelease.Released;
-            InterventionStatus intervened = InterventionStatus.Observed;
             int releasedDuringUse = -1;
             bool nested = false;
-            o.Host.OnTerminate = (process, cut, token) =>
+            o.Host.OnAwaitExit = (process, cut, token) =>
             {
                 if (nested) return ScriptedProcessHost.Exited();
                 nested = true;
                 passive = o.Processes.ReleaseExited(launched.Process, o.Cut(), CancellationToken.None);
-                intervened = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None).Status;
                 releasedDuringUse = o.Host.Released.Count;
                 return ScriptedProcessHost.Exited();
             };
@@ -195,7 +193,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RetireOwnedResult retired = o.Retire();
 
             Assert.Equal(ExitPinRelease.Owed, passive);
-            Assert.Equal(InterventionStatus.Unknown, intervened);
             Assert.Equal(0, releasedDuringUse);
             Assert.Equal(new[] { "ObserveExit", "AwaitExit" }, o.Host.Calls.Select(call => call.Name).Where(name => name == "ObserveExit" || name == "AwaitExit").ToArray());
             Assert.Equal(0, o.Host.Count("Terminate"));

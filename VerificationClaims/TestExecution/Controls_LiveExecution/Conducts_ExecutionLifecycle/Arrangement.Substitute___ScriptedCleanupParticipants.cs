@@ -237,9 +237,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("The lifecycle adopts no process."); }
 
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        { throw new NotSupportedException("Process intervention is not this increment's course."); }
-
         internal Action BeforeProcessRetirement { get; set; }
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
         {

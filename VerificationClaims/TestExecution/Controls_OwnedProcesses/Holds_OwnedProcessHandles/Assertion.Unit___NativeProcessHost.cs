@@ -310,7 +310,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
-        public void Register_RealChild_ThenInterveneKillsItThroughTheRetainedHandle_AndRetirementReleasesIt()
+        public void Register_RealChild_ThenRetireKillsAndReleasesItsRetainedHandle()
         {
             OwnedChildSetup child = Child();
             var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
@@ -318,15 +318,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RegisterResult registered = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
             Assert.Equal(RegisterStatus.Registered, registered.Status);
 
-            InterveneResult killed = processes.Intervene(new InterveneRequest(registered.Process, InterventionKind.Kill, Cut()), CancellationToken.None);
-
-            Assert.Equal(InterventionStatus.Observed, killed.Status);
-            Assert.Equal(Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed, killed.ExitObserved.UtcDisposition);
-            Assert.Empty(recorder.Released);
+            Assert.Equal(RetireOwnedStatus.Retired, processes.Retire(new RetireOwnedRequest(_scope, Cut()), CancellationToken.None).Status);
             JobLaunchResult job = child.Join();
             Assert.True(job.NormalCompletion, job.Describe());
             Assert.Equal(KillExitCode, job.ExitCode);
-            Assert.Equal(RetireOwnedStatus.Retired, processes.Retire(new RetireOwnedRequest(_scope, Cut()), CancellationToken.None).Status);
             Assert.True(recorder.Released.Single().Handle.IsClosed);
         }
 
