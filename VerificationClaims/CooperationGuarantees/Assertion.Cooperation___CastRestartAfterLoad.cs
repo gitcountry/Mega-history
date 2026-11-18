@@ -57,7 +57,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Covers:     Real Chrome, Browser and ingress. After the first document loads, the restarted cast's first
         //◆               frame is admitted at once and shows the page; the repaints after it take no further point.
         //◆   Excludes:   A still, Capture and the shipped cadence value.
-        //◆ Precondition: Obtain the root run owner's QUIET GO before launching real Chrome.
+        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void EstablishSession_GivesTheRestartedCastsFirstFrameItsOwnCadencePoint_AndKeepsTheCadenceAfterIt()
         {
@@ -85,7 +85,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               the restarted cast's first frame, not to a loading frame queued before it.
         //◆   Excludes:   A late callback of the old cast beside the first new frame. The provider dispatches cast
         //◆               callbacks one at a time, so that order needs the ingress unit's own case.
-        //◆ Precondition: Obtain the root run owner's QUIET GO before launching real Chrome.
+        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void EstablishSession_GivesItsOneRestartPointToTheLoadedPage_NotToALoadingFrameQueuedBeforeIt()
         {
@@ -116,7 +116,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               still arriving and waiting in custody, gets its own restart and point, and that frame shows
         //◆               the second document.
         //◆   Excludes:   Same-document changes and more than two documents.
-        //◆ Precondition: Obtain the root run owner's QUIET GO before launching real Chrome.
+        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void Navigate_RestartsTheCastAgain_AfterASecondCrossDocumentLoad_WithTheFirstDocumentsFramesHeld()
         {
@@ -166,7 +166,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               ends once the restarted cast's first frame has been admitted, passes, and its still is that
         //◆               frame, showing the navigated page.
         //◆   Excludes:   A row ending before any post-navigation frame, and the shipped cadence value.
-        //◆ Precondition: Obtain the root run owner's QUIET GO before launching real Chrome.
+        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void AnEarlyVerificationStill_ShowsTheNavigatedPage_FromTheRestartedCastsFirstCadencePoint()
         {
@@ -246,7 +246,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               from before navigation.
         //◆   Excludes:   The silent start's rate. It was 2 in 200 opens on this route before the repair, so a single
         //◆               open usually passes either way; this case is a witness, not a stress run.
-        //◆ Precondition: Obtain the root run owner's QUIET GO before launching real Chrome.
+        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void EstablishSession_DeliversAFrameOfTheLoadedStaticPage_UnderTheShippedFrameTerms()
         {
