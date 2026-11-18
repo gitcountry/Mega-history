@@ -56,7 +56,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         //◆   Excludes:   An OS thread-start failure. The real loop separately owns rollback to terminal Stopped.
         internal bool ThrowOnStart { get; set; }
 
-        public FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds)
+        public FrameDeliveryStart Start(IFrameSink sink)
         {
             lock (_gate)
             {

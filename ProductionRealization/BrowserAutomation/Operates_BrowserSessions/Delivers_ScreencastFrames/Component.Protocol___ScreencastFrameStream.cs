@@ -48,7 +48,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             if (bound == BindAnswer.Closed) return Refused(BrowserRefusal.SessionClosed);
             if (bound == BindAnswer.AlreadyBound) return Refused(BrowserRefusal.ActiveSessionExists);
             if (bound == BindAnswer.OtherExecution) return Refused(BrowserRefusal.Foreign);
-            FrameDeliveryStart started = _delivery.Start(sink, request.Bounds);
+            FrameDeliveryStart started = _delivery.Start(sink);
             if (started == FrameDeliveryStart.Stopped) return Refused(BrowserRefusal.SessionClosed);
             if (started == FrameDeliveryStart.AlreadyStarted) return Refused(BrowserRefusal.ActiveSessionExists);
             _queue.Activate();

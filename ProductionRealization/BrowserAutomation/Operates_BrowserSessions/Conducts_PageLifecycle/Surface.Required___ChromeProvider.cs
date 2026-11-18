@@ -206,7 +206,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   A report reached ingress. The answer establishes no durable capture, count or extent.
         ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation);
         //◆ Invariant:    Seal and return preceding HTTP-window facts, then start a bounded operation span without
-        //◆               mutating the provider.
+        //◆               issuing a browser effect.
         ImmutableArray<DiagnosticEntry> BeginOperationSpan();
         //◆ Invariant:    Seal the operation once, return its undrained HTTP entries, omission marker and actual
         //◆               collection, then open idle admission. No response/body wait.

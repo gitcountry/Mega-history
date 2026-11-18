@@ -167,6 +167,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void RetireBrowser_ClosesTheProvidersUnpublishedPageAfterAnotherOwnedPageFaults()
+        {
+            var world = World();
+            var published = new ScriptedPage(world.Log, "published");
+            world.Chrome.Prepare(published);
+            world.Established();
+            var unpublished = new ScriptedPage(world.Log, "unpublished");
+            world.Chrome.OwnUnpublished(unpublished);
+            published.OnUnsubscribe = call => { throw new InvalidOperationException("the earlier owned page faulted"); };
+
+            Assert.Equal(BrowserRetireStatus.Retired,
+                world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None).Status);
+            Assert.Equal(1, world.Log.Count("published.Close"));
+            Assert.Equal(1, world.Log.Count("unpublished.Close"));
+            Assert.True(world.Log.IndexOf("CloseOwnPages") < world.Log.IndexOf("unpublished.Close"));
+            Assert.NotEmpty(world.Processes.Retires());
+        }
+
+        [Fact]
         public void ChromeProvider_RetireKeepsWholeAdmittedSetupOwed_BeforeAnyFilesystemOrLaunch()
         {
             var clock = new HeldSetupClock();
