@@ -20,6 +20,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         private readonly string _base;
         private readonly ExecutionFactsOffer _facts;
         private readonly List<ICommandFactReader> _readers = new List<ICommandFactReader>();
+        private bool _releaseObserved;
 
         //◆ Precondition: Use the canonical invocation binding and one clock for the case's Record, LiveExecutionBox,
         //◆               host observation and operation cuts. Inject timer delivery only when a case requires it.
@@ -137,6 +138,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         internal EndRequest EndRun(string requestId)
         { return new EndRequest(Binding, requestId, Cut(), false); }
 
+        //◆ Precondition: The System-clock case completed its autonomous Record/handoff proof before this cleanup
+        //◆               rendezvous. These public calls do not supply that proof.
+        internal void ObserveReleaseForCleanup(AwaitReleaseRequest request)
+        {
+            if (!ReferenceEquals(Clock, TimeProvider.System))
+                throw new InvalidOperationException("release observation requires this case's real clock");
+            while (true)
+            {
+                ReleaseAnswer answer = RunControl.AwaitRelease(request, CancellationToken.None);
+                if (answer.Status == ReleaseStatus.Released) { _releaseObserved = true; return; }
+                if (answer.Status != ReleaseStatus.Owed
+                    || request.Cut.Lapsed(Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
+                    throw new InvalidOperationException("cleanup release=" + answer.Status
+                        + " [" + string.Join(",", answer.Blockers) + "]");
+                Thread.Yield();
+            }
+        }
+
         internal DateTimeOffset Moment(int hour)
         { return new DateTimeOffset(2026, 10, 31, hour, 15, 0, 0, TimeSpan.FromHours(1)); }
 
@@ -236,6 +255,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆               directory if retirement remains owed.
         public void Dispose()
         {
+            if (ReferenceEquals(Clock, TimeProvider.System))
+            {
+                DisposeRealClock();
+                return;
+            }
             var failures = new List<string>();
             MonotonicCut readerCut = Cut();
             //◆ Invariant:    Close every retained reader first and observe each answer.
@@ -274,6 +298,47 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             if (failures.Count > 0)
                 throw new InvalidOperationException("Live execution cleanup was not confirmed: "
                     + string.Join("; ", failures));
+        }
+
+        private void DisposeRealClock()
+        {
+            var failures = new List<Exception>();
+            MonotonicCut readerCut = Cut();
+            foreach (ICommandFactReader reader in _readers.ToArray())
+            {
+                try
+                {
+                    ReaderCloseAnswer closed = reader.Close(readerCut, CancellationToken.None);
+                    if (closed.Status != ReaderCloseStatus.Retired)
+                        throw new InvalidOperationException("abandoned reader close " + closed.Status + "/" + closed.Fault);
+                    _readers.Remove(reader);
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            bool retired = false;
+            var request = new RunRetireRequest(Cut());
+            try
+            {
+                while (true)
+                {
+                    RunRetireAnswer answer = RunControl.Retire(request, CancellationToken.None);
+                    if (answer.Status == RunRetireStatus.Retired) { retired = true; break; }
+                    if (!_releaseObserved || answer.Status != RunRetireStatus.Owed
+                        || request.Cut.Lapsed(Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
+                        throw new InvalidOperationException("run retire=" + answer.Status
+                            + "; releaseObserved=" + _releaseObserved);
+                    Thread.Yield();
+                }
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (retired && _readers.Count == 0 && !RetainRecordsForDiagnosis)
+            {
+                try { Directory.Delete(_base, true); }
+                catch (IOException failure) { failures.Add(failure); }
+                catch (UnauthorizedAccessException failure) { failures.Add(failure); }
+            }
+            if (failures.Count > 0)
+                throw new AggregateException("real-clock Live cleanup was not confirmed; retained " + _base, failures);
         }
 
         private static string Token() { return Guid.NewGuid().ToString("N"); }

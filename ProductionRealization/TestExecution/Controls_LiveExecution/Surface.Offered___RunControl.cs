@@ -34,6 +34,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆ BoundInference:
         //◆   From:       End after Released.
         //◆   Warrants:   The accepted terminal and absence of release blockers. The ending pass stays closed.
+        //◆ Duty:
+        //◆   When:       End leaves release owed and the caller's cut is live.
+        //◆   Actor:      The caller.
+        //◆   Do:         Observe AwaitRelease under that same cut, naming the returned terminal when one was returned.
+        //◆               An owed reply admits no successor, even when it names no blocker.
         EndAnswer End(EndRequest request, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       Released.
@@ -44,6 +49,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   LeavesOpen: Chrome's exit, browser profile disposition and launch retirement. Release does not
         //◆               establish them.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);
+        //◆ BoundInference:
+        //◆   From:       Owed.
+        //◆   Warrants:   An owner is not joined yet or an attempt still holds the slot. This can follow an observed
+        //◆               Released. Retirement ends no execution.
         RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation);
     }
 }

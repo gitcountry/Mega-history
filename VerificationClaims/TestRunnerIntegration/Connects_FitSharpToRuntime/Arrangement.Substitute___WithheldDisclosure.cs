@@ -1,4 +1,4 @@
-//◆ Scope: Withholds one named disclosure while forwarding every other write to the real Record.
+//◆ Scope: Withholds one named disclosure or holds its enabled forwarding; other writes reach the real Record.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
