@@ -20,7 +20,7 @@ using Xunit;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Scope:
-    //◆   Covers:     Real Chrome, ingress, Capture, V7 Record, native video and qualification, later-writer
+    //◆   Covers:     Real Chrome, ingress, Capture, Record, native video and qualification, later-writer
     //◆               publication and Review, with one real delivery held by the fixture.
     //◆   Excludes:   Measured encoder capacity and durable authorization. The fixture scripts both inputs.
     [Collection("Mega real Chrome provider")]
@@ -31,14 +31,10 @@ namespace Mega.Tests.CooperationGuarantees
         //◇   Choice:     Hold delivery across several 200 ms cadence points.
         //◇   Because:    The repainting page supplies real traffic throughout a bounded fault.
         private static readonly TimeSpan Hold = TimeSpan.FromSeconds(3);
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Pass real frames before inducing loss.
-        //◇   Because:    The protected extent can then hold accepted frames from the active span.
-        private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(800);
         private static readonly TimeSpan RetireStep = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan ReconcileAttempt = TimeSpan.FromSeconds(2);
 
-        //◆ Precondition: Obtain the root run owner’s QUIET GO before launching real Chrome and the native encoder.
+        //◆ Precondition: Use the declared pinned Chrome provider and encoder capacity on the owner's native proof route.
         [Fact]
         public void AHeldDeliveryThatCostsRealFrames_StillPublishesAVerifiedVideoAndLeavesThePublicAssessmentShort()
         {
@@ -55,62 +51,47 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆ Precondition: Start Capture before the page consumes its frame binding.
                 CaptureClosure closure;
                 SessionAnswer session;
-                ObservationTime cutoff = null;
-                TerminalSnapshot ending = null;
-                bool captureRetired = false;
-                try
+                Assert.Equal(CaptureStanding.Started, participants.StartCapture(activation, participants.Cut(Budget),
+                    participants.Cut(Budget), CancellationToken.None).Standing);
+
+                session = participants.Browser.Sessions.EstablishSession(
+                    new EstablishSessionRequest(c.Binding, participants.Scope,
+                        CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
+                        participants.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(SessionStatus.Established, session.Status);
+
+                var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
+                Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
+                    .RecordCommandBoundary(failure, BoundaryPhase.Start, null, false,
+                        participants.Now(), participants.Cut(Budget),
+                        CancellationToken.None).Standing);
+
+                long forwarded = participants.Stream.Forwarded;
+                var forwarding = Stopwatch.StartNew();
+                while (participants.Stream.Forwarded <= forwarded)
                 {
-                    Assert.Equal(CaptureStanding.Started, participants.Capture.Control
-                        .StartCapture(activation, participants.Cut(Budget), participants.Cut(Budget),
-                            CancellationToken.None).Standing);
-
-                    session = participants.Browser.Sessions.EstablishSession(
-                        new EstablishSessionRequest(c.Binding, participants.Scope,
-                            CapturedFootageParticipants.ChangingPage(), participants.Attempt("establish", 1L),
-                            participants.Cut(Budget)), CancellationToken.None);
-                    Assert.Equal(SessionStatus.Established, session.Status);
-
-                    var failure = new CommandReference(c.Binding.ExecutionId, "failure-command", 1L);
-                    Assert.Equal(CaptureStanding.Protected, participants.Capture.Control
-                        .RecordCommandBoundary(failure, BoundaryPhase.Start, null, false,
-                            participants.Now(), participants.Cut(Budget),
-                            CancellationToken.None).Standing);
-
-                    Thread.Sleep(Settle);
-                    participants.Stream.ArmHold();
-                    //◆ Precondition: Observe the held delivery before starting the timed fault interval.
-                    Assert.True(participants.Stream.AwaitHeldDelivery(Budget),
-                        "no real frame delivery was ever held, so no ingress backpressure was exercised");
-                    Assert.NotNull(participants.Stream.HeldAt);
-                    Thread.Sleep(Hold);
-                    participants.Stream.Release();
-
-                    Assert.Equal(CaptureStanding.Recorded, participants.Capture.Control
-                        .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
-                            false, participants.Now(), participants.Cut(Budget),
-                            CancellationToken.None).Standing);
-                    //◆ Invariant:    Stop, boundary and retirement use one observed cutoff and frozen ending.
-                    cutoff = participants.Now();
-                    ending = Ending(cutoff);
-                    Assert.Equal(CaptureStanding.StopRequested,
-                        participants.Capture.Control.StopCaptureSources(cutoff).Standing);
-                    closure = Retired(participants, c.Binding, ending, cutoff);
-                    captureRetired = true;
+                    Assert.True(forwarding.Elapsed < Budget,
+                        "no real frame delivery reached Capture before the ingress hold");
+                    Thread.Sleep(RetireStep);
                 }
-                finally
-                {
-                    //◆ Duty:
-                    //◆   Actor:      The fixture
-                    //◆   Do:         Attempt Capture retirement even when browser establishment fails.
-                    participants.Stream.Release();
-                    if (!captureRetired)
-                    {
-                        ObservationTime last = cutoff ?? participants.Now();
-                        participants.Capture.Control.StopCaptureSources(last);
-                        participants.Capture.Control.RetireCapture(ending ?? Ending(last), last,
-                            participants.Cut(Budget), CancellationToken.None);
-                    }
-                }
+                participants.Stream.ArmHold();
+                //◆ Precondition: Observe the held delivery before starting the timed fault interval.
+                Assert.True(participants.Stream.AwaitHeldDelivery(Budget),
+                    "no real frame delivery was ever held, so no ingress backpressure was exercised");
+                Assert.NotNull(participants.Stream.HeldAt);
+                Thread.Sleep(Hold);
+                participants.Stream.Release();
+
+                Assert.Equal(CaptureStanding.Recorded, participants.Capture.Control
+                    .RecordCommandBoundary(failure, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure,
+                        false, participants.Now(), participants.Cut(Budget),
+                        CancellationToken.None).Standing);
+                //◆ Invariant:    Stop, boundary and retirement use one observed cutoff and frozen ending.
+                TerminalSnapshot ending = participants.EndNormally();
+                ObservationTime cutoff = participants.CaptureCutoff;
+                Assert.Equal(CaptureStanding.StopRequested,
+                    participants.Capture.Control.StopCaptureSources(cutoff).Standing);
+                closure = Retired(participants, c.Binding, ending, cutoff);
 
                 RecordCloseAnswer closed = participants.Records.Control.Close(c.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
@@ -255,12 +236,6 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.False(retired.NativeCustodyOwed, "the later writer's own retirement left native custody "
                     + "owed: " + retired.Reason);
             }));
-        }
-
-        private static TerminalSnapshot Ending(ObservationTime observed)
-        {
-            return new TerminalSnapshot("captured-footage-terminal", TerminalOutcome.Failed, 1L, 1L, observed,
-                new TerminalBasis(BasisKind.Lifecycle, "captured-footage-close"));
         }
 
         //◆ Duty:
