@@ -530,9 +530,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 {
                     arranged.Cleanup.BeforeProcessRetirement = null;
                     //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Prevent this attempt forming a commit.
-                    //◇   Because:    The admitted loss is then the only cause that can hold the seal.
-                    arranged.Outcomes.Script((ExecutionDecision)null);
+                    //◇   Choice:     Withhold the admitted loss's append acknowledgement.
+                    //◇   Because:    The accepted terminal needs no further outcome proposal, while the original
+                    //◇               loss must still hold the seal until its own fact is durable.
+                    arranged.Record.Script(FactWriteStatus.Uncertain);
                     answer = arranged.Subject.ObserveBoundary(new BoundaryObservationRequest("invocation-1",
                         arranged.Activation.Binding, BoundaryKind.Runner, BoundaryObservationKind.Disconnected,
                         LifecycleValues.Process(1111), LifecycleValues.At(810)), CancellationToken.None);
@@ -541,11 +542,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-1",
                     arranged.CallerCut(CallerBound), false), CancellationToken.None);
                 Assert.Equal(ObservationAnswer.Owed, answer);
-                Assert.Null(arranged.Standing.ReadPendingCommit());
+                PendingCommandCommit pending = arranged.Standing.ReadPendingCommit();
+                Assert.NotNull(pending);
+                Assert.Equal(BoundaryKind.Runner, pending.Lifecycle.Boundary);
                 Assert.True(ended.ReleaseOwed);
                 Assert.Empty(arranged.Record.Closures);
                 Assert.True(arranged.Subject.AdvanceLifecycle().Released);
                 Assert.NotNull(FindBoundary(arranged, 1111));
+                int attempts = 0;
+                foreach (LifecycleSubmission submission in arranged.Record.Lifecycles)
+                {
+                    if (submission.Fact.Participant == null || submission.Fact.Participant.Pid != 1111) continue;
+                    attempts++;
+                    Assert.Same(pending.Lifecycle, submission.Fact);
+                }
+                Assert.Equal(2, attempts);
+                Assert.Same(ended.Terminal, arranged.Standing.ReadAcceptedTerminal());
                 Assert.Single(arranged.Record.Closures);
             }
         }
