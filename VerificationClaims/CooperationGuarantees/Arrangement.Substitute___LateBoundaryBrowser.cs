@@ -1,7 +1,8 @@
-//◆ Scope: Supplies a retained browser-loss ledger at controlled source-join and browser-retirement boundaries.
+//◆ Scope: Supplies controlled browser, host and empty process ports for a loss at a foreground join.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -10,6 +11,9 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecution.Settles_ExecutionObligations;
 
 namespace Mega.Tests.CooperationGuarantees
 {
@@ -137,5 +141,54 @@ namespace Mega.Tests.CooperationGuarantees
         public VerificationImageAnswer CaptureVerificationImage(SessionRef session, MonotonicCut cut,
             CancellationToken cancellation)
         { throw new NotSupportedException("this course admits no verification command"); }
+    }
+    //◆ Scope: Supplies actual same-clock receipt coordinates and no acquired child resources or machine sample.
+    internal sealed class LateBoundaryEnvironment : IHostObservation, IOwnedProcessRead, IOwnedProcessControl,
+        ILiveHandoff, IWorkKick, IScriptStop
+    {
+        private readonly TimeProvider _time;
+        private readonly string _domain = "late-loss-" + Guid.NewGuid().ToString("N");
+        internal LateBoundaryEnvironment(TimeProvider time) { _time = time; }
+
+        public ClockReading ReadClock()
+        {
+            DateTimeOffset before = _time.GetUtcNow();
+            long raw = _time.GetTimestamp();
+            DateTimeOffset after = _time.GetUtcNow();
+            long receipt = ObservedDuration.ToPersistedUnits(raw, _time.TimestampFrequency);
+            return new ClockReading(raw, new ObservationTime(_domain, false, 0L, receipt,
+                after >= before ? Disposition.Observed : Disposition.Unavailable, before, after, TimeShape.Point,
+                TimeSpan.FromTicks(Math.Max(1L, (TimeSpan.TicksPerSecond + _time.TimestampFrequency - 1)
+                    / _time.TimestampFrequency))));
+        }
+
+        public OwnedMembers ReadMembers(OwnedScope scope)
+        {
+            using (Process self = Process.GetCurrentProcess())
+                return new OwnedMembers(new ProcessRef(self.Id, self.StartTime, scope),
+                    ImmutableArray<ProcessRef>.Empty);
+        }
+
+        public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
+        { return new MachineSampleResult(ReadingStatus.Unavailable, null); }
+
+        public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
+        { return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty); }
+
+        public KickAnswer Kick(KickRequest request) { return new KickAnswer(KickStatus.Busy); }
+        public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request) { return ScriptStopAnswer.NoOutstanding; }
+        public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("this activation declares no predecessor"); }
+        public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("this Live course requests no process observation"); }
+        public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("the controlled browser acquires no process"); }
+        public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
+        { throw new NotSupportedException("the controlled browser adopts no process"); }
+        public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation)
+        { throw new NotSupportedException("no process pin is acquired in this course"); }
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new NotSupportedException("no owned Job is acquired in this course"); }
     }
 }
