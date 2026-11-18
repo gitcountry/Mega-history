@@ -1,4 +1,4 @@
-//◆ Scope: Runs a console image on an isolated console at a set code page and reads console standing.
+//◆ Scope: Owns process console launch and standing in the existing neutral process facility.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -8,9 +8,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
-using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
-namespace Mega.Tests.TestFacilities.Controls_TestConsoles
+namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
     //◆ Invariant:    One reading of a console's standing, never of the reader alone. Attached: the reader was on a
     //◆               console, whose code pages and other attached processes were read then. Otherwise Error is the
@@ -83,7 +82,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
     //◆               framework Console, so no read here sets an encoding.
     public static class IsolatedConsole
     {
-        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestConsoles.exe";
+        public const string Executable = "Mega.Tests.TestFacilities.Controls_TestProcesses.exe";
         public const int Usage = 2;
         public const int Refused = 3;
         private const int StdInput = -10;

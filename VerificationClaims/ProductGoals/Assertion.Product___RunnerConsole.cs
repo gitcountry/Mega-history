@@ -6,7 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Mega.TestExecution.Settles_ExecutionObligations;
-using Mega.Tests.TestFacilities.Controls_TestConsoles;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals

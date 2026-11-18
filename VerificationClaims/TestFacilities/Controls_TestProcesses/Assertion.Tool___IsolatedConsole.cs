@@ -1,4 +1,4 @@
-//◆ Scope: Calibrates isolated-console ownership, shared refusal and confirmed held-descendant containment.
+//◆ Scope: Calibrates native console ownership, shared refusal and confirmed held-descendant containment.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,11 +6,11 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
-namespace Mega.Tests.TestFacilities.Controls_TestConsoles
+namespace Mega.Tests.TestFacilities.Controls_TestProcesses
 {
+    //◆ Precondition: Select these controls explicitly on the run owner's native console route.
     public sealed class IsolatedConsoleToolTest : IDisposable
     {
         private const int BoundMs = 30000;
