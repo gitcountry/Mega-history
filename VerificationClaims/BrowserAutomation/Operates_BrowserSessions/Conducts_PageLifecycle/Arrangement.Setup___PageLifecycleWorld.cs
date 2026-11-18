@@ -115,6 +115,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public void Dispose()
         {
+            Chrome.AllowPageCleanup();
             Chrome.OnRetire = null;
             Chrome.OnReadBrowserLaunchContainment = null;
             Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Done, 0);

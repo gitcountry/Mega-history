@@ -28,7 +28,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             _queue = queue;
         }
 
-        public FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds)
+        public FrameDeliveryStart Start(IFrameSink sink)
         {
             if (sink == null) throw new ArgumentNullException(nameof(sink));
             Thread activity;

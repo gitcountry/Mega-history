@@ -272,7 +272,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             IProviderPage page;
             PageAdmission ending = _pages.TryBeginEnd(session, out page);
             if (ending != PageAdmission.InUse) return RefusedSession(course, Refusal(ending));
-            bool joined = false;
             try
             {
                 course.Page = page;
@@ -283,7 +282,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                 ProviderCloseOutcome closed = page.Close(cut, operation.Token);
                 ProviderStatus status = closed == null ? ProviderStatus.Unknown : closed.Status;
-                joined = status == ProviderStatus.Done && closed.CallbacksStillRunning == 0;
                 course.Settled(status == ProviderStatus.Done || status == ProviderStatus.Failed, status == ProviderStatus.Done, status == ProviderStatus.Failed);
                 course.DeliveryObserved = status == ProviderStatus.Done;
                 if (status == ProviderStatus.Closed) course.EndedByLoss = MergeDisconnect();
@@ -291,7 +289,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             finally
             {
-                _pages.EndEnd(session, joined);
+                _pages.EndEnd(session);
             }
         }
 
@@ -438,7 +436,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 course.ProviderWork = true;
                 return true;
             }
-            course.Stopped = admission == ProviderUseAdmission.Closed || admission == ProviderUseAdmission.Foreign;
+            course.Stopped = admission == ProviderUseAdmission.Closed;
             return false;
         }
 

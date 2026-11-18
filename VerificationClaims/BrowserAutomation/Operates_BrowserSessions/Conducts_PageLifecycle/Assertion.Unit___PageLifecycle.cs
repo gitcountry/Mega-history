@@ -2503,10 +2503,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Drive the B1 stop while the original cut is live.
-        //◇   Because:    A page close spending that cut cannot leave termination until afterward.
+        //◇   Choice:     Spend the caller's cut joining the provider's pending page close.
+        //◇   Because:    Its owned-process request must still use that original exhausted cut and then progress later.
         [Fact]
-        public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
+        public void PageLifecycle_StillRequestsProcessRetirement_WhenTheProvidersPageCloseSpendsTheCallerCut()
         {
             var world = World();
             int caller = Thread.CurrentThread.ManagedThreadId;
@@ -2520,9 +2520,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.Prepare(page);
             world.Established();
             world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
-            Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
+            Assert.False(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
             int provider = world.Log.IndexOf("CloseOwnPages");
             Assert.InRange(provider, 0, world.Log.IndexOf("page1.Close") - 1);
+            page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Done, 0);
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
         //◆ Invariant:    The request pass grants no independent B1 budget, and the owned-process stop is requested no
