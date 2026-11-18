@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         public Delivers_ScreencastFramesUnitTest()
         {
-            UnitFactory.Create(_clock, out _ingress, out _subscription, out _control);
+            UnitFactory.Create(_clock, new FrameClockObservation(_clock), out _ingress, out _subscription, out _control);
         }
 
         private int _reservations;
