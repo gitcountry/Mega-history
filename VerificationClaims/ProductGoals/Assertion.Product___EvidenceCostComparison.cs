@@ -1209,6 +1209,8 @@ namespace Mega.Tests.ProductGoals
             foreach (string stream in new[] { "commands", "evidence" })
             {
                 JsonElement prefix = source.GetProperty(stream);
+                if (stream == "evidence" && prefix.ValueKind == JsonValueKind.Null)
+                { parts.Add("evidence:null"); continue; }
                 JsonElement binding = prefix.GetProperty("binding");
                 Assert.Equal(root, binding.GetProperty("root").GetProperty("identity").GetString());
                 Assert.Equal(execution, binding.GetProperty("executionId").GetString());

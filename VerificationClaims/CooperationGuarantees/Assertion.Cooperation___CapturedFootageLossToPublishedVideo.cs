@@ -1,4 +1,4 @@
-//◆ Scope: Checks the real browser-loss join through native video publication and public assessment.
+//◆ Scope: Checks real frame-ingress loss through native video publication and public assessment.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

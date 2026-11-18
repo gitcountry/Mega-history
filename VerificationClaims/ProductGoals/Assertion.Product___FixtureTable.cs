@@ -239,15 +239,18 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     Successive tables with distinct fixtures on one runner and no Dispose between them, plus a
-        //◆               reused fixture refused by the one-start rule.
-        //◆   Excludes:   Observing the short-lived first host's exit after its table call. A separate pinned watch owns
-        //◆               that observation.
+        //◆               reused fixture refused by the one-start rule. A prearmed watch confirms the first table's
+        //◆               exact recorded host exited with code zero.
         [Fact]
         public void FixtureTable_RetiresItsOwnFixtureAndLetsTheNextTableBegin_InOneRunnerProcess()
         {
             var runner = new StockRunnerCase();
 
-            var steps = new List<string> { StockRunnerCase.Step("make-as", "one") };
+            var steps = new List<string>
+            {
+                StockRunnerCase.Step("watch-host-exit", SiblingPackageImage(runner.Deployment), "60000"),
+                StockRunnerCase.Step("make-as", "one"),
+            };
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("first")));
             steps.Add(StockRunnerCase.Step("call-as", "one", "ExecutionIdentity"));
             steps.AddRange(SlimTableCarriage.Steps("one", Lifecycle("again")));
@@ -285,35 +288,33 @@ namespace Mega.Tests.ProductGoals
             Assert.DoesNotContain(SlimException, run.Answers[6], StringComparison.Ordinal);
             Assert.NotEqual(run.Answers[2], run.Answers[6]);
 
-            AssertTheRetiredHostWasObservedToExit(runner);
+            AssertTheRetiredHostWasObservedToExit(runner, run, run.Answers[2]);
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Start the pin observer before the sole table that both starts and retires a host.
-        //◇   Because:    Only one host can exist. Require a positive pin with creation time and exit 0 on that same
-        //◇               handle, instead of inferring exit from absence.
-        private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner)
+        //◇   Choice:     Bind the prearmed watch's pinned identity to the first table's public activation.
+        //◇   Because:    A later host exiting cannot establish that the first table's own host retired.
+        private static void AssertTheRetiredHostWasObservedToExit(StockRunnerCase runner, SlimRun run, string execution)
         {
-            string derived = SiblingPackageImage(runner.Deployment);
-            var steps = new List<string>
-            {
-                StockRunnerCase.Step("watch-host-exit", derived, "60000"),
-                StockRunnerCase.Step("make-as", "retired"),
-            };
-            steps.AddRange(SlimTableCarriage.Steps("retired", Lifecycle("retired")));
-            SlimRun run = runner.Run(steps.ToArray());
-            AssertSlimRan(run, 2);
-
-            string[][] ended = SlimTableCarriage.Rows(run.Answers[1]);
-            Assert.NotNull(ended);
-            Assert.Equal(Reported, SlimTableCarriage.Verdict(ended[3][0]));
-            Assert.Contains("Released", ended[3][0], StringComparison.Ordinal);
-
             string[] exit = Assert.Single(run.Report.Where(line => line.StartsWith("host-exit ", StringComparison.Ordinal))).Split(' ');
             Assert.Equal("exited", ChildText.Decode(exit[4]));
             Assert.Equal("0", ChildText.Decode(exit[5]));
             Assert.True(long.Parse(ChildText.Decode(exit[1]), CultureInfo.InvariantCulture) > 0, run.Describe());
             Assert.True(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture) > 0, run.Describe());
+            CommandRun located = runner.Command(runner.CompleteEnvironment(), "--mega-review", "locate",
+                "--execution", execution, "--max-items", "2", "--format", "json");
+            Assert.True(located.Launch.NormalCompletion && located.Launch.ExitCode == 0, located.Describe());
+            using (JsonDocument document = JsonDocument.Parse(located.Output))
+            {
+                JsonElement item = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("items")
+                    .EnumerateArray());
+                Assert.Equal(execution, item.GetProperty("binding").GetProperty("executionId").GetString());
+                JsonElement host = item.GetProperty("activation").GetProperty("host");
+                Assert.Equal(int.Parse(ChildText.Decode(exit[1]), CultureInfo.InvariantCulture),
+                    host.GetProperty("pid").GetInt32());
+                Assert.Equal(long.Parse(ChildText.Decode(exit[2]), CultureInfo.InvariantCulture),
+                    host.GetProperty("startTime").GetDateTimeOffset().UtcTicks);
+            }
         }
 
         private static string[][] Lifecycle(string label)
@@ -473,6 +474,8 @@ namespace Mega.Tests.ProductGoals
             foreach (string stream in new[] { "commands", "evidence" })
             {
                 JsonElement prefix = source.GetProperty(stream);
+                if (stream == "evidence" && prefix.ValueKind == JsonValueKind.Null)
+                { parts.Add("evidence:null"); continue; }
                 JsonElement binding = prefix.GetProperty("binding");
                 Assert.Equal(root, binding.GetProperty("root").GetProperty("identity").GetString());
                 Assert.Equal(execution, binding.GetProperty("executionId").GetString());

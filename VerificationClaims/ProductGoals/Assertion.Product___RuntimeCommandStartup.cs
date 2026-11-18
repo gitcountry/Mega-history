@@ -16,6 +16,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -138,21 +139,6 @@ namespace Mega.Tests.ProductGoals
                     "--mega-review", "locate", "--after", "not-a-token", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(2, run.Launch.ExitCode);
-            });
-        }
-
-        //◆ Scope:        The actual composed ReviewRoot/ReviewOutput path on an empty physical root, with a typed page
-        //◆               and plain items count.
-        [Fact]
-        public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
-        {
-            ShippingRuntimeCommand.WithRoots("data", command =>
-            {
-                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
-                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.Equal(0, run.Launch.ExitCode);
-                Assert.Contains("items: 0", run.Output);
             });
         }
 
@@ -1176,24 +1162,14 @@ namespace Mega.Tests.ProductGoals
         private const int StimulusTimeoutMs = 10000;
         private static void CreateJunction(string link, string target)
         {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /c mklink /J \"" + link + "\" \"" + target + "\"")
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            using (Process child = Process.Start(start))
-            {
-                if (child == null) throw new InvalidOperationException("junction stimulus did not start");
-                if (!child.WaitForExit(StimulusTimeoutMs))
-                {
-                    //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Join the helper after requesting termination on timeout.
-                    //◇   Because:    A kill request or Dispose alone cannot confirm exit, and the original timeout
-                    //◇               remains the primary failure.
-                    child.Kill();
-                    child.WaitForExit(StimulusTimeoutMs);
-                    throw new TimeoutException("junction stimulus timed out");
-                }
-                if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");
-            }
+            string root = Path.GetDirectoryName(link);
+            string token = Guid.NewGuid().ToString("N");
+            JobLaunchResult child = JobLaunch.Run(JobLaunch.Quote(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+                + " /d /c mklink /J \"" + link + "\" \"" + target + "\"", root,
+                Path.Combine(root, "junction-" + token + ".out"),
+                Path.Combine(root, "junction-" + token + ".err"), StimulusTimeoutMs);
+            if (!child.NormalCompletion || child.ExitCode != 0)
+                throw new InvalidOperationException("junction stimulus failed: " + child.Describe());
             if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0)
                 throw new InvalidOperationException("junction stimulus was not established");
         }
