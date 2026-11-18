@@ -3482,13 +3482,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ObservedEffect.None, TerminalDeliveryStanding.None, participant.Role, participant, null,
                 Finding(8000000L), null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null);
+                null, null);
         }
 
         private static RecordedCommand LifecycleRow(long sequence, LifecycleFact fact)
         {
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, null, null, null,
-                null, null, null);
+                null, null);
         }
 
         //◆ Invariant:    The scripted host finding uses a distinct receipt domain from the worker's clock.
@@ -3955,7 +3955,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ClosureRow(3, "recovered-recording-closed-exec-01"),
                 HostLossRow(4),
                 new RecordedCommand(5, CommandFactKind.Finalized, null, null, null, null, null, null, finalized,
-                    null, null),
+                    null),
                 PublicationRow(6, "recovered-published-local-exec-01", finalCommands, sealedEvidence,
                     PublicationScope.Local),
                 PublicationRow(7, "recovered-published-configured-exec-01", finalCommands, sealedEvidence,
@@ -4056,7 +4056,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var handoff = new HandoffFact(identity, terminal, ObservedEffect.Observed,
                 TerminalDeliveryStanding.Delivered, null, null, RecordFault.Missing, host, null);
             return new RecordedCommand(sequence, CommandFactKind.Handoff, null, null, null, null, null, handoff,
-                null, null, null);
+                null, null);
         }
 
         private static RecordedCommand ClosureRow(long sequence, string identity, ObservationTime observed)
@@ -4064,14 +4064,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
                 observed);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null);
+                null, null, null);
         }
 
         private static RecordedCommand ClosureRow(long sequence, string identity)
         {
             var closure = new RecordingClosure(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null);
             return new RecordedCommand(sequence, CommandFactKind.RecordingClosed, null, null, null, null, closure,
-                null, null, null, null);
+                null, null, null);
         }
 
         //◆ Invariant:    The scripted prior world has accepted closure, exact finalized source pair and local
@@ -4210,7 +4210,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var finalized = new FinalizedFact(identity, new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null,
                 EvidenceCompleteness.Complete, ObservedEffect.Unknown, null);
             return new RecordedCommand(sequence, CommandFactKind.Finalized, null, null, null, null, null, null,
-                finalized, null, null);
+                finalized, null);
         }
 
         private static RecordedCommand PublicationRow(long sequence, PublicationScope scope,
@@ -4219,7 +4219,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact("recovered-published-exec-01", null, null, scope, Destination,
                 standing, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, publication, null);
+                null, publication);
         }
 
         private static RecordedCommand PublicationRow(long sequence, string identity, RecordPrefix commands,
@@ -4228,7 +4228,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var publication = new PublicationFact(identity, commands, evidence, scope, Destination,
                 PublicationStanding.Verified, "its own recorded standing", null);
             return new RecordedCommand(sequence, CommandFactKind.Publication, null, null, null, null, null, null,
-                null, publication, null);
+                null, publication);
         }
 
         private static FrameReference Frame(string frameId)
@@ -4256,7 +4256,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             CommandFactKind kind = fact.Stage == CommandStage.Uncertain ? CommandFactKind.Uncertainty
                 : fact.Result != null ? CommandFactKind.Result : CommandFactKind.Admission;
-            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null, null);
+            return new RecordedCommand(sequence, kind, null, fact, null, null, null, null, null, null);
         }
 
         private static RecordedCommand LifecycleRow(long sequence, string identity, CommandReference named,
@@ -4266,7 +4266,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
                 named, null, null, null, OwnClosureScope.None, null, null, 1L);
             return new RecordedCommand(sequence, CommandFactKind.Lifecycle, null, null, fact, terminal, null, null,
-                null, null, null);
+                null, null);
         }
 
         //◆ Invariant:    The scripted accepted terminal binds the original elected cause rather than the later

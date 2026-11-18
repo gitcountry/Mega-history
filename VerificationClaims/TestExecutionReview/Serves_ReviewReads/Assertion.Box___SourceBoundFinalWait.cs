@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             ActivationSnapshot activation = new ActivationSnapshot(binding, "invocation-01", null,
                 new LifecycleSettings(TimeSpan.FromMinutes(5), false, 3, false), null, null, null, null,
                 Observed(0), 0, "meaning-01");
-            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null, null);
+            return new RecordedCommand(0, CommandFactKind.Activation, activation, null, null, null, null, null, null, null);
         }
 
         //◆ Scope:
@@ -58,7 +58,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 PublicationFact publicationReady = new PublicationFact("pub-ready", finalizedCommandsReady, finalizedEvidenceReady,
                     PublicationScope.Local, "local-destination", PublicationStanding.Verified, null, Observed(5));
                 RecordedCommand summaryReady = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
-                    terminalReady, null, handoffReady, finalizedReady, publicationReady, null);
+                    terminalReady, null, handoffReady, finalizedReady, publicationReady);
 
                 BoxRecordSource recordReady = new BoxRecordSource();
                 recordReady.SetSource(bindingReady.ExecutionId, root.Physical, commandsReady, null,
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 PublicationFact publicationFailed = new PublicationFact("pub-failed", finalizedCommandsFailed, finalizedEvidenceFailed,
                     PublicationScope.Local, "local-destination", PublicationStanding.Failed, "publication write failed", Observed(3));
                 RecordedCommand summaryFailed = new RecordedCommand(1, CommandFactKind.Finalized, null, null, null,
-                    terminalFailed, null, null, null, publicationFailed, null);
+                    terminalFailed, null, null, null, publicationFailed);
 
                 BoxRecordSource recordFailed = new BoxRecordSource();
                 recordFailed.SetSource(bindingFailed.ExecutionId, root.Physical, commandsFailed, null,
