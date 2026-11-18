@@ -702,6 +702,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     {
         private const string PidFile = "pid.txt";
         private const string ReleaseFile = "release";
+        private const string HoldFile = "hold";
         private static readonly TimeSpan Unreleased = TimeSpan.FromSeconds(120);
         private readonly string _output;
         private readonly string _prefix;
@@ -727,6 +728,27 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             string release = System.IO.Path.Combine(Path, ReleaseFile);
             if (!File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        //◆ Duty:
+        //◆   Actor:      A case that must keep a real child alive across an act of its owner
+        //◆   Do:         Place the hold before that child's release can exist, and end the hold on every path. The
+        //◆               held child is alive by order, not by timing; its own 120 s bound still ends it.
+        internal static void Hold(string root)
+        {
+            string hold = System.IO.Path.Combine(root, HoldFile);
+            if (!File.Exists(hold)) File.WriteAllText(hold, "hold");
+        }
+
+        internal static bool Held(string root)
+        {
+            return File.Exists(System.IO.Path.Combine(root, HoldFile));
+        }
+
+        internal static void EndHold(string root)
+        {
+            string hold = System.IO.Path.Combine(root, HoldFile);
+            if (File.Exists(hold)) File.Delete(hold);
         }
 
         internal bool WaitPublished(TimeSpan bound, Func<bool> gaveUp, out int pid)
@@ -757,7 +779,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆   Actor:      The child arrangement
         //◆   Do:         Child side. The pid and this process's own start time (System.Diagnostics, UTC ticks) appear
         //◆               at once by rename. The wait for the release file is bounded, so a forgotten child still ends
-        //◆               by itself (70).
+        //◆               by itself (70). While a hold file lies in this root the child does not act on its release,
+        //◆               under that same bound.
         internal static int PublishThenAwaitRelease(string root, int exitCode)
         {
             DateTime started;
@@ -771,8 +794,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             File.WriteAllText(staged, pid.ToString(CultureInfo.InvariantCulture) + " " + started.Ticks.ToString(CultureInfo.InvariantCulture));
             File.Move(staged, System.IO.Path.Combine(root, PidFile));
             string release = System.IO.Path.Combine(root, ReleaseFile);
+            string hold = System.IO.Path.Combine(root, HoldFile);
             var waited = Stopwatch.StartNew();
-            while (!File.Exists(release))
+            while (!File.Exists(release) || File.Exists(hold))
             {
                 if (waited.Elapsed > Unreleased) return 70;
                 Thread.Sleep(20);
