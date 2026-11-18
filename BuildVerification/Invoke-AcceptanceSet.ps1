@@ -1,4 +1,4 @@
-﻿# Named acceptance sets: which tests to run for which change, and the one command that runs them. Holds the membership table
+# Named acceptance sets: which tests to run for which change, and the one command that runs them. Holds the membership table
 # (below) and turns a set into Invoke-Acceptance.ps1 invocations, run strictly one at a time, each with its own run name,
 # receipt, owned Job and fresh TEMP folder. It owns no test logic and no verdict: every verdict is that command's receipt.
 #   -Set list                                    each set: what it covers, its measured time, when to run it (no build needed)
@@ -78,12 +78,12 @@ $Rows = @(
      Route = 'Giga course, no stage: the verified whole build {0} and the external GIGA checkout at its pinned commit (-GigaRoot)' }
 )
 $NoRest = @($PG)
-# Managed assemblies with no process, console, file, clock or priority use (the estate's parallel-safe list): one invocation
+# Owner-isolated assemblies in the parallel group: this does not imply no native, file or clock work. One invocation
 # with -Parallel. Every other managed assembly runs alone, so its owned Job's cleanup stays attributable to it.
 # Proven 2026-11-15 on build out-vt1115 (commit 52115bb2): one -Parallel invocation of these 22 passed the same 936 Facts the
 # 22 separate estate-b36e90ca receipts did, clean runner exit, confirmed unforced cleanup, wall 55.2 s. Receipt
 # runs/vt1115-batch/receipt.json of that build's worktree, SHA-256 f5adc9fb205f1516efbc7ba8e7e51539e53c3bd18daebbd22a30bf3556cd4481.
-$Pure = @(
+$ParallelSafe = @(
   'Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts', 'Mega.Tests.SharedPrimitives.Computes_ValueDigests',
   'Mega.Tests.SharedPrimitives.Derives_ObservationTiming', 'Mega.Tests.SharedPrimitives.Identifies_ExecutionSources',
   'Mega.Tests.TestExecution.Keeps_ExecutionFacts', 'Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome',
@@ -97,7 +97,7 @@ $Pure = @(
   'Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile',
   'Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness', 'Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices',
   'Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames', 'Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests')
-# Managed runs alone take 600 s; the pure batch keeps the same budget, which also covers its listing (one host per assembly).
+# Managed runs alone take 600 s; the parallel group keeps the same budget, which also covers its listing (one host per assembly).
 $ManagedTimeout = 600
 $ManagedLonger = @{ 'Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner' = 900 }
 # Listed but in no invocation, each with its reason. The complete schedule refuses one that is no longer owed.
@@ -111,8 +111,8 @@ $SetInfo = [ordered]@{
   'unit'         = @{ Covers = 'the test assembly you name (-Unit Mega.Tests.<path of the edited unit>), split and set up as in the full schedule'
                       Measured = '28 single-assembly managed receipts, 20.6 to 48.4 s elapsed'
                       When = 'every edit: once for each unit whose source or tests you changed' }
-  'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the pure ones in one -Parallel invocation, every other one alone, each video-priority Fact alone'
-                      Measured = '33 receipts, 13.89 min elapsed, 2.85 min inside the test runner. The 946-check pure batch took 41.4 s.'
+  'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the parallel-safe group in one -Parallel invocation, every other one alone, each video-priority Fact alone'
+                      Measured = '33 receipts, 13.89 min elapsed, 2.85 min inside the test runner. The 946-check parallel group took 41.4 s.'
                       When = 'a change that spans units or touches SharedPrimitives, TestFacilities, a box offered surface or Data, or the pinned FitSharp runner; or when you cannot tell what a change reaches' }
   'browser'      = @{ Covers = 'real pinned Chrome and driver: the page-lifecycle provider classes, the browser Cooperation classes, Observes_PlaywrightDriver; console 437'
                       Measured = '3 receipts, 4.99 min elapsed, 3.98 min inside the test runner. Longest was page lifecycle at 225.9 s.'
@@ -278,10 +278,10 @@ function Invocations([string]$Name) {
     foreach ($a in $TestAssemblies) {
       $rest = RestRow $a
       if (-not $rest -or $rest.Set -ne 'managed') { continue }
-      if ($Pure -ccontains $a -and -not @(NamedClasses $a).Count) { $batch += $a } else { $alone += $a }
+      if ($ParallelSafe -ccontains $a -and -not @(NamedClasses $a).Count) { $batch += $a } else { $alone += $a }
     }
     if ($batch.Count) {
-      $i = NewInvocation @{ Set = 'managed'; Timeout = $ManagedTimeout; Console = 'asis' } 'pure' $batch; $i.Parallel = $true
+      $i = NewInvocation @{ Set = 'managed'; Timeout = $ManagedTimeout; Console = 'asis' } 'parallel' $batch; $i.Parallel = $true
       if (-not @($batch | Where-Object { -not $script:Listing.ContainsKey($_) }).Count) { $i.Facts = @($batch | ForEach-Object { FactsOf $_ }) }
       $i
     }
@@ -400,7 +400,7 @@ if ($Set -eq 'release') {
   if (-not $Unit) { Stop-Set '-Unit Mega.Tests.<path of the edited unit> is required for -Set unit' }
   if ($TestAssemblies -cnotcontains $Unit) { Stop-Set "$Unit is not a test assembly of $BuildName" }
   if ($NoRest -ccontains $Unit) { Stop-Set "$Unit is not a unit: use -Set product, timing, long-capture or campaigns" }
-  # Every invocation the full schedule makes for this one assembly; a pure assembly runs alone instead of in the batch.
+  # Every invocation the full schedule makes for this one assembly; a parallel-group assembly runs alone instead of in the batch.
   $rest = RestRow $Unit
   $schedule = @(
     if ($rest.Implicit) { Expand $rest 'unit' }
@@ -457,7 +457,7 @@ foreach ($i in $runs) {
   Write-Output ('{0} {1} expected={2} executed={3} notPassed={4} wall={5}s {6} {7}' -f $state, $i.Run, @($r.expected).Count, @($r.executed).Count, @($r.notPassed).Count, $r.wallSeconds, $c, $f)
   foreach ($w in $why) { Write-Output "  $w" }
   # A batch that timed out leaves later assemblies without a result: run those as their own unit invocations, beside it.
-  if ($i.Parallel -and $r.runner -and $r.runner.timedOut) { Write-Output '  the pure batch timed out: run its unexecuted assemblies with -Set unit, kept beside this failure' }
+  if ($i.Parallel -and $r.runner -and $r.runner.timedOut) { Write-Output '  the parallel group timed out: run its unexecuted assemblies with -Set unit, kept beside this failure' }
 }
 if ($Set -eq 'release') {
   # Coverage from the receipts themselves, not only from the plan: each listed Fact outside the not-run list and the campaigns
