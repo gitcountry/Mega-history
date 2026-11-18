@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
@@ -20,6 +21,8 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ICaptureControl _capture;
         private bool _captureEndingCompleted;
         private RunActivationAnswer _activation;
+        //◆ Invariant:    Ending re-asks and failure cleanup retain the same original request and cut.
+        private EndRequest _endingRequest;
 
         internal LateBoundaryCourse(ReadSelectionRecordCourse course, EvidenceRequirement? requirement,
             bool duringOwnClosure, bool deferFirstRetirement)
@@ -50,7 +53,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal ExecutionFactsOffer Record { get; }
         internal LateBoundaryBrowser Browser { get; }
-        internal EndAnswer Ended { get; private set; }
+        internal EndAnswer FirstEnd { get; private set; }
         internal Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding Binding
         { get { return _activation.Binding; } }
 
@@ -74,17 +77,48 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal EndAnswer End()
         {
-            Ended = _live.End(new EndRequest(Binding, "normal-end", _course.Cut(), false),
-                CancellationToken.None);
-            if (Ended.Terminal != null && !_captureEndingCompleted)
+            if (_endingRequest == null)
+                _endingRequest = new EndRequest(Binding, "normal-end", _course.Cut(), false);
+            EndAnswer ended = _live.End(_endingRequest, CancellationToken.None);
+            if (FirstEnd == null) FirstEnd = ended;
+            RememberCaptureEnding(ended);
+            if (ended.Status == EndStatus.Refused || ended.Status == EndStatus.Expired
+                || ended.Status == EndStatus.Cancelled)
+                throw new InvalidOperationException("Live ending stopped: " + EndObservation(ended)
+                    + "; AwaitRelease was not asked");
+            var request = new AwaitReleaseRequest(Binding, ended.Terminal?.Identity, _endingRequest.Cut);
+            while (true)
+            {
+                ReleaseAnswer released = _live.AwaitRelease(request, CancellationToken.None);
+                if (released.Status == ReleaseStatus.Released) break;
+                if (released.Status != ReleaseStatus.Owed || Lapsed(request.Cut))
+                    throw new InvalidOperationException("Live release was not observed: " + EndObservation(ended)
+                        + "; AwaitRelease=" + released.Status + " blockers=" + string.Join(",", released.Blockers));
+                Thread.Yield();
+            }
+            //◆ Invariant:    End after Released reads the accepted terminal before any ending effect or cut check.
+            EndAnswer completed = _live.End(_endingRequest, CancellationToken.None);
+            RememberCaptureEnding(completed);
+            return completed;
+        }
+
+        private void RememberCaptureEnding(EndAnswer ended)
+        {
+            if (ended.Terminal != null && !_captureEndingCompleted)
             {
                 if (Browser.FrameCutoff == null)
                     throw new InvalidOperationException("the original capture cutoff was not observed");
-                _course.CompleteCaptureOwnership(_capture, Ended.Terminal, Browser.FrameCutoff);
+                _course.CompleteCaptureOwnership(_capture, ended.Terminal, Browser.FrameCutoff);
                 _captureEndingCompleted = true;
             }
-            return Ended;
         }
+
+        private bool Lapsed(MonotonicCut cut)
+        { return cut.Lapsed(_course.Clock.GetElapsedTime(cut.EntryTimestamp)); }
+
+        private static string EndObservation(EndAnswer ended)
+        { return "End=" + ended.Status + " releaseOwed=" + ended.ReleaseOwed
+            + " blockers=" + string.Join(",", ended.Blockers); }
 
         internal ReviewAnswer Overview()
         { return _course.Reviews(Record.Read).Review.OpenReview(new OpenReviewRequest(Binding, _course.Cut()),
@@ -123,6 +157,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             Exception primary = null;
             var cleanup = new List<Exception>();
+            bool releaseObserved = false;
             try { assertion(this); }
             catch (Exception failure) { primary = failure; }
             if (_activation != null && _activation.Binding != null)
@@ -131,16 +166,23 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     EndAnswer ended = End();
                     if (ended.ReleaseOwed)
-                        throw new InvalidOperationException("Live cleanup still owes "
-                            + string.Join(",", ended.Blockers));
+                        throw new InvalidOperationException("Live cleanup still owes " + EndObservation(ended));
+                    releaseObserved = true;
                 }
                 catch (Exception failure) { cleanup.Add(failure); }
             }
             try
             {
-                RunRetireAnswer retired = _live.Retire(new RunRetireRequest(_course.Cut()), CancellationToken.None);
-                if (retired == null || retired.Status != RunRetireStatus.Retired)
-                    throw new InvalidOperationException("Live did not confirm retirement");
+                var request = new RunRetireRequest(_course.Cut());
+                while (true)
+                {
+                    RunRetireAnswer retired = _live.Retire(request, CancellationToken.None);
+                    if (retired.Status == RunRetireStatus.Retired) break;
+                    if (!releaseObserved || retired.Status != RunRetireStatus.Owed || Lapsed(request.Cut))
+                        throw new InvalidOperationException("Live retirement=" + retired.Status
+                            + "; releaseObserved=" + releaseObserved);
+                    Thread.Yield();
+                }
             }
             catch (Exception failure) { cleanup.Add(failure); }
             if (primary != null) cleanup.Insert(0, primary);

@@ -44,7 +44,7 @@ namespace Mega.Tests.CooperationGuarantees
                 if (deferFirstRetirement)
                 {
                     Assert.True(live.Browser.RetirementDeferred, "the controlled retirement never answered Owed");
-                    Assert.True(live.Ended.ReleaseOwed, "the first actual End did not observe owed release");
+                    Assert.True(live.FirstEnd.ReleaseOwed, "the first actual End did not observe owed release");
                 }
                 Assert.False(ended.ReleaseOwed);
                 Assert.NotNull(ended.Terminal);
