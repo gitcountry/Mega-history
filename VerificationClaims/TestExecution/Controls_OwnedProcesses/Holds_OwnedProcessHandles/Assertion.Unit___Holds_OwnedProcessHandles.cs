@@ -38,10 +38,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<IDisposable> _children = new List<IDisposable>();
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Calibrate the inheritance probe with a listed inherited handle.
-        //◇   Because:    The calibrated witness first: the same probe, given the handle in a listed-inheritance launch,
-        //◇               resets the parent's event, so the witness can see an inherited handle. Created through the
-        //◇               host, it cannot.
+        //◇   Choice:     Calibrate with a listed handle, then exclude the same event through launcher and native host.
+        //◇   Because:    The listed probe resets the parent's event. The unlisted launcher and native-host probes must
+        //◇               each run while leaving that exact event armed.
         [Fact]
         public void Create_StartsTheImageInheritingNoHandle_WhereTheCalibratedWitnessSeesAListedOne()
         {
@@ -55,6 +54,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(calibration.NormalCompletion, calibration.Describe());
                 Assert.StartsWith("reset=True", File.ReadAllText(listed));
                 Assert.False(witness.StillArmed(), "the calibration child could not reset a listed inheritable handle");
+
+                witness.Arm();
+                string unlisted = Path.Combine(root.Path, "unlisted.txt");
+                string unlistedCommand = ChildRoot.Quote(LaunchedChild.Executable) + " inherit-probe "
+                    + witness.Value + " " + ChildRoot.Quote(unlisted);
+                JobLaunchResult noExtraHandle = JobLaunch.Run(unlistedCommand, root.Path,
+                    Path.Combine(root.Path, "unlisted-stdout.txt"), Path.Combine(root.Path, "unlisted-stderr.txt"),
+                    60000, IntPtr.Zero);
+                Assert.True(noExtraHandle.NormalCompletion, noExtraHandle.Describe());
+                Assert.StartsWith("reset=", File.ReadAllText(unlisted));
+                Assert.True(witness.StillArmed(), "the unlisted launcher child reset the parent's inheritable event");
 
                 witness.Arm();
                 var host = new NativeProcessHost(TimeProvider.System);
