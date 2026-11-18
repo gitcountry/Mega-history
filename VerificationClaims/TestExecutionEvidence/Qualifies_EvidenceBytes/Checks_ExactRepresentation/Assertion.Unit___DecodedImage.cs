@@ -514,7 +514,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 if (retired != DecodeRetirement.Retired) cleanup = "the warmed decoder answered " + retired;
             }
             catch (Exception failure)
-            { cleanup = "retiring the warmed decoder threw " + failure.GetType().Name + ": " + failure.Message; }
+            { cleanup = "retiring the warmed decoder failed: " + failure.Message; }
             if (cleanup != null)
             {
                 var unconfirmed = new InvalidOperationException(
