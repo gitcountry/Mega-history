@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -146,8 +147,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             CaptureOffer offer = CaptureBox.Create(new CaptureOptions(binding.Root, clock), record,
                 new StartRecordingStream(), host, own, new UnreachedJpegRules());
 
-            bool retired = false;
-            try
+            Composed(offer.Control, () => record.FailingTick = null, () =>
             {
                 Assert.Equal(CaptureStanding.Started,
                     offer.Control.StartCapture(activation, Cut(), Cut(), CancellationToken.None).Standing);
@@ -183,7 +183,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(closed != null && closed.Standing == CaptureStanding.Retired,
                     "RetireCapture answered " + (closed == null ? "no result"
                         : closed.Standing + "/" + closed.Fault + ": " + closed.Reason));
-                retired = true;
 
                 //◆ BoundInference:
                 //◆   From:       The third submission of the second tick.
@@ -204,21 +203,51 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureClosure closure = Assert.Single(record.Closures);
                 Assert.Equal<string>(new string[] { gap.Identity }, closure.GapIds);
                 Assert.Equal(1, clock.Disposals);
-            }
-            finally
+            });
+        }
+
+        //◆ Duty:
+        //◆   Actor:      A case that composed real capture sources.
+        //◆   Do:         Prepare cleanup, ask for the source stop and the retirement on every exit, observe the
+        //◆               actual retirement answer, and report a thrown stage or a non-Retired answer together with
+        //◆               any primary failure. Attempt and report the second stage even when the first one failed.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Report both failures from here rather than asserting the retirement in a finally block.
+        //◇   Because:    A finally assertion replaces the primary failure with its own, and an empty catch hides a
+        //◇               thrown or Owed retirement of real sources exactly on the path this cleanup exists for.
+        //◇               These ports are controlled, so an unobserved answer here is lost evidence, not noise.
+        private static void Composed(ICaptureControl control, Action beforeCleanup, Action body)
+        {
+            Exception primary = null;
+            try { body(); }
+            catch (Exception failure) { primary = failure; }
+            var failures = new List<string>();
+            try { beforeCleanup(); }
+            catch (Exception failure) { failures.Add("preparing the cleanup failed: " + failure.Message); }
+            try { control.StopCaptureSources(Observed(89999999L)); }
+            catch (Exception failure) { failures.Add("stopping the sources failed: " + failure.Message); }
+            try
             {
-                //◆ Duty:
-                //◆   Actor:      This case.
-                //◆   Do:         Retire the real sources on failure, with the storage failure lifted so the
-                //◆               retirement is not blocked by this case's own stimulus.
-                if (!retired)
-                {
-                    record.FailingTick = null;
-                    try { offer.Control.StopCaptureSources(Observed(89999999L)); } catch { }
-                    try { offer.Control.RetireCapture(Terminal(), Observed(89999999L), Cut(), CancellationToken.None); }
-                    catch { }
-                }
+                CaptureAnswer closed = control.RetireCapture(Terminal(), Observed(89999999L), Cut(),
+                    CancellationToken.None);
+                if (closed == null || closed.Standing != CaptureStanding.Retired)
+                    failures.Add("the capture answered " + (closed == null ? "no retirement result"
+                        : closed.Standing + "/" + closed.Fault + ": " + closed.Reason));
             }
+            catch (Exception failure) { failures.Add("retiring the capture failed: " + failure.Message); }
+            if (failures.Count > 0)
+            {
+                var unconfirmed = new InvalidOperationException(
+                    "Owned capture cleanup was not confirmed: " + string.Join("; ", failures));
+                if (primary != null)
+                    throw new AggregateException("the case failed and its cleanup was not confirmed", primary,
+                        unconfirmed);
+                throw unconfirmed;
+            }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Rethrow through ExceptionDispatchInfo.
+            //◇   Because:    The runner keeps the primary failure's original stack.
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         //◆ Scope:        One machine reading whose own row is this execution's own process, with independently
