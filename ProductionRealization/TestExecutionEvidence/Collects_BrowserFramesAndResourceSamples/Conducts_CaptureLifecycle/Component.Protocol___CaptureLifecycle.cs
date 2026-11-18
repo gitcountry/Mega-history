@@ -208,7 +208,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     "this boundary window already stands for this cause, so nothing was recomputed or resubmitted");
             //◆ Invariant:    A reserved command extent can extend the boundary window only after the pool confirms
             //◆               its hold. The boundary uses the rule's returned extent for its own protection.
-            WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed);
+            WindowDecision extent = _bounds.OnExecutionBoundary(_state.Terms, _state.HeldProtections(), observed,
+                KnownFirstFrameActivity());
             if (extent == null || extent.Kind != WindowDecisionKind.Window || extent.From == null
                 || extent.To == null)
                 return Degraded("the window rule established no extent for this execution boundary");
@@ -252,6 +253,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     owed = false;
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
+                }
+                if (Withdrawn(wrote))
+                {
+                    //◆ Duty:
+                    //◆   Actor:      Capture.
+                    //◆   Do:         Count this withdrawn ask as the established unwritten submission it is before
+                    //◆               keeping the original owed, so a later lapse of that original cut can settle its
+                    //◆               known loss. The command window and still branches owe the same accounting.
+                    _state.CountOwedWindowUnwritten(window);
+                    return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
+                        "this boundary window's ask was withdrawn, so its original stays owed under its own cut");
                 }
                 if (!Unwritten(wrote))
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
@@ -534,6 +546,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, null);
         }
 
+        //◆ BoundInference:
+        //◆   From:       A known-present first frame activity.
+        //◆   Warrants:   Frame ingress began there, so no footage of this execution stands before it. A known-empty
+        //◆               or unestablished answer supplies no floor, which keeps an execution boundary's full
+        //◆               requested lead-in rather than collapsing it onto the loss point.
+        private ObservationTime KnownFirstFrameActivity()
+        {
+            ObservationTime first;
+            return _stream.TryReadFirstFrameActivity(_state.Activation.Binding, out first) ? first : null;
+        }
+
         //◆ Invariant:    Retain the command's first extent before asking the pool. A duplicate touches no pool, and
         //◆               refusal drops the unconfirmed row.
         private CaptureAnswer BeginProtection(CommandReference command, string key, ObservationTime observed)
@@ -800,6 +823,17 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 unknown = true;
                 return "the record's evidence slot was busy, so this window stays owed for its retry";
             }
+            //◆ Duty:
+            //◆   When:       This ask was withdrawn.
+            //◆   Actor:      Capture.
+            //◆   Do:         Keep the exact original and its own cut owed for a later ask, as for a busy slot. One
+            //◆               withdrawn ask establishes no elapsed original cut and no settled loss.
+            if (Withdrawn(wrote))
+            {
+                _state.CountOwedWindowUnwritten(window);
+                unknown = true;
+                return "this window's ask was withdrawn, so its original stays owed under its own cut";
+            }
             if (!Unwritten(wrote))
             {
                 unknown = true;
@@ -925,6 +959,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 _state.CountOwedStillUnwritten(still);
                 unknown = true;
                 return "the record's evidence slot was busy, so this still stays owed for its retry";
+            }
+            if (Withdrawn(wrote))
+            {
+                _state.CountOwedStillUnwritten(still);
+                unknown = true;
+                return "this verification still's ask was withdrawn, so its original stays owed under its own cut";
             }
             if (!Unwritten(wrote))
             {
@@ -1474,8 +1514,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return activation.Policy == null ? null : activation.Policy.Digest;
         }
 
-        //◆ Invariant:    Read the final admission mark only after frame delivery has ended. No started frame source
-        //◆               means zero admitted frames.
+        //◆ Invariant:    Retirement reads this mark after the frame-delivery join, so the membership it freezes is
+        //◆               final. A failure tail that comes due mid-run reads the live mark instead. No started frame
+        //◆               source means zero admitted frames.
         private long AdmissionMark()
         {
             if (!_state.FramesStarted) return 0L;
@@ -1505,6 +1546,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private static bool Contended(FactWriteAnswer wrote)
         {
             return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A Cancelled reply.
+        //◆   Warrants:   This ask wrote nothing because its own token was withdrawn. The original value's cut has
+        //◆               not been observed to end, so a later ask under that same cut can still establish the fact.
+        //◆   LeavesOpen: Whether any later ask will reach the Record at all.
+        private static bool Withdrawn(FactWriteAnswer wrote)
+        {
+            return wrote != null && wrote.Status == FactWriteStatus.Cancelled;
         }
 
         //◆ BoundInference:

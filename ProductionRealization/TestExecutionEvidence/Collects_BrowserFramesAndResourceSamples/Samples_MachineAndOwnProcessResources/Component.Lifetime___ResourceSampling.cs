@@ -320,7 +320,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             catch (Exception) { faulted = true; }
             bool answered = !faulted && answer != null;
             bool unestablished = !answered
-                || (answer.Write != null && answer.Write.Status == FactWriteStatus.Uncertain);
+                || (answer.Write != null && answer.Write.Status == FactWriteStatus.Uncertain)
+                || (answer.Standing == SampleAdmissionStanding.Owed && answer.Write == null);
             bool accepted = answered && answer.Standing == SampleAdmissionStanding.Written && !unestablished;
             bool refused = answered && answer.Standing == SampleAdmissionStanding.Refused;
             lock (_custody)

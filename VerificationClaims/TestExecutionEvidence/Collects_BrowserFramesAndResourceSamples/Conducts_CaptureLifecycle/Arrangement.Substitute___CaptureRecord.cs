@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private bool _throwOnSample;
         private bool _busyOnWindow;
         private bool _busyOnStill;
+        private int _diagnostics;
 
         internal CaptureRecord(CaptureLifecycleArrangement.Calls journal)
         {
@@ -41,8 +42,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             SampleCuts = new List<MonotonicCut>();
             Gaps = new List<GapFact>();
             Closures = new List<CaptureClosure>();
-            Jobs = new List<VideoJob>();
-            SessionDiagnostics = new List<UnassignedDiagnostics>();
         }
 
         internal List<WindowFact> Windows { get; }
@@ -53,8 +52,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<MonotonicCut> SampleCuts { get; }
         internal List<GapFact> Gaps { get; }
         internal List<CaptureClosure> Closures { get; }
-        internal List<VideoJob> Jobs { get; }
-        internal List<UnassignedDiagnostics> SessionDiagnostics { get; }
 
         //◆ Invariant:    An unscripted fact kind commits. A scripted kind repeats its last status after its sequence
         //◆               ends.
@@ -237,9 +234,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
             CancellationToken cancellation)
         {
-            lock (_gate) { SessionDiagnostics.Add(diagnostics); }
+            int call;
+            lock (_gate) { call = ++_diagnostics; }
             _journal.Note("record.sessionDiagnostics");
-            return Answer(null, SessionDiagnostics.Count);
+            return Answer(null, call);
         }
 
         public FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut,
@@ -248,13 +246,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             lock (_gate) { Closures.Add(closure); }
             _journal.Note("record.close");
             return Answer(_closeScript, Closures.Count);
-        }
-
-        public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_gate) { Jobs.Add(job); }
-            _journal.Note("record.job");
-            return Answer(null, Jobs.Count);
         }
 
         private static void Script(List<FactWriteStatus?> script, FactWriteStatus?[] statuses)

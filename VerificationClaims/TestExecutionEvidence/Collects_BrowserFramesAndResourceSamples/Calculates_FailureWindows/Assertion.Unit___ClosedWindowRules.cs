@@ -296,6 +296,55 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(observed, ignored.To);
         }
 
+        //◆ Scope:        Literal lead-in floors at an execution boundary, with the ignored absent, earlier, equal,
+        //◆               later and foreign bounds and the held extent that still outranks the floor.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Assert that an equal or later activity leaves the whole lead-in.
+        //◇   Because:    Flooring there would make From equal To, so the only loss point would carry an empty
+        //◇               request.
+        [Fact]
+        public void OnExecutionBoundary_FloorsTheLeadInOnlyForAComparableEarlierActivity()
+        {
+            const long Second = TimeSpan.TicksPerSecond;
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90));
+            ObservationTime observed = Time("proc-1", 20 * Second);
+            var none = ImmutableArray<ProtectionSpec>.Empty;
+            IWindowRules bounds = Bounds();
+
+            Assert.Equal(10 * Second, bounds.OnExecutionBoundary(terms, none, observed).From.ReceiptTick);
+            Assert.Equal(10 * Second, bounds.OnExecutionBoundary(terms, none, observed, null).From.ReceiptTick);
+            Assert.Equal(10 * Second,
+                bounds.OnExecutionBoundary(terms, none, observed, Time("proc-1", 3 * Second)).From.ReceiptTick);
+            Assert.Equal(10 * Second,
+                bounds.OnExecutionBoundary(terms, none, observed, observed).From.ReceiptTick);
+            Assert.Equal(10 * Second,
+                bounds.OnExecutionBoundary(terms, none, observed, Time("proc-1", 21 * Second)).From.ReceiptTick);
+            Assert.Equal(10 * Second,
+                bounds.OnExecutionBoundary(terms, none, observed, Time("proc-2", 18 * Second)).From.ReceiptTick);
+
+            WindowDecision floored = bounds.OnExecutionBoundary(terms, none, observed,
+                Time("proc-1", 18 * Second));
+            Assert.Equal(WindowDecisionKind.Window, floored.Kind);
+            Assert.Equal(18 * Second, floored.From.ReceiptTick);
+            Assert.False(floored.From.SourceKnown);
+            Assert.Same(observed, floored.To);
+            Assert.False(floored.Clamped);
+
+            //◆ BoundInference:
+            //◆   From:       A held extent covering the observation from before the floor.
+            //◆   Warrants:   It still extends the request and supplies its own coordinate.
+            var held = ImmutableArray.Create(
+                new ProtectionSpec(Time("proc-1", 5 * Second), TimeSpan.FromSeconds(90)));
+            WindowDecision extended = bounds.OnExecutionBoundary(terms, held, observed,
+                Time("proc-1", 18 * Second));
+            Assert.Equal(5 * Second, extended.From.ReceiptTick);
+            Assert.Same(held[0].From, extended.From);
+            Assert.Same(observed, extended.To);
+
+            Assert.Equal(WindowDecisionKind.Unestablished,
+                bounds.OnExecutionBoundary(terms, none, null, Time("proc-1", 1L)).Kind);
+        }
+
         //◆ BoundInference:
         //◆   From:       NotPerformed.
         //◆   Warrants:   A candidate window like EndFailed.

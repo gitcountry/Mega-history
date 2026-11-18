@@ -130,6 +130,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null));
         }
 
+        //◆ BoundInference:
+        //◆   From:       Owed with no write answer, the shape the capture protocol returns after containing a known
+        //◆               operational storage failure at its own admission port.
+        //◆   Warrants:   No port answer was established for this sample, so its custody is unknown.
+        internal SampleAdmissionAnswer OwedWithoutAnswer()
+        { return new SampleAdmissionAnswer(SampleAdmissionStanding.Owed, null); }
+
         internal SampleAdmissionAnswer Deferred()
         { return new SampleAdmissionAnswer(SampleAdmissionStanding.Deferred, null); }
 

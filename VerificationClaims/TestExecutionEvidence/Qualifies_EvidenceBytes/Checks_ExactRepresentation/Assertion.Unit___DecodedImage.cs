@@ -1,6 +1,7 @@
 //◆ Scope: Checks real JPEG and PNG decoding, held-slot custody and decoder retirement.
 using System;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
@@ -23,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Decode_ReportsMeasuredFacts_ForRealJpegPngAndGarbage()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 ImageDecodeFacts jpeg = Collected(decoder, ImageSamples.Jpeg(64, 40), Cut(Ample), CancellationToken.None);
                 Assert.Equal(ImageDecodeStatus.Decoded, jpeg.Status);
@@ -37,11 +38,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal("png", png.Format);
                 Assert.Equal(ImageDecodeStatus.Undecodable, Collected(decoder, new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0x03, 0xFF, 0xD9 }, Cut(Ample), CancellationToken.None).Status);
                 Assert.Equal(ImageDecodeStatus.Undecodable, Collected(decoder, new byte[0], Cut(Ample), CancellationToken.None).Status);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
@@ -59,18 +56,14 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             zeroWidth[frame + 8] = 0;
             byte[][] defective = { new byte[] { 0xFF, 0xD8, 0x01, 0x02, 0x03, 0xFF, 0xD9 }, new byte[0], cutHeader, wrongSignature, zeroWidth };
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 for (int i = 0; i < defective.Length; i++)
                 {
                     ImageDecodeFacts facts = Collected(decoder, defective[i], Cut(Ample), CancellationToken.None);
                     Assert.True(facts.Status == ImageDecodeStatus.Undecodable, "defect " + i + " answered " + facts.Status);
                 }
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -85,18 +78,14 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             byte[] corrupt = (byte[])jpeg.Clone();
             for (int i = scan + (jpeg.Length - scan) / 2; i < jpeg.Length - 2; i++) corrupt[i] = 0;
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 ImageDecodeFacts facts = Collected(decoder, corrupt, Cut(Ample), CancellationToken.None);
                 Assert.Equal(ImageDecodeStatus.Decoded, facts.Status);
                 Assert.Equal(640, facts.Width);
                 Assert.Equal(400, facts.Height);
                 Assert.Equal("jpeg", facts.Format);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
@@ -112,9 +101,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-            Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
-            Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+            Warmed(decoder, () =>
+            {
+                Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+                Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -122,26 +113,16 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         //◇   Because:    Expired reports only that this observation could not establish the join. Decoded is the
         //◇               measured answer a still-admitting decoder gives, so it separates closed admission from an
         //◇               observation that merely lapsed.
-        //◆ Duty:
-        //◆   Actor:      The case.
-        //◆   Do:         Retire the warmed decoder on every exit, so a failed discriminator still releases the owner
-        //◆               thread and GDI+ custody. Assert that retirement only where no earlier failure is in flight.
         [Fact]
         public void Retire_ClosesAdmission_ForAStartedDecoder_EvenWhenItsOwnCutHasLapsed()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            DecodeRetirement retired = DecodeRetirement.Owed;
-            try
+            Warmed(decoder, () =>
             {
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
                 Assert.Equal(DecodeRetirement.Expired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
                 Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-            }
-            finally
-            {
-                retired = decoder.Retire(Cut(Ample), CancellationToken.None);
-            }
-            Assert.Equal(DecodeRetirement.Retired, retired);
+            });
         }
 
         //◆ BoundInference:
@@ -152,7 +133,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Retire_AnswersEveryCallFromItsOwnBudget_IncludingAfterTheOwnerJoined()
         {
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, ImageSamples.Jpeg(16, 12), Cut(Ample), CancellationToken.None).Status);
                 using (var withdrawn = new CancellationTokenSource())
@@ -170,11 +151,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     later.Cancel();
                     Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), later.Token));
                 }
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
@@ -197,23 +174,25 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan measured;
             TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
-            var watch = Stopwatch.StartNew();
-            ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
-            TimeSpan answered = watch.Elapsed;
-            Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
-            Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
-            Assert.Equal(ImageDecodeStatus.Busy, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
-
-            //◆ BoundInference:
-            //◆   From:       A retirement request with a cancelled token.
-            //◆   Warrants:   Caller withdrawal can produce Owed.
-            //◆   LeavesOpen: Whether the earlier decode still held the slot when retirement returned.
-            using (var withdrawn = new CancellationTokenSource())
+            Warmed(decoder, () =>
             {
-                withdrawn.Cancel();
-                Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
-            }
-            Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
+                var watch = Stopwatch.StartNew();
+                ImageDecodeFacts first = Ask(decoder, stall, Cut(quarter), CancellationToken.None);
+                TimeSpan answered = watch.Elapsed;
+                Assert.Equal(ImageDecodeStatus.Unfinished, first.Status);
+                Assert.True(answered < measured, "Unfinished came after " + answered.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
+                Assert.Equal(ImageDecodeStatus.Busy, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
+
+                //◆ BoundInference:
+                //◆   From:       A retirement request with a cancelled token.
+                //◆   Warrants:   Caller withdrawal can produce Owed.
+                //◆   LeavesOpen: Whether the earlier decode still held the slot when retirement returned.
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    withdrawn.Cancel();
+                    Assert.Equal(DecodeRetirement.Owed, decoder.Retire(Cut(Ample), withdrawn.Token));
+                }
+            });
             Assert.Equal(ImageDecodeStatus.Unavailable, Ask(decoder, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
@@ -229,7 +208,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             byte[] first = ImageSamples.Jpeg(64, 40);
             byte[] second = ImageSamples.Jpeg(16, 12);
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 ImageDecodeFacts submitted = Ask(decoder, first, Cut(Ample), CancellationToken.None);
                 Assert.Equal(ImageDecodeStatus.Unfinished, submitted.Status);
@@ -250,11 +229,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(ImageDecodeStatus.Decoded, later.Status);
                 Assert.Equal(16, later.Width);
                 Assert.Equal(12, later.Height);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -269,7 +244,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             byte[] jpeg = ImageSamples.Jpeg(64, 40);
             var clock = new LaterForOtherThreads();
             var decoder = new DecodedImage(clock);
-            try
+            Warmed(decoder, () => new MonotonicCut(clock.GetTimestamp(), Ample), () =>
             {
                 ImageDecodeFacts submitted = Ask(decoder, jpeg, new MonotonicCut(clock.GetTimestamp(), Ample),
                     CancellationToken.None);
@@ -285,12 +260,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 }
                 Assert.Equal(ImageDecodeStatus.Unfinished, again.Status);
                 Assert.NotSame(submitted.Receipt, again.Receipt);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(new MonotonicCut(clock.GetTimestamp(), Ample),
-                    CancellationToken.None));
-            }
+            });
         }
 
         //◆ Scope:
@@ -318,7 +288,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         {
             byte[] jpeg = ImageSamples.Jpeg(64, 40);
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 ImageDecodeFacts submitted = Ask(decoder, jpeg, Cut(Ample), CancellationToken.None);
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(decoder, jpeg, Cut(Ample), CancellationToken.None,
@@ -337,11 +307,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 Assert.Equal(ImageDecodeStatus.Decoded, again.Status);
                 Assert.Equal(64, again.Width);
                 Assert.Equal(40, again.Height);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
@@ -351,7 +317,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan measured;
             TimeSpan quarter = Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 using (var withdraw = new CancellationTokenSource())
                 {
@@ -360,11 +326,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                     Assert.Equal(ImageDecodeStatus.Unfinished, Ask(decoder, stall, Cut(Ample), withdraw.Token).Status);
                     Assert.True(watch.Elapsed < measured, "Unfinished came after " + watch.Elapsed.TotalMilliseconds + " ms, not before the " + measured.TotalMilliseconds + " ms decode");
                 }
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -393,17 +355,15 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         private static TimeSpan Calibrate(byte[] stall)
         {
             var probe = new DecodedImage(TimeProvider.System);
-            try
+            TimeSpan elapsed = TimeSpan.Zero;
+            Warmed(probe, () =>
             {
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(probe, ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
                 var watch = Stopwatch.StartNew();
                 Assert.Equal(ImageDecodeStatus.Decoded, Collected(probe, stall, Cut(Ample), CancellationToken.None).Status);
-                return watch.Elapsed;
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, probe.Retire(Cut(Ample), CancellationToken.None));
-            }
+                elapsed = watch.Elapsed;
+            });
+            return elapsed;
         }
 
         //◇ JustifyNonobviousChoice:
@@ -420,7 +380,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             TimeSpan measured;
             Calibrated(out stall, out measured);
             var decoder = new DecodedImage(TimeProvider.System);
-            try
+            Warmed(decoder, () =>
             {
                 var watch = Stopwatch.StartNew();
                 ImageDecodeFacts first = Ask(decoder, stall, Cut(Ample), CancellationToken.None);
@@ -438,11 +398,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
                 ImageDecodeFacts anew = Ask(decoder, (byte[])stall.Clone(), Cut(Ample), CancellationToken.None);
                 Assert.Equal(ImageDecodeStatus.Unfinished, anew.Status);
                 Assert.NotSame(first.Receipt, anew.Receipt);
-            }
-            finally
-            {
-                Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
-            }
+            });
         }
 
         //◆ Scope:
@@ -485,6 +441,52 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         private static MonotonicCut Cut(TimeSpan bound)
         {
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Every case in this file that warms a real decoder.
+        //◆   Do:         Retire it here on every exit and observe its actual answer, so a failed discriminator still
+        //◆               releases the owner thread and its GDI+ custody. Report a primary failure together with a
+        //◆               non-Retired or thrown retirement, never one in place of the other. A case's own
+        //◆               purposeful Owed, Expired or Failed answer is its subject and stays inside the body; this
+        //◆               final retirement is the fixture's own, under the cleanup cut the case already used.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Combine the two failures here instead of asserting the retirement in a finally block.
+        //◇   Because:    A finally assertion replaces the primary failure with its own, and an assertion after the
+        //◇               block is skipped when the body already failed, so an Owed, Expired or Failed cleanup
+        //◇               answer would be lost exactly when it matters.
+        private static void Warmed(DecodedImage decoder, Action body)
+        {
+            Warmed(decoder, () => Cut(Ample), body);
+        }
+
+        //◆ Scope:        The cleanup-cut form, for a case whose decoder reads a clock of its own.
+        private static void Warmed(DecodedImage decoder, Func<MonotonicCut> cleanupCut, Action body)
+        {
+            Exception primary = null;
+            try { body(); }
+            catch (Exception failure) { primary = failure; }
+            string cleanup = null;
+            try
+            {
+                DecodeRetirement retired = decoder.Retire(cleanupCut(), CancellationToken.None);
+                if (retired != DecodeRetirement.Retired) cleanup = "the warmed decoder answered " + retired;
+            }
+            catch (Exception failure)
+            { cleanup = "retiring the warmed decoder failed: " + failure.Message; }
+            if (cleanup != null)
+            {
+                var unconfirmed = new InvalidOperationException(
+                    "Owned GDI+ decoder cleanup was not confirmed: " + cleanup);
+                if (primary != null)
+                    throw new AggregateException("the case failed and its cleanup was not confirmed", primary,
+                        unconfirmed);
+                throw unconfirmed;
+            }
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Rethrow through ExceptionDispatchInfo.
+            //◇   Because:    The runner keeps the primary failure's original stack.
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
     }
 }

@@ -40,19 +40,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             _journal = journal;
             Protections = new List<ProtectionSpec>();
-            ProtectedCommands = new List<CommandReference>();
             Promised = new List<ImmutableArray<FrameReference>>();
             Endings = new List<ProtectionStanding>();
-            EndedCommands = new List<CommandReference>();
             Selections = new List<WindowDecision>();
             Marks = new List<long>();
         }
 
         internal List<ProtectionSpec> Protections { get; }
-        internal List<CommandReference> ProtectedCommands { get; }
         internal List<ImmutableArray<FrameReference>> Promised { get; }
         internal List<ProtectionStanding> Endings { get; }
-        internal List<CommandReference> EndedCommands { get; }
         internal List<WindowDecision> Selections { get; }
         internal List<long> Marks { get; }
         internal FrameReference RetainedImage { get; set; }
@@ -114,7 +110,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection)
         {
-            ProtectedCommands.Add(command);
             Protections.Add(protection);
             _journal.Note("pool.protect");
             Action other = _beforeProtectAnswer;
@@ -186,7 +181,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public ProtectionAnswer EndProtection(CommandReference command, ProtectionStanding standing)
         {
-            EndedCommands.Add(command);
             Endings.Add(standing);
             _journal.Note("pool.end");
             Action other = _beforeEndAnswer;
