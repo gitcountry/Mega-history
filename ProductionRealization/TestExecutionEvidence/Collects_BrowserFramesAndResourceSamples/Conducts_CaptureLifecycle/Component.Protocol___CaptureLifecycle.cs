@@ -255,8 +255,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
                 }
                 if (Withdrawn(wrote))
+                {
+                    //◆ Duty:
+                    //◆   Actor:      Capture.
+                    //◆   Do:         Count this withdrawn ask as the established unwritten submission it is before
+                    //◆               keeping the original owed, so a later lapse of that original cut can settle its
+                    //◆               known loss. The command window and still branches owe the same accounting.
+                    _state.CountOwedWindowUnwritten(window);
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's ask was withdrawn, so its original stays owed under its own cut");
+                }
                 if (!Unwritten(wrote))
                     return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Unestablished,
                         "this boundary window's append or custody is unestablished");
