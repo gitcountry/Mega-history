@@ -289,7 +289,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(2, offers.Created.Count);
             Assert.Equal(1, offers.Created[1].Opens);
             Assert.Equal(1, offers.Created[1].Closes);
-            Assert.True(custody.TryReadReleased(binding, out ParticipantIdentity host, out _));
+            Assert.True(custody.MarkerStandsUnheld(binding, out ParticipantIdentity host, out _));
             Assert.Same(ReleasedHost, host);
         }
 
@@ -319,7 +319,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, offers.Created[1].Opens);
             Assert.Equal(1, offers.Created[1].Closes);
             Assert.Single(recovery.ReadRetainedBindings());
-            Assert.False(custody.TryReadReleased(binding, out ParticipantIdentity left, out _));
+            Assert.False(custody.MarkerStandsUnheld(binding, out ParticipantIdentity left, out _));
             Assert.Null(left);
 
             Published(read, 6);
@@ -393,7 +393,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, course.Opens);
             Assert.Equal(1, course.Closes);
             Assert.Empty(recovery.ReadRetainedBindings());
-            Assert.True(custody.TryReadReleased(binding, out _, out _));
+            Assert.True(custody.MarkerStandsUnheld(binding, out _, out _));
         }
 
         //◆ Scope:

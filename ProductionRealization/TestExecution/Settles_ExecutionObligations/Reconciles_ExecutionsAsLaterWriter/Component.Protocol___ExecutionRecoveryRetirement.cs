@@ -145,7 +145,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private void Reclaimed(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!_custody.TryReadReleased(binding, out _, out MonotonicCut? first)) return;
+            if (!_custody.MarkerStandsUnheld(binding, out _, out MonotonicCut? first)) return;
             if (End(cut, cancellation) != CutEnd.None) return;
             RecordOpenStatus status = Reopened(binding, cut, cancellation);
             if (status == RecordOpenStatus.Opened) return;
@@ -163,7 +163,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             RecordOpenAnswer opened = made.Open(binding, RecordOpenPurpose.Recovery, cut, cancellation);
             if (opened?.Status != RecordOpenStatus.Opened) return opened?.Status ?? RecordOpenStatus.Refused;
             _custody.AcceptOpen(binding, made, opened);
-            if (!Rehosted(binding, opened)) _custody.CleanupIsWithheld(binding, made, true);
+            if (!KeptMarkerNamingTheOpenedHost(binding, opened))
+                _custody.CleanupIsWithheld(binding, made, true);
             return RecordOpenStatus.Opened;
         }
 
