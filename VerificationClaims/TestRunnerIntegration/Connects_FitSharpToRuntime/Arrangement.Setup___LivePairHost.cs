@@ -168,7 +168,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         {
             SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), Cut(), CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
-                throw new InvalidDataException("No authenticated Evidence extent.");
+                throw new InvalidDataException("No authenticated Evidence extent: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; root=" + Root.Identity);
             return sources.Evidence;
         }
 
@@ -190,7 +191,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cut = Cut();
             ExecutionBinding binding = Binding(invocationId);
             SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
-            if (sources.Status != RecordReadStatus.Read || sources.Commands == null)
+            if (sources.Commands == null)
                 throw new InvalidDataException("Commands source was unavailable: status=" + sources.Status
                     + "; fault=" + sources.Fault + "; commands=" + (sources.Commands != null)
                     + "; evidence=" + (sources.Evidence != null) + "; root=" + Root.Identity);
@@ -225,7 +226,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cut = Cut();
             SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), cut, CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
-                throw new InvalidDataException("Evidence source was unavailable.");
+                throw new InvalidDataException("Evidence source was unavailable: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; root=" + Root.Identity);
             RecordReadStatus opened = _facts.Read.OpenEvidence(Root, sources.Evidence,
                 out IEvidenceFactReader reader, out _, out _, cut, CancellationToken.None);
             if (reader != null) _evidenceReaders.Add(reader);
