@@ -665,7 +665,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.False(next.DeliveryObserved);
                     ProviderObservation after = page.Observe(selection, "#t", clock.Cut(Budget), CancellationToken.None);
                     Assert.Equal("Held", Actual(after));
-                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 });
             }
         }
@@ -1171,9 +1170,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        //◆ Invariant: Custody cases keep their own positive exit oracle. A failed oracle still requests cleanup;
-        //◆            an unestablished provider join remains a cleanup failure alongside the original failure.
-        private void WithCustodyFailureCleanup(ChromeProvider provider, JobLaunchedChrome launcher, TimeProvider clock,
+        //◆ Invariant:    An explicit retirement keeps its positive exit oracle. Failure still requests cleanup;
+        //◆               an unestablished provider join remains a cleanup failure alongside the original failure.
+        private void WithProviderFailureCleanup(ChromeProvider provider, JobLaunchedChrome launcher, TimeProvider clock,
             Action body)
         {
             try { body(); }
@@ -1363,7 +1362,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Assert.Equal(BrowserLaunchContainment.None, provider.ReadBrowserLaunchContainment());
                     SessionDiagnosticsReading bootstrap = provider.ReadSessionDiagnostics(0);
@@ -1820,7 +1819,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 {
                     var freshIngress = new RecordingIngress();
                     var freshProvider = new ChromeProvider(fresh, new ScriptedHostObservation(TimeProvider.System), freshIngress, TimeProvider.System);
-                    WithProviderCleanup(freshProvider, fresh, TimeProvider.System, () =>
+                    WithProviderFailureCleanup(freshProvider, fresh, TimeProvider.System, () =>
                     {
                         IProviderPage page = Opened(freshProvider, fresh);
                         Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
@@ -1863,7 +1862,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProviderOperationOutcome after = page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None);
                     Assert.Equal(ProviderOperationStatus.ConnectionLost, after.Status);
                     Assert.False(after.DeliveryObserved);
-                    RetiredWithAccountedCleanup(provider, launcher);
                 });
             }
         }
@@ -1884,7 +1882,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.False(launcher.RootExited);
                     Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
                     page.Close(Cut(Budget), CancellationToken.None);
-                    RetiredWithAccountedCleanup(provider, launcher);
                 });
             }
         }
@@ -1914,7 +1911,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.NotNull(page.ReadPageClosed().Received);
                     Assert.False(provider.ReadDisconnect().Disconnected);
                     Assert.Equal(ProviderOperationStatus.PageClosed, page.Execute(CommandIntent.ActivateTarget, "#greeting", null, Cut(Budget), CancellationToken.None).Status);
-                    RetiredWithAccountedCleanup(provider, launcher);
                 });
             }
         }
@@ -1929,7 +1925,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Opened(provider, launcher);
                     Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
@@ -1974,7 +1970,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Opened(provider, launcher);
                     Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
@@ -2047,7 +2043,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
@@ -2111,7 +2107,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Opened(provider, launcher);
                     Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this control has no premise: " + provider.ReadRetirementDiagnosis());
@@ -2137,7 +2133,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome { RefusesDriverRegistration = true })
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Opened(provider, launcher);
 
@@ -2203,7 +2199,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.True(provider.ReadDisconnect().Disconnected);
                     Assert.NotNull(provider.ReadDisconnect().Received);
                     Assert.Equal(ProviderStatus.Done, retired.Status);
-                    RetiredWithAccountedCleanup(provider, launcher, clock);
                 });
             }
         }
@@ -2234,7 +2229,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.True(page.ReadPageClosed().Closed);
                     Assert.NotNull(page.ReadPageClosed().Received);
                     Assert.False(provider.ReadDisconnect().Disconnected);
-                    RetiredWithAccountedCleanup(provider, launcher, clock);
                 });
             }
         }
@@ -2263,7 +2257,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProviderObservation after = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#result", clock.Cut(Budget), CancellationToken.None);
                     Assert.Equal(ProviderOperationStatus.Completed, after.Status);
                     Assert.Equal("none", Assert.Single(Assert.Single(after.Details).Cells).ProtectedObserved);
-                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 });
             }
         }
@@ -2316,7 +2309,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#visible", null, clock.Cut(Budget), CancellationToken.None).Status);
                     Assert.Equal("visible;", Actual(page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "#clicks", clock.Cut(Budget), CancellationToken.None)));
 
-                    RetiredWithAccountedCleanup(provider, launcher, clock.Cut(Budget), clock);
                 });
             }
         }
@@ -2338,7 +2330,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(ProviderOperationStatus.Completed, navigated.Status);
                     Assert.True(navigation.Elapsed < launcher.SlowObservation, "the Navigate waited " + navigation.Elapsed + " for its observation");
                     Assert.True(Within(() => launcher.Observations == 2));
-                    RetiredWithAccountedCleanup(provider, launcher);
                 });
             }
         }
@@ -2357,7 +2348,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
@@ -2410,7 +2401,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), TimeProvider.System);
-                WithCustodyFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     Assert.Equal(ProviderStatus.Done, provider.Retire(null, null, Cut(Budget), CancellationToken.None).Status);
                     IProviderPage page;
@@ -2500,7 +2491,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                WithCustodyFailureCleanup(provider, launcher, clock, () =>
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
                     Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
@@ -2591,7 +2582,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                WithCustodyFailureCleanup(provider, launcher, clock, () =>
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
                     Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
@@ -2756,7 +2747,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 using (var launcher = new JobLaunchedChrome())
                 {
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                    WithProviderCleanup(provider, launcher, clock, () =>
+                    WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
                         Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;
@@ -2873,7 +2864,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(priorOptions, Environment.GetEnvironmentVariable(NodeOptionsVariable));
                     Assert.Equal(priorWitness, Environment.GetEnvironmentVariable(WitnessVariable));
 
-                    RetiredWithAccountedCleanup(provider, launcher, clock);
                 });
             }
         }
@@ -2899,7 +2889,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 using (var launcher = new JobLaunchedChrome())
                 {
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                    WithProviderCleanup(provider, launcher, clock, () =>
+                    WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
                         Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;

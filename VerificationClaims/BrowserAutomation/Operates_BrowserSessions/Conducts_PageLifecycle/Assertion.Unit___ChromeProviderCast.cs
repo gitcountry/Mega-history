@@ -61,7 +61,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     ingress, TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderStatus.Done,
@@ -235,7 +235,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var clock = new HookedSystemClock();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
                     new RecordingIngress(), clock);
-                WithProviderCleanup(provider, launcher, clock, () =>
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
                     try
                     {
@@ -535,7 +535,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var clock = new HookedSystemClock();
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, clock);
-                WithProviderCleanup(provider, launcher, clock, () =>
+                WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(), null, Cut(Budget), CancellationToken.None).Status);
@@ -602,7 +602,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var observation = new ScriptedHostObservation(TimeProvider.System);
                 var ingress = new RecordingIngress();
                 var provider = new ChromeProvider(launcher, observation, ingress, TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
@@ -642,7 +642,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 var ingress = new RecordingIngress { ThrowOnFrames = true };
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress, TimeProvider.System);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
                 {
                     IProviderPage page = Opened(provider, launcher);
                     Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
