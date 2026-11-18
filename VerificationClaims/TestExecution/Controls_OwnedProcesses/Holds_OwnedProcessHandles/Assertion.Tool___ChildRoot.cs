@@ -1,4 +1,4 @@
-//◆ Scope: Calibrates a tree root's disposal against its own real, still-running published grandchild.
+//◆ Scope: Calibrates a tree root's disposal against a real running published grandchild and an unreadable one.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +14,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     //◆ Scope:
     //◆   Covers:     Root disposal against the one tree this assembly creates uncontained, whose grandchild no Job
-    //◆               reclaims: the root removes the release file that descendant waits for.
+    //◆               reclaims: the root removes the release file that descendant waits for. Also the refusal when a
+    //◆               root that expects a grandchild cannot read one, which needs no child process.
     //◆   Excludes:   Any claim about a shipping Mega execution, and any attribution of a historical survivor.
     //◆ Duty:
     //◆   Actor:      This test arrangement
@@ -46,6 +47,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Dispose_RefusesNamingItsHeldGrandchild_AndRemovesNothing_WhenThatPublishedChildStillRuns()
         {
             ChildRoot tree = Root("tree-");
+            tree.ExpectGrandchild();
             NativeLaunchOutcome uncontained = _host.Create(LaunchedChild.TreeWorkerSpec(tree.Path), Cut(), CancellationToken.None);
             Assert.Equal(NativeLaunchStatus.Created, uncontained.Status);
             PinnedProcess root = Track(uncontained.Process);
@@ -84,6 +86,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         public void Dispose_AccountsForItsGrandchildBeforeRemoval_WhenAnOrdinaryTreeEnded()
         {
             ChildRoot tree = Root("tree-");
+            tree.ExpectGrandchild();
             NativeLaunchOutcome uncontained = _host.Create(LaunchedChild.TreeWorkerSpec(tree.Path), Cut(), CancellationToken.None);
             Assert.Equal(NativeLaunchStatus.Created, uncontained.Status);
             PinnedProcess root = Track(uncontained.Process);
@@ -101,6 +104,36 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(grandchild.HasExited, _keptIdentity + " still ran when its root was removed");
             Assert.Equal(LaunchedChild.WorkerExitCode, grandchild.ExitCode);
             Assert.False(Directory.Exists(tree.Path), "the disposal left the root");
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Make this refusal without any child process.
+        //◇   Because:    The claim is about a folder whose identity cannot be read, which is the state a failed
+        //◇               uncontained setup leaves behind. A real tree would add a process and prove nothing more, and
+        //◇               the unexpecting root beside it shows the refusal follows the creator's expectation rather
+        //◇               than the folder's mere presence, so a contained tree killed before publication still cleans.
+        [Fact]
+        public void Dispose_RefusesAnExpectedGrandchildItCannotRead_AndRemovesAnUnexpectingRootWithTheSameFolder()
+        {
+            ChildRoot expecting = Root("tree-");
+            expecting.ExpectGrandchild();
+            string expected = LaunchedChild.GrandchildOf(expecting.Path);
+            Directory.CreateDirectory(expected);
+            ChildRoot unexpecting = Root("tree-");
+            Directory.CreateDirectory(LaunchedChild.GrandchildOf(unexpecting.Path));
+
+            InvalidOperationException unknown = Assert.Throws<InvalidOperationException>(() => expecting.Dispose());
+
+            Assert.Contains(expected, unknown.Message);
+            Assert.True(Directory.Exists(expecting.Path), "the unestablished grandchild did not keep its root");
+            Assert.True(Directory.Exists(expected), "the refusal removed the expected grandchild folder");
+
+            unexpecting.Dispose();
+
+            Assert.False(Directory.Exists(unexpecting.Path), "a root expecting no grandchild was kept");
+            Directory.Delete(expected, true);
+            expecting.Dispose();
+            Assert.False(Directory.Exists(expecting.Path), "the kept root did not converge once nothing was expected");
         }
 
         //◆ Duty:

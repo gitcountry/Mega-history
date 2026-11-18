@@ -32,10 +32,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇               is the control.
         //◆ Invariant:    Membership before the first instruction rests on CreateProcess's Job-list attribute, not this
         //◆               observation.
+        //◆ Duty:
+        //◆   Actor:      This case, the only creator of an uncontained tree here
+        //◆   Do:         Expect the grandchild before that tree can run, and establish its published identity before
+        //◆               releasing the parent, so this root's disposal can join a descendant no Job reclaims and a
+        //◆               failed setup leaves a kept root rather than an unnamed child.
         [Fact]
         public void CreateContained_RootIsListedByItsFreshJobAtItsFirstAct_WhereAnUncontainedCreateIsNot()
         {
             ChildRoot contained = Root("tree-"), plain = Root("tree-");
+            plain.ExpectGrandchild();
             var host = new NativeProcessHost(TimeProvider.System);
             int self = host.ObserveSelf().Pid;
 
@@ -53,6 +59,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.NotNull(plainFirst);
             Assert.True(OnlyItsOwnJob(containedFirst, root.Pid, self), "the contained root's first act ran in a Job listing [" + string.Join(",", containedFirst) + "]");
             Assert.False(OnlyItsOwnJob(plainFirst, plainRoot.Pid, self), "the probe cannot tell an uncontained root from a contained one");
+            int plainGrandPid;
+            DateTimeOffset plainGrandBirth;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(plain.Path), Watchdog, out plainGrandPid, out plainGrandBirth), "the uncontained tree's grandchild published nothing");
 
             contained.Release();
             plain.Release();

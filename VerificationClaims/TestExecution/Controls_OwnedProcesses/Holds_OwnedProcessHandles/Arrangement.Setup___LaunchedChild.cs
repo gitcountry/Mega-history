@@ -695,17 +695,19 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     }
 
     //◆ Invariant:    One unique directory beneath this test assembly's isolated build output, owned by one case and
-    //◆               removed on disposal; a refused removal is reported, never ignored, and a later Dispose tries
-    //◆               again. Anything left there also fails the acceptance run, which hashes every file under out-x\bin
-    //◆               before and after.
+    //◆               removed on disposal once the grandchild published under it has ended; a refused removal or an
+    //◆               owed child is reported, never ignored, and a later Dispose tries again. Anything left there also
+    //◆               fails the acceptance run, which hashes every file under out-x\bin before and after.
     internal sealed class ChildRoot : IDisposable
     {
         private const string PidFile = "pid.txt";
         private const string ReleaseFile = "release";
         private const string HoldFile = "hold";
         private static readonly TimeSpan Unreleased = TimeSpan.FromSeconds(120);
+        private static readonly TimeSpan Disposal = TimeSpan.FromSeconds(2);
         private readonly string _output;
         private readonly string _prefix;
+        private bool _expectsGrandchild;
         private bool _disposed;
 
         internal ChildRoot(string prefix)
@@ -728,6 +730,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             string release = System.IO.Path.Combine(Path, ReleaseFile);
             if (!File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The creator of a tree whose descendant no Job reclaims
+        //◆   Do:         Mark this root before its tree can run, so disposal refuses a grandchild folder whose
+        //◆               identity it cannot read instead of removing it. A root that expects nothing keeps the
+        //◆               ordinary course, which is why a contained tree killed before publication still cleans.
+        internal void ExpectGrandchild()
+        {
+            _expectsGrandchild = true;
         }
 
         //◆ Duty:
@@ -804,24 +816,101 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return exitCode;
         }
 
+        //◆ Duty:
+        //◆   Actor:      This root, as the only owner that removes it
+        //◆   Do:         Join the grandchild this root already published before removing anything, because the removal
+        //◆               takes away the release file that descendant waits for. An owed or unestablished child is
+        //◆               reported and nothing is removed, so the release and the identity stay and a later Dispose
+        //◆               converges. Never terminate, never recreate what was removed.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Retry directory removal for up to two seconds.
+        //◇   Choice:     Spend one two-second allowance on the join and the removal retries together.
         //◇   Because:    Windows finishes deleting a file only when its last handle closes (a scanner can hold one for
-        //◇               a moment), so removal is retried for at most 2 s.
+        //◇               a moment), which is what the 2 s was for. The join shares that same window, measured once at
+        //◇               entry, so accounting for the child cannot silently double the time a disposal may take.
         public void Dispose()
         {
             if (_disposed) return;
             if (!string.Equals(System.IO.Path.GetDirectoryName(Path), _output, StringComparison.OrdinalIgnoreCase) || !System.IO.Path.GetFileName(Path).StartsWith(_prefix, StringComparison.Ordinal)) throw new InvalidOperationException("refusing to remove a directory outside the owned boundary: " + Path);
+            var allowance = Stopwatch.StartNew();
+            string owed = OwedGrandchild(allowance);
+            if (owed != null) throw new InvalidOperationException("cleanup refused: " + owed + "; this root is kept with its release and identity: " + Path);
             Exception refused = null;
-            for (int attempt = 0; attempt < 40 && Directory.Exists(Path); attempt++)
+            do
             {
                 try { Directory.Delete(Path, true); }
                 catch (IOException failure) { refused = failure; }
                 catch (UnauthorizedAccessException failure) { refused = failure; }
-                if (Directory.Exists(Path)) Thread.Sleep(50);
+                if (!Directory.Exists(Path)) break;
+                Thread.Sleep(50);
             }
+            while (allowance.Elapsed < Disposal);
             if (Directory.Exists(Path)) throw new InvalidOperationException("cleanup refused: owned child root was not removed; a handle or process still holds part of it: " + Path, refused);
             _disposed = true;
+        }
+
+        //◆ Invariant:    Null only when this root owes nothing: it published no grandchild and expects none, or that
+        //◆               exact published identity is established gone or ended. Otherwise the text of what is owed,
+        //◆               naming the identity actually available.
+        private string OwedGrandchild(Stopwatch allowance)
+        {
+            string folder = LaunchedChild.GrandchildOf(Path);
+            int pid;
+            DateTimeOffset born;
+            if (!TryReadPublished(folder, out pid, out born))
+            {
+                if (!_expectsGrandchild || !Directory.Exists(folder)) return null;
+                return "the grandchild expected in " + folder + " published no readable identity";
+            }
+            string identity = "grandchild pid " + pid.ToString(CultureInfo.InvariantCulture) + " born " + born.UtcDateTime.ToString("o", CultureInfo.InvariantCulture) + " in " + folder;
+            string unestablished;
+            if (Ended(pid, born, allowance, out unestablished)) return null;
+            if (unestablished != null) return identity + " could not be established: " + unestablished;
+            return identity + " still ran when its root was to be removed";
+        }
+
+        //◆ Invariant:    True only on an established end of that exact identity: the pid holds no process, the process
+        //◆               it holds was actually read at another birth, or this root observed its exit through a handle
+        //◆               it opened. A denied or ambiguous read answers false and names itself in unestablished.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Ask the operating system once more after a refused read.
+        //◇   Because:    A child that ends between the lookup and the first handle read can leave that read refused.
+        //◇               The second question can still establish absence; it never turns a refusal into success.
+        private static bool Ended(int pid, DateTimeOffset born, Stopwatch allowance, out string unestablished)
+        {
+            unestablished = null;
+            try
+            {
+                using (Process grandchild = Process.GetProcessById(pid))
+                {
+                    if (grandchild.StartTime.ToUniversalTime() != born.UtcDateTime) return true;
+                    return grandchild.WaitForExit(Remaining(allowance));
+                }
+            }
+            catch (ArgumentException) { return true; }
+            catch (InvalidOperationException failure) { unestablished = failure.Message; }
+            catch (System.ComponentModel.Win32Exception failure) { unestablished = failure.Message; }
+            if (!Gone(pid, born)) return false;
+            unestablished = null;
+            return true;
+        }
+
+        //◆ Invariant:    True only on an answer that this exact identity no longer exists: the pid holds no process,
+        //◆               or the process it holds was read at another birth. A refused read answers false.
+        private static bool Gone(int pid, DateTimeOffset born)
+        {
+            try
+            {
+                using (Process now = Process.GetProcessById(pid)) return now.StartTime.ToUniversalTime() != born.UtcDateTime;
+            }
+            catch (ArgumentException) { return true; }
+            catch (InvalidOperationException) { return false; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+        }
+
+        private static int Remaining(Stopwatch allowance)
+        {
+            TimeSpan left = Disposal - allowance.Elapsed;
+            return left > TimeSpan.Zero ? (int)left.TotalMilliseconds : 0;
         }
 
         private static bool TryReadPublished(string root, out int pid, out DateTimeOffset start)
