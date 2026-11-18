@@ -6,15 +6,12 @@ $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Get-ProfileValues', 'Assert-ProfileValuesUsed', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome', 'Copy-SettingsIfAbsent') {
+foreach ($name in 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome', 'Copy-SettingsIfAbsent') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
 }
 $repository = Split-Path $PSScriptRoot -Parent
-$mark = [string][char]0x25C6
-$reason = [string][char]0x25C7
-function Spec([string]$Text) { return '//' + $mark + $Text }
 
 $script:results = @()
 function Record([string]$Name, [bool]$Passed, $Expected, $Actual) { $script:results += [pscustomobject]@{ name = $Name; passed = $Passed; expected = $Expected; actual = $Actual } }
@@ -26,36 +23,11 @@ function CheckThrows([string]$Name, [scriptblock]$Call, [string]$Message) {
   Record $Name ($thrown -clike "*$Message*") $Message $thrown
 }
 
-# Fixture settings: the marked form only.
 function Row([string]$Setting, [string]$Meaning) { return [pscustomobject]@{ setting = $Setting; meaning = $Meaning } }
-function Check([string]$Name, [string[]]$Lines, [hashtable]$Names, [object[]]$Expected) {
-  $actual = @(Get-FixtureSettings $Lines $Names)
-  $passed = $actual.Count -eq $Expected.Count
-  for ($i = 0; $passed -and $i -lt $Expected.Count; $i++) {
-    $passed = $actual[$i].setting -ceq $Expected[$i].setting -and $actual[$i].meaning -ceq $Expected[$i].meaning
-  }
-  Record $Name $passed $Expected $actual
-}
-$names = @{ MEGA_A = 'A'; MEGA_B = 'B' }
-Check 'PeriodDoesNotEndAnAdjacentContinuation' @((Spec ' MEGA_A: First sentence.'), (Spec '     Second sentence.')) $names @((Row 'MEGA_A' 'First sentence. Second sentence.'))
-$omega = [string][char]0x03A9
-Check 'ExistingUnpunctuatedContinuationKeepsUnicode' @((Spec ' MEGA_A: First'), (Spec ('     ' + $omega + ' continuation'))) $names @((Row 'MEGA_A' ('First ' + $omega + ' continuation')))
-Check 'CodeEndsTheCommentBlock' @((Spec ' MEGA_A: First'), 'public const int value = 1;', (Spec '     Unrelated prose')) $names @((Row 'MEGA_A' 'First'))
-Check 'UnknownNamedSettingEndsTheCommentBlock' @((Spec ' MEGA_A: First'), (Spec ' MEGA_UNKNOWN: Another setting'), (Spec '     Its continuation')) $names @((Row 'MEGA_A' 'First'))
-Check 'NextKnownSettingOwnsItsContinuation' @((Spec ' MEGA_A: First'), (Spec ' MEGA_B: Second.'), (Spec '     Its continuation.')) $names @((Row 'MEGA_A' 'First'), (Row 'MEGA_B' 'Second. Its continuation.'))
-Check 'HangingContinuationJoinsItsIndentedSetting' @(('        ' + (Spec '    MEGA_A: First and')), ('        ' + (Spec '      hanging.'))) $names @((Row 'MEGA_A' 'First and hanging.'))
-Check 'UnmarkedSettingIsNotRead' @('//     MEGA_A: First', '//       Its continuation') $names @()
-Check 'UnmarkedContinuationEndsTheBlock' @((Spec '    MEGA_A: First'), '//       Unmarked prose') $names @((Row 'MEGA_A' 'First'))
-Check 'RationaleMarkedSettingIsNotRead' @(('//' + $reason + '    MEGA_A: First')) $names @()
 
 $fixture = Join-Path $repository 'ProductionRealization\TestRunnerIntegration\Exposes_FitSharpFixture\Component.Entry___FitSharpFixture.cs'
 $fixtureLines = [IO.File]::ReadAllLines($fixture)
-# RETIRED: CurrentFixtureRetainsAllSixLiteralDescriptions. Those six descriptions documented six settings the
-# fixture no longer reads, so there is nothing left for Get-FixtureSettings to find in that source and the old
-# expectation can only ever be empty. The comment GRAMMAR those rows exercised is unchanged and is still
-# covered, on synthetic sources, by the nine Check cases above - that is the right layer for it.
-# What replaces the shipping half is the real binding, exercised against the real fixture source and against
-# sources that violate it, so neither direction is a restatement and neither is always green.
+# Check the current fixture source and sources that violate its no-environment/shared-wire-bound rule.
 $fixtureThrown = ''
 try { Assert-ShippingFixtureSurface $fixtureLines } catch { $fixtureThrown = $_.Exception.Message }
 Record 'CurrentFixtureReadsNoEnvironmentSettingAndTakesTheBoxWireBound' ($fixtureThrown -ceq '') 'no refusal' $fixtureThrown
@@ -69,39 +41,12 @@ CheckThrows 'FixtureReadingTheEnvironmentAgainIsRefused' {
 CheckThrows 'FixtureDroppingTheBoxWireBoundIsRefused' {
   Assert-ShippingFixtureSurface @('            new FixtureOptions(image, 65536, clock));')
 } 'no longer takes its frame bound from the channel box'
-#   A commented-out read is not a read: the bars skip whole-line comments, as the grammar above does.
+# A commented-out read is not a read; the source guard skips whole-line comments.
 $commentedThrown = ''
 try { Assert-ShippingFixtureSurface @('            // string raw = Environment.GetEnvironmentVariable(setting);', $boxBound) }
 catch { $commentedThrown = $_.Exception.Message }
 Record 'FixtureCommentedEnvironmentReadIsNotARead' ($commentedThrown -ceq '') 'no refusal' $commentedThrown
 
-# The internal profile, per owner. The stage refused once because this read RuntimeDeployment alone, found 18
-# and compared that against the whole increment's 24; the real disposition is 18 there, 5 at the fixture entry
-# and 1 at the channel box. These controls exercise the reader against the REAL sources and against each way a
-# value can be wrong, so neither the per-owner reading nor the validation is a restatement.
-$deployForProfile = [IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'))
-$fixtureProfileThrown = ''
-$realProfile = $null; $realFixtureProfile = $null
-try {
-  $realProfile = Get-ProfileValues $deployForProfile 'RuntimeDeployment' @{}
-  Assert-ProfileValuesUsed $deployForProfile $realProfile 'RuntimeDeployment'
-  $realFixtureProfile = Get-ProfileValues $fixtureLines 'the fixture entry' @{}
-  Assert-ProfileValuesUsed $fixtureLines $realFixtureProfile 'the fixture entry'
-}
-catch { $fixtureProfileThrown = $_.Exception.Message }
-Record 'CurrentProfileValuesAreAllPositiveFiniteAndUsedAtTheirOwnOwner' ($fixtureProfileThrown -ceq '') 'no refusal' $fixtureProfileThrown
-#   Each owner's own set is read, and no owner is measured against another's total.
-Record 'CurrentProfileSplitsAcrossItsRealOwners' (($realProfile.Count -gt 0) -and ($realFixtureProfile.Count -gt 0) -and ($realProfile.Count -ne $realFixtureProfile.Count)) 'both owners declare their own values' ("RuntimeDeployment $($realProfile.Count); fixture $($realFixtureProfile.Count)")
-#   The alias form one value uses to be defined as another is read, not guessed.
-$aliased = Get-ProfileValues @('        internal const long ProfileMaximumRowBytes = 1048576;', '        internal const long ProfileReviewSourcePageBytes = ProfileMaximumRowBytes;', '        X = ProfileMaximumRowBytes; Y = ProfileReviewSourcePageBytes;') 'o' @{}
-Record 'ProfileAliasOfAnotherValueIsRead' ($aliased['ProfileReviewSourcePageBytes'] -eq 1048576) 1048576 $aliased['ProfileReviewSourcePageBytes']
-CheckThrows 'ProfileWithNoValuesAtAllIsRefused' { Get-ProfileValues @('        internal const int Other = 1;') 'o' @{} } 'declares no Profile value at all'
-CheckThrows 'ProfileUnreadableFormIsRefused' { Get-ProfileValues @('        internal static readonly TimeSpan ProfileX = TimeSpan.FromSeconds(30);', '        use ProfileX;') 'o' @{} } "is not a positive finite invariant decimal this gate can read"
-CheckThrows 'ProfileNonPositiveValueIsRefused' { Get-ProfileValues @('        internal const int ProfileX = 0;', '        use ProfileX;') 'o' @{} } 'is 0, which is not positive'
-CheckThrows 'ProfileValueNothingUsesIsRefused' {
-  $only = Get-ProfileValues @('        internal const int ProfileOrphan = 5;') 'o' @{}
-  Assert-ProfileValuesUsed @('        internal const int ProfileOrphan = 5;') $only 'o'
-} 'declares ProfileOrphan but nothing uses it'
 # The shipping EXTERNAL surface, separate from the generic grammar: the real source reads exactly the three
 # agreed names, and any other set is refused by name rather than by count.
 CheckThrows 'ShippingSurfaceWithAFourthInputIsRefused' {

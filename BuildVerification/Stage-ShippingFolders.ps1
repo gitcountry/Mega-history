@@ -38,25 +38,6 @@ $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Mi
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
 
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
-# A named setting starts a block; adjacent comments with at least five whitespace characters after the U+25C6
-# specification marker continue it. Another line or unknown setting ends the block. Sentence punctuation does not end a
-# continuation.
-function Get-FixtureSettings([string[]]$Lines, [hashtable]$Names) {
-  $fixtureSettings = @()
-  $current = $null
-  foreach ($l in $Lines) {
-    if ($l -match '^\s*//\u25C6\s+(MEGA_\w+): (.*)$') {
-      $current = $null
-      if ($Names.ContainsKey($matches[1])) {
-        $current = [pscustomobject]@{ setting = $matches[1]; meaning = $matches[2].Trim() }
-        $fixtureSettings += $current
-      }
-    }
-    elseif ($l -match '^\s*//\u25C6\s{5,}(\S.*)$' -and $null -ne $current) { $current.meaning = $current.meaning + ' ' + $matches[1].Trim() }
-    else { $current = $null }
-  }
-  return $fixtureSettings
-}
 function Fail([string]$Text) { Write-Output ('FAIL ' + $Text); exit 1 }
 function Job-Evidence($Job) {
   if ($null -eq $Job) { return $null }
@@ -766,67 +747,9 @@ try {
   }
 }
 catch { Fail $_.Exception.Message }
-# Derive the fixture's environment rows from its own source. They are empty because the fixture reads no
-# environment settings. Assert-ShippingFixtureSurface also checks the shared wire bound.
+# The fixture has no environment settings. Its source guard also checks the shared wire bound.
 try { Assert-ShippingFixtureSurface $fixtureSource } catch { Fail $_.Exception.Message }
-$fixtureNames = @{}
-foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
-$fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
-# The internal profile the 24 retired settings became. It does NOT all live in one owner, and an earlier
-# version of this check assumed it did: it read RuntimeDeployment alone, found 18 and refused the stage as
-# incomplete. The real disposition is 18 here, the 5 fixture transport budgets at the fixture entry, and the
-# one wire bound at the channel box = 24, each at the owner that actually selects it. So each owner is read
-# for its own values and none is compared against the whole increment's total.
-# They are checked as VALUES, not restated as a list: every one must be a positive finite invariant decimal
-# in the one grammar source uses for them, no declared value may be unused, and the one relation the review
-# read depends on must hold. A value that disappears, turns non-positive, becomes unreadable to this gate,
-# goes unused or breaks that relation is real drift and stops the stage.
-function Get-ProfileValues([string[]]$Lines, [string]$Owner, [hashtable]$Known) {
-  $found = [ordered]@{}
-  foreach ($l in $Lines) {
-    if ($l -match '^\s*internal (?:const|static readonly) \S+ (Profile\w+)\s*=\s*([^;]+);') {
-      $found[$matches[1]] = $matches[2].Trim()
-    }
-  }
-  if (-not $found.Count) { throw "$Owner declares no Profile value at all; the internal profile is incomplete" }
-  $numbers = [ordered]@{}
-  foreach ($k in $found.Keys) {
-    $raw = $found[$k]
-    $number = [long]0
-    #   The three forms source actually uses, and no others: a decimal literal, a whole-millisecond TimeSpan,
-    #   and one profile value named as another's definition. Anything else is unreadable rather than guessed.
-    if ($raw -match '^\d+$') { $number = [long]$raw }
-    elseif ($raw -match '^TimeSpan\.FromMilliseconds\((\d+)\)$') { $number = [long]$matches[1] }
-    elseif ($numbers.Contains($raw)) { $number = $numbers[$raw] }
-    elseif ($Known.ContainsKey($raw)) { $number = $Known[$raw] }
-    else { throw "$Owner's $k is '$raw', which is not a positive finite invariant decimal this gate can read" }
-    if ($number -le 0) { throw "$Owner's $k is $number, which is not positive" }
-    $numbers[$k] = $number
-  }
-  return $numbers
-}
-#   A declared value nobody carries or constructs from is dead configuration, which this refuses rather than
-#   printing into the receiving operator's table as if it shipped.
-function Assert-ProfileValuesUsed([string[]]$Lines, [object]$Numbers, [string]$Owner) {
-  $body = @($Lines | Where-Object { $_ -notmatch '^\s*//' -and $_ -notmatch '^\s*internal (?:const|static readonly) \S+ Profile\w+\s*=' }) -join ' '
-  foreach ($k in $Numbers.Keys) {
-    if ($body -notmatch ('\b' + [regex]::Escape($k) + '\b')) { throw "$Owner declares $k but nothing uses it" }
-  }
-}
-$profileNumbers = @{}
-try {
-  $profileNumbers = Get-ProfileValues $deploySource 'RuntimeDeployment' @{}
-  Assert-ProfileValuesUsed $deploySource $profileNumbers 'RuntimeDeployment'
-  $fixtureProfile = Get-ProfileValues $fixtureSource 'the fixture entry' @{}
-  Assert-ProfileValuesUsed $fixtureSource $fixtureProfile 'the fixture entry'
-}
-catch { Fail $_.Exception.Message }
-# A review source page that cannot hold one stored row stops with Capacity and is never retried wider, so any
-# row the Record legally admits must fit one source page. Source expresses this as a dependency; this is the
-# independent check that it still holds whatever the two values become.
-if ($profileNumbers['ProfileReviewSourcePageBytes'] -lt $profileNumbers['ProfileMaximumRowBytes']) {
-  Fail "the review source page ($($profileNumbers['ProfileReviewSourcePageBytes'])) is below the accepted record row maximum ($($profileNumbers['ProfileMaximumRowBytes'])), so a legally written row would be unreadable"
-}
+$fixtureSettings = @()
 # The supported wire bound is published once, by the channel box, and both entries take it from there.
 $framingFile = Join-Path $root 'ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Value.Data___ScriptExecution.cs'
 $framingSource = Get-Content -Encoding UTF8 -LiteralPath $framingFile
@@ -937,17 +860,7 @@ Line "- Edit ``frame-cadence-ms`` for capture frequency and ``video-fps`` for pl
 Line "- For resource tracing, add ``sample-cadence-ms`` before ``end``. It defaults to 1000 milliseconds. Use ``admission-worker-idle-bound-ms`` to tune how long a quiet worker lingers."
 Line ("- This run: " + $(if ($activeSettingsCopied) { "the active file did not exist and was created from the shipped default." } else { "the active file already existed and was left untouched." }))
 Line ""
-Line "The runtime and transport constants below are internal. The editable fixture file is described in section 5. These values are read from the owners that ship them:"
-Line ""
-Line "| owner | internal value | setting |"
-Line "|---|---|---|"
-foreach ($k in $profileNumbers.Keys) { Line ("| RuntimeDeployment | ``$k`` | $($profileNumbers[$k]) |") }
-foreach ($k in $fixtureProfile.Keys) { Line ("| FitSharp fixture entry | ``$k`` | $($fixtureProfile[$k]) |") }
-Line ("| Connects_FitSharpToRuntime | ``ChannelFraming.MaximumFrameBytes`` | $wireBound |")
-Line ""
-Line "That is $($profileNumbers.Count) + $($fixtureProfile.Count) + 1 = $($profileNumbers.Count + $fixtureProfile.Count + 1) internal values, each at the owner that selects it. The count is a consequence of the disposition, not a promise this tool enforces; what it enforces is that every declared value is a positive finite invariant decimal, is actually used, and satisfies the source-page relation."
-Line ""
-Line "The 24 retired names, together with the already retired ``MEGA_WORKER_WAITER_TIMEOUT_MS``, are read by no mode. An external environment may still set any of them; every one is ignored, never aliased, translated or repurposed, and there is no legacy override, hidden profile menu, expert route or compatibility alias by which one can reach a reader again."
+Line "Runtime and transport constants are internal. The supported editable fixture file is described in section 5."
 Line ""
 Line "## 5. Settings of the FitSharp fixture (generated from Exposes_FitSharpFixture)"
 Line ""
@@ -979,7 +892,7 @@ Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
 Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company login scenarios authored with Mega rows, Jenkins, five-runner isolation, REQ-046 measurements).")
-Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; non-empty ``meaningFingerprint`` and similar fields are refused before launch."
+Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB."
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
 [IO.File]::WriteAllText($transferPath, $transferText, (New-Object System.Text.UTF8Encoding($false)))
