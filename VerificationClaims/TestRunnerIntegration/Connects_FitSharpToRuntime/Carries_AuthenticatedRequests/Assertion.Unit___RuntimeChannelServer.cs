@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -27,6 +28,35 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇   Choice:     Let the foreign binding differ from Named only in its activation.
         //◇   Because:    A field-by-field match is the claim, and sharing root and execution isolates it.
         private static readonly ExecutionBinding Foreign = new ExecutionBinding(new StorageRoot("r"), "e1", "a2");
+
+        [Fact]
+        public void ScriptedRunControl_RefusesAnExpiredHold_AndReleasedHoldsKeepTheirAnswers()
+        {
+            Action<ScriptedRunControl>[] calls =
+            {
+                run => run.Activate(null, null, CancellationToken.None),
+                run => run.Execute(null, CancellationToken.None),
+                run => run.End(null, CancellationToken.None),
+                run => run.AwaitRelease(null, CancellationToken.None)
+            };
+            string[] names = { "Activate", "Execute", "End", "AwaitRelease" };
+            for (int at = 0; at < calls.Length; at++)
+            {
+                var run = new ScriptedRunControl { HoldBound = TimeSpan.Zero };
+                run.ActivateGate.Reset();
+                run.ExecuteGate.Reset();
+                run.EndGate.Reset();
+                run.ReleaseGate.Reset();
+                TimeoutException failure = Assert.Throws<TimeoutException>(() => calls[at](run));
+                Assert.Contains(names[at], failure.Message);
+                Assert.Same(failure, run.HoldFailure);
+                run.ActivateGate.Set();
+                run.ExecuteGate.Set();
+                run.EndGate.Set();
+                run.ReleaseGate.Set();
+                calls[at](run);
+            }
+        }
 
         private static ChannelFrame Frame(ChannelFrameKind kind, string requestId, byte[] payload)
         {
@@ -452,24 +482,25 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
             h.Run.LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             h.Run.ExecuteGate.Reset();
-            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Execute, "f-line", ExecuteBearing(Named)), 5));
-            receiving.Start();
-            Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
-            h.Clock.Advance(TimeSpan.FromSeconds(2));
-            long now = h.Clock.GetTimestamp();
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Foreign, "inv-1", notice)));
-            Assert.Equal(ScriptStopAnswer.Enqueued, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            Assert.Equal(1, h.Connection.Notified);
-            QueuedReply timeout;
-            Assert.True(h.Requests.TryDequeueSend(out timeout));
-            Assert.Equal("f-line", timeout.Reply.RequestId);
-            Assert.Equal(PayloadVectors.TimeoutUnconfirmed, timeout.Reply.Payload.ToArray());
-            Assert.Equal(ChannelReplyStatus.Answered, timeout.Reply.Status);
-            Assert.Equal(now, timeout.Cut.EntryTimestamp);
-            Assert.Equal(ExchangeBudget, timeout.Cut.Bound);
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            h.Run.ExecuteGate.Set();
-            Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            RunHeldDispatch(h, h.Run.ExecuteGate, () => h.Deliver(Frame(ChannelFrameKind.Execute, "f-line", ExecuteBearing(Named)), 5), receiving =>
+            {
+                Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
+                h.Clock.Advance(TimeSpan.FromSeconds(2));
+                long now = h.Clock.GetTimestamp();
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Foreign, "inv-1", notice)));
+                Assert.Equal(ScriptStopAnswer.Enqueued, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+                Assert.Equal(1, h.Connection.Notified);
+                QueuedReply timeout;
+                Assert.True(h.Requests.TryDequeueSend(out timeout));
+                Assert.Equal("f-line", timeout.Reply.RequestId);
+                Assert.Equal(PayloadVectors.TimeoutUnconfirmed, timeout.Reply.Payload.ToArray());
+                Assert.Equal(ChannelReplyStatus.Answered, timeout.Reply.Status);
+                Assert.Equal(now, timeout.Cut.EntryTimestamp);
+                Assert.Equal(ExchangeBudget, timeout.Cut.Bound);
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+                h.Run.ExecuteGate.Set();
+                Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            });
             ExecuteRequest dispatched = h.Run.Lines.Single();
             Assert.Equal("f-line", dispatched.RequestId);
             Assert.Equal("r", dispatched.Binding.Root.Identity);
@@ -499,13 +530,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             ending.Serve();
             ending.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
             ending.Run.EndGate.Reset();
-            var endDispatch = new Thread(() => ending.Deliver(Frame(ChannelFrameKind.End, "f-end", PayloadVectors.EndR), 5));
-            endDispatch.Start();
-            Assert.True(ending.Run.EndEntered.Wait(ScriptedTransport.Watchdog));
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, ending.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            Assert.Equal(0, ending.Connection.Notified);
-            ending.Run.EndGate.Set();
-            Assert.True(endDispatch.Join(ScriptedTransport.Watchdog));
+            RunHeldDispatch(ending, ending.Run.EndGate, () => ending.Deliver(Frame(ChannelFrameKind.End, "f-end", PayloadVectors.EndR), 5), endDispatch =>
+            {
+                Assert.True(ending.Run.EndEntered.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, ending.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+                Assert.Equal(0, ending.Connection.Notified);
+                ending.Run.EndGate.Set();
+                Assert.True(endDispatch.Join(ScriptedTransport.Watchdog));
+            });
             QueuedReply endReply;
             Assert.True(ending.Requests.TryDequeueSend(out endReply));
             Assert.Equal("f-end", endReply.Reply.RequestId);
@@ -515,14 +547,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var releasing = new Harness();
             releasing.Serve();
             releasing.Run.ReleaseGate.Reset();
-            var releaseDispatch = new Thread(() => releasing.Deliver(
-                Frame(ChannelFrameKind.AwaitRelease, "f-release", PayloadVectors.AwaitReleaseT), 5));
-            releaseDispatch.Start();
+            RunHeldDispatch(releasing, releasing.Run.ReleaseGate, () => releasing.Deliver(
+                Frame(ChannelFrameKind.AwaitRelease, "f-release", PayloadVectors.AwaitReleaseT), 5), releaseDispatch =>
+            {
             Assert.True(releasing.Run.ReleaseEntered.Wait(ScriptedTransport.Watchdog));
             Assert.Equal(ScriptStopAnswer.NoOutstanding, releasing.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
             Assert.Equal(0, releasing.Connection.Notified);
             releasing.Run.ReleaseGate.Set();
             Assert.True(releaseDispatch.Join(ScriptedTransport.Watchdog));
+            });
             QueuedReply releaseReply;
             Assert.True(releasing.Requests.TryDequeueSend(out releaseReply));
             Assert.Equal("f-release", releaseReply.Reply.RequestId);
@@ -543,17 +576,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, Named, null, RefusalExplanation.None);
             h.Run.ActivateGate.Reset();
             var notice = new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null);
-            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Activate, "f-act", PayloadVectors.ActivateAcknowledged), 5));
-            receiving.Start();
-            Assert.True(h.Run.ActivateEntered.Wait(ScriptedTransport.Watchdog));
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "other-invocation", notice)));
-            Assert.Equal(ScriptStopAnswer.Enqueued, h.Subject.AnswerTimeout(new ScriptStopRequest(Foreign, "i", notice)));
-            QueuedReply timeout;
-            Assert.True(h.Requests.TryDequeueSend(out timeout));
-            Assert.Equal("f-act", timeout.Reply.RequestId);
-            Assert.Equal(PayloadVectors.TimeoutUnconfirmed, timeout.Reply.Payload.ToArray());
-            h.Run.ActivateGate.Set();
-            Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            RunHeldDispatch(h, h.Run.ActivateGate, () => h.Deliver(Frame(ChannelFrameKind.Activate, "f-act", PayloadVectors.ActivateAcknowledged), 5), receiving =>
+            {
+                Assert.True(h.Run.ActivateEntered.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "other-invocation", notice)));
+                Assert.Equal(ScriptStopAnswer.Enqueued, h.Subject.AnswerTimeout(new ScriptStopRequest(Foreign, "i", notice)));
+                QueuedReply timeout;
+                Assert.True(h.Requests.TryDequeueSend(out timeout));
+                Assert.Equal("f-act", timeout.Reply.RequestId);
+                Assert.Equal(PayloadVectors.TimeoutUnconfirmed, timeout.Reply.Payload.ToArray());
+                h.Run.ActivateGate.Set();
+                Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            });
             Assert.Equal("i", h.Run.Activations.Single().InvocationId);
             QueuedReply late;
             Assert.False(h.Requests.TryDequeueSend(out late));
@@ -573,13 +607,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Serve();
             h.Run.LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             h.Run.ExecuteGate.Reset();
-            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Execute, "f-exec", PayloadVectors.ExecuteTimeout), 5));
-            receiving.Start();
-            Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
-            Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(null, null, notice)));
-            h.Run.ExecuteGate.Set();
-            Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            RunHeldDispatch(h, h.Run.ExecuteGate, () => h.Deliver(Frame(ChannelFrameKind.Execute, "f-exec", PayloadVectors.ExecuteTimeout), 5), receiving =>
+            {
+                Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(Named, "inv-1", notice)));
+                Assert.Equal(ScriptStopAnswer.NoOutstanding, h.Subject.AnswerTimeout(new ScriptStopRequest(null, null, notice)));
+                h.Run.ExecuteGate.Set();
+                Assert.True(receiving.Join(ScriptedTransport.Watchdog));
+            });
             Assert.Null(h.Run.Lines.Single().Binding);
             QueuedReply ordinary;
             Assert.True(h.Requests.TryDequeueSend(out ordinary));
@@ -607,18 +642,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             h.Serve();
             long receipt = h.Clock.GetTimestamp();
             h.Run.ExecuteGate.Reset();
-            var receiving = new Thread(() => h.Deliver(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), receipt));
-            receiving.Start();
-            try
+            RunHeldDispatch(h, h.Run.ExecuteGate,
+                () => h.Deliver(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteTimeout), receipt), receiving =>
             {
                 Assert.True(h.Run.ExecuteEntered.Wait(ScriptedTransport.Watchdog));
                 h.Clock.Advance(ExchangeBudget + TimeSpan.FromSeconds(1));
-            }
-            finally
-            {
-                h.Run.ExecuteGate.Set();
-                Assert.True(receiving.Join(ScriptedTransport.Watchdog));
-            }
+            });
             long ready = h.Clock.GetTimestamp();
             QueuedReply reply;
             Assert.True(h.Requests.TryDequeueSend(out reply));
@@ -960,6 +989,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(run.Retires);
         }
 
+        private static void RunHeldDispatch(Harness harness, ManualResetEventSlim gate, Action dispatch,
+            Action<Thread> check)
+        {
+            Exception primary = null, caller = null;
+            var receiving = new Thread(() =>
+            {
+                try { dispatch(); }
+                catch (Exception error) { caller = error; }
+            });
+            receiving.Start();
+            try { check(receiving); }
+            catch (Exception error) { primary = error; }
+            gate.Set();
+            if (!receiving.Join(ScriptedTransport.Watchdog))
+                caller = new InvalidOperationException("the held server dispatch did not join after release");
+            else if (caller == null) caller = harness.Run.HoldFailure;
+            if (primary != null && caller != null) throw new AggregateException(primary, caller);
+            if (caller != null) ExceptionDispatchInfo.Capture(caller).Throw();
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+        }
+
         //◆ Scope:
         //◆   Covers:     A substituted connection opening a request and invoking the captured onRequest on the case
         //◆               thread.
@@ -1065,6 +1115,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private sealed class ScriptedRunControl : IRunControl
         {
             private readonly object _gate = new object();
+            internal TimeSpan HoldBound = ScriptedTransport.Watchdog;
+            internal Exception HoldFailure;
             internal RunActivationAnswer ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
             internal LineAnswer LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null);
@@ -1100,7 +1152,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Stops.Add(stop);
                 }
                 ActivateEntered.Set();
-                ActivateGate.Wait(ScriptedTransport.Watchdog);
+                AwaitHold(ActivateGate, "Activate");
                 return ActivateAnswer;
             }
 
@@ -1112,7 +1164,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Lines.Add(request);
                 }
                 ExecuteEntered.Set();
-                ExecuteGate.Wait(ScriptedTransport.Watchdog);
+                AwaitHold(ExecuteGate, "Execute");
                 return LineAnswer;
             }
 
@@ -1136,7 +1188,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Ends.Add(request);
                 }
                 EndEntered.Set();
-                EndGate.Wait(ScriptedTransport.Watchdog);
+                AwaitHold(EndGate, "End");
                 return EndAnswer;
             }
 
@@ -1148,8 +1200,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Releases.Add(request);
                 }
                 ReleaseEntered.Set();
-                ReleaseGate.Wait(ScriptedTransport.Watchdog);
+                AwaitHold(ReleaseGate, "AwaitRelease");
                 return ReleaseAnswer;
+            }
+
+            private void AwaitHold(ManualResetEventSlim gate, string operation)
+            {
+                if (gate.Wait(HoldBound)) return;
+                HoldFailure = new TimeoutException("the scripted run-control " + operation + " hold was not released");
+                throw HoldFailure;
             }
 
             public RunRetireAnswer Retire(RunRetireRequest request, CancellationToken cancellation)

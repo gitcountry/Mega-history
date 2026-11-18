@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
@@ -30,9 +31,54 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void ScriptedTransport_RefusesAnExpiredHold_AndReleasedHoldsKeepTheirAnswers()
+        {
+            var cut = new MonotonicCut(0, TimeSpan.FromSeconds(1));
+            Action<ScriptedTransport>[] calls =
+            {
+                transport => transport.Accept("endpoint", null, "digest", cut, CancellationToken.None),
+                transport => transport.Write(ImmutableArray<byte>.Empty, cut, CancellationToken.None),
+                transport => transport.Close(cut, CancellationToken.None)
+            };
+            string[] names = { "Accept", "Write", "Close" };
+            for (int at = 0; at < calls.Length; at++)
+            {
+                var transport = new ScriptedTransport { HoldBound = TimeSpan.Zero };
+                transport.AcceptGate.Reset();
+                transport.WriteGate.Reset();
+                transport.CloseGate.Reset();
+                TimeoutException failure = Assert.Throws<TimeoutException>(() => calls[at](transport));
+                Assert.Contains(names[at], failure.Message);
+                Assert.Same(failure, transport.HoldFailure);
+                transport.ReleaseAll();
+                calls[at](transport);
+            }
+        }
+
+        [Fact]
+        public void HarnessCleanup_ReportsActingTransportWithoutReplacingThePrimaryFailure()
+        {
+            Run(new Harness(), h =>
+            {
+                h.Start();
+                var primary = new InvalidOperationException("primary case failure");
+                h.Transport.CloseDefault = TransportCloseStatus.Acting;
+                try
+                {
+                    AggregateException combined = Assert.Throws<AggregateException>(() =>
+                        Run(h, owned => throw primary));
+                    Assert.Contains(primary, combined.Flatten().InnerExceptions);
+                    Assert.Contains(combined.Flatten().InnerExceptions,
+                        error => error.Message.StartsWith("connection cleanup remains owed", StringComparison.Ordinal));
+                }
+                finally { h.Transport.CloseDefault = TransportCloseStatus.Closed; }
+            });
+        }
+
+        [Fact]
         public void Start_DispatchesAnAdmittedRequestWithItsReceiptTimestamp_AndTheWriterWritesItsAnswerWithinItsCut()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 Assert.Equal(ConnectionStart.Started, h.Start());
                 long started = h.Clock.GetTimestamp();
@@ -59,24 +105,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.StopWithin().Joined);
                 Assert.Equal(1, h.Transport.CloseCalls);
                 Assert.Equal(ConnectionStart.Stopped, h.Start());
-            }
+            });
         }
 
         [Fact]
         public void Start_AnswersAlreadyStarted_ToASecondStart()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 Assert.Equal(ConnectionStart.Started, h.Start());
                 Assert.Equal(ConnectionStart.AlreadyStarted, h.Start());
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Reader_ReportsTransportLossOnce_WhileTheDispatchIsStillBlocked()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.DispatchGate.Reset();
                 h.Start();
@@ -95,13 +141,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.DispatchGate.Set();
                 Assert.True(h.StopWithin().Joined);
                 Assert.Single(h.Losses);
-            }
+            });
         }
 
         [Fact]
         public void Reader_AnswersRequestsBusyWithOverBoundWithoutDispatch_AndReportsPeerOverrunWhenNoRefusalPlaceIsLeft()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.DispatchGate.Reset();
                 h.Start();
@@ -126,13 +172,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Single(h.Dispatched);
                 h.DispatchGate.Set();
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Reader_ReportsARetireFrameAsItsLoss_WithoutDispatchingIt()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Start();
                 long started = h.Clock.GetTimestamp();
@@ -146,13 +192,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(receipt, loss.ReceiptTimestamp);
                 Assert.True(h.StopWithin().Joined);
                 Assert.Empty(h.Dispatched);
-            }
+            });
         }
 
         [Fact]
         public void Reader_ReportsTransportLost_ForAnOverBoundOrUndecodableFrame()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.Done, new byte[] { 0x01, 0x02 });
@@ -160,21 +206,21 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(ConnectionLossKind.TransportLost, Assert.Single(h.Losses).Kind);
                 Assert.True(h.StopWithin().Joined);
                 Assert.Empty(h.Dispatched);
-            }
-            using (var h = new Harness())
+            });
+            Run(new Harness(), h =>
             {
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.OverBound, null);
                 Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
                 Assert.Equal(ConnectionLossKind.TransportLost, Assert.Single(h.Losses).Kind);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Reader_TreatsExpiredReadsAsSilence_AndKeepsReading()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.Expired, null);
@@ -185,13 +231,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Empty(h.Losses);
                 Assert.True(h.Transport.ReadCalls >= 3);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Writer_ReportsWriteFailed_WhenAnAnswerCannotBeWritten()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Transport.QueueWriteAnswer(TransportStatus.Disconnected);
                 h.DispatchGate.Reset();
@@ -210,13 +256,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.Requests.TryReadWrite("r1", out recorded));
                 Assert.Equal(TransportStatus.Disconnected, recorded);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Reader_ReportsTransportLost_WhenATransportReadThrows()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Start();
                 h.Transport.ThrowNextRead = true;
@@ -229,13 +275,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(thrownAt, loss.ReceiptTimestamp);
                 Assert.Empty(h.Dispatched);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Writer_ReportsWriteFailed_WhenATransportWriteThrows()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Transport.ThrowNextWrite = true;
                 h.Start();
@@ -246,7 +292,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.Requests.TryReadWrite("r1", out recorded));
                 Assert.Equal(TransportStatus.Disconnected, recorded);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
@@ -259,10 +305,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             {
                 if (Interlocked.Exchange(ref armed, 0) == 0) return;
                 held.Set();
-                release.Wait(ScriptedTransport.Watchdog);
+                if (!release.Wait(ScriptedTransport.Watchdog))
+                    throw new TimeoutException("the writer-idle hold was not released");
             };
-            using (var h = new Harness(thread => thread.Start(), writerIdle))
+            Run(new Harness(thread => thread.Start(), writerIdle), h =>
             {
+                h.Release = release.Set;
                 h.DispatchGate.Reset();
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
@@ -294,7 +342,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(2, h.Dispatched.Count);
                 Assert.Equal("r3", h.Dispatched[1].Frame.RequestId);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
@@ -313,7 +361,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 h.Subject.NotifyReplyQueued();
                 idleOnce.Set();
             };
-            using (h = new Harness(thread => thread.Start(), writerIdle))
+            Run(h = new Harness(thread => thread.Start(), writerIdle), _ =>
             {
                 h.DispatchGate.Reset();
                 h.Start();
@@ -333,17 +381,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.Transport.AwaitWrites(2));
                 Assert.Equal(AnsweredR2, h.Transport.Written[1]);
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         [Fact]
         public void Start_FailsWithoutAnyRead_WhenAnActivityCannotStart_AndStopJoinsTheStartedOnes()
         {
-            using (var h = new Harness(thread =>
+            Run(new Harness(thread =>
             {
                 if (thread.Name.EndsWith("writer", StringComparison.Ordinal)) throw new InvalidOperationException("injected writer start failure");
                 thread.Start();
-            }))
+            }), h =>
             {
                 Assert.Equal(ConnectionStart.Failed, h.Start());
                 Assert.Equal(ConnectionStart.Failed, h.Start());
@@ -354,7 +402,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(1, h.Transport.PendingReads);
                 Assert.Empty(h.Dispatched);
                 Assert.Equal(ConnectionStart.Stopped, h.Start());
-            }
+            });
         }
 
         [Fact]
@@ -362,15 +410,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             var starterEntered = new ManualResetEventSlim(false);
             var starterGate = new ManualResetEventSlim(false);
-            using (var h = new Harness(thread =>
+            Run(new Harness(thread =>
             {
                 if (thread.Name.EndsWith("writer", StringComparison.Ordinal))
                 {
                     starterEntered.Set();
-                    starterGate.Wait(ScriptedTransport.Watchdog);
+                    if (!starterGate.Wait(ScriptedTransport.Watchdog))
+                        throw new TimeoutException("the activity-start hold was not released");
                 }
                 thread.Start();
-            }))
+            }), h =>
             {
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 ConnectionStart started = ConnectionStart.Started;
@@ -392,13 +441,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.StopWithin().Joined);
                 Assert.Equal(0, h.Transport.ReadCalls);
                 Assert.Empty(h.Dispatched);
-            }
+            });
         }
 
         [Fact]
         public void Stop_ReportsABlockedDispatchAfterNotifyingCancellation_ThenJoinsOnceItReturns()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.DispatchGate.Reset();
                 h.Start();
@@ -416,13 +465,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.StopWithin().Joined);
                 Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
                 Assert.Empty(h.Losses);
-            }
+            });
         }
 
         [Fact]
         public void Stop_KeepsTheSourceUntilTransportCloseAnswersClosed()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Transport.CloseDefault = TransportCloseStatus.Acting;
                 h.Start();
@@ -435,13 +484,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.StopWithin().Joined);
                 Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
                 Assert.DoesNotContain(true, h.Transport.TokenDisposedAtClose);
-            }
+            });
         }
 
         [Fact]
         public void Stop_ConcurrentCallsBothJoin_AndTheSourceOutlivesEveryClose()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 h.Start();
                 Assert.True(h.Transport.AwaitReadCalls(1));
@@ -468,13 +517,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(second.Joined);
                 Assert.Equal(new[] { false, false }, h.Transport.TokenDisposedAtClose);
                 Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
-            }
+            });
         }
 
         [Fact]
         public void Stop_FromInsideOnRequest_ReportsItsOwnDispatchWithoutWaitingForIt()
         {
-            using (var h = new Harness())
+            Run(new Harness(), h =>
             {
                 ConnectionStop inner = null;
                 TimeSpan innerTook = TimeSpan.Zero;
@@ -491,7 +540,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(ConnectionActivity.Dispatch, inner.Acting);
                 Assert.True(innerTook < TimeSpan.FromSeconds(10));
                 Assert.True(h.StopWithin().Joined);
-            }
+            });
         }
 
         private sealed class Dispatched
@@ -504,6 +553,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
             internal readonly ChannelFrame Frame;
             internal readonly long Receipt;
+        }
+
+        private static void Run(Harness harness, Action<Harness> check)
+        {
+            Exception primary = null;
+            try { check(harness); }
+            catch (Exception error) { primary = error; }
+            try { harness.Dispose(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException(primary, cleanup);
+                throw;
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         //◆ Invariant:    The controlled server queues 5A only after dispatch admission with its receipt-derived
@@ -528,6 +591,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly ManualResetEventSlim DispatchReturned = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim LossSeen = new ManualResetEventSlim(false);
             internal Action<ChannelFrame> OnDispatch;
+            internal Action Release;
+            private Exception _holdFailure;
 
             internal Harness()
             {
@@ -600,7 +665,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 DispatchEntered.Set();
                 try
                 {
-                    DispatchGate.Wait(ScriptedTransport.Watchdog);
+                    if (!DispatchGate.Wait(ScriptedTransport.Watchdog))
+                    {
+                        _holdFailure = new TimeoutException("the dispatch hold was not released");
+                        throw _holdFailure;
+                    }
                     if (OnDispatch != null)
                     {
                         OnDispatch(frame);
@@ -625,9 +694,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
             public void Dispose()
             {
+                Release?.Invoke();
                 DispatchGate.Set();
                 Transport.ReleaseAll();
-                StopWithin();
+                ConnectionStop stop = StopWithin();
+                var failures = new List<Exception>();
+                if (!stop.Joined || stop.Acting != ConnectionActivity.None)
+                    failures.Add(new InvalidOperationException("connection cleanup remains owed: " + stop.Acting));
+                if (_holdFailure != null) failures.Add(_holdFailure);
+                if (Transport.HoldFailure != null) failures.Add(Transport.HoldFailure);
+                if (failures.Count != 0) throw new AggregateException("connection harness cleanup failed", failures);
             }
         }
     }
