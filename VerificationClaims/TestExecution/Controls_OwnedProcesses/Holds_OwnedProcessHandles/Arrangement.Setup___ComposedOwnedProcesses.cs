@@ -8,10 +8,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Invariant:    Construction is inert: no port call, timer or thread before a case acts. Processes bounds slot
-    //◆               waits by watchdog. Unbounded requires the case's watched caller; RetireAcquisitions remains
-    //◆               independently bounded above its cut. Quiesce uses a 10 s product cut plus real-time watchdog
-    //◆               cancellation; a stuck activity stays Owed and fails.
+    //◆ Invariant:    Construction is inert: no port call, timer or thread before a case acts. Processes measures
+    //◆               returned calls on their actual caller. Unbounded lets the case own an explicit watched caller.
+    //◆               Quiesce uses a 10 s product cut plus real-time cancellation; a stuck activity stays Owed and
+    //◆               fails. The acceptance run's owned watchdog contains a call that stays stalled.
     internal sealed class ComposedOwnedProcesses : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

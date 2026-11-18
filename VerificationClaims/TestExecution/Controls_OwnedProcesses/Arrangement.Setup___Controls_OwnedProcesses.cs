@@ -18,8 +18,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
     //◆ Duty:
     //◆   Actor:      The arrangement
     //◆   Do:         Watches require an exact start-time match; a disposal kill uses that handle and fails the case.
-    //◆               Acquisition/retirement calls run on watched threads; other calls use the real public offer
-    //◆               unchanged.
+    //◆               Acquisition/retirement calls stay on their actual caller with elapsed checks after return. A
+    //◆               stalled call remains under the acceptance run's owned watchdog.
     internal sealed class ControlsOwnedProcessesSetup : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -116,15 +116,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
         private static T Within<T>(Func<T> call, string what)
         {
+            var watch = Stopwatch.StartNew();
             T answer = default(T);
             ExceptionDispatchInfo failure = null;
-            var thread = new Thread(() =>
-            {
-                try { answer = call(); }
-                catch (Exception thrown) { failure = ExceptionDispatchInfo.Capture(thrown); }
-            }) { IsBackground = true, Name = "bounded box call" };
-            thread.Start();
-            Assert.True(thread.Join(CallWatchdog), what + " did not answer within the test's watchdog");
+            try { answer = call(); }
+            catch (Exception thrown) { failure = ExceptionDispatchInfo.Capture(thrown); }
+            watch.Stop();
+            bool timely = watch.Elapsed <= CallWatchdog;
+            if (!timely && failure != null)
+                throw new AggregateException(failure.SourceException,
+                    new TimeoutException(what + " threw after the test's watchdog elapsed"));
+            Assert.True(timely, what + " answered after the test's watchdog elapsed");
             if (failure != null) failure.Throw();
             return answer;
         }
