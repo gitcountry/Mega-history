@@ -1311,6 +1311,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(otherPage, "<img ").Count);
                 Assert.Contains("Attempt attempt-2", otherPage);
                 Assert.DoesNotContain("occ-pages/media/", otherPage);
+                for (int item = 1; item <= 5; item++)
+                    Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(otherPage,
+                        System.Text.RegularExpressions.Regex.Escape("href=\"../../occurrences/occ-other/media/item-"
+                            + item.ToString("000") + ".png\"")).Count);
                 using (JsonDocument facts = ReadJsonDocument(Path.Combine(output, "run", "run-pages", "facts.json")))
                 {
                     JsonElement result = facts.RootElement.GetProperty("occurrences")[0];
@@ -1359,9 +1363,11 @@ namespace Mega.Tests.ProductGoals
                 AddStillExport(work, "small-4", rows, reads, assets, null, recordCommand: false);
                 reads.Insert(0, WriteExportAndRead(work, "rows-small.json", rows));
                 foreach (JsonNode asset in assets) asset["readIndex"] = asset["readIndex"].GetValue<int>() + 1;
-                JsonObject occurrence = Occurrence("occ-small", "Small stills", "profile-stills", "Passed", "1",
+                JsonObject occurrence = Occurrence("occ-small", "Small stills", "profile-stills", "Failed", "1",
                     "exec-small", "act-small", reads);
                 occurrence["evidence"] = assets;
+                occurrence["assertion"]["failures"] = new JsonArray(new JsonObject { ["code"] = "Mismatch",
+                    ["rowSequence"] = "1", ["expected"] = "expected", ["actual"] = "observed" });
                 string manifest = Path.Combine(work, "small.json");
                 WriteJson(manifest, Manifest(FullContext("run-small", "1", "job-small"), occurrence));
                 string output = Directory.CreateDirectory(Path.Combine(work, "out-small")).FullName;
@@ -1374,6 +1380,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("Row association was not recorded", html);
                 string factsPath = Path.Combine(output, "run", "run-small", "facts.json");
                 JsonObject facts = JsonNode.Parse(File.ReadAllText(factsPath)).AsObject();
+                string rowKey = facts["occurrences"][0]["http"]["commands"][0]["key"].GetValue<string>();
+                Assert.Contains("href=\"#stills-" + rowKey + "\"", html);
+                Assert.Contains("id=\"stills-" + rowKey + "\"", html);
                 JsonArray evidence = facts["occurrences"][0]["evidence"].AsArray();
                 Assert.Equal("1", evidence[0]["reference"]["command"]["sequence"].GetValue<string>());
                 Assert.True(evidence[2]["reference"].AsObject().ContainsKey("command"));
