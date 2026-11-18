@@ -1168,7 +1168,7 @@ namespace Mega.Tests.ProductGoals
                     JsonDocument document = JsonDocument.Parse(series.Output);
                     pages.Add(document);
                     JsonElement answer = document.RootElement.GetProperty("answer");
-                    string observedPin = BoundSourcePin(answer.GetProperty("source"), runnerCase.DataRoot,
+                    string observedPin = BoundSourcePin(answer.GetProperty("source"), read["MEGA_DATA_ROOT"],
                         execution, activation);
                     if (sourcePin == null) sourcePin = observedPin;
                     else Assert.Equal(sourcePin, observedPin);
