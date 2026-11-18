@@ -139,7 +139,7 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "ra-invocation-1", Run, Test, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", Attempt, "ra-invocation-1", Run, Test),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),

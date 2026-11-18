@@ -127,7 +127,7 @@ namespace Mega.Tests.ProductGoals
             _steps = steps;
             Instance = instance;
             Add(StockRunnerCase.Step("make-as", instance));
-            BeginAnswerIndex = Add(StockRunnerCase.Step("call-as", instance, "BeginExecution", attemptId, "", invocationId, runnerIdentity, scriptIdentity, "", "", ""));
+            BeginAnswerIndex = Add(StockRunnerCase.Step("call-as", instance, "BeginExecution", attemptId, invocationId, runnerIdentity, scriptIdentity));
             ExecutionIdentityAnswerIndex = Add(StockRunnerCase.Step("call-as", instance, "ExecutionIdentity"));
         }
 

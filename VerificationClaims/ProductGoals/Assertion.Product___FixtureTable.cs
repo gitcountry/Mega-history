@@ -59,6 +59,10 @@ namespace Mega.Tests.ProductGoals
                 new[] { new[] { "BeginExecution", "one-cell-short" }, SlimTableCarriage.EndRow() },
                 new[] { Begin("too-many").Concat(new[] { "120" }).ToArray(), SlimTableCarriage.EndRow() },
                 new[] { Spelled("no-duration", "BeginExecutionWithDuration"), SlimTableCarriage.EndRow() },
+                new[] { new[] { "BeginExecution", "old-attempt", "", "old-invocation", "old-run", "old-test",
+                    "", "", "" }, SlimTableCarriage.EndRow() },
+                new[] { new[] { "BeginExecutionWithDuration", "old-attempt", "", "old-invocation", "old-run",
+                    "old-test", "", "", "", "30" }, SlimTableCarriage.EndRow() },
                 new[] { Begin("wide-end"), new[] { "EndExecution", "" } },
             };
             string[] expected =
@@ -67,9 +71,11 @@ namespace Mega.Tests.ProductGoals
                 "row 0 is neither BeginExecution nor BeginExecutionWithDuration",
                 "row 1 is a second BeginExecution",
                 "row 1 is EndExecution but is not the last row",
-                "row 0 BeginExecution needs exactly 9 cells, not 2",
-                "row 0 BeginExecution needs exactly 9 cells, not 10",
-                "row 0 BeginExecutionWithDuration needs exactly 10 cells, not 9",
+                "row 0 BeginExecution needs exactly 5 cells, not 2",
+                "row 0 BeginExecution needs exactly 5 cells, not 6",
+                "row 0 BeginExecutionWithDuration needs exactly 6 cells, not 5",
+                "row 0 BeginExecution needs exactly 5 cells, not 9",
+                "row 0 BeginExecutionWithDuration needs exactly 6 cells, not 10",
                 "row 1 EndExecution needs exactly 1 cell, not 2",
             };
 

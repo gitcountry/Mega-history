@@ -394,7 +394,7 @@ namespace Mega.Tests.ProductGoals
         {
             ScriptOccurrence occ = NewScript(steps, "T05", "Jenkins.Script.T05ElementPresentVerification", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(page, runnerId);
-            occ.Script.Row(page, runnerId, "WaitCondition", "#greeting", "Verification", "visible/v1");
+            occ.Script.Row(page, runnerId, "WaitCondition", "#greeting", "Verification", "visible");
             occ.Script.Row(page, runnerId, "EndSession", "");
             occ.Script.End();
             return occ;
@@ -405,7 +405,7 @@ namespace Mega.Tests.ProductGoals
             ScriptOccurrence occ = NewScript(steps, "T06", "Jenkins.Script.T06ElementAbsentVerification", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(page, runnerId);
             occ.Script.Row(page, runnerId, "SetOperationTimeout", "", "500");
-            occ.Script.Row(page, runnerId, "WaitCondition", "#does-not-exist-t06", "Neutral", "visible/v1");
+            occ.Script.Row(page, runnerId, "WaitCondition", "#does-not-exist-t06", "Neutral", "visible");
             occ.Script.Row(page, runnerId, "ResetOperationTimeout", "");
             occ.Script.Row(page, runnerId, "EndSession", "");
             occ.Script.End();
@@ -416,7 +416,7 @@ namespace Mega.Tests.ProductGoals
         {
             ScriptOccurrence occ = NewScript(steps, "T07", "Jenkins.Script.T07VerificationWaitConditionEarlySuccess", runnerId);
             occ.Script.EstablishSessionWithColdStartTimeout(page, runnerId);
-            occ.Script.Row(page, runnerId, "WaitCondition", "#greeting", "Verification", "text_equals/v1", "Hello Mega");
+            occ.Script.Row(page, runnerId, "WaitCondition", "#greeting", "Verification", "text_equals", "Hello Mega");
             occ.Script.Row(page, runnerId, "EndSession", "");
             occ.Script.End();
             return occ;

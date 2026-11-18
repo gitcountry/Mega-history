@@ -68,7 +68,7 @@ namespace Mega.Tests.ProductGoals
 
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", Attempt, "", "wl-invocation-1", Run, Test, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", Attempt, "wl-invocation-1", Run, Test),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -357,8 +357,8 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
-                    HostTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "hl-invocation-1", HostRun,
+                    HostTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -482,8 +482,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(RequiredFailureVideo(runnerCase)), "the owned stage policy was not written");
             SlimRun run = runnerCase.Run(live,
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "", "hl-invocation-1", HostRun,
-                    HostTest, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", HostAttempt, "hl-invocation-1", HostRun,
+                    HostTest),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -1069,7 +1069,7 @@ namespace Mega.Tests.ProductGoals
         {
             return runner.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", attempt, "", invocation, run, test, "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", attempt, invocation, run, test),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runner.Page),

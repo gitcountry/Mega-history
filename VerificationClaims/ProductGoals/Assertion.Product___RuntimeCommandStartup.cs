@@ -1051,8 +1051,8 @@ namespace Mega.Tests.ProductGoals
             var runnerCase = new StockRunnerCase();
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-1", "", "rs-invocation-1",
-                    "rs-runner-1", "rs-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-1", "rs-invocation-1",
+                    "rs-runner-1", "rs-script-1"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),
@@ -1062,8 +1062,8 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("call", "Dispose"),
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-2", "", "rs-invocation-2",
-                    "rs-runner-2", "rs-script-2", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-2", "rs-invocation-2",
+                    "rs-runner-2", "rs-script-2"),
                 StockRunnerCase.Step("call", "ExecutionIdentity"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),

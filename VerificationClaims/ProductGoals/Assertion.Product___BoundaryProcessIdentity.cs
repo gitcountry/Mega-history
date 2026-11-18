@@ -41,8 +41,8 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllText(runnerCase.SettingsFile, string.Join("\n", policy) + "\n", new UTF8Encoding(false));
             SlimRun run = runnerCase.Run(
                 StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "bp-attempt-1", "", "bp-invocation-1",
-                    "bp-runner-1", "bp-script-1", "", "", ""),
+                StockRunnerCase.Step("call", "BeginExecution", "bp-attempt-1", "bp-invocation-1",
+                    "bp-runner-1", "bp-script-1"),
                 StockRunnerCase.Step("await-host-exit", runnerCase.RuntimeImage, "200"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
                     "EstablishSession", runnerCase.Page),

@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
             switch (action)
             {
                 case "new": fixture = new Fixture(); return null;
-                case "begin": return ReferenceEquals(fixture.BeginExecution(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]), fixture) ? "this" : "other";
+                case "begin": return ReferenceEquals(fixture.BeginExecution(a[0], a[1], a[2], a[3]), fixture) ? "this" : "other";
                 case "row": return fixture.ExecuteAuthoredRow(a[0], a[1], a[2], a[3], a[4]);
                 case "end": return fixture.EndExecution();
                 case "dispose": fixture.Dispose(); return null;
