@@ -20,7 +20,7 @@ public sealed class JobLaunchResult
     public bool TimedOut;
     //◆ BoundInference:
     //◆   From:       The pre-launch console observation.
-    //◆   Warrants:   Whether the launcher was attached. This selects the child creation flags.
+    //◆   Warrants:   Whether the launcher was attached. Ordinary Run uses it to select child creation flags.
     //◆   LeavesOpen: Whether the child acquired the console.
     public bool LauncherConsoleAttached;
     //◆ Invariant:    The retained root handle prevents PID reuse until the deciding observation.
@@ -96,7 +96,15 @@ public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
     {
-        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0);
+        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, extraInheritable, IntPtr.Zero, 0, false);
+    }
+
+    //◆ Scope: Uses the same owned Job and explicit inherited handles on a new hidden console.
+    public static JobLaunchResult RunOnFreshConsole(string commandLine, string workingDirectory,
+        string stdoutPath, string stderrPath, int timeoutMs)
+    {
+        return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs,
+            IntPtr.Zero, IntPtr.Zero, 0, true);
     }
 
     //◆ Precondition: RunWithEnvironment requires a complete block. Use distinct case-insensitive names without equals
@@ -120,12 +128,14 @@ public static class JobLaunch
         IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
         try
         {
-            return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400);
+            return Launch(commandLine, workingDirectory, stdoutPath, stderrPath, timeoutMs, IntPtr.Zero, native, 0x400, false);
         }
         finally { Marshal.FreeHGlobal(native); }
     }
 
-    private static JobLaunchResult Launch(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable, IntPtr environment, uint environmentFlags)
+    private static JobLaunchResult Launch(string commandLine, string workingDirectory, string stdoutPath,
+        string stderrPath, int timeoutMs, IntPtr extraInheritable, IntPtr environment, uint environmentFlags,
+        bool freshConsole)
     {
         var result = new JobLaunchResult();
         var watch = Stopwatch.StartNew();
@@ -168,18 +178,23 @@ public static class JobLaunch
 
                     var info = new STARTUPINFOEX();
                     info.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-                    info.StartupInfo.dwFlags = 0x100;
+                    info.StartupInfo.dwFlags = freshConsole ? 0x101 : 0x100;
+                    info.StartupInfo.wShowWindow = 0;
                     info.StartupInfo.hStdInput = IntPtr.Zero;
                     info.StartupInfo.hStdOutput = stdout.DangerousGetHandle();
                     info.StartupInfo.hStdError = stderr.DangerousGetHandle();
                     info.lpAttributeList = attributes;
                     PROCESS_INFORMATION process;
                     //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Keep an attached launcher’s console.
-                    //◇   Because:    A child without one uses CREATE_NO_WINDOW. Standard handles are explicit in either
-                    //◇               case.
+                    //◇   Choice:     Keep ordinary Run's console behavior; the named fresh-console entry selects a
+                    //◇               new console with STARTF_USESHOWWINDOW/SW_HIDE.
+                    //◇   Because:    Console calibration may change only a console it owns. All modes keep the same
+                    //◇               explicit handles and at-creation Job custody.
                     result.LauncherConsoleAttached = LauncherConsoleAttached();
-                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x80000 | environmentFlags | (result.LauncherConsoleAttached ? 0u : 0x08000000u), environment, workingDirectory, ref info, out process)) throw new Win32Exception();
+                    uint consoleFlags = freshConsole ? 0x10u : (result.LauncherConsoleAttached ? 0u : 0x08000000u);
+                    if (!CreateProcess(null, commandLine, IntPtr.Zero, IntPtr.Zero, true,
+                        0x4 | 0x80000 | environmentFlags | consoleFlags, environment, workingDirectory,
+                        ref info, out process)) throw new Win32Exception();
                     result.ChildPid = process.dwProcessId;
                     rootHandle = process.hProcess;
                     try
@@ -201,6 +216,7 @@ public static class JobLaunch
                         if (wait == 0x102)
                         {
                             result.TimedOut = true;
+                            result.ForcedCleanup = true;
                             TerminateJobObject(job, 2);
                             WaitForSingleObject(process.hProcess, 10000);
                         }

@@ -1,8 +1,12 @@
 //◆ Scope: Calibrates the isolated-console launcher's code page, child console, child file and shared refusal.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.TestFacilities.Controls_TestConsoles
@@ -11,6 +15,7 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
     {
         private const int BoundMs = 30000;
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mega-tc-" + Guid.NewGuid().ToString("N"));
+        private bool _retain;
 
         public IsolatedConsoleToolTest()
         {
@@ -26,9 +31,10 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
         {
             string outer = Path.Combine(_root, "outer.txt"), probe = Path.Combine(_root, "probe.txt");
 
-            int? exit = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + Quoted(IsolatedConsole.ExecutablePath) + " report " + Quoted(probe), _root, BoundMs);
+            JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + Quoted(IsolatedConsole.ExecutablePath) + " report " + Quoted(probe), _root, BoundMs);
 
-            Assert.Equal(0, exit);
+            Assert.True(launch.NormalCompletion, launch.Describe());
+            Assert.Equal(0, launch.ExitCode);
             Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
             Dictionary<string, string> child = IsolatedConsole.ReadReport(probe);
             ConsoleStanding start = ConsoleStanding.Parse(launcher["start"]);
@@ -55,9 +61,10 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
             string outer = Path.Combine(_root, "outer.txt"), inner = Path.Combine(_root, "inner.txt"), probe = Path.Combine(_root, "probe.txt");
             string image = Quoted(IsolatedConsole.ExecutablePath);
 
-            int? exit = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + image + " own 437 " + Quoted(inner) + " " + image + " report " + Quoted(probe), _root, BoundMs);
+            JobLaunchResult launch = IsolatedConsole.RunOnFreshConsole("own 65001 " + Quoted(outer) + " " + image + " own 437 " + Quoted(inner) + " " + image + " report " + Quoted(probe), _root, BoundMs);
 
-            Assert.Equal(IsolatedConsole.Refused, exit);
+            Assert.True(launch.NormalCompletion, launch.Describe());
+            Assert.Equal(IsolatedConsole.Refused, launch.ExitCode);
             Dictionary<string, string> launcher = IsolatedConsole.ReadReport(outer);
             Dictionary<string, string> refused = IsolatedConsole.ReadReport(inner);
             Assert.Equal("the console is not this process's alone", refused["refused"]);
@@ -69,9 +76,74 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
             Assert.Equal("attached 65001 65001 -", launcher["end"]);
         }
 
+        //◆ Scope: A positively held child survives until the console launch's bound, then the owned Job contains it.
+        [Fact]
+        public void RunOnFreshConsole_ReportsTimeoutAndConfirmedContainment_OfItsPositivelyHeldDescendant()
+        {
+            string outer = Path.Combine(_root, "held-outer.txt"), ready = Path.Combine(_root, "held-ready.txt");
+            string eventName = "Local\\mega-console-" + Guid.NewGuid().ToString("N");
+            var failures = new List<Exception>();
+            Process child = null;
+            using (var release = new EventWaitHandle(false, EventResetMode.ManualReset, eventName))
+            {
+                Task<JobLaunchResult> launch = Task.Factory.StartNew(() => IsolatedConsole.RunOnFreshConsole(
+                    "own 65001 " + Quoted(outer) + " " + Quoted(IsolatedConsole.ExecutablePath)
+                        + " hold " + Quoted(ready) + " " + Quoted(eventName), _root, BoundMs),
+                    TaskCreationOptions.LongRunning);
+                try
+                {
+                    var appeared = Stopwatch.StartNew();
+                    while (!File.Exists(ready))
+                    {
+                        Assert.False(launch.IsCompleted, "the launcher ended before its held child reported readiness");
+                        Assert.True(appeared.ElapsedMilliseconds < BoundMs, "no held child reported readiness");
+                        Thread.Sleep(10);
+                    }
+                    Dictionary<string, string> identity = IsolatedConsole.ReadReport(ready);
+                    child = Process.GetProcessById(int.Parse(identity["pid"], CultureInfo.InvariantCulture));
+                    IntPtr pinned = child.Handle;
+                    Assert.NotEqual(IntPtr.Zero, pinned);
+                    Assert.Equal(long.Parse(identity["created"], CultureInfo.InvariantCulture),
+                        child.StartTime.ToUniversalTime().Ticks);
+                    Assert.False(child.WaitForExit(0), "the positively held child was already exited");
+                    string[] named = File.ReadAllText(IsolatedConsole.ChildFile(outer)).Trim().Split(' ');
+                    Assert.Equal(identity["pid"], named[0]);
+                    Assert.Equal(identity["created"], named[1]);
+
+                    JobLaunchResult ended = launch.GetAwaiter().GetResult();
+                    Assert.True(ended.TimedOut && ended.ForcedCleanup && ended.CleanupConfirmed, ended.Describe());
+                    Assert.True(ended.RootExitEstablished && ended.TotalProcesses >= 2, ended.Describe());
+                    Assert.False(ended.NormalCompletion, ended.Describe());
+                    Assert.Null(ended.Unestablished);
+                    Assert.True(child.WaitForExit(5000), "the exact pinned descendant did not exit after Job cleanup");
+                }
+                catch (Exception failure) { failures.Add(failure); }
+                try { release.Set(); }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try
+                {
+                    if (!launch.IsCompleted && !launch.Wait(BoundMs + 20000))
+                        throw new InvalidOperationException("the console launch did not end within its cleanup bound");
+                }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                try
+                {
+                    if (child != null && !child.WaitForExit(5000))
+                        throw new InvalidOperationException("the pinned held child is still unjoined");
+                }
+                catch (Exception cleanup) { failures.Add(cleanup); }
+                finally { if (child != null) child.Dispose(); }
+            }
+            if (failures.Count != 0)
+            {
+                _retain = true;
+                throw new AggregateException("held-console calibration failed; retained " + _root, failures);
+            }
+        }
+
         public void Dispose()
         {
-            Directory.Delete(_root, true);
+            if (!_retain) Directory.Delete(_root, true);
         }
 
         private static string Quoted(string path)

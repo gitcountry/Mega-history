@@ -7,6 +7,8 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 {
@@ -109,6 +111,17 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
                 Write(args[1], new[] { "pid=" + Number(Process.GetCurrentProcess().Id), "standing=" + Own().Describe() });
                 return 0;
             }
+            if (args.Length == 3 && args[0] == "hold")
+            {
+                using (EventWaitHandle release = EventWaitHandle.OpenExisting(args[2]))
+                {
+                    using (Process self = Process.GetCurrentProcess())
+                        Write(args[1], new[] { "pid=" + Number(self.Id),
+                            "created=" + self.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) });
+                    release.WaitOne();
+                    return 0;
+                }
+            }
             int codePage;
             if (args.Length >= 4 && args[0] == "own" && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out codePage) && codePage > 0)
                 return Run(codePage, args[2], args[3], Tail(args, 4));
@@ -155,27 +168,14 @@ namespace Mega.Tests.TestFacilities.Controls_TestConsoles
 
         //◆ Duty:
         //◆   Actor:      The calling test
-        //◆   Do:         Start this image with the given arguments on a fresh windowless console of its own and
-        //◆               piped standard handles, and wait for it at most the bound. Answer its exit code, or null
-        //◆               after killing one still running then.
-        internal static int? RunOnFreshConsole(string arguments, string directory, int boundMs)
+        //◆   Do:         Start this image on a fresh hidden console inside the existing owned Job, with explicit
+        //◆               standard handles. Return its complete normal/forced and cleanup observations.
+        internal static JobLaunchResult RunOnFreshConsole(string arguments, string directory, int boundMs)
         {
-            var start = new ProcessStartInfo(ExecutablePath, arguments)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardInput = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WorkingDirectory = directory,
-            };
-            using (Process started = Process.Start(start))
-            {
-                if (started.WaitForExit(boundMs)) return started.ExitCode;
-                started.Kill();
-                started.WaitForExit(boundMs);
-                return null;
-            }
+            string token = Guid.NewGuid().ToString("N");
+            return JobLaunch.RunOnFreshConsole(JobLaunch.Quote(ExecutablePath) + " " + arguments, directory,
+                Path.Combine(directory, "console-" + token + ".out"),
+                Path.Combine(directory, "console-" + token + ".err"), boundMs);
         }
 
         public static Dictionary<string, string> ReadReport(string path)

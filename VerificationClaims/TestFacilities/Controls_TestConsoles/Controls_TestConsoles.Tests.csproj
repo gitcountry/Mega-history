@@ -7,5 +7,8 @@
   <ItemGroup>
     <Compile Include="*.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
+  </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>
