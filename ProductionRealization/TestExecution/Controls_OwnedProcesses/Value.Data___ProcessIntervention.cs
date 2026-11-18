@@ -1,31 +1,10 @@
-//◆ Scope: Intervention and retirement answers keep observed, failed and unknown apart.
+//◆ Scope: Native intervention kind and retirement answers keep observed, owed and unknown apart.
 using System.Collections.Immutable;
-using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses
 {
-    public enum InterventionKind { Stop, Kill }
-
-    public sealed class InterveneRequest
-    {
-        public InterveneRequest(ProcessRef process, InterventionKind kind, MonotonicCut cut) { Process = process; Kind = kind; Cut = cut; }
-        public ProcessRef Process { get; }
-        public InterventionKind Kind { get; }
-        public MonotonicCut Cut { get; }
-    }
-
-    public enum InterventionStatus { Observed, Failed, Unknown, Refused, Expired, Cancelled }
-
-    public sealed class InterveneResult
-    {
-        public InterveneResult(InterventionStatus status, ObservationTime exitObserved, OwnedRefusal refusal) { Status = status; ExitObserved = exitObserved; Refusal = refusal; }
-        public InterventionStatus Status { get; }
-        //◆ Invariant:    A UTC point with no clock domain (this box names no producing clock), so it orders nothing by
-        //◆               itself.
-        public ObservationTime ExitObserved { get; }
-        public OwnedRefusal Refusal { get; }
-    }
+    public enum InterventionKind { Kill = 1 }
 
     public sealed class RetireOwnedRequest
     {

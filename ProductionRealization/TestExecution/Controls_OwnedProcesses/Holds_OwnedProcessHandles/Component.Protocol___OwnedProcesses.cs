@@ -260,53 +260,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new RegisterResult(status, null, status == RegisterStatus.Refused ? refusal : OwnedRefusal.None);
         }
 
-        //◆ Invariant:    Claim all matching entries exclusively. Observed needs Exited from each. Any Failed wins over
-        //◆               unobserved results. A conflicting claim leaves every entry untouched.
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            if (request == null || request.Process == null || !ValidScope(request.Process.Scope)) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Invalid);
-            if (request.Kind == InterventionKind.Stop) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Unsupported);
-            if (request.Kind != InterventionKind.Kill) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Invalid);
-            CutEnd before = Ended(request.Cut, cancellation);
-            if (before != CutEnd.None) return Intervention(Decided(before, InterventionStatus.Expired), null, OwnedRefusal.None);
-            bool present;
-            ImmutableArray<PinnedProcess> claims = _registry.ClaimPins(request.Process, out present);
-            if (!present) return Intervention(InterventionStatus.Refused, null, OwnedRefusal.Foreign);
-            if (claims.Length == 0) return Intervention(InterventionStatus.Unknown, null, OwnedRefusal.None);
-            bool failed = false, unobserved = false;
-            NativeExitOutcome exited = null;
-            int finished = 0;
-            try
-            {
-                foreach (PinnedProcess claim in claims)
-                {
-                    try
-                    {
-                        if (Ended(request.Cut, cancellation) != CutEnd.None) unobserved = true;
-                        else
-                        {
-                            NativeExitOutcome ended = _host.Terminate(claim, InterventionKind.Kill, request.Cut, cancellation);
-                            if (ended.Status == NativeExitStatus.Exited) exited = ended;
-                            else if (ended.Status == NativeExitStatus.Failed) failed = true;
-                            else unobserved = true;
-                        }
-                    }
-                    finally
-                    {
-                        _registry.FinishRetirement(claim, false);
-                        finished++;
-                    }
-                }
-            }
-            finally
-            {
-                for (int at = finished; at < claims.Length; at++) _registry.FinishRetirement(claims[at], false);
-            }
-            InterventionStatus reason = failed ? InterventionStatus.Failed : unobserved ? InterventionStatus.Unknown : InterventionStatus.Observed;
-            InterventionStatus status = Decided(Ended(request.Cut, cancellation), reason);
-            return Intervention(status, status == InterventionStatus.Observed ? exited : null, OwnedRefusal.None);
-        }
-
         //◆ Invariant:    Close scope admission and hand the claim to the cleanup activity before the caller waits.
         //◆               Native cleanup uses its own cuts.
         public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation)
@@ -492,13 +445,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return end == CutEnd.Withdrawn ? RegisterStatus.Cancelled : established;
         }
 
-        private static InterventionStatus Decided(CutEnd end, InterventionStatus established)
-        {
-            if (end == CutEnd.Expired) return InterventionStatus.Expired;
-            return end == CutEnd.Withdrawn ? InterventionStatus.Cancelled : established;
-        }
-
-
         private static ContainedMembersStatus Established(NativeMembership round)
         {
             if (round == null) return ContainedMembersStatus.Unknown;
@@ -525,14 +471,6 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return round == null
                 ? new ObservationTime("", false, 0, 0, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1))
                 : new ObservationTime("", false, 0, 0, Disposition.Observed, round.ObservedUtc, round.ObservedUtc, TimeShape.Point, TimeSpan.FromTicks(1));
-        }
-
-        private static InterveneResult Intervention(InterventionStatus status, NativeExitOutcome exited, OwnedRefusal refusal)
-        {
-            ObservationTime observed = exited == null
-                ? new ObservationTime("", false, 0, 0, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1))
-                : new ObservationTime("", false, 0, 0, Disposition.Observed, exited.ObservedUtc, exited.ObservedUtc, TimeShape.Point, TimeSpan.FromTicks(1));
-            return new InterveneResult(status, observed, refusal);
         }
 
         private CutEnd Ended(MonotonicCut cut, CancellationToken cancellation)

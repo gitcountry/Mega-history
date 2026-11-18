@@ -1,4 +1,4 @@
-//◆ Scope: Composes the public process box and ends every waitfor process a case starts.
+//◆ Scope: Owns the public process box, its scope and every waitfor process a case starts.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -77,18 +77,41 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
         public void Dispose()
         {
-            var problems = new List<string>();
+            var problems = new List<Exception>();
+            try
+            {
+                RetireOwnedResult retired = Offer.Control.Retire(new RetireOwnedRequest(Scope, Cut()), CancellationToken.None);
+                if (retired.Status != RetireOwnedStatus.Retired)
+                    problems.Add(new InvalidOperationException("the case's process scope retired " + retired.Status));
+            }
+            catch (Exception failure) { problems.Add(failure); }
+            try
+            {
+                AcquisitionRetirementStatus retired = Offer.Retirement.Retire(Cut(), CancellationToken.None);
+                if (retired != AcquisitionRetirementStatus.Retired)
+                    problems.Add(new InvalidOperationException("the case's acquisition activity retired " + retired));
+            }
+            catch (Exception failure) { problems.Add(failure); }
             foreach (Process watched in _watched)
             {
-                if (!watched.HasExited)
+                try
                 {
-                    problems.Add("pid " + watched.Id + " was still running and was killed by the test");
-                    watched.Kill();
-                    watched.WaitForExit((int)Watchdog.TotalMilliseconds);
+                    if (!watched.HasExited)
+                    {
+                        problems.Add(new InvalidOperationException("pid " + watched.Id + " was still running and was killed by the test"));
+                        watched.Kill();
+                        if (!watched.WaitForExit((int)Watchdog.TotalMilliseconds))
+                            problems.Add(new InvalidOperationException("the case's emergency stop did not observe process exit"));
+                    }
                 }
-                watched.Dispose();
+                catch (Exception failure) { problems.Add(failure); }
+                finally
+                {
+                    try { watched.Dispose(); }
+                    catch (Exception failure) { problems.Add(failure); }
+                }
             }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0) throw new AggregateException("process case cleanup failed", problems);
         }
 
         private static T Within<T>(Func<T> call, string what)
@@ -114,7 +137,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 
             public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation) { return Within(() => _inner.Launch(request, cancellation), "Launch"); }
             public RegisterResult Register(RegisterRequest request, CancellationToken cancellation) { return Within(() => _inner.Register(request, cancellation), "Register"); }
-            public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation) { return _inner.Intervene(request, cancellation); }
             public RetireOwnedResult Retire(RetireOwnedRequest request, CancellationToken cancellation) { return _inner.Retire(request, cancellation); }
             public ExitPinRelease ReleaseExited(ProcessRef process, MonotonicCut cut, CancellationToken cancellation) { return _inner.ReleaseExited(process, cut, cancellation); }
             public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation) { return Within(() => _inner.ObserveContainedMembers(scope, cut, cancellation), "ObserveContainedMembers"); }

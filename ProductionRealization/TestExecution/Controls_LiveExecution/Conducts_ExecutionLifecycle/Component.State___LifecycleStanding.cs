@@ -86,12 +86,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { return (LifecyclePhase)_phase; }
         internal TerminalSnapshot ReadAcceptedTerminal()
         { return _acceptedTerminal; }
-        //◆ Invariant:    Install the record's first accepted terminal once. A later read or proposal cannot replace it.
-        internal void RetainAcceptedTerminal(TerminalSnapshot accepted)
-        {
-            if (accepted == null) return;
-            Interlocked.CompareExchange(ref _acceptedTerminal, accepted, null);
-        }
         //◆ Invariant:    An occupied slot retains one exact payload and its frozen decision until settled.
         internal PendingCommandCommit ReadPendingCommit()
         { return _pending; }
@@ -116,7 +110,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (acknowledged == null) return false;
             if (!Installs(pending, acknowledged.Status)) return false;
-            InstallAccepted(pending, null);
+            InstallAccepted(pending, acknowledged.Terminal);
             if (pending.Kind == PendingCommandKind.Handoff)
                 Interlocked.Exchange(ref _handoffAcknowledged, Held);
             //◆ Invariant:    An accepted boundary write advances only its own original loss sequence.
@@ -391,6 +385,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal TerminalDeliveryStanding ReadDeliveryStanding()
         { return (TerminalDeliveryStanding)Interlocked.CompareExchange(ref _delivery, 0, 0); }
 
+        //◆ Invariant:    Install the record's first accepted terminal once. A later read or proposal cannot replace it.
         private void InstallAccepted(PendingCommandCommit pending, TerminalSnapshot acknowledgedTerminal)
         {
             if (pending.Decision != null && pending.Decision.NextCommands != null)

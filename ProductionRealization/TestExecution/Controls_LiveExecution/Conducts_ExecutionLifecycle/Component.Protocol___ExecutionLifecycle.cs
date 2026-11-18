@@ -653,7 +653,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◆   From:       A successful attribution lookup with null.
         //◆   Warrants:   The loss can be recorded with unknown command attribution. Ledger order supplies no causal
         //◆               association.
-        private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation)
+        private bool DrainBoundaryLosses(MonotonicCut cut, CancellationToken cancellation,
+            bool requestFootage = true)
         {
             ActivationSnapshot activation = _state.ReadActivation();
             if (activation == null) return true;
@@ -673,9 +674,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆   Warrants:   The call is unavailable and counted. That loss remains owed without an append.
                 if (!TryAttributedCommand(loss.Sequence, out attributed)) return false;
                 LifecycleFact observed = ObservedLossFact(activation, loss, attributed);
-                //◆ Invariant:    Ask for the exact loss's window while protection holds and before its append. The
-                //◆               window identifies the fact and needs no command association.
-                RecordExecutionBoundaryQuietly(observed, cut, cancellation);
+                //◆ Invariant:    A footage request names the exact loss before its append. The window identifies the
+                //◆               fact and needs no command association. The final reconciliation requests no footage.
+                if (requestFootage) RecordExecutionBoundaryQuietly(observed, cut, cancellation);
                 FactWriteAnswer written = CommitFact(PendingCommandKind.Lifecycle, null, observed, null, null,
                     observed, loss.Sequence, cut, cancellation);
                 if (written == null || !Accepted(written.Status)) return false;
@@ -1220,10 +1221,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (_state.ReadPendingCommit() != null)
                     return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.Busy, null);
                 if (runnerLoss && !ReferenceEquals(_state.ReadOwedRunnerLoss(), lifecycle)) return null;
-                //◆ Invariant:    An unestablished attributed probe keeps its cause owed. Ask no outcome decision from
-                //◆               that unestablished input.
+                //◆ Invariant:    Before terminal acceptance, an unestablished attributed probe keeps its cause owed.
+                //◆               After acceptance, a new fact needs no outcome proposal or command probe. A held
+                //◆               write settles separately with its original decision unchanged.
                 ExecutionDecision decision = null;
-                if (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant)
+                if (kind == PendingCommandKind.Lifecycle && _state.ReadAcceptedTerminal() == null
+                    && (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant))
                 {
                     OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
                     if (facts == null)
@@ -1479,12 +1482,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     //◆               append or capture retirement. An unestablished election with no retained write may
                     //◆               ask again. A retained unknown append must settle before another ask.
                     RecordExecutionBoundaryQuietly(cause, cut, cancellation);
-                    FactWriteAnswer elected = CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
+                    CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
                         cause, 0, cut, cancellation);
-                    //◆ Invariant:    Install the terminal the Record's acknowledgement carries, never the proposal. An
-                    //◆               accepted answer with none, or any other answer, leaves the terminal owed.
-                    if (elected != null && Accepted(elected.Status))
-                        _state.RetainAcceptedTerminal(elected.Terminal);
                     if (_state.ReadPendingCommit() != null) writersOwed = true;
                 }
                 terminalOwed = _state.ReadAcceptedTerminal() == null;
@@ -1531,7 +1530,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆               same cursor and acknowledgement rules. Carry acting or interrupted coverage and
                 //◆               disclose an unestablished final reading as a gap.
                 bool producerUnestablished;
-                bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), cancellation,
+                bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(cut), cancellation,
                     true, out producerUnestablished);
                 //◆ Invariant:    Retained or undrained diagnostics block sealing. An unknown read whose gap landed
                 //◆               does not.
@@ -1558,6 +1557,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆ Invariant:    Propose sealing only after foreground joins. The retry keeps their observed standing.
                 bool readyToSeal = terminal != null && !writersOwed && !readerOwed && !captureOwed && !browserOwed
                     && !cleanupNotObserved && !diagnosticsOwed && !lineFactsOwed && !lineFactRefused;
+                //◆ Invariant:    Reconcile retained losses after retirement attempts and final diagnostics, with no
+                //◆               footage request. Only acknowledged facts advance the boundary cursor. This read's
+                //◆               acknowledged cursor bounds reconciliation; a later receipt remains outside the seal.
+                if (readyToSeal && !writersOwed && !DrainBoundaryLosses(cut, cancellation, false))
+                {
+                    browserOwed = true;
+                    if (_state.ReadPendingCommit() != null) writersOwed = true;
+                    readyToSeal = false;
+                }
                 if (readyToSeal && !_state.TryCloseRunnerLossAdmission()) writersOwed = true;
                 if (readyToSeal && !writersOwed)
                 {
@@ -1579,12 +1587,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     }
                     if (!handoffOwed && !writersOwed)
                     {
+                        bool closeEligible = _state.ReadFaultGeneration() == faultsBefore;
                         KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                         //◆ Duty:
                         //◆   Actor:      Lifecycle ending.
-                        //◆   Do:         Leave the Record open if this pass faulted. Once actual close completes,
-                        //◆               publish Released without a second decision on later observations.
-                        if (_state.ReadFaultGeneration() == faultsBefore)
+                        //◆   Do:         Keep every pre-kick fault blocking. The optional kick's failure remains
+                        //◆               visible but cannot veto close of the already accepted handoff.
+                        if (closeEligible)
                         {
                             RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                             if (closed != null && closed.CommandsClosed && closed.EvidenceClosed)
@@ -1778,6 +1787,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◇   Because:    An optional append cannot borrow the remaining live execution duration.
         private MonotonicCut OwnDiagnosticsCut()
         { return new MonotonicCut(_time.GetTimestamp(), DiagnosticsPassBudget); }
+
+        private MonotonicCut OwnDiagnosticsCut(MonotonicCut caller)
+        {
+            long now = _time.GetTimestamp();
+            TimeSpan remaining = caller.Remaining(_time.GetElapsedTime(caller.EntryTimestamp, now));
+            return new MonotonicCut(now, remaining < DiagnosticsPassBudget ? remaining : DiagnosticsPassBudget);
+        }
 
         private bool Ending()
         { return _state.ReadPhase() == LifecyclePhase.Ending || _state.ReadPhase() == LifecyclePhase.Released; }

@@ -31,19 +31,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
         }
 
         [Fact]
-        public void Register_ThenIntervene_KillsTheAdoptedProcess_AndRetireReleasesIt()
+        public void Register_ThenRetire_KillsAndReleasesTheAdoptedProcess()
         {
             Process foreign = _box.StartForeign();
             var start = new DateTimeOffset(foreign.StartTime.ToUniversalTime(), TimeSpan.Zero);
 
             RegisterResult registered = _box.Offer.Control.Register(new RegisterRequest(_box.Scope, foreign.Id, start, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None);
-            InterveneResult killed = _box.Offer.Control.Intervene(new InterveneRequest(registered.Process, InterventionKind.Kill, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None);
-
             Assert.Equal(RegisterStatus.Registered, registered.Status);
-            Assert.Equal(InterventionStatus.Observed, killed.Status);
+            Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);
             Assert.True(ControlsOwnedProcessesSetup.Ends(foreign));
             Assert.Equal(KillExitCode, foreign.ExitCode);
-            Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);
+            Assert.Empty(_box.Offer.Read.ReadMembers(_box.Scope).Members);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -51,19 +49,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
         //◇   Because:    The box witnesses the refusal, the admitted member still alive and normal retirement. The
         //◇               controlled unit separately observes that the native port was never called for the refusals.
         [Fact]
-        public void Stop_AndOwnedPipes_AreRefusedUnsupported_BeforeAnyNativeCall()
+        public void OwnedPipes_IsRefusedUnsupported_WhileDisabledLaunchRetiresNormally()
         {
             LaunchResult pipes = _box.Offer.Control.Launch(_box.Launch(StdioInheritance.OwnedPipes), CancellationToken.None);
             LaunchResult launched = _box.Offer.Control.Launch(_box.Launch(StdioInheritance.Disabled), CancellationToken.None);
             Process watched = _box.Watch(launched.Process.Pid, launched.Process.StartTime);
 
-            InterveneResult stop = _box.Offer.Control.Intervene(new InterveneRequest(launched.Process, InterventionKind.Stop, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None);
-
             Assert.Equal(LaunchStatus.Refused, pipes.Status);
             Assert.Equal(OwnedRefusal.Unsupported, pipes.Refusal);
             Assert.Null(pipes.Process);
-            Assert.Equal(InterventionStatus.Refused, stop.Status);
-            Assert.Equal(OwnedRefusal.Unsupported, stop.Refusal);
             Assert.False(watched.HasExited);
             Assert.Equal(1, _box.Offer.Read.ReadMembers(_box.Scope).Members.Length);
             Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);

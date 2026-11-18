@@ -16,7 +16,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         private int _launchCalls;
         private int _retireCalls;
         private int _releaseCalls;
-        private int _interveneCalls;
         internal readonly ManualResetEventSlim LaunchEntered = new ManualResetEventSlim();
         internal readonly ManualResetEventSlim ReadEntered = new ManualResetEventSlim();
         internal readonly ManualResetEventSlim AllowRead = new ManualResetEventSlim(true);
@@ -44,7 +43,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal int LaunchCalls { get { return Volatile.Read(ref _launchCalls); } }
         internal int RetireCalls { get { return Volatile.Read(ref _retireCalls); } }
         internal int ReleaseCalls { get { return Volatile.Read(ref _releaseCalls); } }
-        internal int InterveneCalls { get { return Volatile.Read(ref _interveneCalls); } }
         internal MonotonicCut[] RetireCuts { get { lock (_gate) return _retireCuts.ToArray(); } }
         internal MonotonicCut[] ReleaseCuts { get { lock (_gate) return _releaseCuts.ToArray(); } }
 
@@ -102,12 +100,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         public RegisterResult Register(RegisterRequest request, CancellationToken cancellation)
         {
             throw new InvalidOperationException("private launch must not adopt");
-        }
-
-        public InterveneResult Intervene(InterveneRequest request, CancellationToken cancellation)
-        {
-            Interlocked.Increment(ref _interveneCalls);
-            throw new InvalidOperationException("private launch must not intervene");
         }
 
         internal void Dispose()

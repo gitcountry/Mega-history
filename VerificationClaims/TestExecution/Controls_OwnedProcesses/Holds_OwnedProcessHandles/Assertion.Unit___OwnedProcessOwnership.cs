@@ -11,14 +11,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Execute the conflicting call inside the recorded port call.
-    //◇   Because:    A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
+    //◇   Because:    A script runs inside the port call, so a Retire or ReleaseExited it makes is exactly
     //◇               concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
-    public sealed class OwnedProcessOwnershipUnitTest
+    public sealed class OwnedProcessOwnershipUnitTest : System.IDisposable
     {
+        private readonly OwnedProcessCase _case = new OwnedProcessCase();
+        public void Dispose() { _case.Dispose(); }
+
         [Fact]
         public void Launch_CleanupExceptionKeepsTheCreatedProcessGoverned_AndRetirementCanRetry()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) =>
             {
@@ -49,7 +52,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_UnknownSelfOrExitObservationNeverBecomesAdoption_AndRetryCanSucceed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnObserveSelf = () => new NativeSelf(NativeSelfStatus.Unavailable, ScriptedProcessHost.SelfPid, default(DateTimeOffset), 5);
             RegisterResult unknownSelf = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             o.Host.OnObserveSelf = null;
@@ -70,7 +73,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_PendingPinIsOwed_UntilTheNeverAdoptedPinIsReleased()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             RetireOwnedResult duringPin = null, duringRelease = null;
             o.Host.OnPin = (pid, cut, token) =>
             {
@@ -92,7 +95,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_PortFailureDoesNotStrandOtherClaims_AndRetrySettlesBoth()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
             o.Host.OnTerminate = (process, cut, token) => { throw new InvalidOperationException("port failed"); };
 
@@ -111,7 +114,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_ExpiredBeforeEntryDoesNoNativeWork_AndClosedScopeIsNotRepinned()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             MonotonicCut cut = o.Cut();
             o.Lapse();
 
@@ -129,7 +132,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_RefusesSelf_WithoutMembershipOrTermination_AndOrdinaryAdoptionStillWorks()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Pinned(new PinnedProcess(pid, pid == ScriptedProcessHost.SelfPid ? ScriptedProcessHost.SelfStart : ScriptedProcessHost.StartOf, ScriptedProcessHost.Process(pid).Handle));
 
             RegisterResult self = o.Processes.Register(o.Register(ScriptedProcessHost.SelfPid, ScriptedProcessHost.SelfStart, o.Cut()), CancellationToken.None);
@@ -147,7 +150,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_IsOwedWhileCreateOwnsAnUnpublishedProcess_ThenSettlesTheRetainedProcess()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             RetireOwnedResult duringCreate = null;
             o.Host.OnCreate = (spec, cut, token) =>
@@ -173,18 +176,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_GrantsOneNativeUse_AndDoesNotReleaseDuringThatUse()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult launched = o.LaunchNow();
             ExitPinRelease passive = ExitPinRelease.Released;
-            InterventionStatus intervened = InterventionStatus.Observed;
             int releasedDuringUse = -1;
             bool nested = false;
-            o.Host.OnTerminate = (process, cut, token) =>
+            o.Host.OnAwaitExit = (process, cut, token) =>
             {
                 if (nested) return ScriptedProcessHost.Exited();
                 nested = true;
                 passive = o.Processes.ReleaseExited(launched.Process, o.Cut(), CancellationToken.None);
-                intervened = o.Processes.Intervene(new InterveneRequest(launched.Process, InterventionKind.Kill, o.Cut()), CancellationToken.None).Status;
                 releasedDuringUse = o.Host.Released.Count;
                 return ScriptedProcessHost.Exited();
             };
@@ -192,7 +193,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RetireOwnedResult retired = o.Retire();
 
             Assert.Equal(ExitPinRelease.Owed, passive);
-            Assert.Equal(InterventionStatus.Unknown, intervened);
             Assert.Equal(0, releasedDuringUse);
             Assert.Equal(new[] { "ObserveExit", "AwaitExit" }, o.Host.Calls.Select(call => call.Name).Where(name => name == "ObserveExit" || name == "AwaitExit").ToArray());
             Assert.Equal(0, o.Host.Count("Terminate"));
@@ -208,7 +208,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_CreatedWithoutIdentity_PublishesNoReference_AndObservedCleanupLeavesNothingOwed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess unidentified = o.Host.NewUnidentified();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(unidentified);
 
@@ -224,7 +224,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_CreatedWithoutIdentity_StaysRetainedWhenCleanupThrows_AndRetireIsOwedWithNoFalseReference()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess unidentified = o.Host.NewUnidentified();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(unidentified);
             o.Host.OnTerminate = (process, cut, token) => { throw new InvalidOperationException("cleanup failed"); };
@@ -243,7 +243,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_CreatedWithoutIdentity_AfterTheCutAndCancellation_IsExpired_AndKeepsItsCleanupDuty()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 PinnedProcess unidentified = o.Host.NewUnidentified();
@@ -274,7 +274,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_RacingAnUnidentifiedCreation_StaysOwed_AndTheLateResultIsNeitherAdmittedNorReferenced()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess unidentified = o.Host.NewUnidentified();
             RetireOwnedResult racing = null;
             o.Host.OnCreate = (spec, cut, token) =>
@@ -300,7 +300,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_UnidentifiedCreation_CutLapsesDuringCleanup_AnswersExpired_AndReleasesOnce()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess unidentified = o.Host.NewUnidentified();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(unidentified);
             o.Host.OnTerminate = (process, cut, token) =>
@@ -319,7 +319,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_UnidentifiedCreation_CancelledDuringCleanup_AnswersCancelled_AndKeepsTheRetainedResource()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 PinnedProcess unidentified = o.Host.NewUnidentified();
@@ -344,7 +344,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_UnidentifiedCreation_CutAndCancellationBothEndDuringRelease_AnswersExpiredFirst()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 PinnedProcess unidentified = o.Host.NewUnidentified();
@@ -370,7 +370,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_KnownUnpublishedProcess_CutLapsesDuringCleanup_AnswersExpired_AndStaysRetainedAndListed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) =>
             {
@@ -403,7 +403,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_ForeignPin_CutLapsesDuringItsRelease_AnswersExpired_WithoutTerminationOrAdoption()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             o.Host.OnRelease = process => o.Lapse();
 
             RegisterResult expired = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), o.Cut()), CancellationToken.None);
@@ -418,7 +418,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_AlreadyExitedPin_CancelledDuringItsRelease_AnswersCancelled()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 o.Host.OnObserveExit = (process, cut, token) => ScriptedProcessHost.Exited();
@@ -435,7 +435,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_SelfPin_CutAndCancellationBothEndDuringItsRelease_AnswersExpiredFirst()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             using (var withdrawal = new CancellationTokenSource())
             {
                 o.Host.OnPin = (pid, cut, token) => ScriptedProcessHost.Pinned(new PinnedProcess(pid, ScriptedProcessHost.SelfStart, ScriptedProcessHost.Process(pid).Handle));
@@ -459,7 +459,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Retire_LapseDuringTheWait_StillRequestsEveryStop_AndAnswersExpiredWithBothListed()
         {
-            var o = new ControlledOwnedProcesses();
+            var o = _case.Controlled();
             LaunchResult first = o.LaunchNow(), second = o.LaunchNow();
             o.Host.OnAwaitExit = (process, cut, token) =>
             {
