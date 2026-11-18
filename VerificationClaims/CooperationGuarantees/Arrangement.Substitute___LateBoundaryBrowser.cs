@@ -24,20 +24,26 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly IEffectAuthorization _authorization;
         private readonly Func<ClockReading> _clock;
         private readonly bool _duringOwnClosure;
+        private readonly bool _deferFirstRetirement;
         private readonly object _gate = new object();
         private int _frameStops;
         private SessionRef _session;
         private BrowserLoss _loss;
         private bool _retired;
+        private bool _retirementDeferred;
         private bool _admissionClosed;
         private ObservationTime _frameCutoff;
 
         internal LateBoundaryBrowser(IEffectAuthorization authorization, Func<ClockReading> clock,
-            bool duringOwnClosure)
-        { _authorization = authorization; _clock = clock; _duringOwnClosure = duringOwnClosure; }
+            bool duringOwnClosure, bool deferFirstRetirement)
+        {
+            _authorization = authorization; _clock = clock; _duringOwnClosure = duringOwnClosure;
+            _deferFirstRetirement = deferFirstRetirement;
+        }
 
         internal BrowserLoss Loss { get { lock (_gate) return _loss; } }
         internal ObservationTime FrameCutoff { get { lock (_gate) return _frameCutoff; } }
+        internal bool RetirementDeferred { get { lock (_gate) return _retirementDeferred; } }
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
         {
@@ -76,6 +82,12 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 _admissionClosed = true;
                 if (_duringOwnClosure && _loss == null) PublishLoss(ClosureScope.Execution, _clock().Observed);
+                if (_deferFirstRetirement && !_retirementDeferred)
+                {
+                    _retirementDeferred = true;
+                    return new BrowserRetireAnswer(BrowserRetireStatus.Owed, ImmutableArray<ProcessRef>.Empty,
+                        0, 0, ImmutableArray<BrowserProfileCleanup>.Empty, null, null);
+                }
                 _retired = true;
                 return new BrowserRetireAnswer(BrowserRetireStatus.Retired, ImmutableArray<ProcessRef>.Empty,
                     0, 0, ImmutableArray<BrowserProfileCleanup>.Empty, null, null);
