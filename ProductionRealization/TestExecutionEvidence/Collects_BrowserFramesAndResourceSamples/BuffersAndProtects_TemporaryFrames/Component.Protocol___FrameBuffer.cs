@@ -398,12 +398,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             {
                 //◆ BoundInference:
                 //◆   From:       The trailing extent's reason.
-                //◆   Warrants:   No later image was selectable for this span under this window's own extent and
-                //◆               admission mark, and the last selected image is the one the encoded timeline keeps
-                //◆               showing through it.
-                //◆   LeavesOpen: Whether a later image was received, admitted or remains on disk.
+                //◆   Warrants:   This window's own selection, under its extent and admission mark, holds no image
+                //◆               later than its last selected one for this span.
+                //◆   LeavesOpen: Whether a later image was received, admitted or remains on disk, and what an
+                //◆               overlapping window's selection contributes to the merged video over this span.
                 missing[count] = new MissingExtent(last, window.To,
-                    "no later image was available for this span; the last selected image stays on screen");
+                    "this window selected no later image for this span");
                 count++;
             }
             var exact = new MissingExtent[count];
