@@ -759,8 +759,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     && EncodableRequest(value.Intent, value.ExpectedRequest));
         }
 
-        //◆ Invariant:    Only a table row carries the key element text, and a text probe carries both probe texts or
-        //◆               neither.
+        //◆ Invariant:    Only a table row carries the key element text, and a text probe carries both probe texts.
         private static bool EncodableSelection(BrowserReadSelection value)
         {
             if (value == null) return true;

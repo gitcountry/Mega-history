@@ -40,9 +40,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Invariant:    Open authenticates Commands and restores accepted locators, activation and terminal before
         //◆               append. New Commands gets a head. A head stating any other version of this family is
-        //◆               refused as unsupported, for every purpose, with no byte read, appended or rewritten.
-        //◆               Exclusive recovery can repair only an authenticated torn tail. Evidence acquisition stays
-        //◆               lazy and independent.
+        //◆               refused as unsupported, for every purpose, with no row read, nothing appended and nothing
+        //◆               rewritten. Exclusive recovery can repair only an authenticated torn tail. Evidence
+        //◆               acquisition stays lazy and independent.
         public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
             CancellationToken cancellation)
         {
