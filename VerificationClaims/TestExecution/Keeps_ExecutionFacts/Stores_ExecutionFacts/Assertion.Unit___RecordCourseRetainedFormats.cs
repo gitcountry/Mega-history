@@ -25,7 +25,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Open_RefusesAValidRetainedCommandsFormatForLive_PreservesItsBytes_AndLetsRecoveryReadIt()
         {
-            using (var arrangement = new RecordCourseArrangement("format-retained-live"))
+            var arrangement = new RecordCourseArrangement("format-retained-live");
+            arrangement.Run(() =>
             {
                 ActivationSnapshot activation = arrangement.Activation("meaning-V3");
                 byte[] retained = RetainedCommandsStream(arrangement, activation, (byte)'3');
@@ -70,7 +71,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.True(refusedRecovery.UnsupportedFormat);
                 Assert.Null(refusedRecovery.Activation);
                 Assert.Equal(unknown, BytesAfter("the recovery refusal", arrangement.CommandsPath));
-            }
+            });
         }
 
         //◆ Scope:        Round-trip current meaning fields and reject their codes under a retained-format head.
@@ -81,7 +82,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Admit_RoundTripsThePureReadsOwnFields_AndARetainedFormatHeadRefusesTheirCodes()
         {
-            using (var arrangement = new RecordCourseArrangement("format-observe-read"))
+            var arrangement = new RecordCourseArrangement("format-observe-read");
+            arrangement.Run(() =>
             {
                 CommandAdmission observing = arrangement.ObservingAdmission("adm-obs", 1L, "#cell", "data-testid");
                 ActivationSnapshot activation = arrangement.Activation("meaning-OBS");
@@ -132,7 +134,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     retainedReader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(relabelled, BytesAfter("the retained read", arrangement.CommandsPath));
-            }
+            });
         }
 
         //◆ Scope:
@@ -144,7 +146,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void AdmitIssueResultAndUncertainty_AreRefusedOnARetainedV6Course_AndLeaveItsBytesAndReaderIntact()
         {
-            using (var arrangement = new RecordCourseArrangement("format-retained-admit"))
+            var arrangement = new RecordCourseArrangement("format-retained-admit");
+            arrangement.Run(() =>
             {
                 //◆ Invariant:    The fixture is the deployed V6 head text with the genuine V6 admission payload at
                 //◆               sequence 2, so the refusal is judged against real retained bytes rather than a
@@ -258,40 +261,41 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
-            }
+            });
 
             //◆ Invariant:    The same authored admission shape commits on an ordinary current live course, so the
             //◆               refusal follows the stream's stated format and not the request.
-            using (var arrangement = new RecordCourseArrangement("format-current-admit"))
+            var currentCourse = new RecordCourseArrangement("format-current-admit");
+            currentCourse.Run(() =>
             {
-                arrangement.Course(out IRecordControl current, out IRecordCommands currentCommands,
+                currentCourse.Course(out IRecordControl current, out IRecordCommands currentCommands,
                     out IRecordRead currentRead);
-                Assert.Equal(RecordOpenStatus.Opened, current.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(RecordOpenStatus.Opened, current.Open(currentCourse.Binding, RecordOpenPurpose.Live,
+                    currentCourse.Cut(), CancellationToken.None).Status);
                 Assert.Equal(FactWriteStatus.Committed, currentCommands.Activate(
-                    arrangement.Activation("meaning-V7-admit"), arrangement.Cut(), CancellationToken.None).Status);
-                CommandWriteAnswer committed = currentCommands.Admit(arrangement.Admission("adm-v6-new", 3L,
-                    "#new"), arrangement.Cut(), CancellationToken.None);
+                    currentCourse.Activation("meaning-V7-admit"), currentCourse.Cut(), CancellationToken.None).Status);
+                CommandWriteAnswer committed = currentCommands.Admit(currentCourse.Admission("adm-v6-new", 3L,
+                    "#new"), currentCourse.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, committed.Write.Status);
                 Assert.Equal(RecordFault.None, committed.Write.Fault);
                 Assert.NotNull(committed.Command);
                 Assert.Equal("adm-v6-new", committed.Command.Admission.Reference.AdmissionId);
-                Assert.True(current.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                Assert.True(current.Close(currentCourse.Cut(), CancellationToken.None).CommandsClosed);
 
-                SourceRead written = currentRead.ReadSources(arrangement.Root, arrangement.Binding,
-                    arrangement.Cut(), CancellationToken.None);
+                SourceRead written = currentRead.ReadSources(currentCourse.Root, currentCourse.Binding,
+                    currentCourse.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, written.Status);
-                Assert.Equal(RecordReadStatus.Read, currentRead.OpenCommands(arrangement.Root, written.Commands,
-                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-                arrangement.Retain(reader);
-                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                Assert.Equal(RecordReadStatus.Read, currentRead.OpenCommands(currentCourse.Root, written.Commands,
+                    out ICommandFactReader reader, currentCourse.Cut(), CancellationToken.None));
+                currentCourse.Retain(reader);
+                CommandPage page = reader.ReadNext(8, currentCourse.MaximumRowBytes * 8, currentCourse.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, page.Status);
                 Assert.Equal(2, page.Facts.Length);
                 Assert.Equal("adm-v6-new", page.Facts[1].Command.Admission.Reference.AdmissionId);
                 Assert.Equal(ReaderCloseStatus.Retired,
-                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+                    reader.Close(currentCourse.Cut(), CancellationToken.None).Status);
+            });
         }
 
         //◇ CiteReliedOnFact:
@@ -548,7 +552,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void OpenCommands_DerivesTheOldDefaultsFromGenuineRetainedBytes_AndKeepsTheNewFieldsAtV6()
         {
-            using (var arrangement = new RecordCourseArrangement("format-retained-verification"))
+            var arrangement = new RecordCourseArrangement("format-retained-verification");
+            arrangement.Run(() =>
             {
                 byte[] retained = RetainedStreamWithPayload(arrangement,
                     arrangement.Activation("meaning-V4-retained"), RetainedV4AdmissionPayload, (byte)'4');
@@ -584,23 +589,24 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 Assert.Equal(retained, BytesAfter("the retained read", arrangement.CommandsPath));
-            }
+            });
 
-            using (var arrangement = new RecordCourseArrangement("format-retained-v5"))
+            var retainedFive = new RecordCourseArrangement("format-retained-v5");
+            retainedFive.Run(() =>
             {
-                byte[] retained = RetainedStreamWithPayload(arrangement,
-                    arrangement.Activation("meaning-V5-retained"), RetainedV5AdmissionPayload, (byte)'5');
-                Directory.CreateDirectory(Path.GetDirectoryName(arrangement.CommandsPath));
-                File.WriteAllBytes(arrangement.CommandsPath, retained);
+                byte[] retained = RetainedStreamWithPayload(retainedFive,
+                    retainedFive.Activation("meaning-V5-retained"), RetainedV5AdmissionPayload, (byte)'5');
+                Directory.CreateDirectory(Path.GetDirectoryName(retainedFive.CommandsPath));
+                File.WriteAllBytes(retainedFive.CommandsPath, retained);
 
-                arrangement.Course(out _, out _, out IRecordRead read);
-                SourceRead sources = read.ReadSources(arrangement.Root, arrangement.Binding, arrangement.Cut(),
+                retainedFive.Course(out _, out _, out IRecordRead read);
+                SourceRead sources = read.ReadSources(retainedFive.Root, retainedFive.Binding, retainedFive.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, sources.Status);
-                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(arrangement.Root, sources.Commands,
-                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-                arrangement.Retain(reader);
-                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                Assert.Equal(RecordReadStatus.Read, read.OpenCommands(retainedFive.Root, sources.Commands,
+                    out ICommandFactReader reader, retainedFive.Cut(), CancellationToken.None));
+                retainedFive.Retain(reader);
+                CommandPage page = reader.ReadNext(8, retainedFive.MaximumRowBytes * 8, retainedFive.Cut(),
                     CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, page.Status);
                 Assert.Equal(2, page.Facts.Length);
@@ -613,9 +619,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(five.ReadSelection.ProbeValue);
                 Assert.Null(five.ReadSelection.ProbeText);
                 Assert.Equal(ReaderCloseStatus.Retired,
-                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-                Assert.Equal(retained, BytesAfter("the retained V5 read", arrangement.CommandsPath));
-            }
+                    reader.Close(retainedFive.Cut(), CancellationToken.None).Status);
+                Assert.Equal(retained, BytesAfter("the retained V5 read", retainedFive.CommandsPath));
+            });
 
             ImmutableArray<byte> fiveBytes = ImmutableArray.Create(RetainedV5AdmissionPayload);
             RecordedCommandDecode asFive = RecordFactPayloads.DecodeCommand(fiveBytes, 1L, RecordFormat.V5);
@@ -713,26 +719,27 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(replacingCoded), 1L,
                 RecordFormat.V5).Valid);
 
-            using (var arrangement = new RecordCourseArrangement("format-current-verification"))
+            var currentVerifying = new RecordCourseArrangement("format-current-verification");
+            currentVerifying.Run(() =>
             {
-                CommandAdmission verifying = arrangement.VerifyingAdmission("adm-cmp", 1L, "#combo", "value",
+                CommandAdmission verifying = currentVerifying.VerifyingAdmission("adm-cmp", 1L, "#combo", "value",
                     MatchRule.Contains, true);
-                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
-                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None).Status);
-                commands.Activate(arrangement.Activation("meaning-CMP"), arrangement.Cut(),
+                currentVerifying.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(currentVerifying.Binding, RecordOpenPurpose.Live,
+                    currentVerifying.Cut(), CancellationToken.None).Status);
+                commands.Activate(currentVerifying.Activation("meaning-CMP"), currentVerifying.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed,
-                    commands.Admit(verifying, arrangement.Cut(), CancellationToken.None).Write.Status);
-                control.Close(arrangement.Cut(), CancellationToken.None);
+                    commands.Admit(verifying, currentVerifying.Cut(), CancellationToken.None).Write.Status);
+                control.Close(currentVerifying.Cut(), CancellationToken.None);
 
-                arrangement.Course(out _, out _, out IRecordRead reopened);
-                SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
-                    arrangement.Cut(), CancellationToken.None);
-                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-                arrangement.Retain(reader);
-                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                currentVerifying.Course(out _, out _, out IRecordRead reopened);
+                SourceRead sources = reopened.ReadSources(currentVerifying.Root, currentVerifying.Binding,
+                    currentVerifying.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(currentVerifying.Root, sources.Commands,
+                    out ICommandFactReader reader, currentVerifying.Cut(), CancellationToken.None));
+                currentVerifying.Retain(reader);
+                CommandPage page = reader.ReadNext(8, currentVerifying.MaximumRowBytes * 8, currentVerifying.Cut(),
                     CancellationToken.None);
                 ProtectedCommandMeaning now = page.Facts[1].Command.Admission.Meaning;
                 Assert.Equal(MatchRule.Contains, now.Match);
@@ -742,33 +749,34 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(now.ReadSelection.ProbeValue);
                 Assert.Null(now.ReadSelection.ProbeText);
                 Assert.Equal(ReaderCloseStatus.Retired,
-                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+                    reader.Close(currentVerifying.Cut(), CancellationToken.None).Status);
+            });
 
             //◆ Scope:        Round-trip a scalar pattern through the real current writer and reader with five raw
             //◆               authored cells.
-            using (var arrangement = new RecordCourseArrangement("format-current-pattern"))
+            var currentPattern = new RecordCourseArrangement("format-current-pattern");
+            currentPattern.Run(() =>
             {
-                CommandAdmission patterning = arrangement.PatterningAdmission("adm-pat", 1L, "#code",
+                CommandAdmission patterning = currentPattern.PatterningAdmission("adm-pat", 1L, "#code",
                     "data-value", "^OT-[0-9]+$");
                 Assert.Equal(5, patterning.Meaning.OriginalFields.Length);
                 Assert.Equal(1, patterning.Meaning.ExpectedPatternFlags.Length);
-                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
-                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                    arrangement.Cut(), CancellationToken.None).Status);
-                commands.Activate(arrangement.Activation("meaning-PAT"), arrangement.Cut(),
+                currentPattern.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(currentPattern.Binding, RecordOpenPurpose.Live,
+                    currentPattern.Cut(), CancellationToken.None).Status);
+                commands.Activate(currentPattern.Activation("meaning-PAT"), currentPattern.Cut(),
                     CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed,
-                    commands.Admit(patterning, arrangement.Cut(), CancellationToken.None).Write.Status);
-                control.Close(arrangement.Cut(), CancellationToken.None);
+                    commands.Admit(patterning, currentPattern.Cut(), CancellationToken.None).Write.Status);
+                control.Close(currentPattern.Cut(), CancellationToken.None);
 
-                arrangement.Course(out _, out _, out IRecordRead reopened);
-                SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
-                    arrangement.Cut(), CancellationToken.None);
-                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                    out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-                arrangement.Retain(reader);
-                CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                currentPattern.Course(out _, out _, out IRecordRead reopened);
+                SourceRead sources = reopened.ReadSources(currentPattern.Root, currentPattern.Binding,
+                    currentPattern.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(currentPattern.Root, sources.Commands,
+                    out ICommandFactReader reader, currentPattern.Cut(), CancellationToken.None));
+                currentPattern.Retain(reader);
+                CommandPage page = reader.ReadNext(8, currentPattern.MaximumRowBytes * 8, currentPattern.Cut(),
                     CancellationToken.None);
                 ProtectedCommandMeaning back = page.Facts[1].Command.Admission.Meaning;
                 Assert.Equal(new[] { true }, back.ExpectedPatternFlags);
@@ -781,13 +789,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.False(back.Negated);
                 Assert.Equal(TimeSpan.FromSeconds(30), back.EffectiveTimeout);
                 Assert.Equal(ReaderCloseStatus.Retired,
-                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-            }
+                    reader.Close(currentPattern.Cut(), CancellationToken.None).Status);
+            });
 
             //◆ Scope:        Exercise malformed pattern presence, count and flag framing at the codec seam.
             byte[] patternedBytes = WithPatternVector(RetainedV5AdmissionPayload, 1);
-            Assert.Equal(0x01, patternedBytes[133]);
-            Assert.Equal(1, BitConverter.ToInt32(patternedBytes, 134));
+            Assert.Equal(0x01, patternedBytes[HandAuthoredPatternVectorOffset]);
+            Assert.Equal(1, BitConverter.ToInt32(patternedBytes, HandAuthoredPatternVectorOffset + 1));
             RecordedCommandDecode asSeven = RecordFactPayloads.DecodeCommand(
                 ImmutableArray.Create(patternedBytes), 1L, RecordFormat.V7);
             Assert.True(asSeven.Valid);
@@ -797,17 +805,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             foreach (int impossible in new[] { 0, -1, int.MaxValue, 64 })
             {
                 byte[] bad = (byte[])patternedBytes.Clone();
-                BitConverter.GetBytes(impossible).CopyTo(bad, 134);
+                BitConverter.GetBytes(impossible).CopyTo(bad, HandAuthoredPatternVectorOffset + 1);
                 Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(bad), 1L,
                     RecordFormat.V7).Valid);
             }
             byte[] noncanonical = (byte[])patternedBytes.Clone();
-            Assert.Equal(0x01, noncanonical[138]);
-            noncanonical[138] = 2;
+            Assert.Equal(0x01, noncanonical[HandAuthoredPatternVectorOffset + 5]);
+            noncanonical[HandAuthoredPatternVectorOffset + 5] = 2;
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonical), 1L,
                 RecordFormat.V7).Valid);
             byte[] noncanonicalPresence = (byte[])patternedBytes.Clone();
-            noncanonicalPresence[133] = 2;
+            noncanonicalPresence[HandAuthoredPatternVectorOffset] = 2;
             Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(noncanonicalPresence), 1L,
                 RecordFormat.V7).Valid);
 
@@ -815,7 +823,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             //◆   From:       A well-framed but rule-invalid vector.
             //◆   Warrants:   Record keeps its exact value for the rule owner to judge.
             byte[] allLiteral = (byte[])patternedBytes.Clone();
-            allLiteral[138] = 0;
+            allLiteral[HandAuthoredPatternVectorOffset + 5] = 0;
             RecordedCommandDecode refusedShape = RecordFactPayloads.DecodeCommand(
                 ImmutableArray.Create(allLiteral), 1L, RecordFormat.V7);
             Assert.True(refusedShape.Valid);
@@ -830,26 +838,27 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
             foreach (BrowserReadKind kind in new[] { BrowserReadKind.TextProbeFull, BrowserReadKind.TextProbePartial })
             {
-                using (var arrangement = new RecordCourseArrangement("format-current-probe-" + (int)kind))
+                var currentProbe = new RecordCourseArrangement("format-current-probe-" + (int)kind);
+                currentProbe.Run(() =>
                 {
-                    CommandAdmission probing = arrangement.ProbingAdmission("adm-prb", 1L, "xpath=//*[@id='t']",
+                    CommandAdmission probing = currentProbe.ProbingAdmission("adm-prb", 1L, "xpath=//*[@id='t']",
                         kind, "it's", "a b ");
-                    arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
-                    Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
-                        arrangement.Cut(), CancellationToken.None).Status);
-                    commands.Activate(arrangement.Activation("meaning-PRB"), arrangement.Cut(),
+                    currentProbe.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                    Assert.Equal(RecordOpenStatus.Opened, control.Open(currentProbe.Binding, RecordOpenPurpose.Live,
+                        currentProbe.Cut(), CancellationToken.None).Status);
+                    commands.Activate(currentProbe.Activation("meaning-PRB"), currentProbe.Cut(),
                         CancellationToken.None);
                     Assert.Equal(FactWriteStatus.Committed,
-                        commands.Admit(probing, arrangement.Cut(), CancellationToken.None).Write.Status);
-                    control.Close(arrangement.Cut(), CancellationToken.None);
+                        commands.Admit(probing, currentProbe.Cut(), CancellationToken.None).Write.Status);
+                    control.Close(currentProbe.Cut(), CancellationToken.None);
 
-                    arrangement.Course(out _, out _, out IRecordRead reopened);
-                    SourceRead sources = reopened.ReadSources(arrangement.Root, arrangement.Binding,
-                        arrangement.Cut(), CancellationToken.None);
-                    Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(arrangement.Root, sources.Commands,
-                        out ICommandFactReader reader, arrangement.Cut(), CancellationToken.None));
-                    arrangement.Retain(reader);
-                    CommandPage page = reader.ReadNext(8, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    currentProbe.Course(out _, out _, out IRecordRead reopened);
+                    SourceRead sources = reopened.ReadSources(currentProbe.Root, currentProbe.Binding,
+                        currentProbe.Cut(), CancellationToken.None);
+                    Assert.Equal(RecordReadStatus.Read, reopened.OpenCommands(currentProbe.Root, sources.Commands,
+                        out ICommandFactReader reader, currentProbe.Cut(), CancellationToken.None));
+                    currentProbe.Retain(reader);
+                    CommandPage page = reader.ReadNext(8, currentProbe.MaximumRowBytes * 8, currentProbe.Cut(),
                         CancellationToken.None);
                     BrowserReadSelection back = page.Facts[1].Command.Admission.Meaning.ReadSelection;
                     Assert.Equal(kind, back.Kind);
@@ -857,8 +866,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     Assert.Equal("a b ", back.ProbeText);
                     Assert.Null(back.AttributeName);
                     Assert.Equal(ReaderCloseStatus.Retired,
-                        reader.Close(arrangement.Cut(), CancellationToken.None).Status);
-                }
+                        reader.Close(currentProbe.Cut(), CancellationToken.None).Status);
+                });
             }
         }
 
@@ -910,7 +919,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void RecordGap_AppendsToARetainedEvidenceStreamInItsOwnShape_AndReadsEveryRowBack()
         {
-            using (var arrangement = new RecordCourseArrangement("format-retained-append"))
+            var arrangement = new RecordCourseArrangement("format-retained-append");
+            arrangement.Run(() =>
             {
                 GapFact retainedGap = arrangement.Gap("gap-retained", GapKind.Missing, "the series did not run",
                     null, EvidenceSourceKind.ResourceSeries);
@@ -961,7 +971,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 //◆ Invariant:    The current writer preserves the same stated origin. The retained V3 layout explains
                 //◆               its earlier absence.
-                using (var fresh = new RecordCourseArrangement("format-fresh-append"))
+                var fresh = new RecordCourseArrangement("format-fresh-append");
+                fresh.Run(() =>
                 {
                     GapFact onFresh = fresh.Gap("gap-fresh", GapKind.Unknown, "the source was not read", null,
                         EvidenceSourceKind.BrowserFrames);
@@ -979,8 +990,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     fresh.Course(out _, out _, out _, out IRecordRead freshReopened);
                     ImmutableArray<RecordedEvidence> freshRows = EvidenceRows(fresh, freshReopened, fresh.Binding);
                     Assert.Equal(EvidenceSourceKind.BrowserFrames, Assert.Single(freshRows).Gap.Origin);
-                }
-            }
+                });
+            });
         }
 
         //◆ Invariant:    Build a V3 Evidence head and its independently shaped retained Gap.
@@ -1024,7 +1035,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void Open_RefusesAStreamHeadNamingAnUnestablishedFormatAndKeepsHealthyProgress()
         {
-            using (var arrangement = new RecordCourseArrangement("format-version"))
+            var arrangement = new RecordCourseArrangement("format-version");
+            arrangement.Run(() =>
             {
                 ImmutableArray<byte> current = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
                     RecordStream.Commands);
@@ -1096,7 +1108,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 RecordCloseAnswer retired = healthy.Close(arrangement.Cut(), CancellationToken.None);
                 Assert.True(retired.CommandsClosed);
                 Assert.True(retired.EvidenceClosed);
-            }
+            });
         }
     }
 }

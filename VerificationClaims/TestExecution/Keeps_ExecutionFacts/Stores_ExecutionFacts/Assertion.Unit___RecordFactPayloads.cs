@@ -24,7 +24,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void KeyElement_RoundTripsForATableRowAtV8_AndTheWriterRefusesItOnAnyOtherKind()
         {
-            using (var arrangement = new RecordCourseArrangement("format-key-element"))
+            var arrangement = new RecordCourseArrangement("format-key-element");
+            arrangement.Run(() =>
             {
                 foreach (string rowKey in new[] { null, "row-3" })
                 {
@@ -46,7 +47,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     new BrowserReadSelection(BrowserReadKind.Attribute, null, null, ImmutableArray<string>.Empty, "id",
                         keyElement: "text=\"Ada\""));
                 Assert.Throws<InvalidDataException>(() => Built(misplaced));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -57,7 +58,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void ExpectedRequest_RoundTripsOnAnActivationAtV8_AndTheWriterRefusesItOnAnyOtherIntent()
         {
-            using (var arrangement = new RecordCourseArrangement("format-expected-request"))
+            var arrangement = new RecordCourseArrangement("format-expected-request");
+            arrangement.Run(() =>
             {
                 var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
                     TimeSpan.FromMilliseconds(1500));
@@ -91,7 +93,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 ImmutableArray<byte> typing = Built(arrangement.DeclaringAdmission("adm-req", 1L, "#save", null,
                     CommandIntent.EnterText));
                 Assert.Equal(plain.Length - 1, typing.Length);
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -102,7 +104,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void CheckHttpStatus_RoundTripsAtV8_AndV7RefusesItsIntentCode()
         {
-            using (var arrangement = new RecordCourseArrangement("format-status-check"))
+            var arrangement = new RecordCourseArrangement("format-status-check");
+            arrangement.Run(() =>
             {
                 ImmutableArray<byte> checkedStatus = Built(arrangement.CheckingAdmission("adm-check", 1L,
                     "/api/health"));
@@ -119,7 +122,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     CommandIntent.ReplaceText));
                 Assert.Equal(replacing.Length, checkedStatus.Length);
                 Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L, RecordFormat.V7).Valid);
-            }
+            });
         }
 
         private static ImmutableArray<byte> Built(CommandAdmission admission)
@@ -132,7 +135,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void DecodeLifecycle_OnlyCurrentFormatAdmitsRunnerLost()
         {
-            using (var arrangement = new RecordCourseArrangement("runner-lost-format"))
+            var arrangement = new RecordCourseArrangement("runner-lost-format");
+            arrangement.Run(() =>
             {
                 ImmutableArray<byte> loss = RecordFactPayloads.BuildLifecycle(
                     arrangement.Lifecycle("runner-lost", LifecycleFactKind.RunnerLost, null), null);
@@ -150,14 +154,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     Assert.True(decoded.Valid);
                     Assert.Equal(LifecycleFactKind.LiveOwnershipEnded, decoded.Fact.Lifecycle.Kind);
                 }
-            }
+            });
         }
 
         //◆ Scope:        Reject missing diagnostics schema tags and negative encoded counters at the codec boundary.
         [Fact]
         public void DecodeEvidence_FailsClosed_OnASessionDiagnosticsFrameMissingItsTagOrCarryingANegativeScalar()
         {
-            using (var arrangement = new RecordCourseArrangement("session-diagnostics-decode-boundary"))
+            var arrangement = new RecordCourseArrangement("session-diagnostics-decode-boundary");
+            arrangement.Run(() =>
             {
                 UnassignedDiagnostics healthy = arrangement.Unassigned("diag-decode-boundary", "console line",
                     57L, 3L, 1536L, true, 2);
@@ -179,7 +184,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     57L, 3L, 1536L, true, -2);
                 ImmutableArray<byte> malformed = RecordFactPayloads.BuildSessionDiagnostics(tainted);
                 Assert.False(RecordFactPayloads.DecodeEvidence(malformed, 1, RecordFactPayloads.WriteFormat).Valid);
-            }
+            });
         }
 
         //◆ Scope:        Distinguish typed origin, explicit unknown origin and the V3 absence of the field. A newer
@@ -187,7 +192,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         [Fact]
         public void GapCodec_CarriesEachStatedOrigin_KeepsTheRetainedShapeUnestablished_AndRefusesAnOmittedField()
         {
-            using (var arrangement = new RecordCourseArrangement("gap-origin-codec"))
+            var arrangement = new RecordCourseArrangement("gap-origin-codec");
+            arrangement.Run(() =>
             {
                 GapFact browserFrames = arrangement.Gap("gap-origin-frames", GapKind.Missing, "frames lost", null,
                     EvidenceSourceKind.BrowserFrames);
@@ -218,7 +224,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 Assert.False(RecordFactPayloads.DecodeEvidence(retainedStated, 1, RecordFormat.V4).Valid);
                 Assert.False(RecordFactPayloads.DecodeEvidence(retainedUnknown, 1, RecordFormat.V4).Valid);
-            }
+            });
         }
     }
 }

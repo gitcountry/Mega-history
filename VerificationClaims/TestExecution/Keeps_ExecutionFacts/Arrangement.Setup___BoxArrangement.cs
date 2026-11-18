@@ -15,6 +15,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 {
@@ -46,6 +47,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         private static readonly TimeSpan HolderJoinBound = TimeSpan.FromSeconds(180);
         private static readonly TimeSpan HolderAcquisitionBound = TimeSpan.FromSeconds(30);
         private const int HolderReleasedExitCode = 0;
+
+        //◆ Invariant:    One read-back page bound serves every case in this box: it exceeds the largest record any
+        //◆               of them writes, so the page it returns is that record's whole accepted extent.
+        private const int ReadBackFacts = 50;
+        private const int ReadBackRowFactor = 8;
 
         //◆ Precondition: Observe the oplock break within the native hold bound before asserting held custody.
         private static readonly TimeSpan NativeBreakBound = TimeSpan.FromSeconds(10);
@@ -178,6 +184,66 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
         {
             if (reader != null) _evidenceReaders.Add(reader);
             return reader;
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Read one accepted page back through the box's public read surface and hand the facts to
+        //◆               the case, with the reader retained for confirmed cleanup.
+        //◆   Excludes:   Every decisive expectation about the facts, which stays in the assertion.
+        internal ImmutableArray<RecordedCommand> ReadBackCommands(ExecutionFactsOffer offer,
+            ExecutionBinding binding)
+        {
+            SourceRead sources = offer.Read.ReadSources(Root, binding, Cut(), CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, sources.Status);
+            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenCommands(Root, sources.Commands,
+                out ICommandFactReader reader, Cut(), CancellationToken.None));
+            Retain(reader);
+            CommandPage page = reader.ReadNext(ReadBackFacts, MaximumRowBytes * ReadBackRowFactor, Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(Cut(), CancellationToken.None).Status);
+            return page.Facts;
+        }
+
+        internal ImmutableArray<RecordedEvidence> ReadBackEvidence(ExecutionFactsOffer offer,
+            ExecutionBinding binding)
+        {
+            SourceRead sources = offer.Read.ReadSources(Root, binding, Cut(), CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, sources.Status);
+            Assert.Equal(RecordReadStatus.Read, offer.Read.OpenEvidence(Root, sources.Evidence,
+                out IEvidenceFactReader reader, out _, out _, Cut(), CancellationToken.None));
+            Retain(reader);
+            EvidencePage page = reader.ReadNext(ReadBackFacts, MaximumRowBytes * ReadBackRowFactor, Cut(),
+                CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(ReaderCloseStatus.Retired, reader.Close(Cut(), CancellationToken.None).Status);
+            return page.Facts;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Run the case body and then dispose. On a body failure retain the owned inputs, and report
+        //◆               the body failure together with a cleanup failure rather than letting either replace the
+        //◆               other.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Rethrow the body failure unchanged when cleanup did confirm.
+        //◇   Because:    Combining unconditionally would bury every ordinary assertion failure in this lane one
+        //◇               level deeper, while the hazard is only the double failure.
+        internal void Run(Action body)
+        {
+            try { body(); }
+            catch (Exception primary)
+            {
+                RetainOwnedInputs();
+                try { Dispose(); }
+                catch (Exception cleanup)
+                {
+                    throw new AggregateException("the case failed and its owned cleanup was not confirmed; its "
+                        + "owned inputs are retained at " + _base, primary, cleanup);
+                }
+                throw;
+            }
+            Dispose();
         }
 
         internal ObservationTime Observed(long tick)
