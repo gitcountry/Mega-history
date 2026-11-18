@@ -10,7 +10,6 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
-using Mega.Tests.TestFacilities.Controls_TestConsoles;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
@@ -99,7 +98,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Launch the console facility's report vector from this test host, itself on a console.
+        //◇   Choice:     Launch the process facility's console report vector from this test host, itself on a console.
         //◇   Because:    The child reads from inside which console it started on and who else is there, so an
         //◇               inherited console names this host and no console reads none 6.
         [Fact]
