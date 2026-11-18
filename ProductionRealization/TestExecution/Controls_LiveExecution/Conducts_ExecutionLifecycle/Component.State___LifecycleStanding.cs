@@ -116,7 +116,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (acknowledged == null) return false;
             if (!Installs(pending, acknowledged.Status)) return false;
-            InstallAccepted(pending, null);
+            InstallAccepted(pending, acknowledged.Terminal);
             if (pending.Kind == PendingCommandKind.Handoff)
                 Interlocked.Exchange(ref _handoffAcknowledged, Held);
             //◆ Invariant:    An accepted boundary write advances only its own original loss sequence.

@@ -1223,7 +1223,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆ Invariant:    An unestablished attributed probe keeps its cause owed. Ask no outcome decision from
                 //◆               that unestablished input.
                 ExecutionDecision decision = null;
-                if (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant)
+                if (kind == PendingCommandKind.Lifecycle
+                    && (!runnerLoss || lifecycle.Kind != LifecycleFactKind.Participant))
                 {
                     OutcomeFacts facts = FactsFor(null, pendingLifecycle, cut, cancellation);
                     if (facts == null)
@@ -1479,12 +1480,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     //◆               append or capture retirement. An unestablished election with no retained write may
                     //◆               ask again. A retained unknown append must settle before another ask.
                     RecordExecutionBoundaryQuietly(cause, cut, cancellation);
-                    FactWriteAnswer elected = CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
+                    CommitFact(PendingCommandKind.Lifecycle, null, cause, null, null,
                         cause, 0, cut, cancellation);
-                    //◆ Invariant:    Install the terminal the Record's acknowledgement carries, never the proposal. An
-                    //◆               accepted answer with none, or any other answer, leaves the terminal owed.
-                    if (elected != null && Accepted(elected.Status))
-                        _state.RetainAcceptedTerminal(elected.Terminal);
                     if (_state.ReadPendingCommit() != null) writersOwed = true;
                 }
                 terminalOwed = _state.ReadAcceptedTerminal() == null;
@@ -1531,7 +1528,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 //◆               same cursor and acknowledgement rules. Carry acting or interrupted coverage and
                 //◆               disclose an unestablished final reading as a gap.
                 bool producerUnestablished;
-                bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(), cancellation,
+                bool diagnosticsDrained = DrainSessionDiagnostics(activation, OwnDiagnosticsCut(cut), cancellation,
                     true, out producerUnestablished);
                 //◆ Invariant:    Retained or undrained diagnostics block sealing. An unknown read whose gap landed
                 //◆               does not.
@@ -1579,12 +1576,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                     }
                     if (!handoffOwed && !writersOwed)
                     {
+                        bool closeEligible = _state.ReadFaultGeneration() == faultsBefore;
                         KickOwedWorkQuietly(activation.Binding, FrozenWorkerIdleBound(activation));
                         //◆ Duty:
                         //◆   Actor:      Lifecycle ending.
-                        //◆   Do:         Leave the Record open if this pass faulted. Once actual close completes,
-                        //◆               publish Released without a second decision on later observations.
-                        if (_state.ReadFaultGeneration() == faultsBefore)
+                        //◆   Do:         Keep every pre-kick fault blocking. The optional kick's failure remains
+                        //◆               visible but cannot veto close of the already accepted handoff.
+                        if (closeEligible)
                         {
                             RecordCloseAnswer closed = CloseRecordQuietly(cut, cancellation);
                             if (closed != null && closed.CommandsClosed && closed.EvidenceClosed)
@@ -1778,6 +1776,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //◇   Because:    An optional append cannot borrow the remaining live execution duration.
         private MonotonicCut OwnDiagnosticsCut()
         { return new MonotonicCut(_time.GetTimestamp(), DiagnosticsPassBudget); }
+
+        private MonotonicCut OwnDiagnosticsCut(MonotonicCut caller)
+        {
+            long now = _time.GetTimestamp();
+            TimeSpan remaining = caller.Remaining(_time.GetElapsedTime(caller.EntryTimestamp, now));
+            return new MonotonicCut(now, remaining < DiagnosticsPassBudget ? remaining : DiagnosticsPassBudget);
+        }
 
         private bool Ending()
         { return _state.ReadPhase() == LifecyclePhase.Ending || _state.ReadPhase() == LifecyclePhase.Released; }
