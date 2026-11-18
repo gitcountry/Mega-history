@@ -1338,19 +1338,18 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             else
                 commandsPrefix = Scan(commandsFile, binding, RecordStream.Commands, -1, true, cut, cancellation,
                     out standing, out fault, out facts, out trusted, out unsupportedFormat);
-            //◆ Invariant:    Only the exclusive recovery course may repair a proven torn tail. Other stops retain their
-            //◆               existing standing.
+            //◆ Invariant:    Only the exclusive recovery course may repair a proven torn tail. Every other stop keeps
+            //◆               the walk's own standing and fault, so an elapsed, cancelled or damaged walk is never
+            //◆               restated as unestablished by asking for a repair it could not be granted.
             if (commandsPrefix == null)
             {
-                FileIoStanding repairStanding;
-                RecordFault repairFault;
-                commandsPrefix = Repaired(commandsFile, purpose, commandsOpen.Length, trusted, fault, cut,
-                    cancellation, out repairStanding, out repairFault);
+                if (fault == RecordFault.IncompleteTail)
+                    commandsPrefix = Repaired(commandsFile, purpose, commandsOpen.Length, trusted, fault, cut,
+                        cancellation, out standing, out fault);
                 if (commandsPrefix == null)
                 {
                     Release(commandsFile, cut, cancellation);
-                    return Unopened(OpenStatusOf(repairStanding, repairFault), repairFault,
-                        unsupportedFormat);
+                    return Unopened(OpenStatusOf(standing, fault), fault, unsupportedFormat);
                 }
             }
             _commandsFile = commandsFile;
@@ -1404,11 +1403,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     out fault, out _, out trusted, out _);
             if (prefix == null)
             {
-                //◆ Invariant:    An existing-only walk that ended on this operation's own cut keeps that exact
-                //◆               standing. No stop but a proven torn tail can authorize a repair, so asking for one
-                //◆               here could only restate a known elapsed or cancelled walk as unestablished.
-                bool cutEnded = standing == FileIoStanding.Expired || standing == FileIoStanding.Cancelled;
-                if (createMissing || !cutEnded)
+                //◆ Invariant:    A walk that ended on this operation's own cut keeps that exact standing, in either
+                //◆               acquisition mode. No stop but a proven torn tail can authorize a repair, so asking
+                //◆               for one could only restate a known elapsed, cancelled or damaged walk as
+                //◆               unestablished.
+                if (fault == RecordFault.IncompleteTail)
                     prefix = Repaired(file, _purpose, opened.Length, trusted, fault, cut, cancellation,
                         out standing, out fault);
                 if (prefix == null)
