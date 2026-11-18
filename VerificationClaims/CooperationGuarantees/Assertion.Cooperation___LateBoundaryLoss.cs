@@ -63,18 +63,17 @@ namespace Mega.Tests.CooperationGuarantees
                 CoverageItem[] matching = review.Overview.Completeness.Items.Where(item =>
                     item.Source == EvidenceSourceKind.FailureVideo
                     && item.TriggerClass == TriggerClass.InterruptionOrBoundaryLoss).ToArray();
-                if (!requirement.HasValue) Assert.Empty(matching);
+                if (!requirement.HasValue || ownClosure) Assert.Empty(matching);
                 else
                 {
                     CoverageItem video = Assert.Single(matching);
-                    Assert.Equal(ownClosure ? 0L : 1L, video.Expected);
+                    Assert.Equal(1L, video.Expected);
                     Assert.Equal(0L, video.Present);
-                    Assert.Equal(ownClosure ? 0L : 1L, video.Missing);
+                    Assert.Equal(1L, video.Missing);
                     Assert.Equal(0L, video.Pending);
                     Assert.Equal(0L, video.Unknown);
-                    if (!ownClosure)
-                        Assert.Equal(requirement == EvidenceRequirement.Required ? CoverageStanding.Missing
-                            : CoverageStanding.Degraded, video.Standing);
+                    Assert.Equal(requirement == EvidenceRequirement.Required ? CoverageStanding.Missing
+                        : CoverageStanding.Degraded, video.Standing);
                 }
             }));
             Assert.False(System.IO.Directory.Exists(course.OwnedRoot));
