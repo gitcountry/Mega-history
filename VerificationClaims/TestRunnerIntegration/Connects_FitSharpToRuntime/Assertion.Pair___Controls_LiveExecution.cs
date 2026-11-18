@@ -332,9 +332,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         }
                         finally
                         {
+                            disclosure.HoldNextEnabledWrite(Budget);
                             disclosure.Enable();
                             var request = new AwaitReleaseRequest(activation.Binding, terminal.Basis.FactId, opened.Cut());
-                            Assert.Equal(ReleaseStatus.Released, opened.Served.AwaitRelease(request, CancellationToken.None).Status);
+                            try
+                            {
+                                Assert.True(SpinWait.SpinUntil(() => disclosure.ForwardingEntered, Budget),
+                                    "the enabled real gap write did not reach its hold");
+                                ReleaseAnswer firstRelease = opened.Served.AwaitRelease(request, CancellationToken.None);
+                                Assert.Equal(ReleaseStatus.Owed, firstRelease.Status);
+                                Assert.Empty(firstRelease.Blockers);
+                                Assert.Equal(ReleaseStatus.Released, firstRelease.Status);
+                            }
+                            finally { disclosure.ReleaseForwarding(); }
                         }
                         return;
                     }

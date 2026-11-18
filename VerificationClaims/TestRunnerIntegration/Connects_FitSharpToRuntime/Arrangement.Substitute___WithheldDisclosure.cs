@@ -11,6 +11,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly IRecordCapture _record;
         private readonly string _identity;
         private int _enabled;
+        private int _holdNextEnabledWrite;
+        private int _forwardingEntered;
+        private int _forwardingReleased;
+        private TimeSpan _forwardingBound;
         internal ManualResetEventSlim Withheld { get; } = new ManualResetEventSlim();
 
         internal WithheldDisclosure(IRecordCapture record, string identity)
@@ -20,6 +24,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         internal void Enable() { Volatile.Write(ref _enabled, 1); }
+        internal bool ForwardingEntered { get { return Volatile.Read(ref _forwardingEntered) != 0; } }
+        internal void HoldNextEnabledWrite(TimeSpan bound)
+        {
+            _forwardingBound = bound;
+            Volatile.Write(ref _holdNextEnabledWrite, 1);
+        }
+        internal void ReleaseForwarding() { Volatile.Write(ref _forwardingReleased, 1); }
         public void Dispose() { Withheld.Dispose(); }
 
         public bool IsEvidenceEndUnestablished() { return _record.IsEvidenceEndUnestablished(); }
@@ -30,6 +41,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             {
                 Withheld.Set();
                 return new FactWriteAnswer(FactWriteStatus.Unavailable, RecordFault.Unestablished, null);
+            }
+            if (gap.Identity == _identity && Interlocked.Exchange(ref _holdNextEnabledWrite, 0) != 0)
+            {
+                Volatile.Write(ref _forwardingEntered, 1);
+                if (!SpinWait.SpinUntil(() => Volatile.Read(ref _forwardingReleased) != 0, _forwardingBound))
+                    throw new TimeoutException("the enabled gap forwarding hold was not released");
             }
             return _record.RecordGap(gap, cut, cancellation);
         }
