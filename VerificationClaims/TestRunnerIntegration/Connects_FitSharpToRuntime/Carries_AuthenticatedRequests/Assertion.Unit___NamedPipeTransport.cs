@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -47,6 +48,39 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return bytes;
         }
 
+        private static void RunChild(PipePeerRun child, Action<PipePeerRun> check)
+        {
+            Exception primary = null;
+            try
+            {
+                child.AwaitReady();
+                check(child);
+            }
+            catch (Exception error) { primary = error; }
+            try { child.Dispose(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException(primary, cleanup);
+                throw;
+            }
+            if (primary != null)
+            {
+                Console.Error.WriteLine("retained peer diagnostics at " + child.Control);
+                ExceptionDispatchInfo.Capture(primary).Throw();
+            }
+            child.RemoveControl();
+        }
+
+        [Fact]
+        public void PeerSetup_JoinsTheOwnedChildAfterMalformedReadiness_AndPreservesTheFailure()
+        {
+            var child = new PipePeerRun("host", Endpoint(), Credential, "malformedready");
+            Assert.Throws<FormatException>(() => RunChild(child,
+                ready => throw new InvalidOperationException("malformed readiness reached the case")));
+            Assert.True(child.Complete().CleanupConfirmed);
+            child.RemoveControl();
+        }
+
         private static void Echoes(NamedPipeTransport transport, byte[] frame)
         {
             Assert.Equal(TransportStatus.Done, transport.Write(ImmutableArray.Create(frame), Cut(10), CancellationToken.None).Status);
@@ -59,7 +93,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Accept_AnswersDoneForTheExactPeerAndMatchingCredential_AndFramesCrossBothWaysUnchanged()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "echo"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "echo"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -74,14 +108,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("ended", child.Await("ended"));
                 Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Accept_AnswersRefused_ForTheCredentialsUppercaseForm_AndReleasesTheEndpoint()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, UpperCredential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, UpperCredential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -94,14 +128,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Accept_AnswersRefused_WhenThePeersStartTimeDiffersFromTheExpectedPeer()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -109,14 +143,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Accept_AnswersRefused_WhenAnotherProcessConnectsThanTheExpectedPeer()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -124,14 +158,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Accept_AnswersDisconnected_WhenThePeerLeavesBeforeItsCredential_AndCloseReleasesTheEndpoint()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "vanish"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "vanish"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -141,7 +175,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
@@ -176,7 +210,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Connect_AnswersDoneForTheExactHost_PresentsTheCredential_AndFramesCrossBothWaysUnchanged()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("host", endpoint, Credential, "echo"))
+            RunChild(new PipePeerRun("host", endpoint, Credential, "echo"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -189,14 +223,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal("ended", child.Await("ended"));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Connect_AnswersRefusedWithoutSendingTheCredential_WhenTheHostIdentityDiffers()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("host", endpoint, Credential, "echo"))
+            RunChild(new PipePeerRun("host", endpoint, Credential, "echo"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -204,14 +238,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal("credential none", child.Await("credential"));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Connect_AnswersRefused_WhenTheHostRefusesTheCredential()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("host", endpoint, UpperCredential, "echo"))
+            RunChild(new PipePeerRun("host", endpoint, UpperCredential, "echo"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -220,7 +254,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
@@ -235,7 +269,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Read_ResumesAHeldPartialFrameAfterExpired_LosingNoByte()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "split"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "split"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -249,14 +283,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Echoes(transport, new byte[] { 42 });
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Read_AnswersOverBoundForAFrameBeyondTheBound_AndEndsAdmission()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "oversize"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "oversize"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -266,14 +300,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Read_AnswersDisconnectedBeforeItsCut_WhenThePeerProcessIsKilled()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "echo"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "echo"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -286,14 +320,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Write_AnswersExpiredWhileThePeerReadsNothing_AndCloseEndsTheHeldWrite()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -305,14 +339,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Write_WaitsBehindAHeldWrite_AndThePeerReceivesBothFramesWholeAndInOrder()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazyecho"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazyecho"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -344,14 +378,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal("ended", child.Await("ended"));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Write_ThatExpiresBehindAHeldWrite_IsNeverSubmitted()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazyecho"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazyecho"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -366,14 +400,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Echoes(transport, new byte[] { 9 });
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Close_Alone_RetiresAHeldReadAndAHeldWrite_EndsThePipeForThePeer_AndFreesTheEndpoint()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazydrain"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazydrain"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -389,14 +423,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Write_HeldPastItsCut_CompletesLateWithNoCallerWaiting_AndTheNextWriteAndCloseProceed()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "lazydrain"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazydrain"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -411,14 +445,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
                 Assert.Equal("ended", child.Await("ended"));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Write_WhoseNativeStartFailsAfterThePeerDied_AnswersDisconnected_AndLeavesNothingActingForClose()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -434,7 +468,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(2));
                 Assert.False(transport.TryReadPeerExit(out _));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
@@ -488,7 +522,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             var clock = new TimerSignallingClock();
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("host", endpoint, Credential, "delayhost"))
+            RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
             {
                 var transport = new NamedPipeTransport(clock);
                 child.Release = () => transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
@@ -519,14 +553,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 }
                 Assert.Equal("ended", child.Await("ended"));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Close_EndsAHeldRead_AndAnswersClosed()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -537,7 +571,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
                 Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
@@ -571,7 +605,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Accept_AnswersRefused_ForAnOddLengthCredentialFrame()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "oddcred"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "oddcred"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -579,14 +613,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
         public void Accept_AnswersRefused_ForACredentialFrameOverTheHandshakeBound()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "hugecred"))
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "hugecred"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
                 child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -594,7 +628,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 child.Complete();
-            }
+            });
         }
 
         [Fact]
@@ -603,7 +637,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             foreach (string script in new[] { "answer2", "answer0" })
             {
                 string endpoint = Endpoint();
-                using (var child = new PipePeerRun("host", endpoint, Credential, script))
+                RunChild(new PipePeerRun("host", endpoint, Credential, script), child =>
                 {
                     var transport = new NamedPipeTransport(Clock);
                     child.Release = () => transport.Close(Cut(10), CancellationToken.None);
@@ -612,7 +646,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
                     Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                     child.Complete();
-                }
+                });
             }
         }
 
@@ -620,20 +654,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Read_AnswersDisconnectedWhenItsTokenEndsTheWait_AndAdmissionStaysEnded()
         {
             string endpoint = Endpoint();
-            using (var child = new PipePeerRun("fixture", endpoint, Credential, "silent"))
-            using (var source = new CancellationTokenSource())
+            RunChild(new PipePeerRun("fixture", endpoint, Credential, "silent"), child =>
             {
-                var transport = new NamedPipeTransport(Clock);
-                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
-                Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
-                source.CancelAfter(TimeSpan.FromMilliseconds(200));
-                Stopwatch took = Stopwatch.StartNew();
-                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(20), source.Token).Status);
-                Assert.True(took.Elapsed < TimeSpan.FromSeconds(15));
-                Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
-                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
-                child.Complete();
-            }
+                using (var source = new CancellationTokenSource())
+                {
+                    var transport = new NamedPipeTransport(Clock);
+                    child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                    Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
+                    source.CancelAfter(TimeSpan.FromMilliseconds(200));
+                    Stopwatch took = Stopwatch.StartNew();
+                    Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(20), source.Token).Status);
+                    Assert.True(took.Elapsed < TimeSpan.FromSeconds(15));
+                    Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
+                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                    child.Complete();
+                }
+            });
         }
 
         [Fact]
