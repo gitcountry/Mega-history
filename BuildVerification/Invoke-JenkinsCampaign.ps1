@@ -105,7 +105,7 @@ if($Course -eq 'LocalHttp'){
  $factsPath=[IO.Path]::GetFullPath((Join-Path $workspacePath $front.factsPath))
  if(-not $factsPath.StartsWith($workspacePath+'\',[StringComparison]::OrdinalIgnoreCase) -or (Sha $factsPath) -cne $front.factsSha256){throw 'fixed front door/facts qualification failed'}
  $facts=Get-Content -LiteralPath $factsPath -Raw -Encoding UTF8|ConvertFrom-Json
- if($front.schema -cne 'mega.jenkins-evidence.front' -or $front.schemaVersion -ne 1 -or $facts.schema -cne 'mega.jenkins-evidence' -or $facts.schemaVersion -ne 1){throw 'complete supported canonical facts/front door required'}
+ if($front.schema -cne 'mega.jenkins-evidence.front' -or $front.schemaVersion -ne 1 -or $facts.schema -cne 'mega.jenkins-evidence' -or $facts.schemaVersion -ne 2){throw 'complete supported canonical facts/front door required'}
  if($facts.context.campaignId -cne $CampaignId -or $facts.context.controllerId -cne $ControllerId -or $facts.context.runId -cne $RunId -or $facts.context.buildNumber -cne $env:BUILD_NUMBER -or $facts.context.buildUrl -cne $buildUri.AbsoluteUri -or $facts.course.gates.automationArtifactsCleanup -cne 'Passed'){throw 'canonical context or automation/artifact/cleanup gate failed'}
  $expectedCount=if($Stimulus -ceq 'green'){12}else{6}
  if(@($facts.occurrences).Count -ne $expectedCount -or $facts.course.gates.actualStockProcesses -ne 3 -or -not $facts.course.overlapProved){throw 'actual occurrence/three-runner overlap gate failed'}
