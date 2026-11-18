@@ -72,7 +72,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         private static TransportStatus RunWriter(NamedPipeTransport transport, byte[] frame, MonotonicCut cut,
-            Action<Thread> check)
+            Action<Thread, CancellationTokenSource> check)
         {
             var cancellation = new CancellationTokenSource();
             TransportStatus answer = TransportStatus.Refused;
@@ -85,7 +85,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             writer.Start();
             try
             {
-                check(writer);
+                check(writer, cancellation);
                 Assert.True(writer.Join(ScriptedTransport.Watchdog));
             }
             catch (Exception error) { primary = error; }
@@ -383,7 +383,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 byte[] second = new byte[70001];
                 for (int i = 0; i < second.Length; i++) second[i] = (byte)(i * 13 + 5);
                 Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(first), Cut(0.5), CancellationToken.None).Status);
-                TransportStatus secondWrite = RunWriter(transport, second, Cut(20), writer =>
+                TransportStatus secondWrite = RunWriter(transport, second, Cut(20), (writer, cancellation) =>
                 {
                     child.Order("read");
                     TransportRead echoedFirst = transport.Read(4 * 1024 * 1024, Cut(20), CancellationToken.None);
@@ -463,8 +463,101 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
                 Assert.Equal("ended", child.Await("ended"));
+                Assert.False(child.Published("got3"));
                 child.Complete();
             });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the caller in timer installation, then use Closed to witness native callback retirement
+        //◇               before allowing it to observe completion. Advance only the late arm's original cut.
+        //◇   Because:    Completed publishes its result before dropping native custody, and Closed joins that custody.
+        //◇               Peer consumption alone would not establish callback publication. The timely arm calibrates
+        //◇               the same drain/Close course without a spent cut. A third arm withdraws only after completion
+        //◇               under a live cut; that late withdrawal must not replace the published outcome.
+        [Fact]
+        public void Write_AnswersExpiredAfterLateNativeCompletion_WhileATimelyCompletionStillAnswersDone()
+        {
+            foreach (var observation in new[] { (Elapsed: false, Withdrawn: false), (Elapsed: true, Withdrawn: false), (Elapsed: false, Withdrawn: true) })
+            {
+                var clock = new HeldWaitTimerClock();
+                Thread caller = null;
+                Exception primary = null;
+                try
+                {
+                    string endpoint = Endpoint();
+                    RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazydrain"), child =>
+                    {
+                        var transport = new NamedPipeTransport(clock);
+                        child.Release = () =>
+                        {
+                            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                                return transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), watchdog.Token);
+                        };
+                        using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                            Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest,
+                                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), watchdog.Token).Status);
+                        byte[] frame = Pattern(1024 * 1024);
+                        var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                        clock.HoldNextTimer();
+                        TransportStatus answer = RunWriter(transport, frame, cut, (writer, cancellation) =>
+                        {
+                            caller = writer;
+                            try
+                            {
+                                Assert.True(clock.Installing.Wait(ScriptedTransport.Watchdog));
+                                Assert.True(writer.IsAlive);
+                                if (observation.Elapsed) clock.Advance(cut.Bound);
+                                child.Order("read");
+                                Assert.Equal("got " + frame.Length, child.Await("got1"));
+                                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(
+                                        new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), watchdog.Token));
+                                Assert.Equal(TransportCloseStatus.Closed, transport.Close(
+                                    new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None));
+                                Assert.True(writer.IsAlive);
+                                if (observation.Withdrawn) cancellation.Cancel();
+                            }
+                            finally { clock.Resume.Set(); }
+                        });
+                        Assert.Equal(observation.Elapsed ? TransportStatus.Expired : TransportStatus.Done, answer);
+                        Assert.Equal("ended", child.Await("ended"));
+                        child.Complete();
+                    });
+                }
+                catch (Exception error) { primary = error; }
+                clock.Resume.Set();
+                Exception cleanup = null;
+                if (caller != null && !caller.Join(ScriptedTransport.Watchdog))
+                    cleanup = new InvalidOperationException("the completion-cut caller did not retire");
+                else
+                {
+                    clock.Installing.Dispose();
+                    clock.Resume.Dispose();
+                }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (cleanup != null) ExceptionDispatchInfo.Capture(cleanup).Throw();
+                if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            }
+        }
+
+        private sealed class HeldWaitTimerClock : Microsoft.Extensions.Time.Testing.FakeTimeProvider
+        {
+            private int _holdNext;
+            internal readonly ManualResetEventSlim Installing = new ManualResetEventSlim(false);
+            internal readonly ManualResetEventSlim Resume = new ManualResetEventSlim(false);
+
+            internal void HoldNextTimer() { Interlocked.Exchange(ref _holdNext, 1); }
+
+            public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
+            {
+                ITimer timer = base.CreateTimer(callback, state, dueTime, period);
+                if (Interlocked.Exchange(ref _holdNext, 0) == 0) return timer;
+                Installing.Set();
+                if (Resume.Wait(ScriptedTransport.Watchdog)) return timer;
+                timer.Dispose();
+                throw new TimeoutException("the native-wait timer installer was not released");
+            }
         }
 
         [Fact]
