@@ -1,6 +1,7 @@
-//◆ Scope: Checks clipping, receipt order, held frames, gaps, window union and sink-rounded timelines.
+//◆ Scope: Checks clipping, receipt order, held frames, gaps, coverage unions, alternatives and sink rounding.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -214,17 +215,141 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(EncodeTimeline.Represented(default(ImmutableArray<WindowFact>)).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact[] { null })).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("w1", 500, 400, Frame(450, false)))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), default(ImmutableArray<FrameReference>), ImmutableArray<MissingExtent>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", null, Point(Domain, 100), false, null, ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point("", 0), Point("", 100), false, Point("", 0), ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w2", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point("mega-clock-other", 100), false, Point(Domain, 0), ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(Unrepresentable("w1", Point(Domain, 0), Point(Domain, 100),
+                default(ImmutableArray<FrameReference>)));
+            Assert.True(Unrepresentable("w1", null, Point(Domain, 100), ImmutableArray<FrameReference>.Empty));
+            Assert.True(Unrepresentable("w1", Point("", 0), Point("", 100), ImmutableArray<FrameReference>.Empty));
+            Assert.True(Unrepresentable("w2", Point(Domain, 0), Point("mega-clock-other", 100),
+                ImmutableArray<FrameReference>.Empty));
             var foreignFrame = new FrameReference("o", "frames/frame.jpg", new ContentBinding(1, "00"), null, Point("mega-clock-other", 50), Point("mega-clock-other", 50), FrameRepresentation.Observed, 1);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), ImmutableArray.Create(foreignFrame), ImmutableArray<MissingExtent>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), ImmutableArray.Create(new FrameReference[] { null }), ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(Unrepresentable("w1", Point(Domain, 0), Point(Domain, 100),
+                ImmutableArray.Create(foreignFrame)));
+            Assert.True(Unrepresentable("w1", Point(Domain, 0), Point(Domain, 100),
+                ImmutableArray.Create(new FrameReference[] { null })));
 
             ImmutableArray<TimelineInterval> none = EncodeTimeline.Represented(ImmutableArray<WindowFact>.Empty);
             Assert.False(none.IsDefault);
             Assert.Empty(none);
+        }
+
+        [Fact]
+        public void Represented_OverlappingDistinctWindowsSplitAtMembershipAndUseTheLatestApplicableImageOnce()
+        {
+            WindowFact first = WindowIn("w1", "domain", 100, 600, FrameIn("a", "domain", 100), FrameIn("b", "domain", 500));
+            WindowFact second = WindowIn("w2", "domain", 250, 500, FrameIn("c", "domain", 300));
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(first, second));
+            Assert.False(actual.IsDefault);
+            Assert.Equal(new long[] { 100, 250, 300, 500 }, actual.Select(i => i.Start));
+            Assert.Equal(new long[] { 250, 300, 500, 600 }, actual.Select(i => i.End));
+            Assert.Equal(new[] { 0, 0, 1, 0 }, actual.Select(i => i.Window));
+            Assert.Equal(new[] { 0, 0, 0, 1 }, actual.Select(i => i.Frame));
+            Assert.All(actual, i => Assert.Equal(TimelineSegment.Frame, i.Segment));
+            Assert.Equal(500, actual.Sum(i => i.End - i.Start));
+        }
+
+        [Fact]
+        public void Represented_AnEmptyOverlappingWindowDoesNotStretchAnImagePastItsSupplyingWindow()
+        {
+            WindowFact first = WindowIn("a", "domain", 0, 100, FrameIn("image", "domain", 50));
+            WindowFact empty = WindowIn("b", "domain", 75, 200);
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(first, empty));
+            Assert.False(actual.IsDefault);
+            Assert.Equal(new long[] { 0, 50, 75, 100 }, actual.Select(i => i.Start));
+            Assert.Equal(new long[] { 50, 75, 100, 200 }, actual.Select(i => i.End));
+            Assert.Equal(new[] { TimelineSegment.Gap, TimelineSegment.Frame, TimelineSegment.Frame, TimelineSegment.Gap }, actual.Select(i => i.Segment));
+            Assert.Equal(200, actual.Sum(i => i.End - i.Start));
+        }
+
+        [Fact]
+        public void Represented_IndependentDomainsKeepTheirOwnDurationsAndDiscloseTheJunction()
+        {
+            WindowFact first = WindowIn("a", "clock-a", 0, 100, FrameIn("a", "clock-a", 50));
+            WindowFact second = WindowIn("b", "clock-b", -9000, -8900, FrameIn("b", "clock-b", -8990));
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(first, second));
+            Assert.False(actual.IsDefault);
+            Assert.Equal(new long[] { 0, 50, -9000, -8990 }, actual.Select(i => i.Start));
+            Assert.Equal(new long[] { 50, 100, -8990, -8900 }, actual.Select(i => i.End));
+            Assert.Equal(200, actual.Sum(i => i.End - i.Start));
+            Assert.True(actual[2].UnestablishedBoundary);
+            Assert.DoesNotContain(actual, i => i.Segment == TimelineSegment.Between);
+        }
+
+        [Fact]
+        public void Represented_UnselectedWindowKeepsItsMissingClampedAndMembershipFacts()
+        {
+            WindowFact first = WindowIn("w1", "domain", 100, 600, FrameIn("a", "domain", 100), FrameIn("b", "domain", 500));
+            var gap = new MissingExtent(TimeIn("domain", 260), TimeIn("domain", 270), "literal missing extent");
+            var second = new WindowFact("w2", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", TimeIn("domain", 250), TimeIn("domain", 500), true, TimeIn("domain", 250), ImmutableArray.Create(FrameIn("c", "domain", 300)), ImmutableArray.Create(gap));
+            var windows = ImmutableArray.Create(first, second);
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(windows);
+            Assert.Equal(new long[] { 100, 250, 260, 271, 300, 500 }, actual.Select(i => i.Start));
+            Assert.Equal(new[] { 0, 0, 0, 0, 1, 0 }, actual.Select(i => i.Window));
+            Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Window));
+            Assert.Equal(new[] { 0, -1 }, actual[1].Contributors.Select(c => c.Frame));
+            ImmutableArray<bool> starts = FrameDisclosure.FirstOfWindow(actual);
+            Assert.True(starts[1]);
+            Assert.False(starts[2]);
+            ImmutableArray<MissingExtent> noLosses = ImmutableArray<MissingExtent>.Empty;
+            Assert.False(FrameDisclosure.For(actual[1], windows, noLosses, starts[1]).MissingBand);
+            Assert.True(FrameDisclosure.For(actual[2], windows, noLosses, starts[2]).MissingBand);
+            Assert.False(FrameDisclosure.For(actual[3], windows, noLosses, starts[3]).MissingBand);
+            Assert.Equal(DisclosureBoundary.Window, FrameDisclosure.For(actual[1], windows, noLosses, starts[1]).Boundary);
+            Assert.Same(second, windows[1]);
+            Assert.True(windows[1].Clamped);
+            Assert.Same(gap, windows[1].Missing[0]);
+        }
+
+        [Fact]
+        public void Represented_EqualCoordinatesUseRecordedOrderAndRetainDistinctAlternatives_NotDigestIdentity()
+        {
+            FrameReference earlier = FrameIn("same-bytes-first", "domain", 100);
+            FrameReference later = FrameIn("same-bytes-second", "domain", 100);
+            var window = WindowIn("w", "domain", 0, 300, earlier, later);
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(window));
+            Assert.Equal(new long[] { 0, 100 }, actual.Select(i => i.Start));
+            //◆ BoundInference:
+            //◆   From:       The equal-coordinate presentation order in this test.
+            //◆   Warrants:   Recorded order chooses the rendered frame. The occurrence order stays unestablished.
+            Assert.Equal(1, actual[1].Frame);
+            Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Frame));
+            Assert.True(actual[1].UnestablishedSelection);
+            Assert.False(actual[1].UnestablishedBoundary);
+            Assert.True(FrameDisclosure.For(actual[1], ImmutableArray.Create(window),
+                ImmutableArray<MissingExtent>.Empty, false).UnestablishedSelection);
+            Assert.Equal(earlier.Content.Sha256, later.Content.Sha256);
+            Assert.NotEqual(earlier.Identity, later.Identity);
+            Assert.Same(earlier, window.Frames[actual[1].Contributors[0].Frame]);
+            Assert.Same(later, window.Frames[actual[1].Contributors[1].Frame]);
+            WindowFact repeated = WindowIn("again", "domain", 0, 300, later);
+            actual = EncodeTimeline.Represented(ImmutableArray.Create(WindowIn("first", "domain", 0, 300, later), repeated));
+            Assert.False(actual[1].UnestablishedSelection);
+            Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Window));
+        }
+
+        [Fact]
+        public void Represented_PrecisionDoesNotEstablishCompetingImageOrder_AndNoMidpointIsInvented()
+        {
+            var windows = ImmutableArray.Create(WindowIn("a", "domain", 0, 300, FrameIn("a", "domain", 100)),
+                WindowIn("b", "domain", 0, 300, FrameIn("b", "domain", 101)));
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(windows);
+            Assert.Equal(new long[] { 0, 100, 101 }, actual.Select(i => i.Start));
+            Assert.Equal(new long[] { 100, 101, 300 }, actual.Select(i => i.End));
+            Assert.Equal(1, actual[2].Window);
+            Assert.True(actual[2].UnestablishedSelection);
+            Assert.Equal(new[] { 0, 1 }, actual[2].Contributors.Select(c => c.Window));
+            Assert.Equal(24, windows[1].Frames[0].Source.SourceTick);
+            Assert.Equal(101, windows[1].Frames[0].Represented.ReceiptTick);
+        }
+
+        [Fact]
+        public void Represented_ImmutableDurationOverflowIsUnrepresentable_HealthyWideAndIndependentDurationsRemainValid()
+        {
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(WindowIn("overflow", "domain", long.MinValue, long.MaxValue))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(WindowIn("a", "a", 0, long.MaxValue), WindowIn("b", "b", 0, 1))).IsDefault);
+            ImmutableArray<TimelineInterval> healthy = EncodeTimeline.Represented(ImmutableArray.Create(WindowIn("a", "a", 0, long.MaxValue - 1), WindowIn("b", "b", 0, 1)));
+            Assert.False(healthy.IsDefault);
+            Assert.Equal(long.MaxValue - 1, healthy[0].End);
+            Assert.True(healthy[1].UnestablishedBoundary);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -408,5 +533,35 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             return new ObservationTime(Domain, false, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Build the refusal rows through one local helper.
+        //◇   Because:    Those rows differ only in the window's own times or its frame array, and the rest of the
+        //◇               authored window is the same literal in every row.
+        private static bool Unrepresentable(string id, ObservationTime from, ObservationTime to,
+            ImmutableArray<FrameReference> frames)
+        {
+            return EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact(id,
+                new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure,
+                new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.BlockingFailure), "profile-test", from, to, false, from, frames,
+                ImmutableArray<MissingExtent>.Empty))).IsDefault;
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep a second window, frame and point builder that names its clock domain.
+        //◇   Because:    The union cases need more than one producing clock and a source tick 77 units behind its
+        //◇               receipt, which the single-domain builders above cannot express.
+        private static WindowFact WindowIn(string id, string domain, long from, long to,
+            params FrameReference[] frames)
+        { return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", TimeIn(domain, from), TimeIn(domain, to), false, TimeIn(domain, from), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty); }
+
+        private static FrameReference FrameIn(string id, string domain, long receipt)
+        {
+            return new FrameReference("occurrence-" + id, "frames/frame.jpg", new ContentBinding(10, "aa"), null, TimeIn(domain, receipt), TimeIn(domain, receipt), FrameRepresentation.Observed, 1);
+        }
+
+        private static ObservationTime TimeIn(string domain, long receipt)
+        { return new ObservationTime(domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1)); }
     }
 }

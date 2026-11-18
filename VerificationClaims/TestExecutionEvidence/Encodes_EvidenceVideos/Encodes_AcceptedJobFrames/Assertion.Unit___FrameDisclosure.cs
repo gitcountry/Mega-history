@@ -1,7 +1,6 @@
 //◆ Scope: Checks disclosure cards, borders and uncertainty bands on literal inputs.
 using System;
 using System.Collections.Immutable;
-using System.Linq;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecution.Keeps_ExecutionFacts;

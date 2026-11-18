@@ -1,4 +1,4 @@
-//◆ Scope: Scripts the capacity-admission port, recording the exact decision inputs and exclusion tenure it saw.
+//◆ Scope: Scripts the capacity-admission port, recording the exact decision, exclusion and release inputs it saw.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -9,8 +9,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ Scope:        Record the exact sample, frozen terms, output bound and running flag offered to Decide, and the
-    //◆               exact hold asked of Release.
+    //◆ Scope:        Record the exact sample, frozen terms, output bound and running flag offered to Decide, the
+    //◆               exclusion scope asked of Acquire, and the exact hold asked of Release.
     internal sealed class AdmissionPort : IEncodingAdmission
     {
         private readonly List<AdmissionDecision> _decisions = new List<AdmissionDecision>();
@@ -28,7 +28,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal long DecidedMaxOutputBytes { get; private set; }
         internal bool DecidedRunning { get; private set; }
         internal string AcquiredScope { get; private set; }
-        internal MonotonicCut AcquiredCut { get; private set; }
         internal ExclusionAnswer LastReleased { get; private set; }
 
         internal void WillDecide(AdmissionDecision answer) { _decisions.Add(answer); }
@@ -70,7 +69,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             AcquireCalls++;
             AcquiredScope = scope;
-            AcquiredCut = cut;
             if (_acquireFault != null)
             {
                 Exception thrown = _acquireFault;
