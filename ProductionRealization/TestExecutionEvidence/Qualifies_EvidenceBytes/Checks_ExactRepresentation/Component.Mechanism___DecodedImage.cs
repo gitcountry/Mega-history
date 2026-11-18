@@ -31,11 +31,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             new ConditionalWeakTable<QualificationReceipt, Kept>();
         private bool _retiring = false;
         private bool _joined;
-        //◆ Invariant:    An unestablished release leaves the owner holding its startup token and any surviving image or
-        //◆               stream for the life of the process. That custody prevents new decode, release replay and GDI+
-        //◆               shutdown.
-        private IntPtr _strandedImage;
-        private IntPtr _strandedStream;
+        //◆ Invariant:    An unestablished release deliberately abandons that image and stream for the life of the
+        //◆               process and leaves the owner holding its startup token. The retained token is what closes
+        //◆               new decode, prevents release replay and suppresses GDI+ shutdown.
         private IntPtr _strandedToken;
 
         internal DecodedImage(TimeProvider time)
@@ -197,19 +195,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 
         private bool Stranded()
         {
-            lock (_gate) return _strandedToken != IntPtr.Zero || _strandedImage != IntPtr.Zero || _strandedStream != IntPtr.Zero;
+            lock (_gate) return _strandedToken != IntPtr.Zero;
         }
 
-        private void Strand(IntPtr image, IntPtr stream, IntPtr token)
+        private void Strand(IntPtr token)
         {
             lock (_gate)
             {
-                if (_strandedToken == IntPtr.Zero)
-                {
-                    _strandedImage = image;
-                    _strandedStream = stream;
-                    _strandedToken = token;
-                }
+                if (_strandedToken == IntPtr.Zero) _strandedToken = token;
                 Monitor.PulseAll(_gate);
             }
         }
@@ -306,14 +299,14 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             {
                 if (holding && GdipBitmapUnlockBits(image, ref locked) != 0)
                 {
-                    Strand(image, stream, token);
+                    Strand(token);
                     return;
                 }
                 if (image != IntPtr.Zero)
                 {
                     if (GdipDisposeImage(image) != 0)
                     {
-                        Strand(image, stream, token);
+                        Strand(token);
                         return;
                     }
                     image = IntPtr.Zero;
@@ -322,7 +315,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             }
             catch (Exception)
             {
-                Strand(image, stream, token);
+                Strand(token);
             }
         }
 

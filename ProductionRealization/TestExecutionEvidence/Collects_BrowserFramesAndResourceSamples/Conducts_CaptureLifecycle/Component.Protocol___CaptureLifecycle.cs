@@ -1486,8 +1486,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return activation.Policy == null ? null : activation.Policy.Digest;
         }
 
-        //◆ Invariant:    Read the final admission mark only after frame delivery has ended. No started frame source
-        //◆               means zero admitted frames.
+        //◆ Invariant:    Retirement reads this mark after the frame-delivery join, so the membership it freezes is
+        //◆               final. A failure tail that comes due mid-run reads the live mark instead. No started frame
+        //◆               source means zero admitted frames.
         private long AdmissionMark()
         {
             if (!_state.FramesStarted) return 0L;

@@ -4,8 +4,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
 {
     public static class UnitFactory
     {
-        //◆ Invariant:    Both offered ports share one rule instance, so Capture and Recovery use the same bounds and
-        //◆               union behavior.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hand both offered ports one instance.
+        //◇   Because:    The rule type holds no state, so Capture's bounds and Recovery's union behave identically
+        //◇               from the type alone and a second construction would buy nothing.
         public static void Create(out IWindowRules bounds, out IWindowUnion union)
         {
             var rules = new FailureWindows();

@@ -221,6 +221,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             return -1;
         }
 
+        //◆ Invariant:    Every key whose value the frozen terms later narrow with an (int) cast takes the int.MaxValue
+        //◆               default branch. Moving such a key into the long.MaxValue or millisecond group would admit a
+        //◆               value that the cast then truncates.
         private static long Ceiling(int key)
         {
             switch (key)
