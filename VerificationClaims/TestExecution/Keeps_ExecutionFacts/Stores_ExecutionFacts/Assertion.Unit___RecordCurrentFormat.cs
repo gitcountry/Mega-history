@@ -135,6 +135,13 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
         //◆ Scope:        Round-trip both text-probe kinds, including a probe text whose characters would be lost by
         //◆               trimming or escaping.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Write the probe text's no-break space as the escape  , in the stimulus and in the
+        //◇               expected value.
+        //◇   Because:    It is the discriminator: the payload codec stores length-framed raw UTF-16 without
+        //◇               transcoding, so a reader that normalised this character, or an author who retyped the
+        //◇               literal, would weaken the claim invisibly. The trailing ASCII space is a second such
+        //◇               character and is deliberate.
         [Fact]
         public void Admit_RoundTripsBothTextProbeKindsWithTheirTwoExactSides()
         {
@@ -144,7 +151,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 arrangement.Run(() =>
                 {
                     CommandAdmission probing = arrangement.ProbingAdmission("adm-prb", 1L, "xpath=//*[@id='t']",
-                        kind, "it's", "a b ");
+                        kind, "it's", "a b ");
                     arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                     Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
                         arrangement.Cut(), CancellationToken.None).Status);
@@ -165,7 +172,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     BrowserReadSelection back = page.Facts[1].Command.Admission.Meaning.ReadSelection;
                     Assert.Equal(kind, back.Kind);
                     Assert.Equal("it's", back.ProbeValue);
-                    Assert.Equal("a b ", back.ProbeText);
+                    Assert.Equal("a b ", back.ProbeText);
                     Assert.Null(back.AttributeName);
                     Assert.Equal(ReaderCloseStatus.Retired,
                         reader.Close(arrangement.Cut(), CancellationToken.None).Status);
