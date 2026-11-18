@@ -972,6 +972,151 @@ namespace Mega.Tests.ProductGoals
         }
 
 
+        //◆ Scope:        Preserve one raw series and failure anchors while independently growing both input dimensions.
+        [Fact]
+        public void Report_StoresResourcesOnceAndReopensItsOutputsWithAdditiveFailureAndSampleGrowth()
+        {
+            RunInOwnedWork(work =>
+            {
+                int[] failures = { 4, 40, 4, 40 };
+                int[] samples = { 8, 8, 80, 80 };
+                long[] sizes = new long[4];
+                string[] facts = new string[4];
+                for (int i = 0; i < facts.Length; i++)
+                {
+                    string tag = ((char)('a' + i)).ToString();
+                    facts[i] = ResourceReport(work, tag, failures[i], samples[i]);
+                    sizes[i] = new FileInfo(facts[i]).Length;
+                    using (JsonDocument canonical = ReadJsonDocument(facts[i]))
+                    {
+                        Assert.Equal(samples[i], CountResourceSamples(canonical.RootElement));
+                        Assert.Equal(2, canonical.RootElement.GetProperty("schemaVersion").GetInt32());
+                        JsonElement review = canonical.RootElement.GetProperty("occurrences")[0].GetProperty("review");
+                        Assert.Equal(failures[i], review.GetProperty("aroundFailures").GetArrayLength());
+                        Assert.False(review.GetProperty("resourceSeries")[0].TryGetProperty("answer", out _));
+                        foreach (JsonElement anchor in review.GetProperty("aroundFailures").EnumerateArray())
+                            Assert.False(anchor.TryGetProperty("samples", out _));
+                    }
+                    using (JsonDocument query = RunTool(work,
+                        "-Mode Query " + Arg("FactsFile", facts[i]) + " " + JsonAssetArgs(work), true))
+                    {
+                        JsonElement result = query.RootElement.GetProperty("result");
+                        Assert.Equal(samples[i], CountResourceSamples(result));
+                        JsonElement page = result.GetProperty("matches")[0].GetProperty("review")
+                            .GetProperty("resourceSeries")[0].GetProperty("answer");
+                        JsonElement sample = page.GetProperty("samples")[0];
+                        Assert.Equal("Unsupported", sample.GetProperty("cpuPercent").GetProperty("disposition").GetString());
+                        Assert.Equal("not-supported", sample.GetProperty("cpuPercent").GetProperty("recordedValue").GetString());
+                        JsonElement own = sample.GetProperty("own")[0];
+                        Assert.Equal(4242, own.GetProperty("process").GetProperty("pid").GetInt32());
+                        Assert.Equal("2026-11-06T16:00:00.0000000+00:00",
+                            own.GetProperty("process").GetProperty("startTime").GetString());
+                        Assert.Equal("9223372036854775807", own.GetProperty("ioReadBytes").GetProperty("recordedValue").GetString());
+                        Assert.Equal("sample interval unavailable", page.GetProperty("gaps")[0].GetProperty("reason").GetString());
+                    }
+                }
+                Assert.True(sizes[1] > sizes[0]);
+                Assert.True(sizes[2] > sizes[0]);
+                Assert.Equal(sizes[1] - sizes[0], sizes[3] - sizes[2]);
+                using (JsonDocument compared = RunTool(work, "-Mode Compare " + Arg("FactsFile", facts[3]) + " "
+                    + Arg("BaselineFactsFile", facts[0]) + " " + JsonAssetArgs(work), true))
+                    Assert.Equal(88, CountResourceSamples(compared.RootElement.GetProperty("result")));
+                JsonObject old = JsonNode.Parse(File.ReadAllText(facts[0])).AsObject();
+                old["schemaVersion"] = 1;
+                string oldPath = Path.Combine(work, "old-facts.json");
+                WriteJson(oldPath, old);
+                ToolRun refused = RunToolRaw(work, "-Mode Query " + Arg("FactsFile", oldPath) + " " + JsonAssetArgs(work));
+                Assert.Equal(2, refused.ExitCode);
+                Assert.Contains("unsupported-archived-facts", refused.Stderr);
+            });
+        }
+
+        private static int CountResourceSamples(JsonElement value)
+        {
+            int count = 0;
+            if (value.ValueKind == JsonValueKind.Object)
+                foreach (JsonProperty property in value.EnumerateObject())
+                    count += property.Name == "tickId" ? 1 : CountResourceSamples(property.Value);
+            else if (value.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement member in value.EnumerateArray()) count += CountResourceSamples(member);
+            return count;
+        }
+
+        private static string ResourceReport(string work, string tag, int failureCount, int sampleCount)
+        {
+            string folder = Path.Combine(work, tag);
+            Directory.CreateDirectory(folder);
+            JsonArray samples = new JsonArray();
+            for (int i = 0; i < sampleCount; i++)
+            {
+                JsonObject sample = RealShapedResourceSample("tick-" + i.ToString(CultureInfo.InvariantCulture));
+                sample["observed"]["sourceTick"] = (100L + i * 200L).ToString(CultureInfo.InvariantCulture);
+                sample["observed"]["precisionTicks"] = "1";
+                sample["observed"]["utcDisposition"] = "Absent";
+                if (i == 2) sample["observed"]["clockDomain"] = "DifferentDomain";
+                if (i == 0)
+                {
+                    sample["cpuPercent"]["disposition"] = "Unsupported";
+                    sample["cpuPercent"]["recordedValue"] = "not-supported";
+                    sample["own"] = new JsonArray(new JsonObject
+                    {
+                        ["process"] = new JsonObject { ["pid"] = 4242,
+                            ["startTime"] = "2026-11-06T16:00:00.0000000+00:00", ["role"] = "Self" },
+                        ["cpuPercentOfMachine"] = sample["cpuPercent"].DeepClone(),
+                        ["processorTime"] = sample["cpuBusyTime"].DeepClone(),
+                        ["privateBytes"] = sample["memoryInUseBytes"].DeepClone(),
+                        ["ioReadBytes"] = new JsonObject { ["disposition"] = "Observed", ["unit"] = "byte",
+                            ["recordedValue"] = "9223372036854775807" },
+                        ["ioWriteBytes"] = sample["freeDiskBytes"].DeepClone()
+                    });
+                }
+                samples.Add(sample);
+            }
+            JsonObject series = SeriesPageEnvelope("exec-growth", "act-growth", "A", null, "Found", "None", null,
+                null, samples);
+            JsonNode gapTime = samples[0]["observed"];
+            series["answer"]["gaps"] = new JsonArray(new JsonObject
+            {
+                ["identity"] = "gap-resource", ["source"] = "resource", ["origin"] = "ResourceSeries",
+                ["kind"] = "Missing", ["reason"] = "sample interval unavailable", ["command"] = null,
+                ["windowId"] = null, ["extent"] = new JsonObject { ["from"] = gapTime.DeepClone(),
+                    ["to"] = gapTime.DeepClone(), ["reason"] = "sample interval unavailable" },
+                ["obligation"] = new JsonObject { ["source"] = "ResourceSeries", ["requirement"] = "Required",
+                    ["triggerClass"] = null }, ["observed"] = gapTime.DeepClone()
+            });
+            JsonObject[] commands = new JsonObject[failureCount];
+            JsonArray failures = new JsonArray();
+            for (int i = 0; i < failureCount; i++)
+            {
+                string sequence = i.ToString(CultureInfo.InvariantCulture);
+                commands[i] = CommandPhase("exec-growth", "admission-" + sequence, sequence, "Completed",
+                    new JsonObject { ["kind"] = "Failed", ["observations"] = null });
+                JsonObject observed = (JsonObject)samples[0]["observed"].DeepClone();
+                observed["sourceTick"] = "200";
+                commands[i]["observations"] = new JsonObject
+                {
+                    ["providerCode"] = null, ["details"] = null, ["diagnostics"] = null,
+                    ["diagnosticsCollection"] = "NotCollected", ["polls"] = null, ["session"] = null,
+                    ["effectStarted"] = null, ["effectObserved"] = true, ["completionObserved"] = true,
+                    ["elapsedTicks"] = "1", ["observed"] = observed
+                };
+                commands[i]["admission"]["started"] = observed.DeepClone();
+                failures.Add(new JsonObject { ["code"] = "check", ["rowSequence"] = sequence,
+                    ["expected"] = "saved", ["actual"] = "missing" });
+            }
+            JsonObject occurrence = Occurrence("occ-growth", "Resource Growth Case", "profile-growth", "Failed",
+                "1", "exec-growth", "act-growth", new JsonArray(
+                    WriteExportAndRead(folder, "rows.json", CommandRowsEnvelope("exec-growth", "act-growth", commands)),
+                    WriteExportAndRead(folder, "series.json", series)));
+            occurrence["assertion"]["failures"] = failures;
+            string manifest = Path.Combine(folder, "manifest.json");
+            WriteJson(manifest, Manifest(FullContext("run-" + tag, "1", "job-growth"), occurrence));
+            string output = Path.Combine(folder, "output");
+            Directory.CreateDirectory(output);
+            RunReportExpectSuccess(manifest, output, folder);
+            return Path.Combine(output, "run", "run-" + tag, "facts.json");
+        }
+
         //◆ Scope:        Admit reordered equal phases; refuse admission, issuance and result value mutations.
         [Fact]
         public void PublicCommandPhases_IgnoreObjectPropertyOrderButRefuseChangedAdmissionIssuanceOrResult()
