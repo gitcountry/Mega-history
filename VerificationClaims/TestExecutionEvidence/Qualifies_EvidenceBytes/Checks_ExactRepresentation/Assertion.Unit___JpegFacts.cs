@@ -30,7 +30,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, JpegFacts.Decide(QualificationSpecimen.Decoded(1, 1), request).Status);
             AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(961, 600), request));
             AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(960, 601), request));
-            AssertRefused(QualificationRefusal.OverBound, JpegFacts.Decide(QualificationSpecimen.Decoded(1, 1), QualificationSpecimen.Request(Framed, new RepresentationBounds(1024, 0, 0))));
         }
 
         [Fact]

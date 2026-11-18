@@ -3579,9 +3579,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆   From:       Three boundaries of one capture under unestablished, known-empty and known-present frame
         //◆               activity.
         //◆   Warrants:   Capture reads the activity per boundary and floors the optional leading context only on the
-        //◆               known-present answer. The other two keep the full request, and every window keeps the
-        //◆               requested end.
+        //◆               known-present answer. The other two keep the full request, and each recorded window ends at
+        //◆               its own boundary observation.
         //◆   LeavesOpen: The rule's own extent arithmetic, owned by its unit.
+        //◆ Precondition:
+        //◆   Requires:   Script each boundary answer with that call's own observation as To, which is what the real
+        //◆               rule returns.
+        //◆   By:         This case.
         [Fact]
         public void RecordExecutionBoundary_FloorsLeadingContextOnlyAtKnownFrameActivity()
         {
@@ -3589,8 +3593,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             arrangement.Run(() =>
             {
                 ICaptureControl control = arrangement.Capture();
-                WindowDecision requested = arrangement.Window(2000L, 9000L, false);
-                arrangement.Rules.AnswerOnExecutionBoundary(requested);
                 arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
                 Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
                     CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout,
@@ -3601,29 +3603,46 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◇   Choice:     Drive the three producer answers in one capture, unestablished first.
                 //◇   Because:    The floor is read per boundary, so one arrangement distinguishes a per-call read
                 //◇               from a value latched at start.
-                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
-                    Deadline(arrangement, "life-floor-unknown", 9000L), arrangement.Cut(),
-                    CancellationToken.None).Standing);
+                LifecycleFact unestablished = Deadline(arrangement, "life-floor-unknown", 9000L);
+                arrangement.Rules.AnswerOnExecutionBoundary(Requested(arrangement, unestablished));
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(unestablished,
+                    arrangement.Cut(), CancellationToken.None).Standing);
                 Assert.Null(Assert.Single(arrangement.Rules.BoundaryLeadInFloors));
 
+                LifecycleFact empty = Deadline(arrangement, "life-floor-empty", 9100L);
+                arrangement.Rules.AnswerOnExecutionBoundary(Requested(arrangement, empty));
                 arrangement.Stream.AnswerFirstFrameActivity(null);
-                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
-                    Deadline(arrangement, "life-floor-empty", 9100L), arrangement.Cut(),
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(empty, arrangement.Cut(),
                     CancellationToken.None).Standing);
                 Assert.Null(arrangement.Rules.BoundaryLeadInFloors[1]);
 
+                LifecycleFact known = Deadline(arrangement, "life-floor-known", 9200L);
+                arrangement.Rules.AnswerOnExecutionBoundary(Requested(arrangement, known));
                 FrameReference first = arrangement.Frame(1L, 2000L);
                 arrangement.Stream.AnswerFirstFrameActivity(first.Represented);
-                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
-                    Deadline(arrangement, "life-floor-known", 9200L), arrangement.Cut(),
+                Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(known, arrangement.Cut(),
                     CancellationToken.None).Standing);
 
                 Assert.Same(first.Represented, arrangement.Rules.BoundaryLeadInFloors[2]);
                 Assert.Equal(3, arrangement.Rules.BoundaryLeadInFloors.Count);
                 Assert.Equal(3, arrangement.Record.Windows.Count);
-                for (int at = 0; at < arrangement.Record.Windows.Count; at++)
-                    Assert.Same(requested.To, arrangement.Record.Windows[at].To);
+                //◆ BoundInference:
+                //◆   From:       Each recorded end against its own cause observation.
+                //◆   Warrants:   Capture promises the end the rule answered for that boundary, and the three ends are
+                //◆               the three distinct observations rather than one latched value.
+                Assert.Same(unestablished.Observed, arrangement.Record.Windows[0].To);
+                Assert.Same(empty.Observed, arrangement.Record.Windows[1].To);
+                Assert.Same(known.Observed, arrangement.Record.Windows[2].To);
+                Assert.Equal(new long[] { 9000L, 9100L, 9200L }, new long[]
+                    { arrangement.Record.Windows[0].To.ReceiptTick, arrangement.Record.Windows[1].To.ReceiptTick,
+                      arrangement.Record.Windows[2].To.ReceiptTick });
             });
+        }
+
+        //◆ Scope:        The conforming boundary answer: this cause's own observation as To, as the real rule gives.
+        private static WindowDecision Requested(CaptureLifecycleArrangement arrangement, LifecycleFact cause)
+        {
+            return new WindowDecision(WindowDecisionKind.Window, arrangement.Derived(2000L), cause.Observed, false);
         }
 
         [Fact]
