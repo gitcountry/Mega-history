@@ -972,24 +972,96 @@ namespace Mega.Tests.ProductGoals
         }
 
 
+        //◆ Scope:        Admit reordered equal phases; refuse admission, issuance and result value mutations.
+        [Fact]
+        public void PublicCommandPhases_IgnoreObjectPropertyOrderButRefuseChangedAdmissionIssuanceOrResult()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject first = CommandPhase("exec-order", "admission-order", "1", "Completed",
+                    new JsonObject { ["kind"] = "Succeeded", ["observations"] = null });
+                first["admission"]["classification"] = "Neutral";
+                first["admission"]["started"] = null;
+                first["admission"]["revision"] = "1";
+                first["issuance"] = new JsonObject
+                {
+                    ["attemptId"] = "attempt-1", ["reason"] = "First",
+                    ["justification"] = null, ["issuedRevision"] = "1"
+                };
+                JsonObject reordered = (JsonObject)ReverseObjectProperties(first);
+                string manifest = PhaseManifest(work, "equal", (JsonObject)first.DeepClone(), reordered);
+                string equalOutput = Path.Combine(work, "out-equal");
+                Directory.CreateDirectory(equalOutput);
+                RunReportExpectSuccess(manifest, equalOutput, work);
+                using (JsonDocument result = ReadJsonDocument(Path.Combine(equalOutput, "run", "run-equal", "facts.json")))
+                {
+                    JsonElement row = Assert.Single(result.RootElement.GetProperty("occurrences")[0]
+                        .GetProperty("http").GetProperty("commands").EnumerateArray());
+                    JsonElement command = row.GetProperty("command");
+                    Assert.Equal("1", command.GetProperty("admission").GetProperty("revision").GetString());
+                    Assert.Equal("1", command.GetProperty("issuance").GetProperty("issuedRevision").GetString());
+                    Assert.Equal("Succeeded", command.GetProperty("result").GetProperty("kind").GetString());
+                    Assert.Equal(1, row.GetProperty("phases").EnumerateObject().Count());
+                    Assert.Equal(2, row.GetProperty("sources").GetArrayLength());
+                }
+                string[] mutations = { "admission", "issuance", "result" };
+                foreach (string mutation in mutations)
+                {
+                    JsonObject changed = (JsonObject)ReverseObjectProperties(first);
+                    if (mutation == "admission") changed["admission"]["revision"] = "2";
+                    else if (mutation == "issuance") changed["issuance"]["issuedRevision"] = "2";
+                    else changed["result"]["kind"] = "Failed";
+                    string conflicting = PhaseManifest(work, mutation, (JsonObject)first.DeepClone(), changed);
+                    string output = Path.Combine(work, "out-" + mutation);
+                    Directory.CreateDirectory(output);
+                    AssertReportRefused(conflicting, output, work, "conflicting-command-reference");
+                }
+            });
+        }
+
+        private static JsonNode ReverseObjectProperties(JsonNode value)
+        {
+            if (value == null) return null;
+            JsonObject original = value as JsonObject;
+            if (original != null)
+            {
+                JsonObject reversed = new JsonObject();
+                foreach (KeyValuePair<string, JsonNode> pair in original.Reverse())
+                    reversed.Add(pair.Key, ReverseObjectProperties(pair.Value));
+                return reversed;
+            }
+            JsonArray array = value as JsonArray;
+            if (array != null)
+                return new JsonArray(array.Select(ReverseObjectProperties).ToArray());
+            return value.DeepClone();
+        }
+
+        private static string PhaseManifest(string work, string tag, params JsonObject[] phases)
+        {
+            JsonObject read = WriteExportAndRead(work, "phase-" + tag + ".json",
+                CommandRowsEnvelope("exec-order", "act-order", phases));
+            JsonObject occurrence = Occurrence("occ-" + tag, "Property Order Case", "profile-order", "Passed",
+                "1", "exec-order", "act-order", new JsonArray(read));
+            string path = Path.Combine(work, "manifest-" + tag + ".json");
+            WriteJson(path, Manifest(FullContext("run-" + tag, "1", "job-order"), occurrence));
+            return path;
+        }
+
         //◆ Duty:
         //◆   Actor:      Case cleanup.
-        //◆   Do:         Combine cleanup failure with any primary assertion failure.
+        //◆   Do:         Retain failed-case diagnostics; report unsuccessful healthy-case removal with its exact path.
         private static void RunInOwnedWork(Action<string> body)
         {
             string work = OwnedWorkDirectory();
-            Exception primary = null;
             try { body(work); }
-            catch (Exception failure) { primary = failure; throw; }
-            finally
+            catch (Exception failure)
             {
-                try { Directory.Delete(work, true); }
-                catch (Exception cleanupFailure)
-                {
-                    if (primary == null)
-                        throw new IOException("owned work directory cleanup failed for " + work, cleanupFailure);
-                }
+                throw new InvalidOperationException("Jenkins evidence assertion failed; owned work retained at "
+                    + work, failure);
             }
+            try { Directory.Delete(work, true); }
+            catch (Exception cleanupFailure)
+            { throw new IOException("owned work directory cleanup failed; retained at " + work, cleanupFailure); }
         }
 
         private void AssertRefusedBeforeFrontDoor(Func<string, JsonObject> buildOccurrence, string expectedReason)
