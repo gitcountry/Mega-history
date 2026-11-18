@@ -280,7 +280,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             Relayed(relay => relay.HoldNextReply(StopCast), (provider, launcher, relayed, clock, ingress) =>
             {
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                 PageLifecycle pages = Lifecycle(provider, relayed, clock);
                 SessionAnswer established = pages.EstablishSession(new EstablishSessionRequest(LifecycleBinding, Scope,
                     RepaintingPage(PageFill), Attempt("establish"), clock.Cut(Budget)), CancellationToken.None);

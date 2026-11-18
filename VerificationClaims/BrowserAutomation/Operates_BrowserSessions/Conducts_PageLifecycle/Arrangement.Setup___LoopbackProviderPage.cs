@@ -77,8 +77,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal LoopbackProviderPage(string address)
         {
-            if (PinnedChrome.ActualSha256() != PinnedChrome.Sha256)
-                throw new InvalidOperationException("the pinned Chrome image does not have its pinned hash");
+            string image = PinnedChrome.VerifiedImage();
             _launcher = new JobLaunchedChrome();
             Provider = new ChromeProvider(_launcher, new ScriptedHostObservation(TimeProvider.System),
                 new RecordingIngress(), TimeProvider.System);
@@ -89,7 +88,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 string code;
                 ProviderDiagnostics diagnostics;
                 ProviderStatus opened = Provider.Open(
-                    new BrowserLaunchTerms(PinnedChrome.Image, PinnedChrome.ProfileRoot(), 800, 600), Scope,
+                    new BrowserLaunchTerms(image, PinnedChrome.ProfileRoot(), 800, 600), Scope,
                     new SessionRef("exec-loopback", "session-1", 1), Cut(Budget), CancellationToken.None,
                     out page, out members, out code, out diagnostics);
                 if (opened != ProviderStatus.Done || page == null)
