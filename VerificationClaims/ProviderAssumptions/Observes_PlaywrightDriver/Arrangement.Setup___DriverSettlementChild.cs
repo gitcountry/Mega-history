@@ -219,8 +219,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 
         //◆ Duty:
         //◆   Actor:      The held member
-        //◆   Do:         Be one ordinary member of its arm's own Job and end on that arm's release, within the child
-        //◆               budget that already bounds this entry, so it can never outlive the arm that started it.
+        //◆   Do:         Be one ordinary member of its arm's own Job and end on that arm's release, waiting at most
+        //◆               the child budget that already bounds this entry. That self-bound starts when this member
+        //◆               does, so it establishes a finite life, not that this member ends before its arm: outliving
+        //◆               a failed arm is contained by the owning Job, which is where that fact belongs.
         private static int HoldUntilReleased(string release)
         {
             Stopwatch wall = Stopwatch.StartNew();
@@ -383,32 +385,48 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 { UseShellExecute = false, CreateNoWindow = true }))
             {
                 if (member == null) { record.Append("premise=member-not-started\n"); return PremiseExit; }
-                record.Append("memberPid=").Append(member.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
-                if (member.HasExited) { record.Append("premise=member-already-exited\n"); return PremiseExit; }
-                record.Append("memberAlive=true\n");
                 try
                 {
+                    record.Append("memberPid=").Append(member.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    if (member.HasExited) { record.Append("premise=member-already-exited\n"); return PremiseExit; }
+                    record.Append("memberAlive=true\n");
                     return JoinOwnJob(record, "heldJob", 0);
                 }
                 finally
                 {
-                    try { File.WriteAllText(release, "release"); }
-                    catch (IOException) { record.Append("memberReleaseRefused=io\n"); }
-                    catch (UnauthorizedAccessException) { record.Append("memberReleaseRefused=access\n"); }
-                    bool exited = member.WaitForExit(ExitWaitMs);
-                    record.Append("memberExitObserved=").Append(exited ? "true" : "false").Append('\n');
-                    record.Append("memberExitCode=").Append(exited
-                        ? member.ExitCode.ToString(CultureInfo.InvariantCulture) : "unestablished").Append('\n');
+                    EndMember(member, release, record);
                 }
             }
         }
 
         //◆ Duty:
+        //◆   Actor:      The arm that started the member
+        //◆   Do:         Write that member's release and observe its exit through the handle this arm holds, on every
+        //◆               path after a non-null start, a failed premise or an escaping setup fault included. Record a
+        //◆               refusal rather than throwing, so this cleanup never replaces the arm's primary failure.
+        private static void EndMember(Process member, string release, StringBuilder record)
+        {
+            try
+            {
+                File.WriteAllText(release, "release");
+                bool exited = member.WaitForExit(ExitWaitMs);
+                record.Append("memberExitObserved=").Append(exited ? "true" : "false").Append('\n');
+                record.Append("memberExitCode=").Append(exited
+                    ? member.ExitCode.ToString(CultureInfo.InvariantCulture) : "unestablished").Append('\n');
+            }
+            catch (IOException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (UnauthorizedAccessException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (InvalidOperationException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (System.ComponentModel.Win32Exception failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+        }
+
+        //◆ Duty:
         //◆   Actor:      Child
-        //◆   Do:         Establish that this process is the only member left in its own dedicated Job, within the
-        //◆               bound the caller passes from this file's existing cleanup wait. Members that remain are
-        //◆               named by pid with their standing and answer the lingering code; a list that cannot be read
-        //◆               is unknown and answers the same, never success. This reads only: nothing is terminated here.
+        //◆   Do:         Establish that this process is the only member of its own dedicated Job, within the bound the
+        //◆               caller passes from this file's existing cleanup wait. Self-only requires a complete read
+        //◆               that lists this process and no other. Other members answer the lingering code by their
+        //◆               listed pids; a read that is refused, incomplete, or does not list this process is
+        //◆               unestablished and answers the same, never success. This reads only: nothing is terminated.
         //◇ CiteReliedOnFact:
         //◇   Source:     Windows JobObjectBasicProcessIdList.
         //◇   Fact:       A null Job handle names the innermost Job of the calling process, so this reaches the arm's
@@ -421,21 +439,21 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             {
                 int[] members;
                 try { members = OwnJobMemberIds(); }
-                catch (InvalidOperationException failure)
-                {
-                    record.Append(which).Append("Join=unestablished\n");
-                    record.Append(which).Append("JoinError=").Append(OneLine(failure.Message)).Append('\n');
-                    return LingeringMemberExit;
-                }
+                catch (InvalidOperationException failure) { return Unestablished(record, which, OneLine(failure.Message)); }
+                if (Array.IndexOf(members, own) < 0)
+                    return Unestablished(record, which, "a complete list of "
+                        + members.Length.ToString(CultureInfo.InvariantCulture) + " did not include this process "
+                        + own.ToString(CultureInfo.InvariantCulture));
                 string others = OthersInOwnJob(members, own);
-                record.Append(which).Append("Members=").Append(members.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
                 if (others == null)
                 {
+                    record.Append(which).Append("Members=").Append(members.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
                     record.Append(which).Append("Join=self-only\n");
                     return 0;
                 }
                 if (wall.ElapsedMilliseconds >= boundMs)
                 {
+                    record.Append(which).Append("Members=").Append(members.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
                     record.Append(which).Append("Join=others-remain\n");
                     record.Append(which).Append("Others=").Append(others).Append('\n');
                     return LingeringMemberExit;
@@ -444,38 +462,27 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             }
         }
 
-        //◆ Invariant:    Null when this process is the only member listed. Otherwise every other member by pid with
-        //◆               the standing actually read: live or exited with its image name, gone when the system holds
-        //◆               no such process, unreadable when that read was refused. Unreadable is never absent.
+        private static int Unestablished(StringBuilder record, string which, string why)
+        {
+            record.Append(which).Append("Join=unestablished\n");
+            record.Append(which).Append("JoinError=").Append(why).Append('\n');
+            return LingeringMemberExit;
+        }
+
+        //◆ Invariant:    Null when the list holds this process alone. Otherwise every other member's pid exactly as
+        //◆               the Job listed it; the join decides on those authoritative ids and reads no process.
         private static string OthersInOwnJob(int[] members, int own)
         {
             var others = new List<string>();
             foreach (int pid in members)
-            {
-                if (pid == own) continue;
-                others.Add(pid.ToString(CultureInfo.InvariantCulture) + ":" + Standing(pid));
-            }
+                if (pid != own) others.Add(pid.ToString(CultureInfo.InvariantCulture));
             return others.Count == 0 ? null : string.Join(",", others.ToArray());
         }
 
-        private static string Standing(int pid)
-        {
-            try
-            {
-                using (Process member = Process.GetProcessById(pid))
-                {
-                    string name = member.ProcessName;
-                    return (member.HasExited ? "exited" : "live") + "/" + name;
-                }
-            }
-            catch (ArgumentException) { return "gone"; }
-            catch (InvalidOperationException) { return "unreadable"; }
-            catch (System.ComponentModel.Win32Exception) { return "unreadable"; }
-        }
-
-        //◆ Invariant:    The pid list of this process's own Job. The buffer grows while the assigned count exceeds
-        //◆               what was listed, at most eight times; any native error other than a too-small buffer, and a
-        //◆               list that keeps growing, leave the membership unestablished rather than empty.
+        //◆ Invariant:    The complete pid list of this process's own Job from one successful native read. A buffer
+        //◆               reported too small is grown and read again, at most eight times, and a failed read's buffer
+        //◆               is never interpreted. Any other native failure, a read still incomplete after those
+        //◆               attempts, and a list that keeps growing leave the membership unestablished, never empty.
         private static int[] OwnJobMemberIds()
         {
             int capacity = 64;
@@ -485,11 +492,15 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 IntPtr buffer = Marshal.AllocHGlobal(size);
                 try
                 {
-                    bool read = QueryInformationJobObject(IntPtr.Zero, JobObjectBasicProcessIdList, buffer, (uint)size, IntPtr.Zero);
-                    int error = read ? 0 : Marshal.GetLastWin32Error();
-                    if (!read && error != MoreData)
-                        throw new InvalidOperationException("this child's own Job member list could not be read: error "
-                            + error.ToString(CultureInfo.InvariantCulture));
+                    if (!QueryInformationJobObject(IntPtr.Zero, JobObjectBasicProcessIdList, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != MoreData)
+                            throw new InvalidOperationException("this child's own Job member list could not be read: error "
+                                + error.ToString(CultureInfo.InvariantCulture));
+                        capacity = capacity * 4;
+                        continue;
+                    }
                     int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                     if (listed < assigned)
                     {
@@ -505,7 +516,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                     Marshal.FreeHGlobal(buffer);
                 }
             }
-            throw new InvalidOperationException("this child's own Job member list kept growing across eight reads");
+            throw new InvalidOperationException("this child's own Job member list was never read complete in eight attempts");
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]

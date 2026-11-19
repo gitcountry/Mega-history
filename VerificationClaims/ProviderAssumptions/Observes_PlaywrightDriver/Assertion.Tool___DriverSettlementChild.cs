@@ -40,7 +40,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Assert.Equal(DriverSettlementChild.LingeringMemberExit, run.Job.ExitCode);
             Assert.Equal("true", run.Record.Read("memberAlive"));
             Assert.Equal("others-remain", run.Record.Read("heldJobJoin"));
-            Assert.Contains(run.Record.Read("memberPid") + ":live", run.Record.Read("heldJobOthers"));
+            Assert.Equal(run.Record.Read("memberPid"), run.Record.Read("heldJobOthers"));
             Assert.Equal("true", run.Record.Read("memberExitObserved"));
             Assert.Equal("0", run.Record.Read("memberExitCode"));
             Assert.Equal("self-only", run.Record.Read("jobJoin"));
