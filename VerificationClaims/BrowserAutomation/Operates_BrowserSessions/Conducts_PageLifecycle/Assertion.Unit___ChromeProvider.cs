@@ -17,6 +17,7 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -682,13 +683,23 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇               control fault dropped after the page retired.
         //◇   Because:    No caller holds the release's joined task, so only its finalizer can show its fault was never
         //◇               read; the control shows the finalizer ran. Handle disposal itself is not visible from here.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the page's own main thread inside a synchronous request the loopback server answers
+        //◇               only on release, and take that request's logged arrival as the premise of the late read.
+        //◇   Because:    A click that starts a timed busy loop only assumes the page is still busy when the
+        //◇               one-second read runs. On the laptop the click's own answer came after that busy interval had
+        //◇               been consumed, leaving no busy page for the read; the direction of host speed was not
+        //◇               established and is not the premise here. The server logs an arrival before it holds its
+        //◇               answer, so the blocked page is established, not inferred from elapsed time. The page's first
+        //◇               request is held as well, so navigation completes before anything blocks it.
         [Fact]
         public void ChromeProvider_KeyedReadReleasesWithNoUnobservedFault_WhenItsReadFaultsOrItsFirstAnswerIsLate()
         {
-            const string html = "<table id=t><tr><th>Name</th><th>Result</th></tr>"
+            const string html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>mega held read</title>"
+                + "</head><body><table id=t><tr><th>Name</th><th>Result</th></tr>"
                 + "<tr><td><span>Ada</span></td><td>Held</td></tr></table>"
-                + "<button id=busy onclick=\"setTimeout(() => { const end = Date.now() + 4000;"
-                + " while (Date.now() < end) {} }, 0)\">busy</button>";
+                + "<script>fetch('/first').then(function () { var blocked = new XMLHttpRequest();"
+                + " blocked.open('GET', '/block', false); blocked.send(); });</script></body></html>";
             var unobserved = new List<string>();
             EventHandler<UnobservedTaskExceptionEventArgs> seen = (sender, fault) =>
             {
@@ -697,21 +708,49 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             TaskScheduler.UnobservedTaskException += seen;
             try
             {
-                WithReadPage(html, page =>
+                LoopbackAnswerGate first = null;
+                LoopbackAnswerGate blocking = null;
+                LoopbackProviderPage.Serve(server =>
                 {
-                    Stopwatch wall = Stopwatch.StartNew();
-                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "#busy", null, Cut(Budget), CancellationToken.None).Status);
-                    _output.WriteLine("busy click returned after " + wall.ElapsedMilliseconds + " ms");
-                    ProviderObservation late = page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null,
-                        ImmutableArray.Create("Result"), keyElement: "text=\"Ada\""), "#t", Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
-                    _output.WriteLine("late read answered " + late.Status + " after " + wall.ElapsedMilliseconds + " ms");
-                    Assert.Equal(ProviderOperationStatus.Expired, late.Status);
-                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
-                    _output.WriteLine("next read answered after " + wall.ElapsedMilliseconds + " ms");
-                    ProviderObservation faulted = Keyed(page, "#t", "Name", "[data-release-fault", "Result");
-                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, faulted.Status);
-                    Assert.Equal("read:query-unreadable", faulted.ProviderCode);
-                    Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                    first = server.CreateAnswerGate();
+                    blocking = server.CreateAnswerGate();
+                    server.Answer("/page", new LoopbackHttpAnswer(200, html, "text/html; charset=utf-8"));
+                    server.Answer("/first", new LoopbackHttpAnswer(200, "first", gate: first));
+                    server.Answer("/block", new LoopbackHttpAnswer(200, "block", gate: blocking));
+                }, server => server.Origin + "/page", (server, loopback) =>
+                {
+                    IProviderPage page = loopback.Page;
+                    //◆ Duty:
+                    //◆   Actor:      The case
+                    //◆   Do:         Open both gates before the page retires, on the failing path too, so the
+                    //◆               renderer is never blocked while the provider retires it.
+                    try
+                    {
+                        Assert.True(LoopbackProviderPage.AwaitLogged(server, "GET", "/first"),
+                            "the page's own first request never reached the server");
+                        Assert.DoesNotContain(server.Requests(), logged => logged.Path == "/block");
+                        first.Release();
+                        Assert.True(LoopbackProviderPage.AwaitLogged(server, "GET", "/block"),
+                            "the page never made its blocking request");
+                        Stopwatch wall = Stopwatch.StartNew();
+                        ProviderObservation late = page.Observe(new BrowserReadSelection(BrowserReadKind.TableRow, "Name", null,
+                            ImmutableArray.Create("Result"), keyElement: "text=\"Ada\""), "#t", Cut(TimeSpan.FromSeconds(1)), CancellationToken.None);
+                        _output.WriteLine("the blocked page's read answered " + late.Status + " after " + wall.ElapsedMilliseconds + " ms");
+                        Assert.Equal(ProviderOperationStatus.Expired, late.Status);
+                        Assert.Empty(late.Details);
+                        blocking.Release();
+                        Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                        _output.WriteLine("the released page's read answered after " + wall.ElapsedMilliseconds + " ms");
+                        ProviderObservation faulted = Keyed(page, "#t", "Name", "[data-release-fault", "Result");
+                        Assert.Equal(ProviderOperationStatus.CompletionUnknown, faulted.Status);
+                        Assert.Equal("read:query-unreadable", faulted.ProviderCode);
+                        Assert.Equal("Held", Actual(Keyed(page, "#t", "Name", "text=\"Ada\"", "Result")));
+                    }
+                    finally
+                    {
+                        first.Release();
+                        blocking.Release();
+                    }
                 });
                 DropControlFault();
                 string[] faults = new string[0];
@@ -1037,9 +1076,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
+        //◆ Invariant:    These terms carry the one image this call resolved and verified, so every case that launches
+        //◆               through them launches the exact path whose hash was checked.
         private static BrowserLaunchTerms Terms()
         {
-            return new BrowserLaunchTerms(PinnedChrome.Image, PinnedChrome.ProfileRoot(), 800, 600);
+            return new BrowserLaunchTerms(PinnedChrome.VerifiedImage(), PinnedChrome.ProfileRoot(), 800, 600);
         }
 
         private static string GreetingPage()
@@ -1050,7 +1091,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static IProviderPage Opened(ChromeProvider provider, JobLaunchedChrome launcher, BrowserLaunchTerms launch = null)
         {
-            Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
             IProviderPage page;
             ImmutableArray<ProcessRef> members;
             string code;
@@ -2493,7 +2533,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2584,7 +2623,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderFailureCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2652,7 +2690,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             using (var launcher = new JobLaunchedChrome())
             {
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
-                Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                 string openedCode = null;
                 var opening = new Background<ProviderStatus>(() =>
                 {
@@ -2749,7 +2786,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                     WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
-                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;
                         string openedCode = null;
                         var opening = new Background<ProviderStatus>(() =>
@@ -2839,7 +2875,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                 WithProviderCleanup(provider, launcher, clock, () =>
                 {
-                    Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
@@ -2891,7 +2926,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), new RecordingIngress(), clock);
                     WithProviderFailureCleanup(provider, launcher, clock, () =>
                     {
-                        Assert.Equal(PinnedChrome.Sha256, PinnedChrome.ActualSha256());
                         IProviderPage opened = null;
                         string openedCode = null;
                         var opening = new Background<ProviderStatus>(() =>

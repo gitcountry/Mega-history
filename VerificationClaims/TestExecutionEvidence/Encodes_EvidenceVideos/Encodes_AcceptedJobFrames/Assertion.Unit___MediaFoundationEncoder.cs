@@ -1571,9 +1571,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use decodable JPEGs one byte apart at and above the frozen limit.
-        //◇   Because:    Only the oversize one is refused, after the sink opens but before framing or image decode,
-        //◇               isolating the accepted byte bound.
+        //◇   Choice:     Use one ordinary generated JPEG, decoded by the real provider before any job reaches it,
+        //◇               and bind each job's own CaptureTerms to its exact byte count.
+        //◇   Because:    The generic byte-bound law is each job's own frozen MaxJpegBytes, not an unrelated testdata
+        //◇               default. Proving the one specimen decodable up front keeps the gate's refusal attributable
+        //◇               to the byte bound rather than to an unprovable fixture image.
         [Fact]
         public void CaptureBounds_ExactLimitEncodesAndOneOverIsRefusedBeforeImageDecode()
         {
@@ -1586,29 +1588,31 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var jpeg = new FramingRulesSubstitute();
                     ReaskingEncoder encoder = roots.OwnedEncoder(time, jpeg);
                     VideoSpecification video = EncodeJobsTestData.ProductVideo();
-                    CaptureTerms capture = EncodeJobsTestData.ProductCapture();
-                    Assert.Equal(196608L, capture.MaxJpegBytes);
+                    CaptureTerms product = EncodeJobsTestData.ProductCapture();
+                    Assert.Equal(196608L, product.MaxJpegBytes);
 
-                    const string ExactName = "frames/frame-000000000001.jpg";
-                    const string OverName = "frames/frame-000000000002.jpg";
-                    byte[] exact = roots.WriteOwnedJpegOfExactly(roots.InExecution("exec-a", ExactName),
-                        (int)capture.MaxJpegBytes, 64, 48,
+                    const string FrameName = "frames/frame-000000000001.jpg";
+                    byte[] frameBytes = roots.WriteOwnedJpeg(roots.InExecution("exec-a", FrameName), 64, 48,
                         Color.FromArgb(0x26, 0x86, 0xC6), Color.FromArgb(0xC6, 0x46, 0x26));
-                    byte[] over = roots.WriteOwnedJpegOfExactly(roots.InExecution("exec-a", OverName),
-                        (int)capture.MaxJpegBytes + 1, 64, 48,
-                        Color.FromArgb(0x36, 0xA6, 0x46), Color.FromArgb(0x86, 0x26, 0xB6));
-                    Assert.Equal(capture.MaxJpegBytes, (long)exact.Length);
-                    Assert.Equal(capture.MaxJpegBytes + 1L, (long)over.Length);
+                    using (var decodeCheck = new MemoryStream(frameBytes, 0, frameBytes.Length, false, false))
+                    using (Image decoded = Image.FromStream(decodeCheck, false, false))
+                        Assert.True(decoded.Width > 0 && decoded.Height > 0,
+                            "the owned frame failed to decode through the real provider before any job used it");
+                    int length = frameBytes.Length;
+                    string digest = OwnedEncoderRootsSetup.Digest(frameBytes);
+                    CaptureTerms atLimit = EncodeJobsTestData.ProductCaptureWithMaxJpegBytes(length);
+                    CaptureTerms oneUnder = EncodeJobsTestData.ProductCaptureWithMaxJpegBytes(length - 1);
 
-                    WindowFact exactWindow = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
-                        EncodeJobsTestData.Frame(0L, ExactName, exact.Length, OwnedEncoderRootsSetup.Digest(exact)));
+                    WindowFact window = EncodeJobsTestData.Window("w1", "exec-a", 0L, 2500000L,
+                        EncodeJobsTestData.Frame(0L, FrameName, length, digest));
                     ImmutableArray<TimelineInterval> represented =
-                        EncodeTimeline.Represented(ImmutableArray.Create(exactWindow));
+                        EncodeTimeline.Represented(ImmutableArray.Create(window));
                     Assert.Equal(1, represented.Length);
-                    string exactScratch = roots.ScratchLocator("attempt-1.mp4");
+
+                    string acceptedScratch = roots.ScratchLocator("attempt-1.mp4");
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1", "attempt-1",
-                            exactScratch, video, capture, exactWindow),
+                            acceptedScratch, video, atLimit, window),
                         Cut(time, 120), CancellationToken.None, out IEncodeSession session).Status);
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
@@ -1619,22 +1623,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
                     FramingRulesSubstitute.Submitted[] admitted = jpeg.Calls();
                     Assert.Equal(1, admitted.Length);
-                    Assert.Equal(exact.Length, admitted[0].Length);
-                    Assert.Equal(capture.MaxJpegBytes, admitted[0].MaxBytes);
-                    Assert.Equal(capture.FrameWidth, admitted[0].MaxWidth);
-                    Assert.Equal(capture.FrameHeight, admitted[0].MaxHeight);
+                    Assert.Equal(length, admitted[0].Length);
+                    Assert.Equal(atLimit.MaxJpegBytes, admitted[0].MaxBytes);
+                    Assert.Equal(atLimit.FrameWidth, admitted[0].MaxWidth);
+                    Assert.Equal(atLimit.FrameHeight, admitted[0].MaxHeight);
                     Assert.Equal(represented.Length,
-                        roots.OwnedDecoder().Decode(exactScratch, represented.Length + 2).Frames.Count);
+                        roots.OwnedDecoder().Decode(acceptedScratch, represented.Length + 2).Frames.Count);
 
-                    WindowFact overWindow = EncodeJobsTestData.Window("w2", "exec-a", 0L, 2500000L,
-                        EncodeJobsTestData.Frame(0L, OverName, over.Length, OwnedEncoderRootsSetup.Digest(over)));
-                    Assert.Equal(1, EncodeTimeline.Represented(ImmutableArray.Create(overWindow)).Length);
-                    string overScratch = roots.ScratchLocator("attempt-2.mp4");
+                    string refusedScratch = roots.ScratchLocator("attempt-2.mp4");
                     Assert.Equal(EncodeStatus.Started, encoder.Begin(
                         EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-2", "attempt-2",
-                            overScratch, video, capture, overWindow),
+                            refusedScratch, video, oneUnder, window),
                         Cut(time, 120), CancellationToken.None, out IEncodeSession refusedSession).Status);
-                    Assert.True(OwnedEncoderRootsSetup.FilePresent(overScratch));
+                    Assert.True(OwnedEncoderRootsSetup.FilePresent(refusedScratch));
                     EncodeSlice stopped = refusedSession.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
                     Assert.Equal(EncodeStatus.Failed, stopped.Status);
@@ -1642,7 +1643,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(stopped.AllFramesWritten);
 
                     Assert.Equal(1, jpeg.Calls().Length);
-                    Assert.Equal(over, File.ReadAllBytes(roots.InExecution("exec-a", OverName)));
+                    Assert.Equal(frameBytes, File.ReadAllBytes(roots.InExecution("exec-a", FrameName)));
 
                     EncodeOutcome ended = refusedSession.Finalize(Cut(time, 120), CancellationToken.None);
                     Assert.Equal(EncodeStatus.Failed, ended.Status);

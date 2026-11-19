@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -15,7 +16,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //◆ Duty:
     //◆   Actor:      The test arrangement
     //◆   Do:         Every pin and containment a case receives leaves through the port (Release, ReleaseContainment);
-    //◆               Dispose does the same for whatever a failed case left, after writing every release file.
+    //◆               Dispose does the same for whatever a failed case left, after writing every release file. A root
+    //◆               is removed only once every pin this class tracked was joined, since those pins are the creators
+    //◆               of its trees; an unjoined creator keeps its root, named, with its release and identity.
     public sealed class ContainedProcessHostUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -32,6 +35,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇               is the control.
         //◆ Invariant:    Membership before the first instruction rests on CreateProcess's Job-list attribute, not this
         //◆               observation.
+        //◆ Duty:
+        //◆   Actor:      This case, the only creator of an uncontained tree here
+        //◆   Do:         Establish that the uncontained tree actually started its descendant before releasing the
+        //◆               parent, since no Job reclaims that one and the parent's own 29 is what accounts for it.
         [Fact]
         public void CreateContained_RootIsListedByItsFreshJobAtItsFirstAct_WhereAnUncontainedCreateIsNot()
         {
@@ -53,6 +60,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.NotNull(plainFirst);
             Assert.True(OnlyItsOwnJob(containedFirst, root.Pid, self), "the contained root's first act ran in a Job listing [" + string.Join(",", containedFirst) + "]");
             Assert.False(OnlyItsOwnJob(plainFirst, plainRoot.Pid, self), "the probe cannot tell an uncontained root from a contained one");
+            int plainGrandPid;
+            DateTimeOffset plainGrandBirth;
+            Assert.True(ChildRoot.ReadPublished(LaunchedChild.GrandchildOf(plain.Path), Watchdog, out plainGrandPid, out plainGrandBirth), "the uncontained tree's grandchild published nothing");
 
             contained.Release();
             plain.Release();
@@ -126,6 +136,60 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             ReleaseAll(host);
             host.ReleaseContainment(Untrack(job));
             Assert.True(root.Handle.IsClosed && grandchild.Handle.IsClosed && job.Handle.IsClosed);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the pinned grandchild, then read the parent's own exit code.
+        //◇   Because:    The parent's code is the whole claim: a tree worker that could not establish its child's end
+        //◇               must not answer the normal 29, which every neighbour reads as that tree having finished.
+        //◇               Writing the hold before the parent's release makes the child alive by order, not by timing,
+        //◇               and this tree is contained so its Job owns both processes even if this case fails. The code
+        //◇               is read through an assertion that names the child it deliberately held, so a failure here
+        //◇               identifies that exact participant instead of reporting two bare numbers.
+        //◆ BoundInference:
+        //◆   From:       The parent's distinct not-joined code while its pinned grandchild is read still running, then
+        //◆               that same pin's own exit 29 once the hold ends, and a membership round with no active
+        //◆               process.
+        //◆   Warrants:   The parent did not report normal completion while its own descendant still ran, and the
+        //◆               containment still accounted for that descendant after the parent failed its join.
+        //◆   LeavesOpen: What a parent answers for a child that ends with an unexpected code, which no case arranges.
+        [Fact]
+        public void CreateContained_AParentThatCannotJoinItsHeldGrandchild_AnswersTheNotJoinedCode_AndTheJobStillAccountsForIt()
+        {
+            ChildRoot tree = Root("tree-");
+            var host = new NativeProcessHost(TimeProvider.System);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            Assert.Equal(NativeLaunchStatus.Created, launch.Status);
+            ContainmentJob job = TrackJob(launch.Containment);
+            PinnedProcess root = Track(launch.Process);
+            string folder = LaunchedChild.GrandchildOf(tree.Path);
+            int grandPid;
+            DateTimeOffset grandBirth;
+            Assert.True(ChildRoot.ReadPublished(folder, Watchdog, out grandPid, out grandBirth), "the grandchild published nothing");
+            PinnedProcess grandchild = AwaitPinned(host, job, root, grandPid).Pinned.Single(pin => pin.Pid == grandPid);
+            Assert.Equal(grandBirth, grandchild.StartTime.Value);
+            try
+            {
+                ChildRoot.Hold(folder);
+
+                tree.Release();
+
+                NativeExitOutcome ended = AwaitExit(host, root);
+                Assert.Equal(NativeExitStatus.Exited, ended.Status);
+                Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(grandchild, SystemCut(), CancellationToken.None).Status);
+                Assert.True(ended.ExitCode == LaunchedChild.UnjoinedChildExitCode, "the parent of grandchild pid " + grandchild.Pid
+                    + " born " + grandBirth.UtcDateTime.ToString("o") + " in " + folder + ", read still running, answered "
+                    + ended.ExitCode + " instead of the not-joined code " + LaunchedChild.UnjoinedChildExitCode);
+            }
+            finally
+            {
+                ChildRoot.EndHold(folder);
+            }
+
+            Assert.Equal(LaunchedChild.WorkerExitCode, AwaitExit(host, grandchild).ExitCode);
+            Assert.Equal(0, AwaitNoneActive(host, job).After.ActiveProcesses);
+            ReleaseAll(host);
+            host.ReleaseContainment(Untrack(job));
         }
 
         //◇ JustifyNonobviousChoice:
@@ -467,8 +531,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 if (!job.Handle.IsClosed) _cleanup.ReleaseContainment(job);
             }
+            bool creatorsJoined = problems.Count == 0;
             foreach (ChildRoot root in _roots)
             {
+                if (!creatorsJoined)
+                {
+                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because a creator of its tree was not joined: " + root.Path);
+                    continue;
+                }
                 try { root.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }

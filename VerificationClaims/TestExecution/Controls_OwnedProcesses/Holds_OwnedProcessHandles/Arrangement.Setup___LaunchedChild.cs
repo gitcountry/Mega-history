@@ -22,9 +22,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
+
+        //◆ Invariant:    A tree worker's own answer when it did not establish its grandchild's expected end: never
+        //◆               29, so no caller can read a parent's normal completion as its descendant having finished.
+        internal const int UnjoinedChildExitCode = 71;
         internal const string GrandchildFolder = "grandchild";
         private const string FirstJobFile = "first-job.txt";
         private static readonly TimeSpan Published = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan Joined = TimeSpan.FromSeconds(10);
 
         internal static string Executable
         {
@@ -121,6 +126,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return "none 234";
         }
 
+        //◆ Duty:
+        //◆   Actor:      The tree worker
+        //◆   Do:         Keep the process it started through its own course, release that child after its own release
+        //◆               arrives, then establish the child's own exit within Joined and require the worker code. A
+        //◆               child whose end it did not establish, or that ended with another code, answers
+        //◆               UnjoinedChildExitCode: this worker never reports its own 29 for a descendant still running.
         private static int TreeWorker(string root)
         {
             string staged = Path.Combine(root, FirstJobFile + ".tmp");
@@ -128,12 +139,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             File.Move(staged, Path.Combine(root, FirstJobFile));
             string grandchild = GrandchildOf(root);
             Directory.CreateDirectory(grandchild);
-            using (Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
+            using (Process child = Process.Start(new ProcessStartInfo(Executable, "worker " + ChildRoot.Quote(grandchild)) { UseShellExecute = false, CreateNoWindow = true }))
             {
+                int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
+                ReleaseGrandchild(root);
+                if (!child.WaitForExit((int)Joined.TotalMilliseconds) || child.ExitCode != WorkerExitCode) return UnjoinedChildExitCode;
+                return code;
             }
-            int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
-            ReleaseGrandchild(root);
-            return code;
         }
 
         //◆ Duty:
@@ -702,6 +714,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     {
         private const string PidFile = "pid.txt";
         private const string ReleaseFile = "release";
+        private const string HoldFile = "hold";
         private static readonly TimeSpan Unreleased = TimeSpan.FromSeconds(120);
         private readonly string _output;
         private readonly string _prefix;
@@ -727,6 +740,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             string release = System.IO.Path.Combine(Path, ReleaseFile);
             if (!File.Exists(release)) File.WriteAllText(release, "release");
+        }
+
+        //◆ Duty:
+        //◆   Actor:      A case that must keep a real child alive across an act of its owner
+        //◆   Do:         Place the hold before that child's release can exist, and end the hold on every path. The
+        //◆               held child is alive by order, not by timing; its own 120 s bound still ends it.
+        internal static void Hold(string root)
+        {
+            string hold = System.IO.Path.Combine(root, HoldFile);
+            if (!File.Exists(hold)) File.WriteAllText(hold, "hold");
+        }
+
+        internal static void EndHold(string root)
+        {
+            string hold = System.IO.Path.Combine(root, HoldFile);
+            if (File.Exists(hold)) File.Delete(hold);
         }
 
         internal bool WaitPublished(TimeSpan bound, Func<bool> gaveUp, out int pid)
@@ -757,7 +786,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆   Actor:      The child arrangement
         //◆   Do:         Child side. The pid and this process's own start time (System.Diagnostics, UTC ticks) appear
         //◆               at once by rename. The wait for the release file is bounded, so a forgotten child still ends
-        //◆               by itself (70).
+        //◆               by itself (70). While a hold file lies in this root the child does not act on its release,
+        //◆               under that same bound.
         internal static int PublishThenAwaitRelease(string root, int exitCode)
         {
             DateTime started;
@@ -771,8 +801,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             File.WriteAllText(staged, pid.ToString(CultureInfo.InvariantCulture) + " " + started.Ticks.ToString(CultureInfo.InvariantCulture));
             File.Move(staged, System.IO.Path.Combine(root, PidFile));
             string release = System.IO.Path.Combine(root, ReleaseFile);
+            string hold = System.IO.Path.Combine(root, HoldFile);
             var waited = Stopwatch.StartNew();
-            while (!File.Exists(release))
+            while (!File.Exists(release) || File.Exists(hold))
             {
                 if (waited.Elapsed > Unreleased) return 70;
                 Thread.Sleep(20);

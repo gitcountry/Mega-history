@@ -1,4 +1,4 @@
-//◆ Scope: Serves scripted HTTP answers on a run-time 127.0.0.1 port and logs each request without its values.
+//◆ Scope: Serves scripted or held HTTP answers on a run-time 127.0.0.1 port and logs each request without its values.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +14,8 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
     public sealed class LoopbackHttpAnswer
     {
         public LoopbackHttpAnswer(int status, string body = "", string contentType = "text/plain; charset=utf-8",
-            TimeSpan delay = default(TimeSpan), string setCookie = null, string location = null)
+            TimeSpan delay = default(TimeSpan), string setCookie = null, string location = null,
+            LoopbackAnswerGate gate = null)
         {
             if (status < 100 || status > 599) throw new ArgumentOutOfRangeException(nameof(status));
             if (delay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delay));
@@ -24,6 +25,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             Delay = delay;
             SetCookie = setCookie;
             Location = location;
+            Gate = gate;
         }
 
         public int Status { get; }
@@ -32,6 +34,50 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         public TimeSpan Delay { get; }
         public string SetCookie { get; }
         public string Location { get; }
+        //◆ Invariant:    A gate holds this answer after any delay. Only its release owes the answer; the server
+        //◆               stopping or the gate's own bound ends the hold with no answer at all.
+        public LoopbackAnswerGate Gate { get; }
+    }
+
+    //◆ Scope:
+    //◆   Covers:     One manually released hold on the answers scripted with it. Its server creates it, ends every
+    //◆               wait on it when that server stops, and closes it after joining its connection threads.
+    //◆   Excludes:   Which request arrived: the server's own log answers that.
+    public sealed class LoopbackAnswerGate
+    {
+        private readonly ManualResetEvent _released = new ManualResetEvent(false);
+        private readonly WaitHandle _stopping;
+
+        internal LoopbackAnswerGate(LoopbackHttpServer server, WaitHandle stopping)
+        {
+            Server = server;
+            _stopping = stopping;
+        }
+
+        internal LoopbackHttpServer Server { get; }
+
+        //◆ Duty:
+        //◆   Actor:      The test
+        //◆   Do:         Open the gate once its case has established what the held request witnesses. Repeat calls are
+        //◆               harmless. Only the owning server closes a gate.
+        public void Release()
+        {
+            _released.Set();
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Which handle the wait observed first
+        //◆   Warrants:   True means this gate was released, so the answer is owed. False means the server stopped or
+        //◆               the bound elapsed, so the connection owes no answer at all.
+        internal bool AwaitRelease(TimeSpan bound)
+        {
+            return WaitHandle.WaitAny(new[] { _released, _stopping }, bound) == 0;
+        }
+
+        internal void Close()
+        {
+            _released.Close();
+        }
     }
 
     //◆ Invariant:    An entry keeps the method, the path before any query, whether a query and a Cookie header came,
@@ -58,18 +104,25 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
     }
 
     //◆ Invariant:    Every connection gets at most one answer and is then closed. A path with no scripted answer gets
-    //◆               an empty 404. A request is logged once its head is read, before its answer's delay.
+    //◆               an empty 404. A request is logged once its head is read, before its answer's delay or gate.
     public sealed class LoopbackHttpServer : IDisposable
     {
         private const int HeadBytesBound = 16 * 1024;
         private const int BodyBytesBound = 64 * 1024;
         private static readonly TimeSpan HeadReadBound = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Give a gate wait a finite backstop as well as its release and stop exits.
+        //◇   Because:    A release or Dispose ends the wait in every intended course. This is not a case budget and
+        //◇               is not above every case's own bounds; it only keeps a case that does neither from holding a
+        //◇               connection thread for the life of the test host. On expiry the connection closes unanswered.
+        private static readonly TimeSpan GateBound = TimeSpan.FromMinutes(1);
         private readonly object _gate = new object();
         private readonly ManualResetEvent _stopping = new ManualResetEvent(false);
         private readonly Dictionary<string, LoopbackHttpAnswer> _answers =
             new Dictionary<string, LoopbackHttpAnswer>(StringComparer.Ordinal);
         private readonly List<LoopbackHttpRequest> _requests = new List<LoopbackHttpRequest>();
+        private readonly List<LoopbackAnswerGate> _gates = new List<LoopbackAnswerGate>();
         private readonly List<Thread> _connections = new List<Thread>();
         private readonly List<TcpClient> _clients = new List<TcpClient>();
         private readonly TcpListener _listener;
@@ -96,7 +149,27 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         {
             if (string.IsNullOrEmpty(path) || path[0] != '/') throw new ArgumentException("an absolute path", nameof(path));
             if (answer == null) throw new ArgumentNullException(nameof(answer));
+            //◆ Precondition: A gate holds this server's own connection thread, so it must be this server's gate; a
+            //◆               foreign gate would never see this server stop.
+            if (answer.Gate != null && answer.Gate.Server != this)
+                throw new ArgumentException("the answer's gate belongs to another loopback server", nameof(answer));
             lock (_gate) _answers[path] = answer;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The test
+        //◆   Do:         Take a gate for the answers it is about to script. The server owns and closes it.
+        public LoopbackAnswerGate CreateAnswerGate()
+        {
+            //◆ Precondition: Admit the creation before allocating the gate's handle, so a refused or racing call
+            //◆               leaves no handle whose only owner never received it.
+            lock (_gate)
+            {
+                if (_disposed) throw new ObjectDisposedException(nameof(LoopbackHttpServer));
+                var created = new LoopbackAnswerGate(this, _stopping);
+                _gates.Add(created);
+                return created;
+            }
         }
 
         public IReadOnlyList<LoopbackHttpRequest> Requests()
@@ -157,6 +230,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                     if (!_answers.TryGetValue(request.Path, out answer)) answer = new LoopbackHttpAnswer(404);
                 }
                 if (answer.Delay > TimeSpan.Zero && _stopping.WaitOne(answer.Delay)) return;
+                if (answer.Gate != null && !answer.Gate.AwaitRelease(GateBound)) return;
                 Write(stream, answer, string.Equals(request.Method, "HEAD", StringComparison.Ordinal));
             }
             catch (IOException) { }
@@ -266,16 +340,19 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             }
         }
 
-        //◆ Invariant:    Dispose ends delays, closes every connection, and confirms custody ended only after the accept
-        //◆               thread and every connection thread join.
+        //◆ Invariant:    Dispose ends delays and every held gate, closes every connection, and confirms custody ended
+        //◆               only after the accept thread and every connection thread join. A gate is closed after those
+        //◆               joins, so no thread can still be waiting on it.
         public void Dispose()
         {
             Thread[] connections;
+            LoopbackAnswerGate[] gates;
             lock (_gate)
             {
                 if (_disposed) return;
                 _disposed = true;
                 connections = _connections.ToArray();
+                gates = _gates.ToArray();
             }
             var faults = new List<Exception>();
             _stopping.Set();
@@ -289,6 +366,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             foreach (Thread connection in connections)
                 if (!connection.Join(JoinBound)) faults.Add(new InvalidOperationException("a connection thread did not join"));
             if (faults.Count != 0) throw new AggregateException("loopback server cleanup was not confirmed", faults);
+            foreach (LoopbackAnswerGate gate in gates) gate.Close();
             _stopping.Dispose();
         }
     }

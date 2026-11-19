@@ -1,4 +1,4 @@
-//◆ Scope: Run one provider-settlement or request-subscription arm in a child with pinned Chrome and SDK driver.
+//◆ Scope: Run owned provider-observation arms and calibrate their child-Job completion.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -142,7 +143,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 
     //◆ Scope:
     //◆   Covers:     Real public SDK and owned Chrome/driver inside a fresh child Job. Observe ordinary clean exit;
-    //◆               forced cleanup fails.
+    //◆               forced cleanup fails. Each arm reads its own Job down to itself before it reports.
     //◆   Excludes:   Mega provider, product witness or the production process owner.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use one child per arm.
@@ -154,6 +155,15 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal const string DriverLossArm = "settlement-driver-loss";
         internal const string HealthyArm = "settlement-healthy";
         internal const string RequestSubscriptionArm = "page-request-subscription";
+        internal const string JoinRefusalArm = "settlement-join-refusal";
+
+        //◆ Invariant:    The member mode is this same entry held as one ordinary member of its arm's Job. It starts no
+        //◆               browser and no driver and ends on the release its arm writes.
+        internal const string JobMemberArm = "settlement-job-member";
+
+        //◆ Invariant:    An arm that could not establish its own Job down to itself answers this, never success, so a
+        //◆               lingering member is reported by its creator instead of found by the outer Job.
+        internal const int LingeringMemberExit = 5;
 
         private const string Marker = "mega-settlement-admitted";
         private const string DriverBundleRelative = @".playwright\package\cli.js";
@@ -165,6 +175,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private const int UsageExit = 2;
         private const int PremiseExit = 3;
         private const int FaultExit = 4;
+        private const int MemberUnreleasedExit = 6;
+        private const int JobObjectBasicProcessIdList = 3;
+        private const int MoreData = 234;
         private const int ChildBudgetMs = 180000;
         private const int EndpointWaitMs = 40000;
         private const int AdmissionWaitMs = 30000;
@@ -173,12 +186,18 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private const int PollMs = 25;
 
         //◆ Invariant:    Record each unmet premise and return its own failed exit. It is not an SDK observation.
+        //◆ Duty:
+        //◆   Actor:      Child
+        //◆   Do:         Join its own Job before reporting: an arm reports success only once this process is the one
+        //◆               member left. An arm that already failed keeps its own code, and the join's facts are
+        //◆               recorded beside it either way, so a primary failure and a cleanup failure stay distinct.
         private static int Main(string[] args)
         {
             if (args.Length != 2) return UsageExit;
             string arm = args[0];
+            if (arm == JobMemberArm) return HoldUntilReleased(args[1]);
             if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm
-                && arm != RequestSubscriptionArm) return UsageExit;
+                && arm != RequestSubscriptionArm && arm != JoinRefusalArm) return UsageExit;
             var record = new StringBuilder();
             int code = FaultExit;
             try
@@ -190,15 +209,31 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 record.Append("childFault=").Append(Kind(failure)).Append('\n');
                 record.Append("childFaultMessage=").Append(OneLine(failure.Message)).Append('\n');
             }
+            int joined = JoinOwnJob(record, "job", ExitWaitMs);
+            if (code == 0) code = joined;
             try { File.WriteAllText(args[1], record.ToString()); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             return code;
         }
 
+        //◆ Duty:
+        //◆   Actor:      The held member
+        //◆   Do:         Be one ordinary member of its arm's own Job and end on that arm's release, waiting at most
+        //◆               the child budget that already bounds this entry. That self-bound starts when this member
+        //◆               does, so it establishes a finite life, not that this member ends before its arm: outliving
+        //◆               a failed arm is contained by the owning Job, which is where that fact belongs.
+        private static int HoldUntilReleased(string release)
+        {
+            Stopwatch wall = Stopwatch.StartNew();
+            while (!File.Exists(release) && wall.ElapsedMilliseconds < ChildBudgetMs) Thread.Sleep(PollMs);
+            return File.Exists(release) ? 0 : MemberUnreleasedExit;
+        }
+
         private static int Observe(string arm, StringBuilder record)
         {
             record.Append("arm=").Append(arm).Append('\n');
+            if (arm == JoinRefusalArm) return JoinRefusal(record);
             string chromeImage = PinnedProof.ChromeImage();
             record.Append("chromeImage=").Append(chromeImage).Append('\n');
             if (!File.Exists(chromeImage)) { record.Append("premise=chrome-image-absent\n"); return PremiseExit; }
@@ -331,6 +366,161 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Kill(chrome, record, "chrome");
             return 0;
         }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold one real member of this child's own Job, with no browser and no driver.
+        //◇   Because:    The duty under test is the join, not the provider: one started member is enough to show that
+        //◇               a listed member forbids this arm's success, and leaving Chrome out keeps the control cheap.
+        //◇               The member is this same bound entry in its member mode, so this arm owns and joins it.
+        //◆ BoundInference:
+        //◆   From:       That member's own pid listed beside this process in the Job read, then its observed exit and
+        //◆               code after this arm wrote its release.
+        //◆   Warrants:   A member of this child's own Job is named and refuses the arm's success, and the arm's own
+        //◆               release ends it, so the later join reads the list down to this process alone.
+        //◆   LeavesOpen: A member still listed after the whole cleanup bound, which no case here arranges.
+        private static int JoinRefusal(StringBuilder record)
+        {
+            string release = Path.Combine(Path.GetTempPath(), "mega-settlement-member-" + Guid.NewGuid().ToString("N"));
+            using (Process member = Process.Start(new ProcessStartInfo(BoundEntry(), JobMemberArm + " \"" + release + "\"")
+                { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                if (member == null) { record.Append("premise=member-not-started\n"); return PremiseExit; }
+                try
+                {
+                    record.Append("memberPid=").Append(member.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    if (member.HasExited) { record.Append("premise=member-already-exited\n"); return PremiseExit; }
+                    record.Append("memberAlive=true\n");
+                    return JoinOwnJob(record, "heldJob", 0);
+                }
+                finally
+                {
+                    EndMember(member, release, record);
+                }
+            }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The arm that started the member
+        //◆   Do:         Write that member's release and observe its exit through the handle this arm holds, on every
+        //◆               path after a non-null start, a failed premise or an escaping setup fault included. Record a
+        //◆               refusal rather than throwing, so this cleanup never replaces the arm's primary failure.
+        private static void EndMember(Process member, string release, StringBuilder record)
+        {
+            try
+            {
+                File.WriteAllText(release, "release");
+                bool exited = member.WaitForExit(ExitWaitMs);
+                record.Append("memberExitObserved=").Append(exited ? "true" : "false").Append('\n');
+                record.Append("memberExitCode=").Append(exited
+                    ? member.ExitCode.ToString(CultureInfo.InvariantCulture) : "unestablished").Append('\n');
+            }
+            catch (IOException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (UnauthorizedAccessException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (InvalidOperationException failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+            catch (System.ComponentModel.Win32Exception failure) { record.Append("memberCleanupRefused=").Append(Kind(failure)).Append('\n'); }
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Child
+        //◆   Do:         Establish that this process is the only member of its own dedicated Job, within the bound the
+        //◆               caller passes from this file's existing cleanup wait. Self-only requires a complete read
+        //◆               that lists this process and no other. Other members answer the lingering code by their
+        //◆               listed pids; a read that is refused, incomplete, or does not list this process is
+        //◆               unestablished and answers the same, never success. This reads only: nothing is terminated.
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Windows JobObjectBasicProcessIdList.
+        //◇   Fact:       A null Job handle names the innermost Job of the calling process, so this reaches the arm's
+        //◇               own Job and never an enclosing one.
+        private static int JoinOwnJob(StringBuilder record, string which, int boundMs)
+        {
+            int own = Process.GetCurrentProcess().Id;
+            Stopwatch wall = Stopwatch.StartNew();
+            for (;;)
+            {
+                int[] members;
+                try { members = OwnJobMemberIds(); }
+                catch (InvalidOperationException failure) { return Unestablished(record, which, OneLine(failure.Message)); }
+                if (Array.IndexOf(members, own) < 0)
+                    return Unestablished(record, which, "a complete list of "
+                        + members.Length.ToString(CultureInfo.InvariantCulture) + " did not include this process "
+                        + own.ToString(CultureInfo.InvariantCulture));
+                string others = OthersInOwnJob(members, own);
+                if (others == null)
+                {
+                    record.Append(which).Append("Members=").Append(members.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    record.Append(which).Append("Join=self-only\n");
+                    return 0;
+                }
+                if (wall.ElapsedMilliseconds >= boundMs)
+                {
+                    record.Append(which).Append("Members=").Append(members.Length.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    record.Append(which).Append("Join=others-remain\n");
+                    record.Append(which).Append("Others=").Append(others).Append('\n');
+                    return LingeringMemberExit;
+                }
+                Thread.Sleep(PollMs);
+            }
+        }
+
+        private static int Unestablished(StringBuilder record, string which, string why)
+        {
+            record.Append(which).Append("Join=unestablished\n");
+            record.Append(which).Append("JoinError=").Append(why).Append('\n');
+            return LingeringMemberExit;
+        }
+
+        //◆ Invariant:    Null when the list holds this process alone. Otherwise every other member's pid exactly as
+        //◆               the Job listed it; the join decides on those authoritative ids and reads no process.
+        private static string OthersInOwnJob(int[] members, int own)
+        {
+            var others = new List<string>();
+            foreach (int pid in members)
+                if (pid != own) others.Add(pid.ToString(CultureInfo.InvariantCulture));
+            return others.Count == 0 ? null : string.Join(",", others.ToArray());
+        }
+
+        //◆ Invariant:    The complete pid list of this process's own Job from one successful native read. A buffer
+        //◆               reported too small is grown and read again, at most eight times, and a failed read's buffer
+        //◆               is never interpreted. Any other native failure, a read still incomplete after those
+        //◆               attempts, and a list that keeps growing leave the membership unestablished, never empty.
+        private static int[] OwnJobMemberIds()
+        {
+            int capacity = 64;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int size = 8 + IntPtr.Size * capacity;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (!QueryInformationJobObject(IntPtr.Zero, JobObjectBasicProcessIdList, buffer, (uint)size, IntPtr.Zero))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error != MoreData)
+                            throw new InvalidOperationException("this child's own Job member list could not be read: error "
+                                + error.ToString(CultureInfo.InvariantCulture));
+                        capacity = capacity * 4;
+                        continue;
+                    }
+                    int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
+                    if (listed < assigned)
+                    {
+                        capacity = assigned + 64;
+                        continue;
+                    }
+                    var ids = new int[listed];
+                    for (int at = 0; at < listed; at++) ids[at] = (int)Marshal.ReadIntPtr(buffer, 8 + at * IntPtr.Size).ToInt64();
+                    return ids;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
+            }
+            throw new InvalidOperationException("this child's own Job member list was never read complete in eight attempts");
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length, IntPtr returned);
 
         //◆ BoundInference:
         //◆   From:       Settlement reading
@@ -503,7 +693,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 
         //◆ Duty:
         //◆   Actor:      Child
-        //◆   Do:         End and observe all owned live processes through retained handles on every path.
+        //◆   Do:         End and observe the SDK object and the two roots this arm retained, through those handles,
+        //◆               on every path. These roots are all it holds; whether their own descendants are gone is
+        //◆               established afterwards by the Job join, not claimed here.
         private static void Release(Process chrome, Process driver, OwnedDriver owned, StringBuilder record)
         {
             if (owned != null && owned.Held)

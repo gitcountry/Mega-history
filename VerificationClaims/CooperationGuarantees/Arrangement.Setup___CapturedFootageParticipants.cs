@@ -4,8 +4,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Runtime.ExceptionServices;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -29,10 +27,8 @@ namespace Mega.Tests.CooperationGuarantees
     //◆   Excludes:   Durable authorization and measured encoder capacity. The fixture scripts both inputs.
     internal sealed class CapturedFootageParticipants : IDisposable, IHostObservation
     {
-        //◆ Precondition: Verify the local Chrome image by SHA-256 before composing any owner.
-        private const string ChromeImage = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
-        private const string ChromeSha256 =
-            "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
+        //◆ Precondition: Resolve and verify the local Chrome image through this assembly's own PinnedChromeImage
+        //◆               before composing any owner.
         private const int Width = 800;
         private const int Height = 600;
         internal const string ProfileDigest = "policy-digest-captured-footage";
@@ -107,9 +103,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal static CapturedFootageParticipants Compose(ReadSelectionRecordCourse course)
         {
-            string actual = ImageSha256();
-            if (actual != ChromeSha256)
-                throw new InvalidOperationException("the pinned Chrome image's SHA-256 is " + actual);
+            string image = PinnedChromeImage.VerifiedImage();
             string profiles = Path.Combine(course.OwnedRoot, "profiles");
             string exclusion = Path.Combine(course.OwnedRoot, "exclusion");
             Directory.CreateDirectory(profiles);
@@ -120,7 +114,7 @@ namespace Mega.Tests.CooperationGuarantees
             IHostObservation realHost = HostMachineBox.Create(
                 new HostMachineOptions(course.Clock, Guid.NewGuid()));
             BrowserSessionsOffer browser = BrowserSessionsBox.Create(
-                new BrowserSessionsOptions(new BrowserLaunchTerms(ChromeImage, profiles, Width, Height),
+                new BrowserSessionsOptions(new BrowserLaunchTerms(image, profiles, Width, Height),
                     course.Clock), owned.Control, realHost, new IssuingAuthorization());
             return new CapturedFootageParticipants(course, profiles, exclusion, owned, realHost, browser);
         }
@@ -376,16 +370,6 @@ namespace Mega.Tests.CooperationGuarantees
             return new DateTimeOffset(2026, 11, 6, hour, 30, 0, 0, TimeSpan.Zero);
         }
 
-        private static string ImageSha256()
-        {
-            using (var sha = new SHA256Managed())
-            using (FileStream image = File.OpenRead(ChromeImage))
-            {
-                var text = new StringBuilder(64);
-                foreach (byte unit in sha.ComputeHash(image)) text.Append(unit.ToString("x2"));
-                return text.ToString();
-            }
-        }
     }
 
     //◆ Scope:        Interposes one real frame delivery without altering frame content or forwarded answers.

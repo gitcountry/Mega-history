@@ -89,6 +89,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var clock = new SteppingClock();
             var host = new NativeProcessHost(clock);
             host.KeepUnissued(limited, IntPtr.Zero);
+            HandOver(limited);
             try
             {
                 var lateCut = new MonotonicCut(clock.GetTimestamp(), Generous);
@@ -441,8 +442,29 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        public void Dispose() { _case.EndCase(ReleaseChildren); }
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Release and join every child inside the case's own end, then remove the tree directories only
+        //◆               once that end returned. EndCase runs this callback before it disposes the registered
+        //◆               compositions, and those disposals are what retire and join the scopes' processes, so a
+        //◆               successful return establishes both the watched processes joined here and those owners. A
+        //◆               refused end keeps every tree with its release file and reports its own error.
+        public void Dispose()
+        {
+            _case.EndCase(ReleaseChildren);
+            RemoveTrees();
+        }
 
+        //◆ Duty:
+        //◆   Actor:      The test arrangement
+        //◆   Do:         Ask every release first, each owned child through its own owner, and only then establish the
+        //◆               actual exit of each process this case watched, through the handle it already holds and inside
+        //◆               the bound its cases use. A case that failed before its own release leaves a real worker —
+        //◆               including the uncontained one created directly on a host — waiting inside a tree root, and
+        //◆               closing a watch handle observes nothing. Each owned child is disposed through its own owner
+        //◆               before these waits, since that is what writes its release. An unestablished exit, or a
+        //◆               handle this fixture still owns that can no longer answer, is a refusal: this end fails and
+        //◆               the trees keep their release files, while every handle is still closed.
         private void ReleaseChildren()
         {
             var problems = new List<string>();
@@ -451,15 +473,30 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 tree.Release();
                 LaunchedChild.ReleaseGrandchild(tree.Path);
             }
-            foreach (SafeWaitHandle watched in _watched) watched.Dispose();
-            foreach (ChildRoot tree in _trees)
-            {
-                try { tree.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
             foreach (OwnedChildSetup child in _children)
             {
                 try { child.Dispose(); }
+                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+            }
+            foreach (SafeWaitHandle watched in _watched)
+            {
+                if (watched.IsInvalid || watched.IsClosed)
+                    problems.Add("a process this fixture still watched can no longer answer: its handle is " + (watched.IsInvalid ? "invalid" : "closed") + ", so its exit is unknown");
+                else if (!LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
+                    problems.Add("a process this case watched did not end within its bound, so its exit was not established");
+                watched.Dispose();
+            }
+            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+        }
+
+        //◆ Invariant:    Every tree's own removal is attempted and every refusal stays visible; one refused removal
+        //◆               never hides another tree's.
+        private void RemoveTrees()
+        {
+            var problems = new List<string>();
+            foreach (ChildRoot tree in _trees)
+            {
+                try { tree.Dispose(); }
                 catch (InvalidOperationException failure) { problems.Add(failure.Message); }
             }
             if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
@@ -495,6 +532,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◆ Scope:        A handle that only waits and reads the exit code (never terminates), opened while it is alive.
+        //◆ Duty:
+        //◆   Actor:      A case that hands a watched handle to the subject
+        //◆   Do:         Give up this fixture's cleanup ownership of that exact handle once the subject accepted it,
+        //◆               with that process's own exit already established through it. The subject closes such a
+        //◆               handle on its own settlement, so one still owned here that cannot answer stays a refusal
+        //◆               rather than being passed over or falsely blamed on the subject.
+        private void HandOver(SafeWaitHandle watched)
+        {
+            _watched.Remove(watched);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      This fixture
+        //◆   Do:         Take every acquired watch into this list before judging it, a refused acquisition included.
+        //◆               A watch that cannot answer leaves that process's exit unknown, which this fixture still
+        //◆               owes: its cleanup then reports it and the trees keep their release files. A refused
+        //◆               acquisition is never read as that process being absent.
         private SafeWaitHandle Watch(int pid)
         {
             SafeWaitHandle watched = LaunchedChild.OpenWithoutTerminate(pid);

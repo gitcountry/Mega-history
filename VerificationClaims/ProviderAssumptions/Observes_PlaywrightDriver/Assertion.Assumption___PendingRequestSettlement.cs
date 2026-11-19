@@ -75,7 +75,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
 
         //◆ Precondition: Establish the pinned executable, exact driver and browser request admission plus ordinary Job
-        //◆               drain before judging a route.
+        //◆               drain before judging a route. The child's own read of its Job down to itself is part of that
+        //◆               premise: the outer Job's forced cleanup is no longer the first thing to notice a survivor.
         private SettlementRun Completed(string arm)
         {
             SettlementRun run = DriverSettlementChild.Run(arm);
@@ -96,6 +97,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Assert.Equal("true", run.Record.Read("driverHandleRetained"));
             Assert.Contains(run.Record.Read("driverMainModule"), new[] { "expected", "unavailable" });
             Assert.Equal("exited", run.Record.Read("chromeKilled"));
+            Assert.Equal("self-only", run.Record.Read("jobJoin"));
             return run;
         }
     }

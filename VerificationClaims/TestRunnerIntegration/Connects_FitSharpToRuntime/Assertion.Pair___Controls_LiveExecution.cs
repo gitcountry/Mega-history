@@ -51,7 +51,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             try
             {
                 LivePairHost host = Host(hosts, "missing-command-source");
-                Assert.Throws<InvalidDataException>(() => host.ReadCommandFacts("never-activated"));
+                InvalidDataException failure = Assert.Throws<InvalidDataException>(
+                    () => host.ReadCommandFacts("never-activated"));
+                Assert.Contains("status=Absent; fault=Missing; commands=False; evidence=False", failure.Message);
+                Assert.Contains("root=" + host.Root.Identity, failure.Message);
             }
             catch (Exception error) { primary = error; }
             finally { DisposeHosts(hosts, primary); }
@@ -61,6 +64,51 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         {
             return new ScriptActivateRequest(invocation,
                 new ExternalReferences("run-pair-live", "test-pair-live", "1"), durationOverride, null, Budget, Budget);
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Authenticated Commands beside a real, reversible Evidence read refusal after release.
+        //◆   Excludes:   Attribution of a failure on another host or a readable Evidence claim while held.
+        [Fact]
+        public void ReadCommandFacts_KeepsUsableCommands_WhenOnlyEvidenceIsLocked_AndBothReadAfterUnlock()
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    LivePairHost host = Host(hosts, "locked-evidence-read");
+                    ChannelPairing pair = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(), host.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, pair.Start().Status);
+                    AssertTheRuntimeActivated(pair.Fixture.Activate(Activation(Opening, null),
+                        CancellationToken.None), host, Opening);
+                    ActivationSnapshot activation = host.ReadCommandFacts(Opening)
+                        .Single(fact => fact.Kind == CommandFactKind.Activation).Activation;
+                    var gap = new GapFact("pair-read-lock", "BrowserFrames", EvidenceSourceKind.BrowserFrames,
+                        GapKind.Unknown, "read hold control", null, null, null, null, activation.Activated);
+                    string path = host.AppendGapAndFindEvidence(gap, out RecordPrefix prefix);
+                    Assert.Equal(ScriptEndStatus.Released,
+                        pair.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
+
+                    using (host.LockEvidencePrefix(path, prefix))
+                    {
+                        SourceRead sources = host.ReadSources(Opening);
+                        Assert.Equal(RecordReadStatus.Unavailable, sources.Status);
+                        Assert.Equal(RecordFault.IoFailure, sources.Fault);
+                        Assert.NotNull(sources.Commands);
+                        Assert.Null(sources.Evidence);
+                        var commands = host.ReadCommandFacts(Opening);
+                        Assert.Single(commands.Where(fact => fact.Kind == CommandFactKind.Activation));
+                        Assert.Equal(TerminalOutcome.Succeeded, commands.First(fact => fact.Terminal != null).Terminal.Outcome);
+                        Assert.Throws<InvalidDataException>(() => host.ReadEvidenceFacts(Opening));
+                    }
+                    Assert.NotEmpty(host.ReadCommandFacts(Opening));
+                    Assert.Single(host.ReadEvidenceFacts(Opening).Where(fact => fact.Gap?.Identity == gap.Identity));
+                });
+            }
+            catch (Exception failure) { primary = failure; }
+            finally { DisposeHosts(hosts, primary); }
         }
 
         //◆ Scope:

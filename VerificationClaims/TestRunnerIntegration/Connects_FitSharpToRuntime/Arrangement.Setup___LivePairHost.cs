@@ -98,16 +98,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal MonotonicCut Cut()
         { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromMinutes(2)); }
 
+        //◆ Scope:        Locks beyond an accepted Evidence end during a following public append.
+        internal FactWriteAnswer AppendGapWithLockedEvidence(GapFact beforeFault, GapFact blocked)
+        {
+            MonotonicCut cut = Cut();
+            string grown = AppendGapAndFindEvidence(beforeFault, out RecordPrefix prefix);
+            using (var reader = new FileStream(grown, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                reader.Lock(prefix.End, MaximumRowBytes);
+                return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
+            }
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Identify the Evidence file by the extent that actually grew under a public Evidence append.
         //◇   Because:    This Pair does not own the Record file name or codec.
-        internal FactWriteAnswer AppendGapWithLockedEvidence(GapFact beforeFault, GapFact blocked)
+        internal string AppendGapAndFindEvidence(GapFact gap, out RecordPrefix prefix)
         {
             var initial = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             foreach (string path in Directory.GetFiles(Root.Identity, "*", SearchOption.AllDirectories))
                 initial.Add(path, new FileInfo(path).Length);
-            MonotonicCut cut = Cut();
-            FactWriteAnswer seeded = AppendGap(beforeFault);
+            FactWriteAnswer seeded = AppendGap(gap);
             if (seeded.Status != FactWriteStatus.Committed || seeded.Prefix == null)
                 throw new InvalidDataException("The real Evidence append did not establish a prefix.");
 
@@ -121,12 +132,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 grown = path;
             }
             if (grown == null) throw new InvalidDataException("No file matches the accepted Evidence extent.");
-            using (var reader = new FileStream(grown, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                reader.Lock(seeded.Prefix.End, MaximumRowBytes);
-                return _facts.Capture.RecordGap(blocked, cut, CancellationToken.None);
-            }
+            prefix = seeded.Prefix;
+            return grown;
         }
+
+        //◆ Scope:        Holds the accepted Evidence prefix unreadable through a second handle, changing no bytes.
+        //◆ Duty:
+        //◆   When:       This read hold is returned.
+        //◆   Actor:      Caller.
+        //◆   Do:         Dispose the returned handle on every path; disposal releases the lock.
+        internal IDisposable LockEvidencePrefix(string discoveredPath, RecordPrefix prefix)
+        {
+            var reader = new FileStream(discoveredPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            try
+            {
+                reader.Lock(0, prefix.End);
+                return reader;
+            }
+            catch { reader.Dispose(); throw; }
+        }
+
+        internal SourceRead ReadSources(string invocationId)
+        { return _facts.Read.ReadSources(Root, Binding(invocationId), Cut(), CancellationToken.None); }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Retry only Busy, within a short bound.
@@ -147,7 +174,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         {
             SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), Cut(), CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
-                throw new InvalidDataException("No authenticated Evidence extent.");
+                throw new InvalidDataException("No authenticated Evidence extent: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; root=" + Root.Identity);
             return sources.Evidence;
         }
 
@@ -169,14 +197,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cut = Cut();
             ExecutionBinding binding = Binding(invocationId);
             SourceRead sources = _facts.Read.ReadSources(Root, binding, cut, CancellationToken.None);
-            if (sources.Status != RecordReadStatus.Read || sources.Commands == null)
-                throw new InvalidDataException("Commands source was unavailable.");
+            if (sources.Commands == null)
+                throw new InvalidDataException("Commands source was unavailable: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; commands=" + (sources.Commands != null)
+                    + "; evidence=" + (sources.Evidence != null) + "; root=" + Root.Identity);
             ICommandFactReader reader;
             RecordReadStatus opened = _facts.Read.OpenCommands(Root, sources.Commands, out reader, cut,
                 CancellationToken.None);
             if (reader != null) _readers.Add(reader);
             if (opened != RecordReadStatus.Read || reader == null)
-                throw new InvalidDataException("Commands cursor was unavailable.");
+                throw new InvalidDataException("Commands cursor was unavailable: status=" + opened
+                    + "; reader=" + (reader != null) + "; root=" + Root.Identity);
             try
             {
                 var facts = ImmutableArray.CreateBuilder<RecordedCommand>();
@@ -201,7 +232,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             MonotonicCut cut = Cut();
             SourceRead sources = _facts.Read.ReadSources(Root, Binding(invocationId), cut, CancellationToken.None);
             if (sources.Status != RecordReadStatus.Read || sources.Evidence == null)
-                throw new InvalidDataException("Evidence source was unavailable.");
+                throw new InvalidDataException("Evidence source was unavailable: status=" + sources.Status
+                    + "; fault=" + sources.Fault + "; root=" + Root.Identity);
             RecordReadStatus opened = _facts.Read.OpenEvidence(Root, sources.Evidence,
                 out IEvidenceFactReader reader, out _, out _, cut, CancellationToken.None);
             if (reader != null) _evidenceReaders.Add(reader);
