@@ -32,17 +32,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               opens. Each retry uses its own cut without publishing late setup.
         //◆ BoundInference:
         //◆   From:       Done
-        //◆   Warrants:   SDK setup, tasks, callbacks, disposal and exact driver exit joined. Close evidence admission
-        //◆               in the same decision; earlier callbacks stay counted and the first loss-only disconnect
-        //◆               remains admissible. Dispose return, NoPin, NotPresent, disconnect, foreign scope or
-        //◆               unestablished ownership are insufficient exit witnesses.
+        //◆   Warrants:   Every MEGA duty joined: setup, callbacks, reservations, owned continuations and teardown.
+        //◆               SDK calls settled, or were left inert after exact driver exit and successful owned disposal;
+        //◆               remainders are counted, never joined or successful. Close evidence admission in the same
+        //◆               decision. The first loss-only disconnect remains admissible. Dispose return, NoPin,
+        //◆               NotPresent, disconnect, foreign scope and unknown ownership are insufficient exit witnesses.
         //◆ Precondition: For a registered driver require exact observed pin release, or a relayed Retired or Owed from
         //◆               that exact scope kind and identity whose present StillOwned lacks the driver's PID and start
         //◆               time. For an authenticated unadopted driver require its pre-challenge retained pin to signal.
         //◆               An unidentified start stays owed.
         //◆ Invariant:    Relay nothing at first stop fan-out or when the caller lacks a scope answer. A valid relay
-        //◆               establishes driver exit only and cannot replace other joins. Latch established exit across
-        //◆               retries.
+        //◆               establishes driver exit only; actual MEGA duties remain joined and SDK remainders require
+        //◆               successful owned disposal as well. Latch established exit across retries.
         ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Duty:

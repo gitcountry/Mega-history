@@ -689,6 +689,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _driverExitObserved = true;
                 _driverRelease = "scope-retired:" + Named(_driverProcess.Scope);
             }
+            SignalDriverExit();
+        }
+
+        //◆ Precondition: The exact driver's exit was established and latched under the provider gate.
+        private void SignalDriverExit()
+        {
+            _driverExited.TrySetResult(true);
+            SignalSdkInert();
         }
 
         //◆ BoundInference:
@@ -719,6 +727,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (released == ExitPinRelease.Released)
             {
                 lock (_gate) _driverExitObserved = true;
+                SignalDriverExit();
                 return ProviderStatus.Done;
             }
             RecordDriverStanding(driver, cut, cancellation);
@@ -774,6 +783,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (signalled == ObjectSignalled)
                 {
                     lock (_gate) _driverExitObserved = true;
+                    SignalDriverExit();
                     RecordDriverRelease("pin-exit-observed");
                     ReleaseCustody(custody);
                     return ProviderStatus.Done;
