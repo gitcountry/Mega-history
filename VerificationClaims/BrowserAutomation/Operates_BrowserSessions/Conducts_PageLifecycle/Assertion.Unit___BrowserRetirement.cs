@@ -460,6 +460,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.OnJoinOwnPagesThenDetach = (cut, token) =>
             {
                 if (Thread.CurrentThread.ManagedThreadId != caller) activity.Enter(CancellationToken.None, false);
+                else activity.AwaitEntered();
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
             };
             world.Processes.OnRetire = (request, token) =>
@@ -471,7 +472,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 Assert.Equal(BrowserRetireStatus.Expired,
                     world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None).Status);
-                activity.AwaitEntered();
                 Assert.Single(world.Chrome.JoinsOn(caller));
 
                 Assert.Equal(BrowserRetireStatus.Expired,
