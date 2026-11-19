@@ -40,6 +40,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Assert.Equal(PinnedProof.ChromeSha256, run.Record.Read("chromeSha256"));
             Assert.Equal("1", run.Record.Read("driverCandidates"));
             Assert.Equal("exited", run.Record.Read("chromeKilled"));
+            Assert.Equal("self-only", run.Record.Read("jobJoin"));
 
             string each = PageRequestSubscription.Fetches.ToString(CultureInfo.InvariantCulture);
             Assert.Equal(each, run.Record.Read("subscriptionRequests"));
