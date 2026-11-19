@@ -10,11 +10,12 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    //◆ Scope:        Answer one canned readiness for each selected binding and count the real protocol's rounds.
+    //◆ Scope:        Answer a canned or case-scripted review and count the real wait protocol's rounds.
     internal sealed class CannedReview : IReviewRead
     {
         private readonly ReviewAnswer answer;
         internal int OpenReviewCalls;
+        internal Func<OpenReviewRequest, CancellationToken, ReviewAnswer> OnOpen;
 
         internal CannedReview(Readiness answer, bool partial = false)
             : this(new ReviewAnswer(partial ? ReviewStatus.Partial : ReviewStatus.Found,
@@ -25,7 +26,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         public ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation)
         {
             OpenReviewCalls = OpenReviewCalls + 1;
-            return answer;
+            return OnOpen == null ? answer : OnOpen(request, cancellation);
         }
         public ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation)
         { throw new NotSupportedException("Final wait never reads rows"); }
