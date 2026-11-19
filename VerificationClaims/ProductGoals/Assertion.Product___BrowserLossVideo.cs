@@ -41,7 +41,11 @@ namespace Mega.Tests.ProductGoals
             string driverImage = Path.Combine(Path.GetDirectoryName(lost.RuntimeImage), ".playwright", "node",
                 "win32_x64", "node.exe");
             LossRun loss = RunLoss(lost, "kill-observed-driver", driverImage, peer);
-            Exception lossFailure = Xunit.Record.Exception(() => ProveLossVideo(lost, loss, driverImage));
+            Exception lossFailure = Xunit.Record.Exception(() =>
+            {
+                Published published = ProveLossVideo(lost, loss, driverImage);
+                Assert.False(OnlyOwnMissingResourceTriggers(published));
+            });
             Exception peerFailure = Xunit.Record.Exception(() => ProveUntouchedPeer(peer, loss.Peer));
             Assert.True(lossFailure == null && peerFailure == null,
                 "Driver loss: " + lossFailure + "\nHealthy peer: " + peerFailure);
@@ -276,7 +280,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Excludes:   Decoding the video, exact physical death time beyond the clock quantum, and a window's
         //◆               missing extents. The review rows and overview do not project them, so this case cannot see
         //◆               them; the Capture and frame-buffer owners' Unit cases prove them.
-        private static void ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
+        private static Published ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
         {
             SlimRun run = loss.Run;
             Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
@@ -414,10 +418,12 @@ namespace Mega.Tests.ProductGoals
                 "navigation: " + (attributed ? "attributed to the loss" : "ended uncertain before the loss"),
                 "loss triggers: " + triggers.Length, "job windows: " + string.Join(",", jobWindows),
                 "frames: " + frames.Length, "owed: " + owed.GetRawText() });
+            return published;
         }
 
         //◆ Scope:
         //◆   Covers:     The peer passes, owes no failure footage and holds no video input or loss trigger.
+        //◆               Only its own Missing ResourceSeries gaps without jobs or windows are allowed.
         private static void ProveUntouchedPeer(StockRunnerCase runner, SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
@@ -429,11 +435,29 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith(PassedRow, run.Answers[5]);
             Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
             Published published = Publish(runner, run.Answers[2]);
-            Assert.Empty(Group(published.Rows, "triggers"));
+            Assert.True(OnlyOwnMissingResourceTriggers(published), "the peer has a trigger beyond its own resource gap");
             Assert.Empty(Group(published.Rows, "jobs"));
             Assert.Empty(VideoFrames(published));
             Assert.Equal("Succeeded", published.Overview.GetProperty("terminal").GetProperty("outcome").GetString());
             Assert.All(Footage(published.Overview), item => Assert.Equal(0, Count(item, "expected")));
+        }
+
+        //◆ Scope:        Reject loss or foreign facts while allowing an honestly missed peer resource interval.
+        private static bool OnlyOwnMissingResourceTriggers(Published published)
+        {
+            string ownGap = "resource-gap-" + published.Execution;
+            JsonElement[] gaps = Group(published.Rows, "gaps");
+            foreach (JsonElement trigger in Group(published.Rows, "triggers"))
+            {
+                if (trigger.GetProperty("class").GetString() != "EvidenceDegradation"
+                    || Count(trigger, "windowIds") != 0 || Count(trigger, "jobIds") != 0
+                    || Count(trigger, "gapIds") == 0) return false;
+                foreach (JsonElement id in trigger.GetProperty("gapIds").EnumerateArray())
+                    if (id.GetString() != ownGap || !gaps.Any(gap => gap.GetProperty("identity").GetString() == ownGap
+                        && gap.GetProperty("source").GetString() == "ResourceSeries"
+                        && gap.GetProperty("kind").GetString() == "Missing")) return false;
+            }
+            return true;
         }
 
         private sealed class Published
