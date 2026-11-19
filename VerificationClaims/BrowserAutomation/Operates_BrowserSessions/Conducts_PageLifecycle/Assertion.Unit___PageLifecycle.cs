@@ -2524,7 +2524,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             int provider = world.Log.IndexOf("CloseOwnPages");
             Assert.InRange(provider, 0, world.Log.IndexOf("page1.Close") - 1);
             page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Done, 0);
-            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Require actual join on one unchanged continuation cut.
+            //◇   Because:    A pass already in flight may meet this request's ticket with the earlier page answer.
+            //◇               Owed is not completion; a later pass must join without renewing the caller's cut.
+            RetireBrowserRequest continued = world.Retire(Budget);
+            Assert.True(SpinWait.SpinUntil(() => world.Pages.RetireBrowser(continued, CancellationToken.None).Status
+                == BrowserRetireStatus.Retired, ArmedTimerClock.Watchdog), "retirement did not join after the held page close ended");
         }
 
         //◆ Invariant:    The request pass grants no independent B1 budget, and the owned-process stop is requested no

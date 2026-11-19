@@ -451,6 +451,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the activity before its process request; expire both caller cuts.
         //◇   Because:    Only the caller's controlled answer can establish handover, and no timed wait is needed.
+        //◇               The post-call barrier assertion exposes a failed handshake that the provider catch could hide.
         private void StopHandover(RetireOwnedStatus? status, bool throws = false)
         {
             var world = World();
@@ -460,6 +461,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.OnJoinOwnPagesThenDetach = (cut, token) =>
             {
                 if (Thread.CurrentThread.ManagedThreadId != caller) activity.Enter(CancellationToken.None, false);
+                else activity.AwaitEntered();
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
             };
             world.Processes.OnRetire = (request, token) =>
