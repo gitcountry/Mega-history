@@ -25,6 +25,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
         }
         //◆ Invariant:    Every selected execution and paced round shares one original cut. Review alone establishes
         //◆               Ready. Only still-pending selections are read in a later round.
+        //◆ Invariant:    A lapsed read preserves the prior observation, which may be as old as the whole wait.
+        //◆               Only the exit determines the wait result; the observation does not promise freshness.
         public FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Selection.IsDefault)
@@ -44,7 +46,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
                     if (standing[i] != SelectedStanding.Pending) continue;
                     ReviewAnswer answer = this.review.OpenReview(
                         new OpenReviewRequest(request.Selection[i], cut), cancellation);
-                    latest[i] = answer == null ? null : answer.Readiness;
+                    bool lapsed = answer != null && (answer.Status == ReviewStatus.Expired
+                        || answer.Status == ReviewStatus.Cancelled);
+                    if (!lapsed || latest[i] == null) latest[i] = answer == null ? null : answer.Readiness;
                     standing[i] = Settled(Classify(answer), cut, cancellation);
                 }
                 bool anyPending = false;

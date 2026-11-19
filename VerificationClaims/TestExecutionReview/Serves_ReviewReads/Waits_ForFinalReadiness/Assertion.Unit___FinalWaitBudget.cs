@@ -1,4 +1,4 @@
-//◆ Scope: Check original-cut rounds, classification and precedence with controlled review and pause ports.
+//◆ Scope: Checks wait rounds, classification, precedence and reported observations with controlled collaborators.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -169,6 +169,65 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(FinalWaitExit.InvalidOrReportFailure, mixed.Exit);
             Assert.Equal(2, mixed.Readiness.Length);
             Assert.Equal(2, mixedReview.OpenReviewCalls);
+        }
+
+        [Fact]
+        public void Wait_KeepsItsLastCompletedReading_WhenTheNextReadExpires()
+        { ReportAfterReadEnds(ReviewStatus.Expired, true, true); }
+
+        [Fact]
+        public void Wait_KeepsItsLastCompletedReading_WhenTheNextReadIsWithdrawn()
+        { ReportAfterReadEnds(ReviewStatus.Cancelled, true, true); }
+
+        [Fact]
+        public void Wait_ReportsUnavailability_WhenItsOnlyReadExpires()
+        { ReportAfterReadEnds(ReviewStatus.Expired, false, false); }
+
+        [Fact]
+        public void Wait_ReplacesItsPriorReading_WhenACompletedUnusableReadFinishesAfterTheCut()
+        { ReportAfterReadEnds(ReviewStatus.Unavailable, true, false); }
+
+        //◆ Scope:
+        //◆   Covers:     Report observation retention after expiry or withdrawal, with a completed-error control.
+        //◆   Excludes:   Native I/O, publication or the state of an execution beyond its observed reading.
+        private static void ReportAfterReadEnds(ReviewStatus ending, bool prior, bool keepPrior)
+        {
+            var clock = new UndeliveredTimerClock();
+            var pending = new Readiness(ReadinessKind.TerminalPendingWork,
+                ImmutableArray.Create(PendingWorkReason.FinalizeOwed), ImmutableArray<PendingJob>.Empty,
+                ReadinessUnavailable.None, null, null);
+            var unavailable = new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.ReadFailed, null, null);
+            var review = new CannedReview(pending);
+            var pause = new AdvancingPause(clock);
+            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/final-wait-report"), "execution", "activation");
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                review.OnOpen = (request, cancellation) =>
+                {
+                    if (prior && review.OpenReviewCalls == 1)
+                        return new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, pending, null, null, false);
+                    if (ending == ReviewStatus.Cancelled) withdrawn.Cancel();
+                    else clock.Advance(TimeSpan.FromSeconds(2));
+                    return new ReviewAnswer(ending, ReviewFault.Unknown, null, unavailable, null, null, false);
+                };
+                FinalWaitAnswer answer = new BoundedFinalWait(review, pause, clock).Wait(
+                    new FinalWaitRequest(ImmutableArray.Create(binding), TimeSpan.FromSeconds(2),
+                        TimeSpan.FromSeconds(1)), withdrawn.Token);
+
+                Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
+                Readiness observed = Assert.Single(answer.Readiness);
+                Assert.Equal(keepPrior ? ReadinessKind.TerminalPendingWork : ReadinessKind.Unavailable,
+                    observed.Kind);
+                if (keepPrior) Assert.Equal(PendingWorkReason.FinalizeOwed, Assert.Single(observed.Pending));
+                else
+                {
+                    Assert.Empty(observed.Pending);
+                    Assert.Equal(ReadinessUnavailable.ReadFailed, observed.Unavailable);
+                }
+                Assert.Equal(prior ? 2 : 1, review.OpenReviewCalls);
+                Assert.Equal(prior ? 1 : 0, pause.PauseCalls);
+            }
         }
     }
 }
