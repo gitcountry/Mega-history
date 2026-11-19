@@ -449,15 +449,23 @@ namespace Mega.Tests.ProductGoals
             JsonElement[] gaps = Group(published.Rows, "gaps");
             foreach (JsonElement trigger in Group(published.Rows, "triggers"))
             {
+                JsonElement gapIds = trigger.GetProperty("gapIds");
                 if (trigger.GetProperty("class").GetString() != "EvidenceDegradation"
-                    || Count(trigger, "windowIds") != 0 || Count(trigger, "jobIds") != 0
-                    || Count(trigger, "gapIds") == 0) return false;
-                foreach (JsonElement id in trigger.GetProperty("gapIds").EnumerateArray())
+                    || !NoIds(trigger, "windowIds") || !NoIds(trigger, "jobIds")
+                    || gapIds.ValueKind != JsonValueKind.Array || gapIds.GetArrayLength() == 0) return false;
+                foreach (JsonElement id in gapIds.EnumerateArray())
                     if (id.GetString() != ownGap || !gaps.Any(gap => gap.GetProperty("identity").GetString() == ownGap
                         && gap.GetProperty("source").GetString() == "ResourceSeries"
                         && gap.GetProperty("kind").GetString() == "Missing")) return false;
             }
             return true;
+        }
+
+        private static bool NoIds(JsonElement item, string name)
+        {
+            JsonElement ids = item.GetProperty(name);
+            return ids.ValueKind == JsonValueKind.Null
+                || (ids.ValueKind == JsonValueKind.Array && ids.GetArrayLength() == 0);
         }
 
         private sealed class Published
