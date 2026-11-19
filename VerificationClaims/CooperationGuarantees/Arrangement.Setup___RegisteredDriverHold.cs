@@ -9,7 +9,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Invariant:    Registration and every control result come from the real process owner unchanged. The extra
-    //◆               handle is validated against its registered creation time and grants no authority over a peer.
+    //◆               handle is validated against its registered creation time and only suspends or resumes that driver.
     internal sealed class RegisteredDriverHold : IOwnedProcessControl, IDisposable
     {
         private const int Synchronize = 0x00100000;

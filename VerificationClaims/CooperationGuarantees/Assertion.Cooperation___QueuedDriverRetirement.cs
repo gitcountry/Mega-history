@@ -27,6 +27,9 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         [Fact]
+        //◆ Scope:
+        //◆   Covers:     Joined public retirement and a fresh usable browser after the exact driver's loss.
+        //◆   Excludes:   A guarantee that every run reaches the same internal SDK queue interleaving.
         public void BrowserRetirement_JoinsRealOwners_AndAllowsTheNextBrowserAfterAQueuedSendLosesItsDriver()
         {
             using (var driver = new RegisteredDriverHold())
@@ -67,9 +70,10 @@ namespace Mega.Tests.CooperationGuarantees
                 SessionRef session = Establish(participants);
                 EffectFacts read = participants.Browser.Effects.Perform(new PerformRequest(session,
                     CommandIntent.VerifyProperty, "#ready", null, ImmutableArray.Create("ready"), null,
-                    TimeSpan.Zero, participants.Cut(TimeSpan.FromSeconds(30)),
+                    TimeSpan.FromMilliseconds(100), participants.Cut(TimeSpan.FromSeconds(30)),
                     new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)),
                     CancellationToken.None);
+                Assert.Equal(EffectStatus.Concluded, read.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, read.Conclusion);
             });
         }

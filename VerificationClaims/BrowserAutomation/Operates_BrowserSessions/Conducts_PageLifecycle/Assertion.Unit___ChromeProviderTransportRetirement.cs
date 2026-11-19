@@ -94,6 +94,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ProviderCloseOutcome afterExit = provider.Retire(Scope, stopped, Cut(PassBudget), CancellationToken.None);
                     string after = provider.ReadRetirementDiagnosis();
                     _output.WriteLine("retirement after the exact driver's exit: " + afterExit.Status + "; " + after);
+                    Assert.Equal(ProviderStatus.Done, afterExit.Status);
                     Assert.Equal("true", Field(after, "exitObserved"));
                 }
                 else

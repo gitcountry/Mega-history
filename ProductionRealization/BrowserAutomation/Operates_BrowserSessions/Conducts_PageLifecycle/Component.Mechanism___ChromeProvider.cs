@@ -1072,7 +1072,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Exception lateRemainder = await FinishConnectionClose(closingLate, "late-close-final").ConfigureAwait(false);
             Exception browserRemainder = await FinishConnectionClose(closingBrowser, "browser-close-final").ConfigureAwait(false);
             failure = failure ?? closed ?? disposed ?? lateRemainder ?? browserRemainder;
-            lock (_gate) _cutPhase = failure != null ? "ended-throwing" : _sdkCallsLeft > 0 ? "ended-left" : "ended";
+            lock (_gate) _cutPhase = failure != null ? "ended-throwing" : "ended";
             _cut.Ended(failure == null ? null : Describe(failure));
         }
 
@@ -1226,7 +1226,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ Invariant:    Own each SDK call through its actual outcome or a post-exit fault after successful owned
-        //◆               disposal. A left call is never successful or joined. Own-only MEGA work is not left.
+        //◆               disposal. A left call is never successful or joined. Fetch and Discard wrap SDK-only tails;
+        //◆               their wrappers can also be left. MEGA ledger and callback continuations must still join.
         private Task Run(Func<Task> start, [CallerMemberName] string origin = null)
         {
             Task task;
@@ -1284,7 +1285,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return;
             }
             LeaveSdkCall(started);
-            throw new ObjectDisposedException("SDK call left after exact driver exit and owned disposal");
+            throw new ObjectDisposedException(null, "SDK call left after exact driver exit and owned disposal");
         }
 
         private async Task<T> CompleteSdkResult<T>(Task<T> started)
