@@ -32,17 +32,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               opens. Each retry uses its own cut without publishing late setup.
         //◆ BoundInference:
         //◆   From:       Done
-        //◆   Warrants:   SDK setup, tasks, callbacks, disposal and exact driver exit joined. Close evidence admission
-        //◆               in the same decision; earlier callbacks stay counted and the first loss-only disconnect
-        //◆               remains admissible. Dispose return, NoPin, NotPresent, disconnect, foreign scope or
-        //◆               unestablished ownership are insufficient exit witnesses.
+        //◆   Warrants:   Every MEGA duty joined: setup, callbacks, reservations, owned continuations and teardown.
+        //◆               SDK calls settled, or were left inert after exact driver exit and successful owned disposal;
+        //◆               remainders are counted, never joined or successful. Close evidence admission in the same
+        //◆               decision. The first loss-only disconnect remains admissible. Dispose return, NoPin,
+        //◆               NotPresent, disconnect, foreign scope and unknown ownership are insufficient exit witnesses.
         //◆ Precondition: For a registered driver require exact observed pin release, or a relayed Retired or Owed from
         //◆               that exact scope kind and identity whose present StillOwned lacks the driver's PID and start
         //◆               time. For an authenticated unadopted driver require its pre-challenge retained pin to signal.
         //◆               An unidentified start stays owed.
         //◆ Invariant:    Relay nothing at first stop fan-out or when the caller lacks a scope answer. A valid relay
-        //◆               establishes driver exit only and cannot replace other joins. Latch established exit across
-        //◆               retries.
+        //◆               establishes driver exit only; actual MEGA duties remain joined and SDK remainders require
+        //◆               successful owned disposal as well. Latch established exit across retries.
         ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Duty:
@@ -52,7 +53,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               connection or driver teardown, no relay, no quiet wait and no evidence sealing here, and take
         //◆               no page from the caller's own table.
         //◆ Duty:
-        //◆   When:       The caller will retire owned processes
+        //◆   When:       Before the caller's first owned-process retirement request
         //◆   Actor:      Retirement caller
         //◆   Do:         Join here first, under that same cut and token, so an own close can still complete over a
         //◆               live connection. Then issue the owned-process request regardless of this answer.
@@ -69,7 +70,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Duty:
-        //◆   When:       Immediately before the owned-process stop, on that caller's own cut and token
+        //◆   When:       Before the first owned-process stop is handed over, on that caller's own cut and token
         //◆   Actor:      Provider
         //◆   Do:         Join the own page closes exactly as CloseOwnPages does, then start the connection teardown,
         //◆               in that order, within this one operation. Attempt the teardown start even when the join
@@ -79,8 +80,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   Exactly what CloseOwnPages warrants about the join. It says nothing about the teardown, which
         //◆               is started and not awaited here, and nothing about any process having stopped.
         //◆ Invariant:    The caller owes the owned-process request after this returns or throws, with its exact cut
-        //◆               and token, and must add no wait of its own. A genuinely stuck own close may consume that cut,
-        //◆               which moves observation of termination to a later pass rather than skipping the request.
+        //◆               and token, and must add no wait of its own. A stuck own close may consume that cut once.
+        //◆               After handover the caller skips this pre-stop stage on later passes, so a stranded
+        //◆               SDK close cannot consume every fresh cut before exact termination is observed.
         ProviderCloseOutcome JoinOwnPagesThenDetach(MonotonicCut cut, CancellationToken cancellation);
 
         //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,

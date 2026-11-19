@@ -82,6 +82,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private string _driverRelease;
         private string _driverStanding;
         private bool _driverExitObserved;
+        private readonly TaskCompletionSource<bool> _driverExited =
+            new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _sdkInert =
+            new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _sdkDisposed;
+        private int _sdkCallsLeft;
         private DriverCustody _custody;
         private bool _custodyBusy;
         private string _driverResume;
@@ -188,21 +194,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Duty:
         //◆   Actor:      Provider
         //◆   Do:         Open with the page-close prefix CloseOwnPages owns, then disconnect; an exhausted cut
-        //◆               disconnects at once. Relayed exit evidence changes no SDK join obligation. This answer still
-        //◆               depends only on quiet, driver exit and closed evidence admission, never on the prefix answer.
+        //◆               disconnects at once. Latch exact relayed exit before the prefix can wait on an ended peer.
+        //◆               Done still requires actual MEGA quiet and closed evidence admission, not prefix success.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Leave browser process exit to B1.
         //◇   Because:    A browser-side close would look like a crash to this owner.
         public ProviderCloseOutcome Retire(OwnedScope retiredScope, RetireOwnedResult retired, MonotonicCut cut, CancellationToken cancellation)
         {
+            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             CloseOwnPages(cut, cancellation);
             ResumeDriverHandshake(cut, cancellation);
             DisconnectOwned();
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Latch a relayed exact exit before waiting.
-            //◇   Because:    It can satisfy a reservation witness that will never arrive over the ended driver
-            //◇               connection.
-            LatchAndRecordRelayedDriverExit(retiredScope, retired);
             Ended ended = AwaitQuiet(cut, cancellation);
             int running = Acting();
             ProviderStatus drained = DriverEnded(retiredScope, retired, cut, cancellation);
@@ -766,6 +768,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     + "; cutPhase " + (_cutPhase ?? "none")
                     + "; cutAdmitted " + (cutAdmitted ? "true" : "false")
                     + "; cutFaultsEver " + cutFaultsEver.ToString(CultureInfo.InvariantCulture) + "/" + (cutLastFault ?? "none")
+                    + "; sdkCallsLeft " + _sdkCallsLeft.ToString(CultureInfo.InvariantCulture)
                     + "; pages " + PagesLocked();
             }
         }
@@ -1040,9 +1043,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Duty:
         //◆   Actor:      Teardown
-        //◆   Do:         Start both connection closes before the first await. Await both even after failure, then
-        //◆               dispose the driver so transport outlives its requests. Keep the first failure and end the
-        //◆               attempt ledger before the task completes.
+        //◆   Do:         Start both connection closes before the first await. Wait for each close or exact driver
+        //◆               exit, then actually dispose the driver. Leave an unsettled SDK close only after that exit
+        //◆               and successful owned disposal. Retain the first fault; end the attempt before its task ends.
         //◆ BoundInference:
         //◆   From:       Disposal returned
         //◆   Warrants:   The disposal call ended.
@@ -1052,8 +1055,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             CutPhase("entered");
             Task closingLate = late == null ? null : StartClose(late, "late");
             Task closingBrowser = browser == null ? null : StartClose(browser, "browser");
-            Exception failure = await Joined(closingLate, "late-close-awaiting").ConfigureAwait(false);
-            Exception closed = await Joined(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
+            Exception failure = await JoinedUntilDriverExit(closingLate, "late-close-awaiting").ConfigureAwait(false);
+            Exception closed = await JoinedUntilDriverExit(closingBrowser, "browser-close-awaiting").ConfigureAwait(false);
             Task disposing = null;
             if (driver != null)
             {
@@ -1061,9 +1064,46 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 CutPhase("driver-dispose-queued");
             }
             Exception disposed = await Joined(disposing, "driver-dispose-awaiting").ConfigureAwait(false);
-            failure = failure ?? closed ?? disposed;
-            CutPhase(failure == null ? "ended" : "ended-throwing");
+            if (driver != null && disposed == null)
+            {
+                lock (_gate) _sdkDisposed = true;
+                SignalSdkInert();
+            }
+            Exception lateRemainder = await FinishConnectionClose(closingLate, "late-close-final").ConfigureAwait(false);
+            Exception browserRemainder = await FinishConnectionClose(closingBrowser, "browser-close-final").ConfigureAwait(false);
+            failure = failure ?? closed ?? disposed ?? lateRemainder ?? browserRemainder;
+            lock (_gate) _cutPhase = failure != null ? "ended-throwing" : "ended";
             _cut.Ended(failure == null ? null : Describe(failure));
+        }
+
+        private async Task<Exception> JoinedUntilDriverExit(Task started, string phase)
+        {
+            if (started == null) return null;
+            CutPhase(phase);
+            await Task.WhenAny(started, _driverExited.Task).ConfigureAwait(false);
+            return started.IsCompleted ? await Joined(started, phase).ConfigureAwait(false) : null;
+        }
+
+        private async Task<Exception> FinishConnectionClose(Task started, string phase)
+        {
+            if (started == null) return null;
+            if (started.IsCompleted) return await Joined(started, phase).ConfigureAwait(false);
+            if (_sdkInert.Task.IsCompleted)
+            {
+                LeaveSdkCall(started);
+                return null;
+            }
+            ObserveLaterFault(started);
+            return new InvalidOperationException("unfinished SDK close without established owned disposal");
+        }
+
+        //◆ Invariant:    Publish the postmortem boundary outside the provider gate, and only after both monotonic
+        //◆               facts. An unidentified exit or a failed disposal cannot end an SDK call on MEGA's behalf.
+        private void SignalSdkInert()
+        {
+            bool ready;
+            lock (_gate) ready = _driverExitObserved && _sdkDisposed;
+            if (ready) _sdkInert.TrySetResult(true);
         }
 
         //◆ Duty:
@@ -1123,7 +1163,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               provider then CutAttempts; the latter calls nothing.
         //◆ BoundInference:
         //◆   From:       Quiet
-        //◆   Warrants:   No task, callback, setup or cut attempt acts and the last cut did not throw. Exact driver exit
+        //◆   Warrants:   No owned task, callback, setup or cut attempt acts and the last cut did not throw. SDK calls
+        //◆               settled or were left inert after exact exit and successful owned disposal. Exact driver exit
         //◆               requires a separate witness.
         //◆   LeavesOpen: The SDK transport's internal state.
         private int Acting()
@@ -1184,7 +1225,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Invariant:    Own a submitted SDK task until completion. A synchronous exception becomes its task’s failure.
+        //◆ Invariant:    Own each SDK call through its actual outcome or a post-exit fault after successful owned
+        //◆               disposal. A left call is never successful or joined. Fetch and Discard wrap SDK-only tails;
+        //◆               their wrappers can also be left. MEGA ledger and callback continuations must still join.
         private Task Run(Func<Task> start, [CallerMemberName] string origin = null)
         {
             Task task;
@@ -1198,8 +1241,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task, origin);
-            return task;
+            Task owned = task.IsCompleted ? task : CompleteSdkCall(task);
+            Own(owned, origin);
+            return owned;
         }
 
         private Task<T> Run<T>(Func<Task<T>> start, [CallerMemberName] string origin = null)
@@ -1221,15 +1265,61 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 faulted.SetException(failure);
                 task = faulted.Task;
             }
-            Own(task, origin);
-            return task;
+            Task<T> owned = task.IsCompleted ? task : CompleteSdkResult(task);
+            Own(owned, origin);
+            return owned;
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Pinned SDK connection disposal
+        //◇   Fact:       It faults response sources, closes queue admission and detaches the transport. With the exact
+        //◇               driver also gone, an unfinished SDK task has no remaining transport authority.
+        //◆ Invariant:    Prefer a completed raw outcome even when the postmortem signal also completed. A later call
+        //◆               meeting an already completed signal is left immediately if its raw task is still unsettled.
+        private async Task CompleteSdkCall(Task started)
+        {
+            await Task.WhenAny(started, _sdkInert.Task).ConfigureAwait(false);
+            if (started.IsCompleted)
+            {
+                await started.ConfigureAwait(false);
+                return;
+            }
+            LeaveSdkCall(started);
+            throw new ObjectDisposedException(null, "SDK call left after exact driver exit and owned disposal");
+        }
+
+        private async Task<T> CompleteSdkResult<T>(Task<T> started)
+        {
+            await CompleteSdkCall(started).ConfigureAwait(false);
+            return started.GetAwaiter().GetResult();
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Left count
+        //◆   Warrants:   Historical SDK remainders at the established postmortem boundary, not joined calls.
+        //◆   LeavesOpen: Whether a raw SDK task later settles. The count grants no outcome or release authority.
+        private void LeaveSdkCall(Task started)
+        {
+            lock (_gate) _sdkCallsLeft++;
+            ObserveLaterFault(started);
+        }
+
+        private static void ObserveLaterFault(Task task)
+        {
+            task.ContinueWith(ObserveTaskFault, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        private static void ObserveTaskFault(Task task)
+        {
+            if (task.IsFaulted) _ = task.Exception;
         }
 
         private void Own(Task task, [CallerMemberName] string origin = null)
         {
             lock (_gate)
             {
-                if (task.IsCompleted) return;
+                if (task.IsCompleted) { ObserveTaskFault(task); return; }
                 _pending.Add(new KeyValuePair<Task, string>(task, origin));
             }
             task.ContinueWith(Settled, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
@@ -1237,6 +1327,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private void Settled(Task task)
         {
+            ObserveTaskFault(task);
             lock (_gate)
             {
                 for (int at = 0; at < _pending.Count; at++)

@@ -1590,7 +1590,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             StoppedDriverUnderHeldCallback(true);
         }
 
-        private void StoppedDriverUnderHeldCallback(bool awaitClosePhase)
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Establish exact driver exit before requesting closes while its receive callback stays held.
+        //◇   Because:    The first close writes to a dead peer instead of waiting for a live peer's response.
+        [Fact]
+        public void ChromeProvider_Retires_WhenItsDriverExitedBeforeStopUnderAHeldCastCallback()
+        {
+            StoppedDriverUnderHeldCallback(false, true);
+        }
+
+        private void StoppedDriverUnderHeldCallback(bool awaitClosePhase, bool exitBeforeStop = false)
         {
             var launcher = new JobLaunchedChrome();
             var held = new Hold();
@@ -1618,14 +1627,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     + "; page closed=" + page.ReadPageClosed().Closed);
                 AssertFrameForSession(ingress.HeldEvent(held));
 
+                RetireOwnedResult settled = exitBeforeStop ? StopDriverAndScope(provider, launcher, driver) : null;
                 ProviderCloseOutcome fanOut = provider.Retire(null, null, Cut(TimeSpan.Zero), CancellationToken.None);
                 _output.WriteLine("the zero-cut stop fan-out answered " + fanOut.Status.ToString()
                     + " with callbacks still running " + fanOut.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture)
                     + "; phase " + Field(provider.ReadRetirementDiagnosis(), "cutPhase")
                     + "; " + ingress.Describe());
 
-                //◆ Invariant:    Read the close phase immediately after stop fan-out. The ordering witness is
-                //◆               established before stopping the peer.
+                //◆ Invariant:    Read the close phase immediately after stop fan-out.
                 Assert.Contains(Field(provider.ReadRetirementDiagnosis(), "cutPhase"), new[]
                 {
                     "browser-close-submitted", "driver-dispose-queued", "late-close-awaiting",
@@ -1636,19 +1645,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
                         "the teardown never reached its own wait on the browser close: " + provider.ReadRetirementDiagnosis());
 
-                Assert.Equal(ExitPinRelease.Owed, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
-
-                Assert.True(launcher.KillDriver(),
-                    "the registered driver was not stopped and observed exited through its own retained pin: " + provider.ReadRetirementDiagnosis());
-
-                RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
-                _output.WriteLine("the owned scope's own retirement answered " + settled.Status.ToString()
-                    + " with still owned [" + StillOwned(settled) + "]; releases " + launcher.Releases.ToString(CultureInfo.InvariantCulture));
-                Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault && settled.StillOwned.Length == 0,
-                    "the scope owner could not establish every member's exit, so no owned-scope fact exists to relay: it answered "
-                    + settled.Status + " still owning [" + StillOwned(settled) + "]: " + provider.ReadRetirementDiagnosis());
-                Assert.Equal(1, launcher.Releases);
-                Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+                if (!exitBeforeStop) settled = StopDriverAndScope(provider, launcher, driver);
 
                 held.Release();
 
@@ -1708,6 +1705,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
             if (failures.Count > 1) throw new AggregateException("the scope-owned driver stop course and its own cleanup failed", failures);
+        }
+
+        private RetireOwnedResult StopDriverAndScope(ChromeProvider provider, JobLaunchedChrome launcher, ProcessRef driver)
+        {
+            Assert.Equal(ExitPinRelease.Owed, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+            Assert.True(launcher.KillDriver(),
+                "the registered driver was not stopped and observed exited through its own retained pin: " + provider.ReadRetirementDiagnosis());
+            RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)), CancellationToken.None);
+            _output.WriteLine("the owned scope's own retirement answered " + settled.Status.ToString()
+                + " with still owned [" + StillOwned(settled) + "]; releases " + launcher.Releases.ToString(CultureInfo.InvariantCulture));
+            Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault && settled.StillOwned.Length == 0,
+                "the scope owner could not establish every member's exit, so no owned-scope fact exists to relay: it answered "
+                + settled.Status + " still owning [" + StillOwned(settled) + "]: " + provider.ReadRetirementDiagnosis());
+            Assert.Equal(1, launcher.Releases);
+            Assert.Equal(ExitPinRelease.NoPin, launcher.ReleaseExited(driver, Cut(Budget), CancellationToken.None));
+            return settled;
         }
 
         //◇ JustifyNonobviousChoice:
