@@ -1,4 +1,4 @@
-//◆ Scope: Run one provider-settlement or request-subscription arm in a child with pinned Chrome and SDK driver.
+//◆ Scope: Run owned provider-observation arms and calibrate their child-Job completion.
 using System;
 using System.Collections;
 using System.Collections.Generic;
