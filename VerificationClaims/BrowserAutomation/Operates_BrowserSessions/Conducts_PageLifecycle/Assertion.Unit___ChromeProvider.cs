@@ -1719,9 +1719,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◇ CiteReliedOnFact:
         //◇   Source:     Pinned Playwright SDK, repository commit 6d5c263758e8b50cfc18d3abb384f251b7deb370
-        //◇   Fact:       One connection queue admits one send at a time and holds its admission across the write to
-        //◇               the driver's input. Disposing the connection disposes that queue and faults only the sends
-        //◇               that already left it, so a send still waiting for admission settles never.
+        //◇   Fact:       One connection queue admits one send at a time and holds that admission across the write to
+        //◇               the driver's input. Disposal faults every retained response source and disposes the queue
+        //◇               without releasing its admission, so a caller still waiting for admission never reaches the
+        //◇               await of any response source and settles never.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Fill the suspended driver's input with one authored navigation target, let the provider's own
         //◇               retirement supply the sends that queue behind it, and only then end or resume that exact
