@@ -1710,6 +1710,147 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (failures.Count > 1) throw new AggregateException("the scope-owned driver stop course and its own cleanup failed", failures);
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Windows pipe for a redirected child input
+        //◇   Fact:       Its buffer holds kilobytes, so a mebibyte message cannot be written while the child reads
+        //◇               nothing. A mebibyte stays inside the browser's own address length, so the same message is
+        //◇               deliverable once that child reads again.
+        private const int HeldWriteCharacters = 1024 * 1024;
+
+        //◇ CiteReliedOnFact:
+        //◇   Source:     Pinned Playwright SDK, repository commit 6d5c263758e8b50cfc18d3abb384f251b7deb370
+        //◇   Fact:       One connection queue admits one send at a time and holds its admission across the write to
+        //◇               the driver's input. Disposing the connection disposes that queue and faults only the sends
+        //◇               that already left it, so a send still waiting for admission settles never.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Fill the suspended driver's input with one authored navigation target, let the provider's own
+        //◇               retirement supply the sends that queue behind it, and only then end or resume that exact
+        //◇               driver.
+        //◇   Because:    A page admits one call at a time, so a second page call would answer previous-call-acting
+        //◇               without reaching the connection. Retirement's own page and connection closes are the real
+        //◇               sends the defect strands, and the teardown's own close wait is a public witness that one is
+        //◇               submitted and unsettled. Ending the driver makes the held write fail, which is what disposes
+        //◇               the connection from inside the send that holds the queue.
+        //◆ Scope:
+        //◆   Covers:     Retirement of this provider after its exact driver ends while one of its own connection
+        //◆               closes is still waiting for queue admission behind a held write, beside the same course whose
+        //◆               driver resumes instead.
+        //◆   Excludes:   The historical laptop failure's own cause, the SDK's internal queue state, which no governed
+        //◆               source may read, and every other interleaving.
+        [Fact]
+        public void ChromeProvider_Retires_WhenItsDriverEndsWithAConnectionCloseStillWaitingForQueueAdmission()
+        {
+            DriverLostUnderAHeldConnectionWrite(endDriver: true);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Keep the identical course with the driver resumed as this case's own control.
+        //◇   Because:    It establishes that the suspension, the mebibyte message and the queued closes all settle on
+        //◇               their own once that driver reads again, so a red on the other arm belongs to the loss while
+        //◇               the queue was held and to nothing else in the arrangement.
+        [Fact]
+        public void ChromeProvider_Retires_WhenThatSameHeldWriteIsDeliveredByItsResumedDriver()
+        {
+            DriverLostUnderAHeldConnectionWrite(endDriver: false);
+        }
+
+        private void DriverLostUnderAHeldConnectionWrite(bool endDriver)
+        {
+            var launcher = new JobLaunchedChrome();
+            ChromeProvider provider = null;
+            bool suspended = false;
+            var failures = new List<Exception>();
+            try
+            {
+                provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
+                    new RecordingIngress(), TimeProvider.System);
+                IProviderPage page = Opened(provider, launcher);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, GreetingPage(),
+                    null, Cut(Budget), CancellationToken.None).Status);
+                Assert.True(launcher.DriverPinHeld, "the driver was never adopted, so this course proves nothing about"
+                    + " it: " + provider.ReadRetirementDiagnosis());
+                Assert.NotNull(launcher.Driver);
+
+                Assert.True(launcher.SuspendDriver(), "the registered driver could not be suspended");
+                suspended = true;
+
+                //◆ BoundInference:
+                //◆   From:       Expired under this call's own never-actionable cut, with the send still owned
+                //◆   Warrants:   This mebibyte message cannot have reached a driver that reads nothing, so the
+                //◆               connection's queue is held by a write that cannot finish.
+                //◆   LeavesOpen: The queue's own internal state, which no governed source reads.
+                ProviderOperationOutcome held = page.Execute(CommandIntent.Navigate,
+                    "data:text/html," + new string('m', HeldWriteCharacters), null,
+                    Cut(NeverActionableBudget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Expired, held.Status);
+                Assert.Equal("call:Expired", held.ProviderCode);
+                Assert.NotEqual("0", Field(provider.ReadRetirementDiagnosis(), "pending"));
+
+                //◆ Invariant:    One retirement pass submits the page and connection closes that queue behind the held
+                //◆               write. Its own answer is recorded, not required, and the teardown's own wait on the
+                //◆               connection close is the witness that a second send is submitted and unadmitted.
+                ProviderCloseOutcome queued = provider.Retire(null, null, Cut(PassBudget), CancellationToken.None);
+                _output.WriteLine("the retirement pass that submits the closes answered " + queued.Status.ToString()
+                    + "; " + provider.ReadRetirementDiagnosis());
+                Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "browser-close-awaiting"),
+                    "the teardown never reached its own wait on the connection close, so no second send was queued: "
+                    + provider.ReadRetirementDiagnosis());
+
+                if (endDriver)
+                {
+                    Assert.True(launcher.KillDriver(), "the registered driver was not stopped and observed exited"
+                        + " through its own retained pin: " + provider.ReadRetirementDiagnosis());
+                    suspended = false;
+                    RetireOwnedResult settled = launcher.Retire(new RetireOwnedRequest(Scope, Cut(Budget)),
+                        CancellationToken.None);
+                    Assert.True(settled.Status == RetireOwnedStatus.Retired && !settled.StillOwned.IsDefault
+                        && settled.StillOwned.Length == 0, "the scope owner could not establish every member's exit,"
+                        + " so no owned-scope fact exists to relay: it answered " + settled.Status + " still owning ["
+                        + StillOwned(settled) + "]: " + provider.ReadRetirementDiagnosis());
+                    ProviderCloseOutcome latched = provider.Retire(Scope, settled, Cut(PassBudget),
+                        CancellationToken.None);
+                    string diagnosis = provider.ReadRetirementDiagnosis();
+                    _output.WriteLine("the first pass after the stop answered " + latched.Status.ToString()
+                        + " with callbacks still running "
+                        + latched.CallbacksStillRunning.ToString(CultureInfo.InvariantCulture) + "; " + diagnosis);
+                    //◆ BoundInference:
+                    //◆   From:       The relayed owned-scope retirement
+                    //◆   Warrants:   This provider holds the exact driver's exit, so an unfinished retirement after it
+                    //◆               is owed to the connection's own unadmitted send and not to an unknown driver.
+                    Assert.Equal("true", Field(diagnosis, "exitObserved"));
+                }
+                else
+                {
+                    Assert.True(launcher.ResumeDriver(), "the registered driver could not be resumed");
+                    suspended = false;
+                    Assert.True(Within(() => Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "ended"
+                            || Field(provider.ReadRetirementDiagnosis(), "cutPhase") == "ended-throwing"),
+                        "the resumed driver never let the queued connection close settle, so this control establishes"
+                        + " nothing about the other arm: " + provider.ReadRetirementDiagnosis());
+                }
+            }
+            catch (Exception primary) { failures.Add(primary); }
+            finally
+            {
+                //◆ Duty:
+                //◆   Actor:      The case
+                //◆   Do:         Resume a still suspended driver before any cleanup, so no owned process is left held
+                //◆               and the retirement oracle is not answered by a suspension this case created.
+                if (suspended)
+                {
+                    try { Assert.True(launcher.ResumeDriver(), "the suspended driver could not be resumed in cleanup"); }
+                    catch (Exception failure) { failures.Add(failure); }
+                }
+                try { RetiredWithAccountedCleanup(provider, launcher); }
+                catch (Exception failure) { failures.Add(failure); }
+                try { launcher.Dispose(); }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1)
+                throw new AggregateException("the held-write driver-loss course and its own cleanup failed", failures);
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe root exit and the recorded control loss before Retire without a prior EndSession or
         //◇               Unsubscribe.
