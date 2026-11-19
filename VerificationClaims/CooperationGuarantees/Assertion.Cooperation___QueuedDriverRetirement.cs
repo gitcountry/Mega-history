@@ -26,10 +26,10 @@ namespace Mega.Tests.CooperationGuarantees
             return answer.Session;
         }
 
-        [Fact]
         //◆ Scope:
         //◆   Covers:     Joined public retirement and a fresh usable browser after the exact driver's loss.
         //◆   Excludes:   A guarantee that every run reaches the same internal SDK queue interleaving.
+        [Fact]
         public void BrowserRetirement_JoinsRealOwners_AndAllowsTheNextBrowserAfterAQueuedSendLosesItsDriver()
         {
             using (var driver = new RegisteredDriverHold())

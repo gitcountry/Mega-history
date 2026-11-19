@@ -430,6 +430,65 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void RetireBrowser_StillStopsTheProcessesWithTheCallersExactCut_WhenItsOwnJoinedStageThrew() { JoinedStageBeforeOwnedProcesses(3); }
 
+        [Fact]
+        public void RetireBrowser_DoesNotRepeatItsPreStopJoin_AfterTheOwnerAnswersExpired() { StopHandover(RetireOwnedStatus.Expired); }
+
+        [Fact]
+        public void RetireBrowser_DoesNotRepeatItsPreStopJoin_AfterTheOwnerAnswersOwed() { StopHandover(RetireOwnedStatus.Owed); }
+
+        [Fact]
+        public void RetireBrowser_RepeatsItsPreStopJoin_WhenTheOwnerAnswersUnavailable() { StopHandover(RetireOwnedStatus.Unavailable); }
+
+        [Fact]
+        public void RetireBrowser_RepeatsItsPreStopJoin_WhenTheOwnerReturnsNoAnswer() { StopHandover(null); }
+
+        [Fact]
+        public void RetireBrowser_RepeatsItsPreStopJoin_WhenTheOwnerThrows() { StopHandover(null, true); }
+
+        //◆ Scope:
+        //◆   Covers:     Only an established stop handover suppresses a later caller's pre-stop join.
+        //◆   Excludes:   Native stop acceptance, release eligibility and the provider's actual join mechanics.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hold the activity before its process request; expire both caller cuts.
+        //◇   Because:    Only the caller's controlled answer can establish handover, and no timed wait is needed.
+        private void StopHandover(RetireOwnedStatus? status, bool throws = false)
+        {
+            var world = World();
+            world.Established();
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            var activity = new Hold();
+            world.Chrome.OnJoinOwnPagesThenDetach = (cut, token) =>
+            {
+                if (Thread.CurrentThread.ManagedThreadId != caller) activity.Enter(CancellationToken.None, false);
+                return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
+            };
+            world.Processes.OnRetire = (request, token) =>
+            {
+                if (throws) throw new InvalidOperationException("the process owner did not answer");
+                return status.HasValue ? new RetireOwnedResult(status.Value, ImmutableArray<ProcessRef>.Empty) : null;
+            };
+            try
+            {
+                Assert.Equal(BrowserRetireStatus.Expired,
+                    world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None).Status);
+                activity.AwaitEntered();
+                Assert.Single(world.Chrome.JoinsOn(caller));
+
+                Assert.Equal(BrowserRetireStatus.Expired,
+                    world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None).Status);
+
+                bool handed = !throws && status.HasValue && status.Value != RetireOwnedStatus.Unavailable;
+                Assert.Equal(handed ? 1 : 2, world.Chrome.JoinsOn(caller).Length);
+                Assert.Equal(2, world.Processes.RetiresOn(caller).Length);
+            }
+            finally
+            {
+                world.Processes.OnRetire = null;
+                world.Chrome.OnJoinOwnPagesThenDetach = null;
+                activity.Release();
+            }
+        }
+
         //◆ Scope:
         //◆   Covers:     The composed order on the public caller's own thread: the provider's joined stage is asked
         //◆               for with that caller's exact cut and token, and the owned-process stop then goes out with
