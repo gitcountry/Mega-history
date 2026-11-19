@@ -91,7 +91,7 @@ namespace Mega.Tests.CooperationGuarantees
         private RetireFramesRequest _frameRetirement;
         private long _commands;
 
-        internal ContainedBrowserParticipants()
+        internal ContainedBrowserParticipants(RegisteredDriverHold driver = null)
         {
             string image = PinnedChromeImage.VerifiedImage();
             string id = "coop-" + Guid.NewGuid().ToString("N").Substring(0, 16);
@@ -102,7 +102,8 @@ namespace Mega.Tests.CooperationGuarantees
             Authorization = new IssuingAuthorization();
             Profiles = Path.Combine(Path.GetTempPath(), "mega-coop-profiles-" + id);
             Directory.CreateDirectory(Profiles);
-            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(image, Profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
+            IOwnedProcessControl control = driver == null ? Owned.Control : driver.Bind(Owned.Control);
+            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(image, Profiles, 800, 600), TimeProvider.System), control, Host, Authorization);
         }
 
         internal ExecutionBinding Binding { get; }
