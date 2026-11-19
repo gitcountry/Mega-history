@@ -84,6 +84,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.NotEqual(ProviderStatus.Done, beforeExit.Status);
                 Assert.True(beforeExit.CallbacksStillRunning > 0);
                 Assert.Equal("false", Field(pending, "exitObserved"));
+                Assert.Equal("0", Field(pending, "sdkCallsLeft"));
                 Assert.Equal("browser-close-awaiting", Field(pending, "cutPhase"));
 
                 if (endDriver)
@@ -116,6 +117,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
             if (failures.Count > 1) throw new AggregateException("the outstanding write and owned cleanup failed", failures);
+            if (!endDriver) Assert.Equal("0", Field(provider.ReadRetirementDiagnosis(), "sdkCallsLeft"));
             if (captureImage)
             {
                 Assert.Equal(1, ingress.Ends);

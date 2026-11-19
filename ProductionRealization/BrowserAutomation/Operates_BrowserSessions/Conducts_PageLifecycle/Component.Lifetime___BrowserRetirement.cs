@@ -42,6 +42,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private ImmutableArray<ProcessRef> _owned;
         //◆ Invariant:    Latched once under the gate by a pass that saw every release prerequisite; never cleared.
         private bool _releaseEligible;
+        private bool _ownedStopHanded;
         private int _outstanding;
         private long _attemptsStarted;
         private long _attemptsFinished;
@@ -140,7 +141,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 JoinOwnPagesBeforeOwnedProcesses(cut, cancellation);
                 try
                 {
-                    RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut, releaseEligibilityEndsWait), cancellation);
+                    RetireOwnedResult owned = RequestOwnedRetirement(new RetireOwnedRequest(scope, cut, releaseEligibilityEndsWait), cancellation);
                     if (owned != null) { lock (_gate) if (_terminal == null) _owned = owned.StillOwned; }
                 }
                 catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
@@ -268,11 +269,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇   Choice:     Let B1 end this pass's wait at an accepted stop only until release eligibility latches.
             //◇   Because:    The latch needs the provider's driver witness without Chrome's exit. After it, the
             //◇               full arm waits as before.
-            try { owned = _processes.Retire(new RetireOwnedRequest(scope, cut, !latched), CancellationToken.None); }
+            try { owned = RequestOwnedRetirement(new RetireOwnedRequest(scope, cut, !latched), CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OwnedProcessRetirement, fault, true); }
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Relay exact B1 retirement before the provider checks driver exit.
-            //◇   Because:    B1 may already hold the only pin. The provider still owes all SDK joins.
+            //◇   Because:    B1 may already hold the only pin. Provider retirement still owns its MEGA joins and the
+            //◇               SDK postmortem boundary.
             try { provider = _chrome.Retire(scope, owned, cut, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             try { operations = _operations.Retire(binding, cut, CancellationToken.None, out outstanding); }
@@ -295,8 +297,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _outstanding = outstanding;
                 }
             }
-            //◆ Invariant:    Require all retirement prerequisites together. Provider covers the exact SDK driver and
-            //◆               its joins. Browser launch containment separately covers the Chrome tree.
+            //◆ Invariant:    Require all retirement prerequisites together. Provider retirement covers the exact SDK
+            //◆               driver and its own duties. Browser launch containment separately covers the Chrome tree.
             BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 ? BrowserRetirementPrerequisite.Provider
                 : owned == null || owned.Status != RetireOwnedStatus.Retired || owned.StillOwned.IsDefault || owned.StillOwned.Length != 0 ? BrowserRetirementPrerequisite.OwnedProcesses
                 : operations != BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.OutstandingOperations
@@ -326,23 +328,38 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
             //◆ Invariant:    The zero-cut provider request starts every owned context's closure before any B1
             //◆               retirement fact, and starts no connection teardown that could race a closure still
-            //◆               pending here. The joins and that teardown belong to each caller's own cut below.
+            //◆               pending here. The first pre-stop join and that teardown use their caller's own cut below.
             try { _chrome.CloseOwnPages(request, CancellationToken.None); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
         }
 
         //◆ Duty:
-        //◆   When:       Immediately before an owned-process request on this caller's own cut
+        //◆   When:       Before the first owned-process request is handed over, on this caller's own cut
         //◆   Actor:      Retirement caller
         //◆   Do:         Ask the provider for its joined stage with that exact cut and token, while the connection can
         //◆               still carry the closes, and leave the order of the join and the teardown start to it.
-        //◆ Invariant:    This step may neither skip, delay past its own cut, nor replace the owned-process request
-        //◆               that follows it. A refused, expired, withdrawn, failed or faulted join changes nothing here
-        //◆               and leaves the loss it implies visible to the provider's own retirement accounting.
+        //◆ Invariant:    Before that handover this step may not skip or replace the owned-process request. After it,
+        //◆               repeating the join could consume every fresh cut before exact exit is observed. A refused,
+        //◆               expired, withdrawn, failed or faulted join never changes the following stop obligation.
         private void JoinOwnPagesBeforeOwnedProcesses(MonotonicCut cut, CancellationToken cancellation)
         {
+            lock (_gate) if (_ownedStopHanded) return;
             try { _chrome.JoinOwnPagesThenDetach(cut, cancellation); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A non-Unavailable answer to the valid owned-process request
+        //◆   Warrants:   The process owner received the irrevocable stop request, even at expiry or withdrawal.
+        //◆   LeavesOpen: Stop acceptance, exact exit, quiet and release eligibility. A throw establishes no handover.
+        private RetireOwnedResult RequestOwnedRetirement(RetireOwnedRequest request, CancellationToken cancellation)
+        {
+            RetireOwnedResult answer = _processes.Retire(request, cancellation);
+            if (answer != null && answer.Status != RetireOwnedStatus.Unavailable)
+            {
+                lock (_gate) _ownedStopHanded = true;
+            }
+            return answer;
         }
 
         private void Pause(long seen)

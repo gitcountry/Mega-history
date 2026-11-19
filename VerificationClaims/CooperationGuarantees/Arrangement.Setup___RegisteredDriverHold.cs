@@ -12,6 +12,9 @@ namespace Mega.Tests.CooperationGuarantees
     //◆               handle is validated against its registered creation time and grants no authority over a peer.
     internal sealed class RegisteredDriverHold : IOwnedProcessControl, IDisposable
     {
+        private const int Synchronize = 0x00100000;
+        private const int QueryLimitedInformation = 0x1000;
+        private const int SuspendResume = 0x0800;
         private IOwnedProcessControl _control;
         private IntPtr _pin;
         private bool _suspended;
@@ -52,7 +55,7 @@ namespace Mega.Tests.CooperationGuarantees
             RegisterResult result = _control.Register(request, cancellation);
             if (result.Status != RegisterStatus.Registered) return result;
             if (_pin != IntPtr.Zero) throw new InvalidOperationException("a second driver was registered");
-            IntPtr pin = OpenProcess(0x00101800, false, result.Process.Pid);
+            IntPtr pin = OpenProcess(Synchronize | QueryLimitedInformation | SuspendResume, false, result.Process.Pid);
             if (pin == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
             _pin = pin;
             if (!GetProcessTimes(pin, out long creation, out _, out _, out _)

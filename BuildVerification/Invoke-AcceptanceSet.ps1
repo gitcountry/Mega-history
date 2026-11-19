@@ -44,7 +44,7 @@ $Rows = @(
   @{ Set = 'browser'; Tag = 'pagelifecycle'; Assembly = 'Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle'
      Classes = @('ChromeProviderUnitTest', 'HttpStatusCheckProviderTest', 'RequestObservationProviderTest'); ByExclusion = $true; Timeout = 1200; Console = '437' }
   @{ Set = 'browser'; Tag = 'coop'; Assembly = 'Mega.Tests.CooperationGuarantees'
-     Classes = @('CapturedFootageLossToPublishedVideoCooperationTest', 'ContainedBrowserRetirementAndLossCooperationTest', 'CastRestartAfterLoadCooperationTest'); Timeout = 900; Console = '437' }
+     Classes = @('CapturedFootageLossToPublishedVideoCooperationTest', 'ContainedBrowserRetirementAndLossCooperationTest', 'CastRestartAfterLoadCooperationTest', 'QueuedDriverRetirementCooperationTest'); Timeout = 900; Console = '437' }
   @{ Set = 'browser'; Tag = 'playwright'; Assembly = 'Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver'; Timeout = 900; Console = '437' }
   # ProductGoals through the shipping entries: one invocation per group, quiet host, own TEMP and timeout, console 437.
   @{ Set = 'product'; Tag = 'P3-sharedstage'; Assembly = $PG; Timeout = 1200; Console = '437'
