@@ -1,6 +1,7 @@
 //◆ Scope: Checks readable GIGA course failures and one completion through the actual transcript writer and reader.
 using System;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -18,6 +19,9 @@ namespace Mega.Tests.ProductGoals
                     {
                         if (completed) record.Add("end complete");
                         record.RecordFailure(new InvalidDataException(reason));
+                        string heldFailure;
+                        Assert.Null(CourseTranscript.ReadForDiagnosis(root, out heldFailure));
+                        Assert.Contains("transcript unreadable:", heldFailure);
                     }
                     CourseTranscript transcript = CourseTranscript.Read(root);
                     Assert.Contains(reason, transcript.Failure);
@@ -43,6 +47,10 @@ namespace Mega.Tests.ProductGoals
                 CourseTranscript transcript = CourseTranscript.Read(root);
                 Assert.Equal("complete", transcript.End);
                 Assert.Null(transcript.Failure);
+                File.AppendAllText(path, "end faulted duplicate" + Environment.NewLine);
+                string damaged;
+                Assert.Null(CourseTranscript.ReadForDiagnosis(root, out damaged));
+                Assert.Contains("the transcript repeats the fact end", damaged);
             });
         }
 
@@ -51,12 +59,19 @@ namespace Mega.Tests.ProductGoals
             string root = Path.Combine(Path.GetTempPath(), "mega-transcript-" + Guid.NewGuid().ToString("N"));
             string path = Path.Combine(root, GigaWalkingCourse.Transcript);
             Directory.CreateDirectory(root);
+            Exception primary = null;
             try { check(root, path); }
-            finally
+            catch (Exception failure) { primary = failure; }
+            try
             {
                 File.Delete(path);
                 Directory.Delete(root);
             }
+            catch (Exception cleanup)
+            {
+                primary = primary == null ? cleanup : new AggregateException("transcript check and cleanup failed", primary, cleanup);
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
     }
 }

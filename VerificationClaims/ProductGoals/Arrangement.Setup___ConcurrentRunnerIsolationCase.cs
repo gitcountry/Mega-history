@@ -98,6 +98,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Actor:      Concurrent runner arrangement.
         //◆   Do:         Start each built runner once on its own thread with its selected script and environment. Keep
         //◆               its own primary outcome and report any unjoined thread.
+        //◆ Invariant:    Every script is built before any runner starts or publishes its report.
         internal ConcurrentRun[] RunAll(int concurrent, Func<int, string[]> steps, Action<int, string> reportReady = null)
         {
             if (concurrent < 2 || concurrent > _runners.Length) throw new ArgumentOutOfRangeException(nameof(concurrent), "the concurrent group is two or more of this case's runners");
