@@ -886,7 +886,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (_decodeFile == null)
             {
                 _decodeIo = "open the named file for reading";
-                _decodeFile = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkBytes, FileOptions.SequentialScan);
+                _decodeFile = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, ChunkBytes, FileOptions.SequentialScan);
                 _decodeIo = "read the held file's length";
                 _decodeLength = _decodeFile.Length;
                 _decodeIo = null;
