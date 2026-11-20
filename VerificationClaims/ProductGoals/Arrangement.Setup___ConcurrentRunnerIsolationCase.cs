@@ -135,9 +135,27 @@ namespace Mega.Tests.ProductGoals
 
         internal static bool HasEstablishedBrowser(string report, int sessionAnswerIndex, string reportIdentity)
         {
-            return report != null && report.IndexOf("driver-clock " + ChildText.Encode("session-start-returned") + " ",
-                StringComparison.Ordinal) >= 0;
+            if (report == null) return false;
+            string[] lines = report.Split('\n');
+            string marker = "driver-clock " + ChildText.Encode("session-start-returned") + " ";
+            bool established = false, returned = false;
+            int answers = 0;
+            for (int index = 0; index < lines.Length - 1; index++)
+            {
+                string line = lines[index].TrimEnd('\r');
+                if (line.StartsWith("answer ", StringComparison.Ordinal) && answers++ == sessionAnswerIndex)
+                {
+                    string answer = ChildText.Decode(line.Substring(7));
+                    if (answer == null || !answer.StartsWith("Passed: ", StringComparison.Ordinal))
+                        throw new InvalidDataException("EstablishSession failed before fault injection for "
+                            + reportIdentity + ": " + answer);
+                    established = true;
+                }
+                if (line.StartsWith(marker, StringComparison.Ordinal)) returned = true;
+            }
+            return established && returned;
         }
+
         private void Claim(int index)
         {
             if (_run[index]) throw new InvalidOperationException("runner " + Number(index) + " already ran its own Slim child");

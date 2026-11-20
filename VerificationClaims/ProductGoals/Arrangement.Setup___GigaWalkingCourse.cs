@@ -249,9 +249,9 @@ namespace Mega.Tests.ProductGoals
         {
             executionId = null;
             activationId = null;
-            if (!normalCompletion) return null;
-            if (exitCode != 0) return null;
-            if (string.IsNullOrEmpty(output)) return null;
+            if (!normalCompletion) return "GIGA locate did not complete normally";
+            if (exitCode != 0) return "GIGA locate returned exit " + Number(exitCode);
+            if (string.IsNullOrEmpty(output)) return "GIGA locate returned no output";
             try
             {
                 using (JsonDocument document = JsonDocument.Parse(output))
