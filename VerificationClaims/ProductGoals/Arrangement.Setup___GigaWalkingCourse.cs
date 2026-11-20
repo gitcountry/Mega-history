@@ -144,11 +144,6 @@ namespace Mega.Tests.ProductGoals
 
                     string executionId, activationId;
                     LocateExecution(caseRoot, runIdentity, environment, record, out executionId, out activationId);
-                    if (executionId == null || activationId == null)
-                    {
-                        record.Add("execution none");
-                        return FixtureEntryChild.Completed;
-                    }
                     record.Add("execution " + ChildText.Encode(executionId) + " " + ChildText.Encode(activationId));
                     ReadShippingReview(caseRoot, environment, executionId, activationId, record);
                     return FixtureEntryChild.Completed;
@@ -241,22 +236,50 @@ namespace Mega.Tests.ProductGoals
             JobLaunchResult locateLaunch = JobLaunch.RunWithEnvironment(locateLine, caseRoot, environment, locateOut, locateErr, ReviewBoundMs);
             string locateOutput = File.Exists(locateOut) ? Shared(locateOut) : "";
             File.WriteAllText(Path.Combine(caseRoot, LocateRead), locateOutput, new UTF8Encoding(false));
-            if (!locateLaunch.NormalCompletion || locateLaunch.ExitCode != 0 || locateOutput.Length == 0) return;
+            record.Add("locate-process " + ChildText.Encode(locateLaunch.Describe()));
+            string failure = ReadLocatedExecution(locateLaunch.NormalCompletion, locateLaunch.ExitCode, locateOutput,
+                out executionId, out activationId);
+            if (failure != null)
+                throw new InvalidDataException(failure + "; " + locateLaunch.Describe() + "; stdout=" + locateOut
+                    + "; stderr=" + locateErr);
+        }
+
+        internal static string ReadLocatedExecution(bool normalCompletion, int exitCode, string output,
+            out string executionId, out string activationId)
+        {
+            executionId = null;
+            activationId = null;
+            if (!normalCompletion) return null;
+            if (exitCode != 0) return null;
+            if (string.IsNullOrEmpty(output)) return null;
             try
             {
-                using (JsonDocument document = JsonDocument.Parse(locateOutput))
+                using (JsonDocument document = JsonDocument.Parse(output))
                 {
-                    JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
-                    if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() != 1) return;
+                    JsonElement answer, items;
+                    if (document.RootElement.ValueKind != JsonValueKind.Object
+                        || !document.RootElement.TryGetProperty("answer", out answer)
+                        || answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("items", out items)
+                        || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() != 1)
+                        return "GIGA locate did not return exactly one execution";
                     foreach (JsonElement item in items.EnumerateArray())
                     {
-                        JsonElement binding = item.GetProperty("binding");
-                        executionId = binding.GetProperty("executionId").GetString();
-                        activationId = binding.GetProperty("activationId").GetString();
+                        JsonElement binding, execution, activation;
+                        if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("binding", out binding)
+                            || binding.ValueKind != JsonValueKind.Object
+                            || !binding.TryGetProperty("executionId", out execution)
+                            || execution.ValueKind != JsonValueKind.String
+                            || !binding.TryGetProperty("activationId", out activation)
+                            || activation.ValueKind != JsonValueKind.String
+                            || string.IsNullOrEmpty(execution.GetString()) || string.IsNullOrEmpty(activation.GetString()))
+                            return "GIGA locate returned an invalid execution binding";
+                        executionId = execution.GetString();
+                        activationId = activation.GetString();
                     }
                 }
             }
-            catch (JsonException) { executionId = null; activationId = null; }
+            catch (JsonException failure) { return "GIGA locate returned invalid JSON: " + failure.Message; }
+            return null;
         }
 
         //◆ Scope:

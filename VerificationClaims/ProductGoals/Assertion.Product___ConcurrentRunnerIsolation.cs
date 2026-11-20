@@ -24,13 +24,14 @@ namespace Mega.Tests.ProductGoals
             string marker = cohort.Runner(0).NewFile("allow-cohort-host-loss.txt");
             string nonce = Guid.NewGuid().ToString("N");
             var reports = new ConcurrentDictionary<int, string>();
+            var sessionAnswers = new int[count];
             Task<ConcurrentRun[]> running = Task.Run(() => cohort.RunAll(count, index =>
-                PeerLossSteps(cohort.Runner(index), index, true, marker, nonce),
+                PeerLossSteps(cohort.Runner(index), index, true, out sessionAnswers[index], marker, nonce),
                 (index, path) => reports[index] = path));
             ConcurrentRun[] results;
             try
             {
-                WaitForBrowsers(reports, count);
+                WaitForBrowsers(reports, count, sessionAnswers);
                 File.WriteAllText(marker, nonce);
             }
             finally { results = running.GetAwaiter().GetResult(); }
@@ -100,15 +101,16 @@ namespace Mega.Tests.ProductGoals
             string resume = cohort.Runner(0).NewFile("allow-peer-progress.txt");
             string nonce = Guid.NewGuid().ToString("N");
             var reports = new ConcurrentDictionary<int, string>();
+            var sessionAnswers = new int[concurrent];
             Task<ConcurrentRun[]> running = Task.Run(() => cohort.RunAll(concurrent, index =>
-                PeerLossSteps(cohort.Runner(index), index, index == 0, index == 0 ? kill : resume, nonce,
+                PeerLossSteps(cohort.Runner(index), index, index == 0, out sessionAnswers[index], index == 0 ? kill : resume, nonce,
                     loseRunner ? navigation.StartLocation : null),
                 (index, path) => reports[index] = path));
 
             ConcurrentRun[] results;
             try
             {
-                WaitForBrowsers(reports, concurrent);
+                WaitForBrowsers(reports, concurrent, sessionAnswers);
                 if (loseRunner)
                 {
                     Assert.True(navigation.AwaitNavigationRequest(TimeSpan.FromSeconds(20)),
@@ -138,12 +140,12 @@ namespace Mega.Tests.ProductGoals
             foreach (ConcurrentRun result in results)
                 AssertPeerRun(cohort, result, result.Index == 0, executions, hosts, loseRunner);
             AssertPeerRun(cohort, cohort.RunLater(concurrent, PeerLossSteps(cohort.Runner(concurrent),
-                concurrent, false)), false, executions, hosts);
+                concurrent, false, out _)), false, executions, hosts);
         }
 
         private static string Label(int index) { return "peer-loss-" + index.ToString(CultureInfo.InvariantCulture); }
 
-        private static string[] PeerLossSteps(StockRunnerCase runner, int index, bool lose, string marker = null,
+        private static string[] PeerLossSteps(StockRunnerCase runner, int index, bool lose, out int sessionAnswerIndex, string marker = null,
             string nonce = null, string heldLocation = null)
         {
             bool loseRunner = heldLocation != null;
@@ -153,9 +155,11 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", label + "-attempt", label + "-invocation",
                     label + "-run", label + "-test"),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "1", "PeerLoss", "EstablishSession", runner.Page)
+                StockRunnerCase.Step("call", "ExecutionIdentity")
             };
+            //◆ Invariant:    Each prefix step returns one answer; the readiness gate follows this authored index.
+            sessionAnswerIndex = steps.Count;
+            steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "1", "PeerLoss", "EstablishSession", runner.Page));
             if (lose && loseRunner)
             {
                 steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", label, "2", "PeerLoss",
@@ -163,7 +167,7 @@ namespace Mega.Tests.ProductGoals
             }
             if (marker != null)
             {
-                steps.Add(StockRunnerCase.Step("observe-clock", "browser-ready"));
+                steps.Add(StockRunnerCase.Step("observe-clock", "session-start-returned"));
                 if (lose && loseRunner)
                     steps.Add(StockRunnerCase.Step("send-call", "ExecuteAuthoredRow", label, "3", "PeerLoss",
                         "Navigate", heldLocation));
@@ -191,11 +195,24 @@ namespace Mega.Tests.ProductGoals
             return steps.ToArray();
         }
 
-        private static void WaitForBrowsers(ConcurrentDictionary<int, string> reports, int expected)
+        private static void WaitForBrowsers(ConcurrentDictionary<int, string> reports, int expected, int[] sessionAnswers)
         {
-            string marker = "driver-clock " + ChildText.Encode("browser-ready") + " ";
-            Assert.True(SpinWait.SpinUntil(() => reports.Count == expected && reports.Values.All(path =>
-                ReportContains(path, marker)), TimeSpan.FromSeconds(60)), "All participating runners need a browser.");
+            Assert.True(SpinWait.SpinUntil(() => reports.Count == expected && reports.All(report =>
+                BrowserReady(report.Value, sessionAnswers[report.Key], report.Key)), TimeSpan.FromSeconds(60)), "All participating runners need an established browser.");
+        }
+
+        private static bool BrowserReady(string path, int sessionAnswerIndex, int runner)
+        {
+            if (!File.Exists(path)) return false;
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                    return ConcurrentRunnerIsolationCase.HasEstablishedBrowser(reader.ReadToEnd(), sessionAnswerIndex,
+                        "runner " + runner.ToString(CultureInfo.InvariantCulture) + " report " + path);
+            }
+            catch (IOException) { return false; }
+            catch (FormatException) { return false; }
         }
 
         private static bool ReportContains(string path, string prefix, string excluded = null)

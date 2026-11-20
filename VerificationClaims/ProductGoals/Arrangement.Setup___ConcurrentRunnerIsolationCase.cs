@@ -133,6 +133,11 @@ namespace Mega.Tests.ProductGoals
             catch (Exception failure) { return new ConcurrentRun(index, null, failure); }
         }
 
+        internal static bool HasEstablishedBrowser(string report, int sessionAnswerIndex, string reportIdentity)
+        {
+            return report != null && report.IndexOf("driver-clock " + ChildText.Encode("session-start-returned") + " ",
+                StringComparison.Ordinal) >= 0;
+        }
         private void Claim(int index)
         {
             if (_run[index]) throw new InvalidOperationException("runner " + Number(index) + " already ran its own Slim child");
