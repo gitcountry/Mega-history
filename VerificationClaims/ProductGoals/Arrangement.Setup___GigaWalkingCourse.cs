@@ -699,6 +699,26 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ BoundInference:
+        //◆   From:       A missing or unreadable optional diagnostic transcript.
+        //◆   Warrants:   Diagnostic text only; the caller still checks owned launcher completion independently.
+        internal static CourseTranscript ReadForDiagnosis(string caseRoot, out string failure)
+        {
+            failure = "transcript not available at " + caseRoot;
+            if (!File.Exists(Path.Combine(caseRoot, GigaWalkingCourse.Transcript))) return null;
+            try
+            {
+                CourseTranscript transcript = Read(caseRoot);
+                failure = transcript.Failure;
+                return transcript;
+            }
+            catch (Exception unreadable)
+            {
+                failure = "transcript unreadable: " + unreadable;
+                return null;
+            }
+        }
+
+        //◆ BoundInference:
         //◆   From:       Empty retained sidecar text.
         //◆   Warrants:   No established public result. A missing or empty sidecar yields the same value.
         //◆   LeavesOpen: Whether the producer reached the read.

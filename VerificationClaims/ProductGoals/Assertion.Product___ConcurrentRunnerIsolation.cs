@@ -24,7 +24,6 @@ namespace Mega.Tests.ProductGoals
             string marker = cohort.Runner(0).NewFile("allow-cohort-host-loss.txt");
             string nonce = Guid.NewGuid().ToString("N");
             var reports = new ConcurrentDictionary<int, string>();
-            //◆ Invariant:    RunAll fills every script's answer index before starting a runner that publishes a report.
             var sessionAnswers = new int[count];
             Task<ConcurrentRun[]> running = Task.Run(() => cohort.RunAll(count, index =>
                 PeerLossSteps(cohort.Runner(index), index, true, out sessionAnswers[index], marker, nonce),
