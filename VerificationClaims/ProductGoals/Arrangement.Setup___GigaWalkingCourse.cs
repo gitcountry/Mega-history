@@ -36,7 +36,7 @@ namespace Mega.Tests.ProductGoals
         //◆ BoundInference:
         //◆   From:       Driver completion or NotEstablished.
         //◆   Warrants:   The signal concerns arrangement, Slim transport, owned exit and cleanup, and the recorded
-        //◆               envelope.
+        //◆               envelope, including a failed public review after the driver end.
         //◆   LeavesOpen: A business verdict.
         internal const int NotEstablished = 7;
 
@@ -603,6 +603,7 @@ namespace Mega.Tests.ProductGoals
         internal sealed class CourseRecord : IDisposable
         {
             private readonly StreamWriter _writer;
+            private bool _endRecorded;
 
             internal CourseRecord(string path)
             {
@@ -611,12 +612,15 @@ namespace Mega.Tests.ProductGoals
 
             internal void Add(string line)
             {
+                bool ending = line.StartsWith("end ", StringComparison.Ordinal);
+                if (ending && _endRecorded) throw new InvalidDataException("the course end is already recorded");
                 _writer.WriteLine(line);
+                if (ending) _endRecorded = true;
             }
 
             internal void RecordFailure(Exception failure)
             {
-                Add("end faulted " + ChildText.Encode(failure.ToString()));
+                Add((_endRecorded ? "review-fault " : "end faulted ") + ChildText.Encode(failure.ToString()));
             }
 
             public void Dispose()
@@ -740,6 +744,17 @@ namespace Mega.Tests.ProductGoals
         internal string FinalWaitText { get; private set; }
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
+
+        internal string Failure
+        {
+            get
+            {
+                string failure;
+                if (_facts.TryGetValue("review-fault", out failure)) return ChildText.Decode(failure);
+                return _facts.TryGetValue("end", out failure) && failure.StartsWith("faulted ", StringComparison.Ordinal)
+                    ? ChildText.Decode(failure.Substring(8)) : null;
+            }
+        }
 
         //◆ BoundInference:
         //◆   From:       The recorded driver end.
