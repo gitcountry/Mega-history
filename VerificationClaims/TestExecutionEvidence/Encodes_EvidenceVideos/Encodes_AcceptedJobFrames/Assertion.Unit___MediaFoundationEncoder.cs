@@ -3058,8 +3058,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Scope:        Bind hashing, container parsing and native counting to one held file through actual delete and
-        //◆               move contention, then verify a replacement after release.
+        //◆ Scope:        Observe removal denial at an admitted pause, stable bytes at completion and replacement after
+        //◆               release. Continuity through hashing and decoding relies on the subject's single held open.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe with operations that hold no handle of their own and require a real sharing refusal.
         //◇   Because:    This distinguishes the product's own read hold from a lock the test took.
@@ -3131,6 +3131,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     var clock = new ManualClock();
                     ReaskingEncoder fresh = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
                     VideoDecodeTarget target = PublishedTarget(roots, "exec-a", PublishedName);
+                    Assert.True(WritableNow(published), "ordinary writer access was unavailable before verification");
                     HoldPublishedVerification(roots, clock, fresh.Raw, target, represented.Length, published);
                     IOException deletion = Assert.Throws<IOException>(() => File.Delete(published));
                     Assert.Equal(32, deletion.HResult & 0xffff);
@@ -3142,10 +3143,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(DecodeBackStatus.Decoded, verified.Status);
 
                     //◆ BoundInference:
-                    //◆   From:       The held read followed by actual removal, replacement and another read.
-                    //◆   Warrants:   The first answer's independently hashed bytes and count belong to the first
-                    //◆               candidate. The later answer reports the replacement's distinct digest and single
-                    //◆               sample.
+                    //◆   From:       Refused removal at the admitted pause, then a completed decode and replacement.
+                    //◆   Warrants:   Original bytes and count at completion, and a distinct one-sample replacement.
+                    //◆   LeavesOpen: Dynamic observation of continuity between the pause and completion; that rests on
+                    //◆               the subject's single managed read handle.
                     Assert.NotNull(verified.Binding);
                     Assert.Equal((long)publishedBytes.Length, verified.Binding.Length);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), verified.Binding.Sha256);
@@ -3314,6 +3315,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "the verification body did not leave its held open");
                 Thread.Sleep(2);
             }
+            var other = new VideoDecodeTarget(target.Binding, target.JobId + "-other", target.AttemptId,
+                target.Location, target.Locator);
+            DecodeBackOutcome contended = raw.DecodeBack(other, expectedFrames, Cut(clock, 30), CancellationToken.None);
+            Assert.True(contended.Status == DecodeBackStatus.Busy,
+                "verification retained no decode resources after the break; another opener may have reached the hold first: "
+                    + contended.Status);
         }
 
         private static bool WriterSharingRefused(string path)
