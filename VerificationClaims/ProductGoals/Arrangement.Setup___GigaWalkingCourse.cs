@@ -150,7 +150,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 catch (Exception failure)
                 {
-                    try { record.Add("end faulted " + ChildText.Encode(failure.ToString())); }
+                    try { record.RecordFailure(failure); }
                     catch (IOException) { }
                     return NotEstablished;
                 }
@@ -600,7 +600,7 @@ namespace Mega.Tests.ProductGoals
         //◇   Choice:     Create the transcript exclusively and flush each shared-readable line.
         //◇   Because:    An outer interruption must retain already established facts without calling the transcript
         //◇               complete.
-        private sealed class CourseRecord : IDisposable
+        internal sealed class CourseRecord : IDisposable
         {
             private readonly StreamWriter _writer;
 
@@ -612,6 +612,11 @@ namespace Mega.Tests.ProductGoals
             internal void Add(string line)
             {
                 _writer.WriteLine(line);
+            }
+
+            internal void RecordFailure(Exception failure)
+            {
+                Add("end faulted " + ChildText.Encode(failure.ToString()));
             }
 
             public void Dispose()
