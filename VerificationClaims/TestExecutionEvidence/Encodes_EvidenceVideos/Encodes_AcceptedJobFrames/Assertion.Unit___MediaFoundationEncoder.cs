@@ -2919,6 +2919,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◆ BoundInference:
                     //◆   From:       The admitted, paused read with its native body no longer acting.
                     //◆   Warrants:   A real sharing refusal belongs to the subject's held read, not a probe's handle.
+                    //◆   LeavesOpen: Dynamic observation of continuity from the pause through hashing and decoding;
+                    //◆               that rests on the subject's single managed read handle.
                     Assert.True(WriterSharingRefused(published), "the admitted verification did not retain a deny-writer reader");
                     Assert.Equal(publishedBytes, File.ReadAllBytes(published));
 

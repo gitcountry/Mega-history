@@ -618,9 +618,6 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ Scope:
-        //◆   Covers:     The explicit environment admitted by the pinned external-runner supervisor for its children.
-        //◆   Excludes:   Forwarding the whole test-host environment.
         private static CourseTranscript AssertCleanCourse(JobLaunchResult launch, string caseRoot, string stdout, string stderr)
         {
             string courseFailure;
@@ -633,6 +630,10 @@ namespace Mega.Tests.ProductGoals
             Assert.True(courseFailure == null, "the driven course failed: " + detail);
             return transcript;
         }
+
+        //◆ Scope:
+        //◆   Covers:     The explicit environment admitted by the pinned external-runner supervisor for its children.
+        //◆   Excludes:   Forwarding the whole test-host environment.
         private static Dictionary<string, string> LauncherEnvironment()
         {
             string[] names =
