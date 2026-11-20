@@ -1760,7 +1760,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 try
                 {
                     IProviderPage page = Opened(provider, launcher);
-                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    var initialNavigation = page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None);
+                    Assert.True(initialNavigation.Status == ProviderOperationStatus.Completed,
+                        "initial navigation before root loss answered " + initialNavigation.Status + "; code "
+                            + initialNavigation.ProviderCode + "; " + provider.ReadRetirementDiagnosis());
                     Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
                     AssertFrameForSession(ingress.AwaitFrame());
                     Assert.Equal(1, ingress.Begins);
@@ -1875,7 +1878,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     WithProviderFailureCleanup(freshProvider, fresh, TimeProvider.System, () =>
                     {
                         IProviderPage page = Opened(freshProvider, fresh);
-                        Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                        var successorNavigation = page.Execute(CommandIntent.Navigate, AnimatedPage(), null, Cut(Budget), CancellationToken.None);
+                        Assert.True(successorNavigation.Status == ProviderOperationStatus.Completed,
+                            "fresh successor navigation after root retirement answered " + successorNavigation.Status + "; code "
+                                + successorNavigation.ProviderCode + "; " + freshProvider.ReadRetirementDiagnosis());
                         Assert.Equal(ProviderStatus.Done, page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
                         AssertFrameForSession(freshIngress.AwaitFrame());
                         Assert.Equal(ProviderStatus.Done, page.Unsubscribe(Cut(Budget), CancellationToken.None).Status);

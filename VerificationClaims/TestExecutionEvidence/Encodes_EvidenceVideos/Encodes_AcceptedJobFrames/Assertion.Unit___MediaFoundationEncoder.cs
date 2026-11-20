@@ -2872,8 +2872,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             using (var roots = new OwnedEncoderRootsSetup())
             {
                 Exception primary = null;
-                int denied = 0, allowed = 0, unattributed = 0;
-                int probing = 0;
                 try
                 {
                     TimeProvider time = TimeProvider.System;
@@ -2910,124 +2908,40 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Verify on a fresh owner that never began an encode.
                     //◇   Because:    Verification has to acquire its own native context and retire that context itself.
-                    ReaskingEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    var clock = new ManualClock();
+                    ReaskingEncoder fresh = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
 
-                    //◇ JustifyNonobviousChoice:
-                    //◇   Choice:     Probe writers with FileShare.Read and count only Windows sharing violation 32.
-                    //◇   Because:    A probe that refused existing readers would manufacture a denial even if the
-                    //◇               subject allowed writers.
-                    //◆ Invariant:    Allow at most three attempts within one original cut. Retry only a settled sharing
-                    //◆               refusal with no binding or count and the actual managed open cause. Stop and join
-                    //◆               each probe, and clear counters before the next.
-                    MonotonicCut contended = Cut(time, 240);
                     var target = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-a", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
-                    DecodeBackOutcome verified = null;
-                    int attemptsMade = 0;
-                    for (int attempt = 1; attempt <= 3 && verified == null; attempt++)
-                    {
-                        attemptsMade = attempt;
-                        Assert.True(WritableNow(published), "the published file was not writable before attempt "
-                            + attempt + ", so a refusal during it could not be attributed to this owner's read");
-
-                        Volatile.Write(ref allowed, 0);
-                        Volatile.Write(ref denied, 0);
-                        Volatile.Write(ref unattributed, 0);
-                        Volatile.Write(ref probing, 1);
-                        var competitor = new Thread(() =>
-                        {
-                            while (Volatile.Read(ref probing) == 1)
-                            {
-                                try
-                                {
-                                    using (File.Open(published, FileMode.Open, FileAccess.Write, FileShare.Read)) { }
-                                    Interlocked.Increment(ref allowed);
-                                }
-                                catch (IOException failure)
-                                {
-                                    if ((failure.HResult & 0xFFFF) == 32) Interlocked.Increment(ref denied);
-                                    else Interlocked.Increment(ref unattributed);
-                                }
-                                catch (Exception) { Interlocked.Increment(ref unattributed); }
-                                //◇ JustifyNonobviousChoice:
-                                //◇   Choice:     Pace the competing writer opens.
-                                //◇   Because:    An unpaced writer can hold the file for most of the attempt and
-                                //◇               prevent any read from being admitted.
-                                Thread.Sleep(1);
-                            }
-                        });
-                        competitor.IsBackground = true;
-                        competitor.Start();
-                        roots.OwnedThread(competitor, "published write probe, attempt " + attempt);
-
-                        DecodeBackOutcome answer = fresh.DecodeBack(target, represented.Length, contended, CancellationToken.None);
-
-                        Volatile.Write(ref probing, 0);
-                        Assert.True(competitor.Join(TimeSpan.FromSeconds(30)),
-                            "the competing writer thread of attempt " + attempt + " did not join, so its "
-                            + "attempts cannot be attributed");
-
-                        if (answer.Status == DecodeBackStatus.Decoded) { verified = answer; break; }
-
-                        Assert.True(answer.Status == DecodeBackStatus.Unavailable,
-                            "attempt " + attempt + " neither read the file nor was refused by sharing: observed "
-                            + answer.Status + "; NativeCall=" + (answer.NativeCall ?? "(none)")
-                            + "; NativeHResult=" + (answer.NativeHResult.HasValue
-                                ? "0x" + answer.NativeHResult.Value.ToString("x8") : "(none)")
-                            + "; Binding=" + (answer.Binding == null ? "(null)" : "present")
-                            + "; DecodedFrames=" + answer.DecodedFrames
-                            + "; allowed=" + allowed + " denied=" + denied + " unattributed=" + unattributed);
-                        Assert.Null(answer.Binding);
-                        Assert.Equal(0, answer.DecodedFrames);
-                        Assert.Equal("managed file I/O: open the named file for reading", answer.NativeCall);
-                        Assert.True(answer.NativeHResult.HasValue && (answer.NativeHResult.Value & 0xFFFF) == 32,
-                            "attempt " + attempt + " was refused for something other than sharing, so it is not "
-                            + "a contender win: NativeCall=" + answer.NativeCall + "; NativeHResult="
-                            + (answer.NativeHResult.HasValue
-                                ? "0x" + answer.NativeHResult.Value.ToString("x8") : "(none)"));
-                    }
-
-                    Assert.True(WritableNow(published), "the published file was not writable after the hold ended");
-
-                    Assert.True(verified != null, "none of " + attemptsMade + " attempt(s) was admitted to read "
-                        + "the published output - every one was refused by sharing before the read began - so "
-                        + "this owner's held-read write denial is unestablished rather than disproved");
+                    Assert.True(WritableNow(published), "ordinary writer access was not available before the held read");
+                    HoldPublishedVerification(roots, clock, fresh.Raw, target, represented.Length, published);
 
                     //◆ BoundInference:
-                    //◆   From:       The admitted read with its own denied-write counters.
-                    //◆   Warrants:   The independently bound published bytes are stable through verification, and a
-                    //◆               competing writer was refused by sharing during that same read.
-                    Assert.True(verified.Status == DecodeBackStatus.Decoded,
-                        "expected Decoded, observed " + verified.Status
-                        + "; NativeCall=" + (verified.NativeCall ?? "(none)")
-                        + "; NativeHResult=" + (verified.NativeHResult.HasValue
-                            ? "0x" + verified.NativeHResult.Value.ToString("x8") : "(none)")
-                        + "; Binding=" + (verified.Binding == null ? "(null)" : "present")
-                        + "; DecodedFrames=" + verified.DecodedFrames
-                        + "; attempt " + attemptsMade + " of at most 3; allowed=" + allowed + " denied=" + denied
-                        + " unattributed=" + unattributed);
+                    //◆   From:       The admitted, paused read with its native body no longer acting.
+                    //◆   Warrants:   A real sharing refusal belongs to the subject's held read, not a probe's handle.
+                    //◆   LeavesOpen: Dynamic observation of continuity from the pause through hashing and decoding;
+                    //◆               that rests on the subject's single managed read handle.
+                    Assert.True(WriterSharingRefused(published), "the admitted verification did not retain a deny-writer reader");
+                    Assert.Equal(publishedBytes, File.ReadAllBytes(published));
+
+                    DecodeBackOutcome verified = fresh.DecodeBack(target, represented.Length, Cut(clock, 120),
+                        CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, verified.Status);
                     Assert.NotNull(verified.Binding);
                     Assert.Equal((long)publishedBytes.Length, verified.Binding.Length);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), verified.Binding.Sha256);
                     Assert.Equal(represented.Length, verified.DecodedFrames);
-                    Assert.True(OwnedEncoderRootsSetup.FilePresent(published));
                     Assert.Equal(publishedBytes, File.ReadAllBytes(published));
-
-                    Assert.Equal(0, unattributed);
-                    Assert.True(denied > 0, "the admitted read was not observed to deny any competing write "
-                        + "attempt (" + allowed + " were allowed during it), so the held read's write denial is "
-                        + "unestablished rather than disproved");
+                    Assert.True(WritableNow(published), "writer access did not return after verification completed");
 
                     var foreign = new VideoDecodeTarget(new ExecutionBinding(roots.SourceRoot, "exec-b", "act-1"),
                         "job-1", "attempt-1", VideoFileLocation.PublishedOutput, PublishedName);
-                    DecodeBackOutcome elsewhere = fresh.DecodeBack(foreign, represented.Length, Cut(time, 120), CancellationToken.None);
+                    DecodeBackOutcome elsewhere = fresh.DecodeBack(foreign, represented.Length, Cut(clock, 120), CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Unavailable, elsewhere.Status);
                     Assert.Null(elsewhere.Binding);
-
-                    Assert.Equal(EncoderRetirementStatus.Retired, fresh.Retire(Cut(time, 120), CancellationToken.None).Status);
+                    Assert.Equal(EncoderRetirementStatus.Retired, fresh.Retire(Cut(clock, 120), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
-                Volatile.Write(ref probing, 0);
                 roots.Settle(primary);
             }
         }
@@ -3146,8 +3060,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Scope:        Bind hashing, container parsing and native counting to one held file through actual delete and
-        //◆               move contention, then verify a replacement after release.
+        //◆ Scope:        Observe removal denial at an admitted pause, stable bytes at completion and replacement after
+        //◆               release. Continuity through hashing and decoding relies on the subject's single held open.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Probe with operations that hold no handle of their own and require a real sharing refusal.
         //◇   Because:    This distinguishes the product's own read hold from a lock the test took.
@@ -3157,8 +3071,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             using (var roots = new OwnedEncoderRootsSetup())
             {
                 Exception primary = null;
-                int deleteDenied = 0, deleteAllowed = 0, moveDenied = 0, moveAllowed = 0, unattributed = 0;
-                int unheld = 0, probing = 0;
                 try
                 {
                     TimeProvider time = TimeProvider.System;
@@ -3218,132 +3130,25 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     File.Delete(siblingMoved);
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(siblingMoved));
 
-                    ReaskingEncoder fresh = roots.OwnedEncoder(time, new FramingRulesSubstitute());
+                    var clock = new ManualClock();
+                    ReaskingEncoder fresh = roots.OwnedEncoder(clock, new FramingRulesSubstitute());
                     VideoDecodeTarget target = PublishedTarget(roots, "exec-a", PublishedName);
-
-                    //◆ Invariant:    One original cut covers at most three attempts. Stop and join the probe and clear
-                    //◆               its counters before another attempt. Retry only a settled sharing loss on open or
-                    //◆               an observed successful removal or move at the hold boundary.
-                    MonotonicCut contended = Cut(time, 240);
-                    DecodeBackOutcome verified = null;
-                    int attemptsMade = 0;
-                    for (int attempt = 1; attempt <= 3 && verified == null; attempt++)
-                    {
-                        attemptsMade = attempt;
-                        if (OwnedEncoderRootsSetup.FilePresent(movedAway)) File.Delete(movedAway);
-                        if (!OwnedEncoderRootsSetup.FilePresent(published))
-                            File.Copy(candidateScratch, published);
-                        Assert.Equal(publishedBytes, File.ReadAllBytes(published));
-
-                        Volatile.Write(ref deleteDenied, 0);
-                        Volatile.Write(ref deleteAllowed, 0);
-                        Volatile.Write(ref moveDenied, 0);
-                        Volatile.Write(ref moveAllowed, 0);
-                        Volatile.Write(ref unheld, 0);
-                        Volatile.Write(ref unattributed, 0);
-                        Volatile.Write(ref probing, 1);
-                        var competitor = new Thread(() =>
-                        {
-                            while (Volatile.Read(ref probing) == 1)
-                            {
-                                //◇ JustifyNonobviousChoice:
-                                //◇   Choice:     Attempt removal or move only after a write-sharing probe witnesses an
-                                //◇               active read hold.
-                                //◇   Because:    A destructive probe before the hold would remove the test's own
-                                //◇               candidate and establish nothing about the encoder.
-                                bool held;
-                                try
-                                {
-                                    using (File.Open(published, FileMode.Open, FileAccess.Write, FileShare.Read)) { }
-                                    held = false;
-                                    Interlocked.Increment(ref unheld);
-                                }
-                                catch (IOException failure)
-                                {
-                                    held = (failure.HResult & 0xFFFF) == 32;
-                                    if (!held) Interlocked.Increment(ref unattributed);
-                                }
-                                catch (Exception)
-                                {
-                                    held = false;
-                                    Interlocked.Increment(ref unattributed);
-                                }
-                                if (held)
-                                {
-                                    try
-                                    {
-                                        File.Delete(published);
-                                        Interlocked.Increment(ref deleteAllowed);
-                                    }
-                                    catch (IOException failure)
-                                    {
-                                        if ((failure.HResult & 0xFFFF) == 32)
-                                            Interlocked.Increment(ref deleteDenied);
-                                        else Interlocked.Increment(ref unattributed);
-                                    }
-                                    catch (Exception) { Interlocked.Increment(ref unattributed); }
-                                    try
-                                    {
-                                        File.Move(published, movedAway);
-                                        Interlocked.Increment(ref moveAllowed);
-                                    }
-                                    catch (IOException failure)
-                                    {
-                                        if ((failure.HResult & 0xFFFF) == 32)
-                                            Interlocked.Increment(ref moveDenied);
-                                        else Interlocked.Increment(ref unattributed);
-                                    }
-                                    catch (Exception) { Interlocked.Increment(ref unattributed); }
-                                }
-                                Thread.Sleep(1);
-                            }
-                        });
-                        competitor.IsBackground = true;
-                        competitor.Start();
-                        roots.OwnedThread(competitor, "published removal probe, attempt " + attempt);
-
-                        DecodeBackOutcome answer = fresh.DecodeBack(target, represented.Length, contended,
-                            CancellationToken.None);
-
-                        Volatile.Write(ref probing, 0);
-                        Assert.True(competitor.Join(TimeSpan.FromSeconds(30)), "the removal probe of attempt "
-                            + attempt + " did not join, so its attempts cannot be attributed");
-
-                        int lost = Volatile.Read(ref deleteAllowed) + Volatile.Read(ref moveAllowed);
-                        if (answer.Status == DecodeBackStatus.Decoded && lost == 0) { verified = answer; break; }
-
-                        bool refusedBySharing = answer.Status == DecodeBackStatus.Unavailable
-                            && answer.Binding == null && answer.DecodedFrames == 0
-                            && answer.NativeCall == "managed file I/O: open the named file for reading"
-                            && answer.NativeHResult.HasValue && (answer.NativeHResult.Value & 0xFFFF) == 32;
-                        Assert.True(refusedBySharing || lost > 0, "attempt " + attempt + " neither read the "
-                            + "published output nor was refused by sharing nor lost the candidate: observed "
-                            + answer.Status + "; NativeCall=" + (answer.NativeCall ?? "(none)")
-                            + "; NativeHResult=" + (answer.NativeHResult.HasValue
-                                ? "0x" + answer.NativeHResult.Value.ToString("x8") : "(none)")
-                            + "; Binding=" + (answer.Binding == null ? "(null)" : "present")
-                            + "; DecodedFrames=" + answer.DecodedFrames
-                            + "; deleteDenied=" + deleteDenied + " moveDenied=" + moveDenied
-                            + " unheld=" + unheld + " unattributed=" + unattributed);
-                    }
-
-                    Assert.True(verified != null, "none of " + attemptsMade + " attempt(s) was admitted to "
-                        + "read the published output with the candidate intact, so this owner's held-read "
-                        + "removal denial is unestablished rather than disproved");
-
-                    Assert.Equal(0, unattributed);
-                    Assert.Equal(0, deleteAllowed);
-                    Assert.Equal(0, moveAllowed);
-                    Assert.True(deleteDenied > 0, "the admitted read denied no removal attempt, so delete "
-                        + "denial is unestablished rather than disproved");
-                    Assert.True(moveDenied > 0, "the admitted read denied no move attempt, so replacement "
-                        + "denial is unestablished rather than disproved");
+                    Assert.True(WritableNow(published), "ordinary writer access was unavailable before verification");
+                    HoldPublishedVerification(roots, clock, fresh.Raw, target, represented.Length, published);
+                    IOException deletion = Assert.Throws<IOException>(() => File.Delete(published));
+                    Assert.Equal(32, deletion.HResult & 0xffff);
+                    IOException move = Assert.Throws<IOException>(() => File.Move(published, movedAway));
+                    Assert.Equal(32, move.HResult & 0xffff);
+                    Assert.Equal(publishedBytes, File.ReadAllBytes(published));
+                    DecodeBackOutcome verified = fresh.DecodeBack(target, represented.Length, Cut(clock, 120),
+                        CancellationToken.None);
+                    Assert.Equal(DecodeBackStatus.Decoded, verified.Status);
 
                     //◆ BoundInference:
-                    //◆   From:       The held read followed by actual removal, replacement and another read.
-                    //◆   Warrants:   The first answer's independently hashed bytes and count belong to the first
-                    //◆               candidate. The later answer reports the replacement's distinct digest and single
-                    //◆               sample.
+                    //◆   From:       Refused removal at the admitted pause, then a completed decode and replacement.
+                    //◆   Warrants:   Original bytes and count at completion, and a distinct one-sample replacement.
+                    //◆   LeavesOpen: Dynamic observation of continuity between the pause and completion; that rests on
+                    //◆               the subject's single managed read handle.
                     Assert.NotNull(verified.Binding);
                     Assert.Equal((long)publishedBytes.Length, verified.Binding.Length);
                     Assert.Equal(OwnedEncoderRootsSetup.Digest(publishedBytes), verified.Binding.Sha256);
@@ -3356,7 +3161,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.Equal(publishedBytes, File.ReadAllBytes(movedAway));
 
                     File.Copy(replacementScratch, published);
-                    DecodeBackOutcome afterwards = fresh.DecodeBack(target, represented.Length, Cut(time, 120),
+                    DecodeBackOutcome afterwards = fresh.DecodeBack(target, represented.Length, Cut(clock, 120),
                         CancellationToken.None);
                     Assert.Equal(DecodeBackStatus.Decoded, afterwards.Status);
                     Assert.Equal(1, afterwards.DecodedFrames);
@@ -3367,10 +3172,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.False(OwnedEncoderRootsSetup.FilePresent(published));
 
                     Assert.Equal(EncoderRetirementStatus.Retired,
-                        fresh.Retire(Cut(time, 120), CancellationToken.None).Status);
+                        fresh.Retire(Cut(clock, 120), CancellationToken.None).Status);
                 }
                 catch (Exception thrown) { primary = thrown; }
-                Volatile.Write(ref probing, 0);
                 roots.Settle(primary);
             }
         }
@@ -3484,6 +3288,41 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 catch (Exception thrown) { primary = thrown; }
                 roots.Settle(primary);
             }
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     End the manual cut while the real file open is held, then await the paused native body's exit.
+        //◇   Because:    Probes run only after reader admission, so a contender cannot prevent the premise it tests.
+        private static void HoldPublishedVerification(OwnedEncoderRootsSetup roots, ManualClock clock,
+            MediaFoundationEncoder raw, VideoDecodeTarget target, int expectedFrames, string path)
+        {
+            MonotonicCut firstCut = Cut(clock, 30);
+            using (FileOpenOplock hold = FileOpenOplock.Open(path))
+            {
+                Assert.False(hold.WaitBreak(TimeSpan.Zero), "another opener reached the published file before verification");
+                DecodeBackOutcome first = raw.DecodeBack(target, expectedFrames, firstCut, CancellationToken.None);
+                Assert.Equal(DecodeBackStatus.Unfinished, first.Status);
+                try
+                {
+                    Assert.True(hold.WaitBreak(TimeSpan.FromSeconds(30)), "verification did not reach the owned file open");
+                }
+                finally { clock.Advance(TimeSpan.FromSeconds(31)); }
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                DecodeBackOutcome settled = raw.DecodeBack(target, expectedFrames, firstCut, CancellationToken.None);
+                if (settled.Status == DecodeBackStatus.Expired) break;
+                Assert.Equal(DecodeBackStatus.Unfinished, settled.Status);
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "the verification body did not leave its held open");
+                Thread.Sleep(2);
+            }
+            var other = new VideoDecodeTarget(target.Binding, target.JobId + "-other", target.AttemptId,
+                target.Location, target.Locator);
+            DecodeBackOutcome contended = raw.DecodeBack(other, expectedFrames, Cut(clock, 30), CancellationToken.None);
+            Assert.True(contended.Status == DecodeBackStatus.Busy,
+                "verification retained no decode resources after the break; another opener may have reached the hold first: "
+                    + contended.Status);
         }
 
         private static bool WriterSharingRefused(string path)

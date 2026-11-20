@@ -36,7 +36,7 @@ namespace Mega.Tests.ProductGoals
         //◆ BoundInference:
         //◆   From:       Driver completion or NotEstablished.
         //◆   Warrants:   The signal concerns arrangement, Slim transport, owned exit and cleanup, and the recorded
-        //◆               envelope.
+        //◆               envelope, including a failed public review after the driver end.
         //◆   LeavesOpen: A business verdict.
         internal const int NotEstablished = 7;
 
@@ -144,18 +144,13 @@ namespace Mega.Tests.ProductGoals
 
                     string executionId, activationId;
                     LocateExecution(caseRoot, runIdentity, environment, record, out executionId, out activationId);
-                    if (executionId == null || activationId == null)
-                    {
-                        record.Add("execution none");
-                        return FixtureEntryChild.Completed;
-                    }
                     record.Add("execution " + ChildText.Encode(executionId) + " " + ChildText.Encode(activationId));
                     ReadShippingReview(caseRoot, environment, executionId, activationId, record);
                     return FixtureEntryChild.Completed;
                 }
                 catch (Exception failure)
                 {
-                    try { record.Add("end faulted " + ChildText.Encode(failure.ToString())); }
+                    try { record.RecordFailure(failure); }
                     catch (IOException) { }
                     return NotEstablished;
                 }
@@ -241,22 +236,50 @@ namespace Mega.Tests.ProductGoals
             JobLaunchResult locateLaunch = JobLaunch.RunWithEnvironment(locateLine, caseRoot, environment, locateOut, locateErr, ReviewBoundMs);
             string locateOutput = File.Exists(locateOut) ? Shared(locateOut) : "";
             File.WriteAllText(Path.Combine(caseRoot, LocateRead), locateOutput, new UTF8Encoding(false));
-            if (!locateLaunch.NormalCompletion || locateLaunch.ExitCode != 0 || locateOutput.Length == 0) return;
+            record.Add("locate-process " + ChildText.Encode(locateLaunch.Describe()));
+            string failure = ReadLocatedExecution(locateLaunch.NormalCompletion, locateLaunch.ExitCode, locateOutput,
+                out executionId, out activationId);
+            if (failure != null)
+                throw new InvalidDataException(failure + "; " + locateLaunch.Describe() + "; stdout=" + locateOut
+                    + "; stderr=" + locateErr);
+        }
+
+        internal static string ReadLocatedExecution(bool normalCompletion, int exitCode, string output,
+            out string executionId, out string activationId)
+        {
+            executionId = null;
+            activationId = null;
+            if (!normalCompletion) return "GIGA locate did not complete normally";
+            if (exitCode != 0) return "GIGA locate returned exit " + Number(exitCode);
+            if (string.IsNullOrEmpty(output)) return "GIGA locate returned no output";
             try
             {
-                using (JsonDocument document = JsonDocument.Parse(locateOutput))
+                using (JsonDocument document = JsonDocument.Parse(output))
                 {
-                    JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
-                    if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() != 1) return;
+                    JsonElement answer, items;
+                    if (document.RootElement.ValueKind != JsonValueKind.Object
+                        || !document.RootElement.TryGetProperty("answer", out answer)
+                        || answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("items", out items)
+                        || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() != 1)
+                        return "GIGA locate did not return exactly one execution";
                     foreach (JsonElement item in items.EnumerateArray())
                     {
-                        JsonElement binding = item.GetProperty("binding");
-                        executionId = binding.GetProperty("executionId").GetString();
-                        activationId = binding.GetProperty("activationId").GetString();
+                        JsonElement binding, execution, activation;
+                        if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("binding", out binding)
+                            || binding.ValueKind != JsonValueKind.Object
+                            || !binding.TryGetProperty("executionId", out execution)
+                            || execution.ValueKind != JsonValueKind.String
+                            || !binding.TryGetProperty("activationId", out activation)
+                            || activation.ValueKind != JsonValueKind.String
+                            || string.IsNullOrEmpty(execution.GetString()) || string.IsNullOrEmpty(activation.GetString()))
+                            return "GIGA locate returned an invalid execution binding";
+                        executionId = execution.GetString();
+                        activationId = activation.GetString();
                     }
                 }
             }
-            catch (JsonException) { executionId = null; activationId = null; }
+            catch (JsonException failure) { return "GIGA locate returned invalid JSON: " + failure.Message; }
+            return null;
         }
 
         //◆ Scope:
@@ -577,9 +600,10 @@ namespace Mega.Tests.ProductGoals
         //◇   Choice:     Create the transcript exclusively and flush each shared-readable line.
         //◇   Because:    An outer interruption must retain already established facts without calling the transcript
         //◇               complete.
-        private sealed class CourseRecord : IDisposable
+        internal sealed class CourseRecord : IDisposable
         {
             private readonly StreamWriter _writer;
+            private bool _endRecorded;
 
             internal CourseRecord(string path)
             {
@@ -588,7 +612,15 @@ namespace Mega.Tests.ProductGoals
 
             internal void Add(string line)
             {
+                bool ending = line.StartsWith("end ", StringComparison.Ordinal);
+                if (ending && _endRecorded) throw new InvalidDataException("the course end is already recorded");
                 _writer.WriteLine(line);
+                if (ending) _endRecorded = true;
+            }
+
+            internal void RecordFailure(Exception failure)
+            {
+                Add((_endRecorded ? "review-fault " : "end faulted ") + ChildText.Encode(failure.ToString()));
             }
 
             public void Dispose()
@@ -667,6 +699,26 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ BoundInference:
+        //◆   From:       A missing or unreadable optional diagnostic transcript.
+        //◆   Warrants:   Diagnostic text only; the caller still checks owned launcher completion independently.
+        internal static CourseTranscript ReadForDiagnosis(string caseRoot, out string failure)
+        {
+            failure = "transcript not available at " + caseRoot;
+            if (!File.Exists(Path.Combine(caseRoot, GigaWalkingCourse.Transcript))) return null;
+            try
+            {
+                CourseTranscript transcript = Read(caseRoot);
+                failure = transcript.Failure;
+                return transcript;
+            }
+            catch (Exception unreadable)
+            {
+                failure = "transcript unreadable: " + unreadable;
+                return null;
+            }
+        }
+
+        //◆ BoundInference:
         //◆   From:       Empty retained sidecar text.
         //◆   Warrants:   No established public result. A missing or empty sidecar yields the same value.
         //◆   LeavesOpen: Whether the producer reached the read.
@@ -712,6 +764,17 @@ namespace Mega.Tests.ProductGoals
         internal string FinalWaitText { get; private set; }
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
+
+        internal string Failure
+        {
+            get
+            {
+                string failure;
+                if (_facts.TryGetValue("review-fault", out failure)) return ChildText.Decode(failure);
+                return _facts.TryGetValue("end", out failure) && failure.StartsWith("faulted ", StringComparison.Ordinal)
+                    ? ChildText.Decode(failure.Substring(8)) : null;
+            }
+        }
 
         //◆ BoundInference:
         //◆   From:       The recorded driver end.

@@ -59,11 +59,7 @@ namespace Mega.Tests.ProductGoals
                 stdoutPath, stderrPath, LauncherBoundMs);
             string stdout = File.Exists(stdoutPath) ? File.ReadAllText(stdoutPath) : "";
             string stderr = File.Exists(stderrPath) ? File.ReadAllText(stderrPath) : "";
-
-            Assert.True(launch.NormalCompletion,
-                "the GIGA launcher did not cleanly complete and release every owned process: " + launch.Describe() +
-                " stdout=[" + stdout + "] stderr=[" + stderr + "]");
-            Assert.Equal(0, launch.ExitCode);
+            CourseTranscript transcript = AssertCleanCourse(launch, caseRoot, stdout, stderr);
             Assert.Contains("GIGA_READY", stdout);
             Assert.Contains(
                 "GIGA_FITNESSE_VS1_PASS profile=walking-green runIdentity=" + runIdentity +
@@ -72,7 +68,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(oracleRecordPath), "the sealed GIGA oracle record was not published: " + stdout);
             AssertSealedOracleRecord(oracleRecordPath, runIdentity, GigaWalkingTruth.RuntimeProfile);
 
-            CourseTranscript transcript = CourseTranscript.Read(caseRoot);
             string publicationParentPath = Path.Combine(caseRoot, GigaWalkingCourse.PublicationParentFile);
             string publicationParent = File.Exists(publicationParentPath) ? File.ReadAllText(publicationParentPath).Trim() : null;
             try
@@ -167,11 +162,7 @@ namespace Mega.Tests.ProductGoals
                 stdoutPath, stderrPath, LauncherBoundMs);
             string stdout = File.Exists(stdoutPath) ? File.ReadAllText(stdoutPath) : "";
             string stderr = File.Exists(stderrPath) ? File.ReadAllText(stderrPath) : "";
-
-            Assert.True(launch.NormalCompletion,
-                "the GIGA launcher did not cleanly complete and release every owned process: " + launch.Describe() +
-                " stdout=[" + stdout + "] stderr=[" + stderr + "]");
-            Assert.Equal(0, launch.ExitCode);
+            CourseTranscript transcript = AssertCleanCourse(launch, caseRoot, stdout, stderr);
             Assert.Contains("GIGA_READY", stdout);
             Assert.Contains(
                 "GIGA_FITNESSE_VS1_PASS profile=walking-soft runIdentity=" + runIdentity +
@@ -180,7 +171,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(oracleRecordPath), "the sealed GIGA oracle record was not published: " + stdout);
             AssertSealedOracleRecord(oracleRecordPath, runIdentity, GigaWalkingTruth.SoftRuntimeProfile);
 
-            CourseTranscript transcript = CourseTranscript.Read(caseRoot);
             string publicationParentPath = Path.Combine(caseRoot, GigaWalkingCourse.PublicationParentFile);
             string publicationParent = File.Exists(publicationParentPath) ? File.ReadAllText(publicationParentPath).Trim() : null;
             try
@@ -223,7 +213,6 @@ namespace Mega.Tests.ProductGoals
 
                 Assert.Equal("WaitCondition", expected.Rows[SoftConfirmationWaitRow - 1][0]);
                 Assert.Contains("save-toast", expected.Rows[SoftConfirmationWaitRow - 1][1]);
-
 
                 string confirmationAnswer = transcript.Answers[SoftConfirmationWaitRow + 1];
                 Assert.True("Passed: " == confirmationAnswer,
@@ -505,7 +494,6 @@ namespace Mega.Tests.ProductGoals
             AssertRowsCompleteness(caseRoot, expected, null);
         }
 
-
         private static void AssertRowsCompleteness(string caseRoot, CourseScript expected,
             Func<int, string> expectedResultKind)
         {
@@ -628,6 +616,19 @@ namespace Mega.Tests.ProductGoals
                 foreach (KeyValuePair<string, string> field in GigaWalkingTruth.FinalState())
                     Assert.Equal(field.Value, finalState.GetProperty(field.Key).GetRawText());
             }
+        }
+
+        private static CourseTranscript AssertCleanCourse(JobLaunchResult launch, string caseRoot, string stdout, string stderr)
+        {
+            string courseFailure;
+            CourseTranscript transcript = CourseTranscript.ReadForDiagnosis(caseRoot, out courseFailure);
+            string detail = launch.Describe() + " stdout=[" + stdout + "] stderr=[" + stderr
+                + "] course-failure=[" + (courseFailure ?? "(none)") + "]";
+            Assert.True(launch.NormalCompletion, "the GIGA launcher did not cleanly complete and release every owned process: " + detail);
+            Assert.True(launch.ExitCode == 0, "the GIGA launcher returned a nonzero exit: " + detail);
+            Assert.True(transcript != null, "the driven course transcript was not available: " + detail);
+            Assert.True(courseFailure == null, "the driven course failed: " + detail);
+            return transcript;
         }
 
         //◆ Scope:

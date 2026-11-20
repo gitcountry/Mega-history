@@ -98,6 +98,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Actor:      Concurrent runner arrangement.
         //◆   Do:         Start each built runner once on its own thread with its selected script and environment. Keep
         //◆               its own primary outcome and report any unjoined thread.
+        //◆ Invariant:    Every script is built before any runner starts or publishes its report.
         internal ConcurrentRun[] RunAll(int concurrent, Func<int, string[]> steps, Action<int, string> reportReady = null)
         {
             if (concurrent < 2 || concurrent > _runners.Length) throw new ArgumentOutOfRangeException(nameof(concurrent), "the concurrent group is two or more of this case's runners");
@@ -131,6 +132,29 @@ namespace Mega.Tests.ProductGoals
             Dictionary<string, string> environment = SharedEnvironment(index);
             try { return new ConcurrentRun(index, _runners[index].Run(environment, steps), null); }
             catch (Exception failure) { return new ConcurrentRun(index, null, failure); }
+        }
+
+        internal static bool HasEstablishedBrowser(string report, int sessionAnswerIndex, string reportIdentity)
+        {
+            if (report == null) return false;
+            string[] lines = report.Split('\n');
+            string marker = "driver-clock " + ChildText.Encode("session-start-returned") + " ";
+            bool established = false, returned = false;
+            int answers = 0;
+            for (int index = 0; index < lines.Length - 1; index++)
+            {
+                string line = lines[index].TrimEnd('\r');
+                if (line.StartsWith("answer ", StringComparison.Ordinal) && answers++ == sessionAnswerIndex)
+                {
+                    string answer = ChildText.Decode(line.Substring(7));
+                    if (answer == null || !answer.StartsWith("Passed: ", StringComparison.Ordinal))
+                        throw new InvalidDataException("EstablishSession failed before fault injection for "
+                            + reportIdentity + ": " + answer);
+                    established = true;
+                }
+                if (line.StartsWith(marker, StringComparison.Ordinal)) returned = true;
+            }
+            return established && returned;
         }
 
         private void Claim(int index)
