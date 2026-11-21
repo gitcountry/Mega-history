@@ -32,7 +32,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var first = owned.Own(new DispatchFiles(locks, TimeProvider.System));
             var second = owned.Own(new DispatchFiles(locks, TimeProvider.System));
             var failure = new InvalidOperationException("the induced case assertion failed");
-            Exception observed = Assert.Throws<InvalidOperationException>(() =>
+            Exception observed = Assert.Throws<InvalidOperationException>((Action)(() =>
             {
                 using (owned)
                 {
@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     Assert.Equal(WorkerExclusionStanding.Held, second.AcquireWaiter(Cut(), CancellationToken.None));
                     throw failure;
                 }
-            });
+            }));
             Assert.Same(failure, observed);
             Assert.False(Directory.Exists(owned.Path));
             Directory.CreateDirectory(locks);
