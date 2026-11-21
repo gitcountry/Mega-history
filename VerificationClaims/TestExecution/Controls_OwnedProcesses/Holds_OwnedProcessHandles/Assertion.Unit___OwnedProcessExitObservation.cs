@@ -13,23 +13,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly OwnedProcessCase _case = new OwnedProcessCase();
         public void Dispose() { _case.Dispose(); }
 
-        [Fact]
-        public void Register_ObservesExit_UnderTheCallersOriginalCutAndToken()
-        {
-            var o = _case.Controlled();
-            MonotonicCut requested = o.Cut();
-            using (var caller = new CancellationTokenSource())
-            {
-                o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, requested), caller.Token);
-
-                ScriptedProcessHost.Call pin = o.Host.Calls.Single(call => call.Name == "Pin");
-                ScriptedProcessHost.Call observed = o.Host.Calls.Single(call => call.Name == "ObserveExit");
-                Assert.Equal(requested, pin.Cut);
-                Assert.Equal(requested, observed.Cut);
-                Assert.Equal(caller.Token, observed.Token);
-            }
-        }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a port result derived from the original cut and a healthy live twin.
         //◇   Because:    A port that keeps its contract answers Expired once the cut it was given has lapsed; a live

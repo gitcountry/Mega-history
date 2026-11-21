@@ -391,6 +391,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.Equal(77, registered.Process.Pid);
                 Assert.Equal(ScriptedProcessHost.StartOf, registered.Process.StartTime);
                 Assert.Same(o.Scope, registered.Process.Scope);
+                Assert.Equal(requested, o.Host.Calls.Single(call => call.Name == "Pin").Cut);
                 ScriptedProcessHost.Call observed = o.Host.Calls.Single(call => call.Name == "ObserveExit");
                 Assert.Equal(requested, observed.Cut);
                 Assert.Equal(token.Token, observed.Token);

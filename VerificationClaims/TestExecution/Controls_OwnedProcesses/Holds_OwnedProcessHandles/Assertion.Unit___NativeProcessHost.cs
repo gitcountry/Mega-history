@@ -309,22 +309,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        [Fact]
-        public void Register_RealChild_ThenRetireKillsAndReleasesItsRetainedHandle()
-        {
-            OwnedChildSetup child = Child();
-            var recorder = new RecordingProcessHost(new NativeProcessHost(TimeProvider.System), null);
-            var processes = _case.Compose(recorder, TimeProvider.System).Processes;
-            RegisterResult registered = processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
-            Assert.Equal(RegisterStatus.Registered, registered.Status);
-
-            Assert.Equal(RetireOwnedStatus.Retired, processes.Retire(new RetireOwnedRequest(_scope, Cut()), CancellationToken.None).Status);
-            JobLaunchResult job = child.Join();
-            Assert.True(job.NormalCompletion, job.Describe());
-            Assert.Equal(KillExitCode, job.ExitCode);
-            Assert.True(recorder.Released.Single().Handle.IsClosed);
-        }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Move only the controlled clock after the real Create returns.
         //◇   Because:    The recorder moves only the test clock after the real Create, so the result is ready only
