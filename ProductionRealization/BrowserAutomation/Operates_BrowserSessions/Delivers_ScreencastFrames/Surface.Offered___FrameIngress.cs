@@ -37,11 +37,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆               byte count above the bound contributes Oversize; equality is allowed. Use the represented
         //◆               point. Otherwise Buffered keeps one candidate. Arrival performs no decode or JPEG parse and
         //◆               grants no sequence or sink offer.
-        //◆ Invariant:    Cross-session supersedes contribute Full loss at the replaced candidate's point. Charge
+        //◆ Invariant:    Cross-session supersedes add one Full loss over the replaced wait's source envelope. Charge
         //◆               each missed earlier point once, at the replaced candidate's represented point, when
         //◆               the pending claim cannot serve it. The claim can serve its own due point even if late.
-        //◆               Oversampling and a quiet page give no loss.
-        //◆               Cutoff ends the last interval immediately without adding a missed point.
+        //◆               Ordinary oversampling and a quiet page give no loss. A sampled image represents its wait only
+        //◆               from its own receipt; a window can lack the newest sample inside one cadence of its end.
+        //◆ Invariant:    At cutoff, disclose one final selection lost from a wait whose earliest sample was eligible
+        //◆               but whose head was not represented in time. Its envelope ends at the cutoff, a bound rather
+        //◆               than a sampled point. An incomparable wait reports cutoff uncertainty. Two comparable
+        //◆               admissions beyond an earlier cutoff also report uncertainty; no older history is retained.
+        //◆ Invariant:    Comparable admissions never decrease in receipt tick within the bound domain, or the first
+        //◆               admitted known domain when unbound. A later-arriving sample behind that frontier gives one
+        //◆               Full loss at its own point. Unknown or other-domain samples do not reset the frontier.
         //◆ Invariant:    Closing cadence inference uses the associated producing clock and actual comparable cutoff.
         //◆               Missing clock association preserves established Full charges and reports UnorderedCutoff
         //◆               with unestablished count and source instead of claiming another lost frame.
@@ -50,12 +57,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆   Do:         Claim one due candidate per cadence point, decode it outside the gate, and admit and offer its
         //◆               sequence once. Recheck cutoff on admission. Invalid decode or dimensions give ordinary
         //◆               loss without a reason flag, oversize bytes or dimensions give Oversize, and a full
-        //◆               selected slot gives Full. Each uses the sample's represented point. Trailing and
-        //◆               unordered outcomes retain the cutoff rules above. Select an eligible final repaint
-        //◆               at cutoff without manufacturing a repeat.
+        //◆               selected slot gives Full. A refused wait's envelope starts at its earliest sample.
+        //◆               Trailing and unordered outcomes retain the cutoff rules above. Select an eligible final
+        //◆               repaint at cutoff without manufacturing a repeat.
         //◆ Invariant:    The waiting candidate and selected JPEG occupy at most two queue slots. A separately accounted
-        //◆               decode claim prevents sealing until answered. RetireFrames carries final summaries. The sink
-        //◆               receives JPEGs only and sees no call after Retired.
+        //◆               decode claim prevents sealing until answered; at most one acts at a time. RetireFrames gives
+        //◆               final summaries. The sink receives JPEGs only and sees no call after Retired.
         IngressAnswer Enqueue(FrameEvent frame);
 
         //◆ Duty:

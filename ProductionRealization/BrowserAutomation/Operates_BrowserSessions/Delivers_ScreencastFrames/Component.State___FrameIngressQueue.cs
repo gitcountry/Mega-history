@@ -23,6 +23,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private string _clockDomain;
         private ObservationTime _cutoff;
         private FrameEvent _candidate;
+        //◆ Invariant:    A wait's earliest point follows candidate, claim and comparable admission custody. Keep only
+        //◆               the last two comparable admissions; an older retroactive cutoff remains uncertain.
+        private ObservationTime _candidateStart;
+        private ObservationTime _claimStart;
+        private ObservationTime _admittedPoint;
+        private ObservationTime _previousAdmittedPoint;
+        private ObservationTime _admittedStart;
         private QueuedFrame _selected;
         private long _lastSelection;
         private bool _selectedEver;
@@ -158,10 +165,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                 if (_closing) return true;
                 _closing = true;
                 _cutoff = cutoff;
-                if (_candidate != null && !Eligible(_candidate, cutoff))
+                if (_candidate != null && !JudgeWaitAtCutoff(_candidate, _candidateStart))
                 {
                     _candidate = null;
+                    _candidateStart = null;
                     _discarded++;
+                }
+                if (_admittedPoint != null && Order(_admittedPoint, cutoff) != OccurrenceOrder.Before)
+                {
+                    if (_previousAdmittedPoint != null
+                        && Order(_previousAdmittedPoint, cutoff) != OccurrenceOrder.Before)
+                        _cutoffLoss.AddUncertainty();
+                    else DiscloseDisplacedWait(_admittedStart, _admittedPoint);
                 }
                 return true;
             }
@@ -221,19 +236,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     _ingress.AddSample(FrameLossReason.Oversize, represented);
                     return Discard(IngressAnswer.Oversize);
                 }
-                //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Keep a waiting frame from a later start of the same session's cast when an earlier
-                //◇               start's frame arrives behind it, and answer Buffered. A cadence point the pending
-                //◇               claim cannot serve is charged exactly as a same-session supersede charges it.
-                //◇   Because:    The earlier start's frame must never displace the later start's first frame or its
-                //◇               point, but a point missed while that frame waited is still a loss.
-                if (_candidate != null && frame.Restart < _candidate.Restart && SameSession(_candidate.Session, frame.Session))
+                if (Behind(represented, _admittedPoint))
                 {
+                    _ingress.AddSample(FrameLossReason.Full, represented);
+                    return Discard(IngressAnswer.Full);
+                }
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Keep a same-session candidate from a later cast start or receipt. Answer Buffered for
+                //◇               the sampled-out arrival and charge overdue cadence exactly as a normal supersede.
+                //◇   Because:    A late older callback must not replace that candidate or take its cadence point.
+                if (_candidate != null && SameSession(_candidate.Session, frame.Session)
+                    && (frame.Restart < _candidate.Restart || Behind(represented, Represented(_candidate.Source))))
+                {
+                    _candidateStart = Earliest(_candidateStart, represented);
                     ChargeOverdue(now);
                     _discarded++;
                     return IngressAnswer.Buffered;
                 }
                 if (_candidate != null) Supersede(frame, now);
+                else _candidateStart = represented;
                 _candidate = frame;
                 return IngressAnswer.Buffered;
             }
@@ -271,7 +292,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             {
                 candidate = null;
                 untilDue = TimeSpan.Zero;
-                if (_candidate == null || _selected != null) return false;
+                if (_candidate == null || _selected != null || _claims != 0) return false;
                 TimeSpan left = Remaining(now);
                 if (left > TimeSpan.Zero)
                 {
@@ -279,7 +300,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     return false;
                 }
                 candidate = _candidate;
+                _claimStart = _candidateStart;
                 _candidate = null;
+                _candidateStart = null;
                 _claims++;
                 _lastSelection = now;
                 if (candidate.Restart > _pointedRestart) _pointedRestart = candidate.Restart;
@@ -297,25 +320,45 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             lock (_gate)
             {
                 if (_claims > 0) _claims--;
-                if (_closing && !Eligible(candidate, _cutoff)) return Discard(IngressAnswer.Closed);
+                ObservationTime start = _claimStart;
+                _claimStart = null;
+                if (_closing && !JudgeWaitAtCutoff(candidate, start)) return Discard(IngressAnswer.Closed);
                 ObservationTime represented = Represented(candidate.Source);
+                if (Behind(represented, _admittedPoint))
+                {
+                    _ingress.AddSample(FrameLossReason.Full, start, represented);
+                    return Discard(IngressAnswer.Full);
+                }
                 if (sample == null || sample.Image.IsDefault || sample.Image.Length == 0 || sample.Width <= 0 || sample.Height <= 0)
                 {
-                    _ingress.AddSample(FrameLossReason.None, represented);
+                    _ingress.AddSample(FrameLossReason.None, start, represented);
                     return Discard(IngressAnswer.Invalid);
                 }
                 if (BeyondBounds(sample, _bounds))
                 {
-                    _ingress.AddSample(FrameLossReason.Oversize, represented);
+                    _ingress.AddSample(FrameLossReason.Oversize, start, represented);
                     return Discard(IngressAnswer.Oversize);
                 }
                 if (_selected != null)
                 {
-                    _ingress.AddSample(FrameLossReason.Full, represented);
+                    _ingress.AddSample(FrameLossReason.Full, start, represented);
                     return Discard(IngressAnswer.Full);
                 }
                 _admitted++;
                 _selected = new QueuedFrame(candidate, sample, _admitted);
+                if (Comparable(represented))
+                {
+                    _previousAdmittedPoint = _admittedPoint;
+                    _admittedPoint = represented;
+                    _admittedStart = start;
+                }
+                if (_candidate != null && Behind(Represented(_candidate.Source), _admittedPoint))
+                {
+                    _ingress.AddSample(FrameLossReason.Full, _candidateStart, Represented(_candidate.Source));
+                    _candidate = null;
+                    _candidateStart = null;
+                    _discarded++;
+                }
                 return IngressAnswer.Accepted;
             }
         }
@@ -361,9 +404,68 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◇               of repaints or elapsed intervals without samples.
         private void Supersede(FrameEvent arriving, long now)
         {
-            if (!SameSession(_candidate.Session, arriving.Session)) _ingress.AddSample(FrameLossReason.Full, Represented(_candidate.Source));
-            else ChargeOverdue(now);
+            ObservationTime arrivingPoint = Represented(arriving.Source);
+            if (!SameSession(_candidate.Session, arriving.Session))
+            {
+                _ingress.AddSample(FrameLossReason.Full, _candidateStart, Represented(_candidate.Source));
+                _candidateStart = arrivingPoint;
+            }
+            else
+            {
+                ChargeOverdue(now);
+                _candidateStart = Earliest(_candidateStart, arrivingPoint);
+            }
             _discarded++;
+        }
+
+        //◆ Invariant:    A mixed or unknown wait keeps no comparable start. Later arrivals cannot make it known again.
+        private static ObservationTime Earliest(ObservationTime first, ObservationTime next)
+        {
+            if (first == null || next == null || string.IsNullOrEmpty(first.ClockDomain)
+                || first.ClockDomain != next.ClockDomain) return null;
+            return first.ReceiptTick <= next.ReceiptTick ? first : next;
+        }
+
+        private bool Comparable(ObservationTime point)
+        {
+            if (point == null || string.IsNullOrEmpty(point.ClockDomain)) return false;
+            string domain = string.IsNullOrEmpty(_clockDomain) ? _admittedPoint?.ClockDomain : _clockDomain;
+            return string.IsNullOrEmpty(domain) || point.ClockDomain == domain;
+        }
+
+        //◆ Invariant:    Raw receipt ticks order admissions in the bound domain, or the first admitted known domain.
+        private bool Behind(ObservationTime point, ObservationTime frontier)
+        {
+            return Comparable(point) && Comparable(frontier) && point.ClockDomain == frontier.ClockDomain
+                && point.ReceiptTick < frontier.ReceiptTick;
+        }
+
+        //◆ Duty:
+        //◆   Actor:      Ingress
+        //◆   Do:         Judge the head once. Keep an eligible wait, otherwise record its cutoff loss or uncertainty.
+        private bool JudgeWaitAtCutoff(FrameEvent head, ObservationTime start)
+        {
+            ObservationTime point = Represented(head.Source);
+            OccurrenceOrder order = Order(point, _cutoff);
+            if (order == OccurrenceOrder.Before) return true;
+            if (order == OccurrenceOrder.Unordered)
+                _cutoffLoss.AddSample(FrameLossReason.UnorderedCutoff, start, point);
+            else DiscloseDisplacedWait(start, point);
+            return false;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A wait's head cannot represent its final eligible sample at the cutoff.
+        //◆   Warrants:   One failed final selection, with an envelope ending at the cutoff, not a sampled-out count.
+        private void DiscloseDisplacedWait(ObservationTime start, ObservationTime head)
+        {
+            if (start == head || (start != null && head != null && start.ClockDomain == head.ClockDomain
+                && start.ReceiptTick == head.ReceiptTick)) return;
+            OccurrenceOrder order = Order(start, _cutoff);
+            if (order == OccurrenceOrder.Before)
+                _ingress.AddSample(FrameLossReason.Full, start, Represented(_cutoff));
+            else if (order == OccurrenceOrder.Unordered)
+                _cutoffLoss.AddSample(FrameLossReason.UnorderedCutoff, start);
         }
 
         //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
@@ -504,13 +606,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
             internal void AddSample(FrameLossReason reason, ObservationTime represented)
             {
+                AddSample(reason, represented, represented);
+            }
+
+            internal void AddSample(FrameLossReason reason, ObservationTime first, ObservationTime last)
+            {
                 _any = true;
                 _reasons |= reason;
                 _knownCount = Add(_knownCount, 1);
                 _reports = Add(_reports, 1);
-                if (Known(represented)) _knownSourceCount = Add(_knownSourceCount, 1);
-                WidenSource(represented, represented);
-                WidenReceipt(represented, represented);
+                if (Known(first) && Known(last) && first.ClockDomain == last.ClockDomain)
+                    _knownSourceCount = Add(_knownSourceCount, 1);
+                WidenSource(first, last);
+                WidenReceipt(first, last);
             }
 
             //◆ Invariant: Unknown accounting supplies neither a counted lost frame nor an invented source point.

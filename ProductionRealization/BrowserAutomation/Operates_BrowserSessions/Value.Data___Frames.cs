@@ -65,8 +65,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆ Invariant:    Loss counts saturate and lose CountComplete on overflow or unknown count. SourceComplete requires
     //◆               every extent comparable; endpoints are an envelope. Keep receipt brackets separate from source,
     //◆               and never widen ordinary loss with cutoff uncertainty. Provider reports keep actual reported
-    //◆               extent; ingress/storage use represented sample points. Provider stage text contributes
-    //◆               omitted-byte counts only.
+    //◆               extent; storage uses represented sample points. Ingress can bound one failed selection by its
+    //◆               sampled wait's earliest receipt and refused head or cutoff; that cutoff is not a sampled point.
+    //◆               The count is not the number of callbacks sampled out. Provider stage text adds omitted bytes only.
     public sealed class FrameLoss
     {
         public FrameLoss(FrameLossStage stage, FrameLossGroup group, FrameLossReason reasons, long knownCount, bool countComplete, long reports,

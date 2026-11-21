@@ -776,7 +776,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.Equal(published, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
-            Assert.Empty(_queue.Losses());
+            Assert.Equal("Ingress|Cutoff|64|0|False|1|1|0|False|-|-|-|-|0",
+                FrameSamples.Describe(Assert.Single(_queue.Losses())));
             QueuedFrame kept = Taken();
             Assert.True(kept.Sequence == 2 && kept.Frame.Source.ReceiptTick == 3000, "the trailing admitted frame still drains");
 
@@ -791,7 +792,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(2, losses.Length);
             Assert.Equal("Ingress|Ordinary|1|1|True|1|0|1|True|500/500|500/500|500/500|500/500|0",
                 FrameSamples.Describe(losses[0]));
-            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0",
+            Assert.Equal("Ingress|Cutoff|64|1|False|2|1|1|False|1002/1002|1002/1002|1002/1002|1002/1002|0",
                 FrameSamples.Describe(losses[1]));
         }
 
