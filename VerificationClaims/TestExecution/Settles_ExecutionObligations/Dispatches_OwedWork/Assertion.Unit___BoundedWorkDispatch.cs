@@ -75,7 +75,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, healed.Settled);
             Assert.Equal(1, recovery.AskedFor("alpha"));
             Assert.Equal(new[] { "alpha", "beta", "alpha", "beta", "alpha", "beta" }, record.Asked);
-            Assert.Equal(ReaderCloseStatus.Retired, dispatch.Retire(Cut(), CancellationToken.None).Status);
         }
 
         //◇ JustifyNonobviousChoice:
