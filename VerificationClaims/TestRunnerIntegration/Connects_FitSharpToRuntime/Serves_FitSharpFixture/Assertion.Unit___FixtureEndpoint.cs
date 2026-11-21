@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -99,7 +98,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             //◇   Choice:     A supplied arming clock composes the subject through the production factory.
             //◇   Because:    That factory builds the shipping retry pause on that clock, so a case can drive the
             //◇               real wait. Every other case keeps the counted substitute.
-            internal Case(NextTestGate gate = null, TimerSignallingClock paced = null)
+            internal Case(NextTestGate gate = null, PacedCallerSetup.Clock paced = null)
             {
                 Clock = paced ?? new FakeTimeProvider(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero));
                 Gate = gate ?? (NextTestGate)FixtureFactory.CreateGate();
@@ -197,14 +196,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             var e2 = new ExecutionBinding(new StorageRoot("root"), "e2", "a2");
             var released = (NextTestGate)FixtureFactory.CreateGate();
             new Case(released).Activated();
-            var paced = new TimerSignallingClock();
+            var paced = new PacedCallerSetup.Clock();
             var admitted = new Case(released, paced);
             admitted.Start();
             admitted.Answer(WriterBusy());
             admitted.Answer(WriterBusy());
             admitted.Answer(new RunActivationAnswer(RunActivationStatus.Activated, e2, null, RefusalExplanation.None));
             ScriptActivateAnswer answer = null;
-            RunPacedCaller(paced, cancellation => answer = admitted.Subject.Activate(
+            PacedCallerSetup.Run(paced, cancellation => answer = admitted.Subject.Activate(
                 new ScriptActivateRequest("inv-2", new ExternalReferences("run", "test", "1"), null, null, Budget, Budget),
                 cancellation), asking =>
             {
@@ -235,14 +234,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
             var kept = (NextTestGate)FixtureFactory.CreateGate();
             new Case(kept).Activated();
-            var slow = new TimerSignallingClock();
+            var slow = new PacedCallerSetup.Clock();
             var waiting = new Case(kept, slow);
             waiting.Start();
             waiting.Answer(WriterBusy());
             waiting.Answer(WriterBusy());
             waiting.Answer(WriterBusy());
             ScriptActivateAnswer expired = null;
-            RunPacedCaller(slow, cancellation => expired = waiting.Subject.Activate(new ScriptActivateRequest("inv-3",
+            PacedCallerSetup.Run(slow, cancellation => expired = waiting.Subject.Activate(new ScriptActivateRequest("inv-3",
                 new ExternalReferences("run", "test", "1"), null, null, TimeSpan.FromMilliseconds(250), Budget),
                 cancellation), holding =>
             {
@@ -1875,7 +1874,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void TheRetryPause_HoldsEachReAskUntilTheClockAdvances_AndALapseDuringItEndsWithTheBudgetExit()
         {
-            var clock = new TimerSignallingClock();
+            var clock = new PacedCallerSetup.Clock();
             var channel = new ScriptedChannel();
             var launch = new ScriptedLaunch { StartAnswer = new RuntimeLaunchAnswer(RuntimeLaunchStatus.Started, Host, Runner, new ChannelBinding(Bootstrap, Host)) };
             var codec = new RecordingCodec();
@@ -1889,7 +1888,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             channel.Queue(frame => Reply(frame, codec.EncodeReleaseAnswer(owed)));
             ScriptEndAnswer ended = null;
-            RunPacedCaller(clock, cancellation => ended = subject.EndExecution(
+            PacedCallerSetup.Run(clock, cancellation => ended = subject.EndExecution(
                 new ScriptEndRequest(TimeSpan.FromMilliseconds(150)), cancellation), ending =>
             {
                 Assert.True(clock.TimerCreated.Wait(TimeSpan.FromSeconds(20)));
@@ -1909,13 +1908,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         [Fact]
         public void PacedActivation_JoinsItsCallerAndPreservesAnAssertionFailure_DuringTheSecondPause()
         {
-            var clock = new TimerSignallingClock();
+            var clock = new PacedCallerSetup.Clock();
             var fixture = new Case(paced: clock);
             fixture.Start();
             fixture.Answer(WriterBusy());
             fixture.Answer(WriterBusy());
             var primary = new InvalidOperationException("assertion during second pause");
-            Exception observed = Assert.Throws<InvalidOperationException>(() => RunPacedCaller(clock,
+            Exception observed = Assert.Throws<InvalidOperationException>(() => PacedCallerSetup.Run(clock,
                 cancellation => fixture.Subject.Activate(new ScriptActivateRequest("held", null, null, null,
                     Budget, Budget), cancellation), asking =>
                 {
@@ -1926,49 +1925,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                     throw primary;
                 }));
             Assert.Same(primary, observed);
-        }
-
-        private static void RunPacedCaller(TimerSignallingClock clock, Action<CancellationToken> call,
-            Action<Thread> check)
-        {
-            var cancellation = new CancellationTokenSource();
-            Exception primary = null, caller = null;
-            var asking = new Thread(() =>
-            {
-                try { call(cancellation.Token); }
-                catch (Exception error) { caller = error; }
-            });
-            asking.Start();
-            try { check(asking); }
-            catch (Exception error) { primary = error; }
-            cancellation.Cancel();
-            if (!asking.Join(TimeSpan.FromSeconds(20)))
-                caller = new InvalidOperationException("the paced fixture caller did not join after cancellation");
-            else
-            {
-                cancellation.Dispose();
-                clock.TimerCreated.Dispose();
-            }
-            if (primary != null && caller != null) throw new AggregateException(primary, caller);
-            if (caller != null) ExceptionDispatchInfo.Capture(caller).Throw();
-            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Signal timer creation on FakeTimeProvider.
-        //◇   Because:    The case can witness a Delay being armed before advancing time.
-        private sealed class TimerSignallingClock : FakeTimeProvider
-        {
-            internal readonly ManualResetEventSlim TimerCreated = new ManualResetEventSlim(false);
-
-            internal TimerSignallingClock() : base(new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero)) { }
-
-            public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
-            {
-                ITimer timer = base.CreateTimer(callback, state, dueTime, period);
-                TimerCreated.Set();
-                return timer;
-            }
         }
 
         [Fact]
