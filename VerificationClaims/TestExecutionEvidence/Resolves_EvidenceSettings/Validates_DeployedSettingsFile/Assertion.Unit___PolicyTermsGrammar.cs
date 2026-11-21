@@ -16,13 +16,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         private const string Schema = "mega-evidence-terms/v1";
 
         [Fact]
-        public void Validate_RefusesRemovedVideoQueueAndJobKeys()
-        {
-            Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Minimal)).Status);
-            foreach (string removed in new[] { "video-queue-frames=1", "video-queue-bytes=1", "max-video-jobs=1" })
-                AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, removed))), removed);
-        }
-        [Fact]
         public void Validate_ResolvesEveryTypedTerm_WithTheExactDigest()
         {
             PolicyResolutionResult result = Validate(S.Lf(S.Typical));

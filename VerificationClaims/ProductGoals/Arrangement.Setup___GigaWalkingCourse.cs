@@ -17,7 +17,6 @@ namespace Mega.Tests.ProductGoals
     //◆   Excludes:   Business verdicts or reading GIGA's oracle truth. The outer Fact owns those.
     internal static class GigaWalkingCourse
     {
-        internal const string Schema = "mega-giga-walking-course/v1";
         internal const string Transcript = "giga-walking-course.txt";
         //◇ CiteReliedOnFact:
         //◇   Source:     The retained raw Slim report.

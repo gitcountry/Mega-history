@@ -11,7 +11,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Scope:
-    //◆   Covers:     Compose immutable job values authored by the case using the frozen product profile.
+    //◆   Covers:     Compose immutable job values with product video terms and an authored capture profile.
     //◆   Excludes:   Writing source files. Actual bytes belong to the owned-roots arrangement.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Give SourceTick a different value from ReceiptTick.
@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new VideoSpecification(960, 600, 4, 700000, 100663296L);
         }
 
-        internal static CaptureTerms ProductCapture()
+        internal static CaptureTerms AuthoredCapture()
         {
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), 1280, 800, 70, 196608L,
                 TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 2097152L,
@@ -33,12 +33,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Carry every field but MaxJpegBytes from the actual product default.
+        //◇   Choice:     Carry every field but MaxJpegBytes from the same authored capture profile.
         //◇   Because:    A byte-bound-law case freezes its own job limit around one real image's own length; it must
-        //◇               never duplicate or drift from the other frozen product fields.
-        internal static CaptureTerms ProductCaptureWithMaxJpegBytes(long maxJpegBytes)
+        //◇               never duplicate or drift from the other frozen capture fields.
+        internal static CaptureTerms AuthoredCaptureWithMaxJpegBytes(long maxJpegBytes)
         {
-            CaptureTerms product = ProductCapture();
+            CaptureTerms product = AuthoredCapture();
             return new CaptureTerms(product.FrameCadence, product.FrameWidth, product.FrameHeight,
                 product.JpegQuality, maxJpegBytes, product.LeadIn, product.ActiveProtectionMaximum,
                 product.MaxFramesPerWindow, product.MaxWindows, product.MaxExecutionFrames,

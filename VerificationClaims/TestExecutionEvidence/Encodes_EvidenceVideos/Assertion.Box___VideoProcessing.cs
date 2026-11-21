@@ -274,11 +274,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ BoundInference:
         //◆   From:       The malformed traversal locator, half-truncated file and restored file in this case.
-        //◆   Warrants:   The locator is refused, the truncation never verifies, and the restored file verifies. The
-        //◆               truncation may answer Irrecoverable, Pending or Uncertain.
+        //◆   Warrants:   The locator is refused, the truncation is irrecoverable, and the restored file verifies.
         //◆   LeavesOpen: Historical producer attribution or rejection of every possible changed file.
         [Fact]
-        public void VerifyExisting_ChangedBytesOrForeignOutputNeverReturnVerified()
+        public void VerifyExisting_RefusesTraversalAndRejectsATruncatedFile_ThenVerifiesRestoredBytes()
         {
             EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(TimeProvider.System);
             const string relative = "published/output.mp4";
@@ -329,15 +328,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             Assert.Null(escapingPath.VerifiedOutput);
 
             Assert.NotNull(corrupted);
-            Assert.NotEqual(VideoProcessingStatus.Verified, corrupted.Status);
-            Assert.NotEqual(VideoProcessingStatus.Refused, corrupted.Status);
-            Assert.True(corrupted.Status == VideoProcessingStatus.Irrecoverable
-                || corrupted.Status == VideoProcessingStatus.Uncertain
-                || corrupted.Status == VideoProcessingStatus.Pending,
-                "unexpected status for a changed published file: " + corrupted.Status);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, corrupted.Status);
             Assert.Null(corrupted.VerifiedOutput);
-            if (corrupted.Status == VideoProcessingStatus.Irrecoverable)
-                Assert.NotNull(corrupted.IrrecoverableReason);
+            Assert.NotNull(corrupted.IrrecoverableReason);
 
             Assert.NotNull(healthy);
             Assert.Equal(VideoProcessingStatus.Verified, healthy.Status);

@@ -387,7 +387,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆   Covers:     Checks exact pool selection and missing extents through controlled frame ports.
         //◆   Excludes:   Actual frame flushing, native files or decoder evidence.
         [Fact]
-        public void WindowPromise_ComesOnlyAfterFlushedContainedFrameBytes()
+        public void WindowPromise_KeepsThePoolsExactFramesAndMissingExtents()
         {
             var arrangement = new CaptureLifecycleArrangement("window-promise");
             arrangement.Run(() =>

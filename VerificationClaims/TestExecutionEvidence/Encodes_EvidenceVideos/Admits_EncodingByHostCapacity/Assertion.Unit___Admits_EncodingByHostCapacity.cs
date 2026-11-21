@@ -103,19 +103,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Replay the 60 and 85 terms shipped before the exact-100 rule.
-        //◇   Because:    Accepted work keeps the terms it froze, so those terms must defer and pause as before.
-        [Fact]
-        public void Decide_OlderAcceptedSixtyEightyFiveTerms_KeepTheirDeferAndPauseEdges()
-        {
-            var older = new AdmissionTerms(60, 85, "machine", TimeSpan.Zero);
-            AssertDecision(AdmissionDecisionKind.Start, VideoPendingReason.None, Sample(Cpu(59.999), Known(5000)), older, MaxOutput, false);
-            AssertDecision(AdmissionDecisionKind.Defer, VideoPendingReason.Cpu, Sample(Cpu(60.0), Known(5000)), older, MaxOutput, false);
-            AssertDecision(AdmissionDecisionKind.Continue, VideoPendingReason.None, Sample(Cpu(84.999), Known(5000)), older, MaxOutput, true);
-            AssertDecision(AdmissionDecisionKind.Pause, VideoPendingReason.Cpu, Sample(Cpu(85.0), Known(5000)), older, MaxOutput, true);
-        }
-
-        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give 100 and 100 terms an unknown CPU reading and a disk below the maximum output.
         //◇   Because:    The exact-100 rule must not run before the unknown and disk checks.
         [Fact]

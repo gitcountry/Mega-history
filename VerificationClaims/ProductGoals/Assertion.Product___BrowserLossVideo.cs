@@ -19,8 +19,7 @@ namespace Mega.Tests.ProductGoals
     //◆               ended while a held navigation request was observed unanswered, a healthy peer beside the driver
     //◆               loss, and an ordinary blocking failure.
     //◆   Excludes:   Runner or host loss, exact physical death time beyond one clock quantum, decoding the encoded
-    //◆               video, and a window's missing extents, which no review row or overview projects; the Capture
-    //◆               and frame-buffer owners' Unit cases prove those.
+    //◆               video, and checking the missing-extent text exposed by public review coverage items.
     public sealed class BrowserLossVideoProductTest
     {
         private const string PassedRow = "Passed: ";
@@ -277,9 +276,8 @@ namespace Mega.Tests.ProductGoals
         //◆               frame after its own window's cutoff; one MP4-signed output whose length and SHA-256
         //◆               match its record, in the data root and in the verified configured publication; required
         //◆               footage items that count every owed window as present; and no recorded gap on a job window.
-        //◆   Excludes:   Decoding the video, exact physical death time beyond the clock quantum, and a window's
-        //◆               missing extents. The review rows and overview do not project them, so this case cannot see
-        //◆               them; the Capture and frame-buffer owners' Unit cases prove them.
+        //◆   Excludes:   Decoding the video, exact physical death time beyond the clock quantum, and checking the
+        //◆               missing-extent text exposed by public review coverage items.
         private static Published ProveLossVideo(StockRunnerCase runner, LossRun loss, string killedImage)
         {
             SlimRun run = loss.Run;
