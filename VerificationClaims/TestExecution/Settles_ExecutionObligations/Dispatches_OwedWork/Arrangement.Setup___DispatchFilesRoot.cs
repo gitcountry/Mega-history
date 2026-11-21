@@ -1,8 +1,11 @@
-//◆ Scope: Owns one fresh temp root for exclusion files and observations, and one held native Run open on it.
+//◆ Scope: Owns a fresh exclusion-file root, its real holders and one held native Run open.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 
@@ -26,6 +29,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private bool _signalDisposed;
         private WorkerExclusionStanding? _standing;
         private Exception _thrown;
+        private readonly List<IWorkDispatchRetirement> _retirements = new List<IWorkDispatchRetirement>();
 
         internal DispatchFilesRootSetup()
         {
@@ -35,6 +39,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         internal string Path { get; }
+
+        internal DispatchFiles Own(DispatchFiles files)
+        {
+            _retirements.Add(files);
+            return files;
+        }
+
+        internal void Own(IWorkDispatchRetirement retirement) { _retirements.Add(retirement); }
 
         internal string Sub(string name)
         {
@@ -161,6 +173,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             string unconfirmed = Release();
             if (unconfirmed != null)
                 throw new InvalidOperationException(unconfirmed + "; the owned root is retained at " + Path);
+            var failures = new List<Exception>();
+            foreach (IWorkDispatchRetirement retirement in _retirements)
+            {
+                try
+                {
+                    var cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromHours(1));
+                    ReaderCloseAnswer answer = retirement.Retire(cut, CancellationToken.None);
+                    if (answer.Status != ReaderCloseStatus.Retired)
+                        throw new InvalidOperationException("an owned dispatcher did not retire: "
+                            + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (failures.Count > 0)
+                throw new AggregateException("exclusion cleanup was not confirmed; retained " + Path, failures);
             if (Directory.Exists(Path)) Directory.Delete(Path, true);
         }
     }

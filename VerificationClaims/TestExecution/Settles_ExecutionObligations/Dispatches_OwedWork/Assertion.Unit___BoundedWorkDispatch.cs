@@ -94,8 +94,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("alpha", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
+            _root.Own(retirement);
 
-            var contender = new DispatchFiles(locks, TimeProvider.System);
+            var contender = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
 
             DispatchSummary busy = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
@@ -138,6 +139,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("beta", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
+            _root.Own(retirement);
 
             DispatchSummary first = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
                 CancellationToken.None);
@@ -181,6 +183,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             record.Validates("beta", beta, betaHost);
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
+            _root.Own(retirement);
 
             try
             {
@@ -236,7 +239,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("alpha", ReconcileStatus.Pending, true);
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
-            var contender = new DispatchFiles(locks, TimeProvider.System);
+            _root.Own(retirement);
+            var contender = _root.Own(new DispatchFiles(locks, TimeProvider.System));
 
             DispatchSummary summary = null;
             recovery.Hold();
@@ -487,8 +491,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             successorRecovery.Answers("alpha", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, holderRecovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch holder, out IWorkDispatchRetirement holderRetirement);
+            _root.Own(holderRetirement);
             UnitFactory.CreateDispatch(storage, successorRecovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch successor, out IWorkDispatchRetirement successorRetirement);
+            _root.Own(successorRetirement);
 
             Assert.Equal(DispatchStanding.Idle,
                 holder.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None).Standing);
@@ -509,7 +515,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(progressed.TraversalComplete);
             Assert.Equal(1, successorRecovery.AskedFor("alpha"));
 
-            var late = new DispatchFiles(locks, TimeProvider.System);
+            var late = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, late.AcquireWaiter(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Busy, late.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, late.Retire(Cut(), CancellationToken.None).Status);
@@ -528,14 +534,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             var binding = new ExecutionBinding(storage, "alpha", "activation-alpha");
             var record = new ScriptedRecordRead();
             record.Validates("alpha", binding);
-            var runHolder = new DispatchFiles(locks, TimeProvider.System);
-            var successorHolder = new DispatchFiles(locks, TimeProvider.System);
+            var runHolder = _root.Own(new DispatchFiles(locks, TimeProvider.System));
+            var successorHolder = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, runHolder.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held,
                 successorHolder.AcquireWaiter(Cut(), CancellationToken.None));
             var thirdRecovery = new ScriptedRecovery();
             UnitFactory.CreateDispatch(storage, thirdRecovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch third, out IWorkDispatchRetirement thirdRetirement);
+            _root.Own(thirdRetirement);
 
             DispatchSummary coalesced = third.RunDispatch(new RunDispatchRequest(binding, Cut()),
                 CancellationToken.None);
@@ -602,7 +609,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Answers("alpha", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
-            var contender = new DispatchFiles(locks, TimeProvider.System);
+            _root.Own(retirement);
+            var contender = _root.Own(new DispatchFiles(locks, TimeProvider.System));
 
             DispatchSummary summary = null;
             recovery.Hold();
@@ -640,6 +648,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             freshRecovery.Answers("alpha", ReconcileStatus.Settled, false);
             UnitFactory.CreateDispatch(storage, freshRecovery, record, locks, 10, TimeProvider.System,
                 out IWorkDispatch freshDispatch, out IWorkDispatchRetirement freshRetirement);
+            _root.Own(freshRetirement);
             DispatchSummary healthy = freshDispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Idle, healthy.Standing);

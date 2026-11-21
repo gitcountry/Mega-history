@@ -25,9 +25,39 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         [Fact]
+        public void FailedCase_DisposesBothNativeHolders_AndTheirExactPathsCanBeOpenedAgain()
+        {
+            var owned = new DispatchFilesRootSetup();
+            string locks = owned.Sub("locks-failed-case");
+            var first = owned.Own(new DispatchFiles(locks, TimeProvider.System));
+            var second = owned.Own(new DispatchFiles(locks, TimeProvider.System));
+            var failure = new InvalidOperationException("the induced case assertion failed");
+            Exception observed = Assert.Throws<InvalidOperationException>(() =>
+            {
+                using (owned)
+                {
+                    Assert.Equal(WorkerExclusionStanding.Held, first.AcquireRun(Cut(), CancellationToken.None));
+                    Assert.Equal(WorkerExclusionStanding.Held, second.AcquireWaiter(Cut(), CancellationToken.None));
+                    throw failure;
+                }
+            });
+            Assert.Same(failure, observed);
+            Assert.False(Directory.Exists(owned.Path));
+            Directory.CreateDirectory(locks);
+            try
+            {
+                using (File.Open(Path.Combine(locks, "run.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None))
+                using (File.Open(Path.Combine(locks, "waiter.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None)) { }
+            }
+            finally { Directory.Delete(owned.Path, true); }
+        }
+
+        [Fact]
         public void AcquireRun_HeldThenExactRetryAnswersHeldWithoutClosing()
         {
-            var files = new DispatchFiles(_root.Sub("locks-retry"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-retry"), TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
@@ -37,15 +67,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void AcquireRun_ForeignHolderIsBusy_UntilExactReleaseThenHealthyReacquire()
         {
             string locks = _root.Sub("locks-contend");
-            var first = new DispatchFiles(locks, TimeProvider.System);
-            var second = new DispatchFiles(locks, TimeProvider.System);
+            var first = _root.Own(new DispatchFiles(locks, TimeProvider.System));
+            var second = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, first.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Busy, second.AcquireRun(Cut(), CancellationToken.None));
 
             Assert.Equal(ReaderCloseStatus.Retired, first.Retire(Cut(), CancellationToken.None).Status);
             Assert.Equal(WorkerExclusionStanding.Held, second.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Unavailable, first.AcquireRun(Cut(), CancellationToken.None));
-            var third = new DispatchFiles(locks, TimeProvider.System);
+            var third = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Busy, third.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, second.Retire(Cut(), CancellationToken.None).Status);
         }
@@ -54,8 +84,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void AcquireRun_AndAcquireWaiter_AreIndependentExclusions()
         {
             string locks = _root.Sub("locks-independent");
-            var owner = new DispatchFiles(locks, TimeProvider.System);
-            var contender = new DispatchFiles(locks, TimeProvider.System);
+            var owner = _root.Own(new DispatchFiles(locks, TimeProvider.System));
+            var contender = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, owner.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Busy, contender.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireWaiter(Cut(), CancellationToken.None));
@@ -69,13 +99,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         {
             string missing = _root.Uncreated("locks-created");
             Assert.False(Directory.Exists(missing));
-            var creating = new DispatchFiles(missing, TimeProvider.System);
+            var creating = _root.Own(new DispatchFiles(missing, TimeProvider.System));
             Assert.False(Directory.Exists(missing));
             Assert.Equal(WorkerExclusionStanding.Held, creating.AcquireRun(Cut(), CancellationToken.None));
             Assert.True(File.Exists(Path.Combine(missing, "run.lock")));
             creating.Retire(Cut(), CancellationToken.None);
 
-            var relative = new DispatchFiles("relative-locks", TimeProvider.System);
+            var relative = _root.Own(new DispatchFiles("relative-locks", TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Unavailable, relative.AcquireRun(Cut(), CancellationToken.None));
             Assert.False(Directory.Exists(Path.Combine(Directory.GetCurrentDirectory(), "relative-locks")));
         }
@@ -83,7 +113,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         [Fact]
         public void CloseWaiter_WithNothingAcquiredIsRetiredAtOnce()
         {
-            var files = new DispatchFiles(_root.Sub("locks-idle"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-idle"), TimeProvider.System));
             ReaderCloseAnswer waiter = files.CloseWaiter(Cut(), CancellationToken.None);
             Assert.Equal(ReaderCloseStatus.Retired, waiter.Status);
             Assert.Equal(RecordFault.None, waiter.Fault);
@@ -94,7 +124,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         {
             string root = _root.Sub("executions-page");
             foreach (string name in new[] { "b", "a", "d", "c" }) Directory.CreateDirectory(Path.Combine(root, name));
-            var files = new DispatchFiles(_root.Sub("locks-page"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-page"), TimeProvider.System));
             var storage = new StorageRoot(root);
 
             ExecutionFolderPage first = files.Read(storage, null, 2, Cut(), CancellationToken.None);
@@ -128,7 +158,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             foreach (string name in new[] { ".worker-exclusion", ".frames", ".video-scratch", "has space",
                 "mega-a", "mega-b" })
                 Directory.CreateDirectory(Path.Combine(root, name));
-            var files = new DispatchFiles(Path.Combine(root, ".worker-exclusion"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(Path.Combine(root, ".worker-exclusion"), TimeProvider.System));
 
             ExecutionFolderPage page = files.Read(new StorageRoot(root), null, 10, Cut(), CancellationToken.None);
             Assert.Equal(new[] { "has space", "mega-a", "mega-b" }, page.Names);
@@ -153,7 +183,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         [Fact]
         public void Read_MissingRootIsCompleteWithNoEntries()
         {
-            var files = new DispatchFiles(_root.Sub("locks-missing-root"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-missing-root"), TimeProvider.System));
             var storage = new StorageRoot(_root.Uncreated("executions-never-created"));
             ExecutionFolderPage page = files.Read(storage, null, 10, Cut(), CancellationToken.None);
             Assert.Empty(page.Names);
@@ -165,7 +195,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         [Fact]
         public void Read_InvalidRequestIsPartialAndNeverHealthyComplete()
         {
-            var files = new DispatchFiles(_root.Sub("locks-invalid"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-invalid"), TimeProvider.System));
             var storage = new StorageRoot(_root.Sub("executions-invalid"));
 
             ExecutionFolderPage noRoot = files.Read(null, null, 10, Cut(), CancellationToken.None);
@@ -182,7 +212,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         {
             string root = _root.Sub("executions-lapsed");
             Directory.CreateDirectory(Path.Combine(root, "x"));
-            var files = new DispatchFiles(_root.Sub("locks-lapsed"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-lapsed"), TimeProvider.System));
             var lapsed = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.Zero);
 
             ExecutionFolderPage page = files.Read(new StorageRoot(root), null, 10, lapsed, CancellationToken.None);
@@ -196,7 +226,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void AcquireRun_PreExpiredCutAnswersExpiredAndCreatesNothing()
         {
             string locks = _root.Uncreated("locks-preexpired");
-            var files = new DispatchFiles(locks, TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Expired, files.AcquireRun(Lapsed(), CancellationToken.None));
             Assert.False(Directory.Exists(locks));
         }
@@ -204,7 +234,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         [Fact]
         public void AcquireRun_WithdrawnCancellationAnswersCancelled()
         {
-            var files = new DispatchFiles(_root.Sub("locks-withdrawn"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-withdrawn"), TimeProvider.System));
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -217,7 +247,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         {
             string root = _root.Sub("executions-withdrawn");
             Directory.CreateDirectory(Path.Combine(root, "x"));
-            var files = new DispatchFiles(_root.Sub("locks-withdrawn-read"), TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(_root.Sub("locks-withdrawn-read"), TimeProvider.System));
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
@@ -233,7 +263,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void Retire_ClosesBothHeldExclusionsAndAnswersRetired()
         {
             string locks = _root.Sub("locks-retire");
-            var files = new DispatchFiles(locks, TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, files.AcquireWaiter(Cut(), CancellationToken.None));
 
@@ -244,7 +274,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Acquire both files with a second real owner after retirement.
             //◇   Because:    This observes OS release rather than a first owner's internal slot clearing.
-            var successor = new DispatchFiles(locks, TimeProvider.System);
+            var successor = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireWaiter(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, successor.Retire(Cut(), CancellationToken.None).Status);
@@ -256,7 +286,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             string locks = _root.Uncreated("locks-admission");
             string root = _root.Sub("root-admission");
             Directory.CreateDirectory(Path.Combine(root, "x"));
-            var files = new DispatchFiles(locks, TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(ReaderCloseStatus.Retired, files.Retire(Cut(), CancellationToken.None).Status);
 
             Assert.Equal(WorkerExclusionStanding.Unavailable, files.AcquireRun(Cut(), CancellationToken.None));
@@ -283,7 +313,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void Retire_KeepsOwnRunCustodyOwedWhileItsNativeOpenActs_AndIssuesNoPlaceAfterwards()
         {
             string locks = _root.Sub("locks-native-acting");
-            var files = new DispatchFiles(locks, TimeProvider.System);
+            var files = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             ReaderCloseAnswer acting = null;
             _root.UnderHeldRunOpen(files, locks, Cut(), delegate ()
             {
@@ -313,7 +343,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(ReaderCloseStatus.Retired, settled.Status);
             Assert.Equal(RecordFault.None, settled.Fault);
 
-            var successor = new DispatchFiles(locks, TimeProvider.System);
+            var successor = _root.Own(new DispatchFiles(locks, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Held, successor.AcquireRun(Cut(), CancellationToken.None));
             Assert.Equal(ReaderCloseStatus.Retired, successor.Retire(Cut(), CancellationToken.None).Status);
         }
