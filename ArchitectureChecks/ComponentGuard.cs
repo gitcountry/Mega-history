@@ -190,7 +190,7 @@ namespace Mega.ArchitectureChecks
                 if (array != null) return arrays ? Reason(array.ElementType, seen, false, use) : "raw array " + type + " inside a value";
                 if (type.TypeKind == TypeKind.Enum) return null;
                 if (type.SpecialType == SpecialType.System_IntPtr || type.SpecialType == SpecialType.System_UIntPtr) return "native handle " + type;
-                if (type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_Object && type.SpecialType != SpecialType.System_Delegate && type.SpecialType != SpecialType.System_MulticastDelegate && Corlib(type)) return null;
+                if (InertCorlibValue(type)) return null;
                 if (Framework(type, "System.TimeSpan") || Framework(type, "System.DateTimeOffset")) return null;
                 var named = type as INamedTypeSymbol;
                 if (named == null || type.TypeKind == TypeKind.Delegate || type.TypeKind == TypeKind.Interface) return "capability type " + type;
@@ -1176,13 +1176,41 @@ namespace Mega.ArchitectureChecks
                 var parameter = type as ITypeParameterSymbol;
                 if (parameter != null) return Pure(Kind(parameter.ContainingSymbol));
                 if (type.TypeKind == TypeKind.Enum) return true;
-                if (type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_Object && type.SpecialType != SpecialType.System_Delegate && type.SpecialType != SpecialType.System_MulticastDelegate && type.SpecialType != SpecialType.System_IntPtr && type.SpecialType != SpecialType.System_UIntPtr && Corlib(type)) return true;
+                if (InertCorlibValue(type)) return true;
                 if (Framework(type, "System.TimeSpan") || Framework(type, "System.DateTimeOffset")) return true;
                 var named = type as INamedTypeSymbol;
                 if (named == null) return false;
                 if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Corlib(named) || Immutable(named, "System.Collections.Immutable.ImmutableArray`1")) return named.TypeArguments.All(PureArgument);
                 return named.TypeKind != TypeKind.Interface && named.TypeKind != TypeKind.Delegate && Kind(named) == "Value" && SafeType(named);
             }
+            //◆ Invariant:    SpecialType also names services, delegates and open carriers; only these scalars are inert.
+            private static bool InertCorlibValue(ITypeSymbol type)
+            {
+                if (!Corlib(type)) return false;
+                switch (type.SpecialType)
+                {
+                    case SpecialType.System_Void:
+                    case SpecialType.System_Boolean:
+                    case SpecialType.System_Char:
+                    case SpecialType.System_SByte:
+                    case SpecialType.System_Byte:
+                    case SpecialType.System_Int16:
+                    case SpecialType.System_UInt16:
+                    case SpecialType.System_Int32:
+                    case SpecialType.System_UInt32:
+                    case SpecialType.System_Int64:
+                    case SpecialType.System_UInt64:
+                    case SpecialType.System_Single:
+                    case SpecialType.System_Double:
+                    case SpecialType.System_Decimal:
+                    case SpecialType.System_String:
+                    case SpecialType.System_DateTime:
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+
             private static string OpenArgument(ImmutableArray<ITypeSymbol> arguments)
             {
                 foreach (var argument in arguments)
