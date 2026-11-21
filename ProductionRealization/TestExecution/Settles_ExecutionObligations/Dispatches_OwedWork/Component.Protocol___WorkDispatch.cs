@@ -96,12 +96,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             ref bool custody, ref CutEnd ended)
         {
             RecordReadStatus status;
-            ReconcileAnswer answer = Attempted(observed, cut, cancellation, out status);
+            bool unsupportedFormat;
+            ReconcileAnswer answer = Attempted(observed, cut, cancellation, out status, out unsupportedFormat);
             if (status == RecordReadStatus.Expired) { ended = CutEnd.Expired; return; }
             if (status == RecordReadStatus.Cancelled) { ended = CutEnd.Withdrawn; return; }
             visited++;
             if (answer == null)
             {
+                //◆ Invariant:    An authenticated unsupported head is a reached blocked observation, not settled
+                //◆               work or an untrusted census. Every later pass asks Record again.
+                if (unsupportedFormat) { blocked++; return; }
                 if (status != RecordReadStatus.NoActivation && status != RecordReadStatus.Absent) partial = true;
                 return;
             }
@@ -124,12 +128,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         //◆ Invariant:    Only Record binds an observed folder to an activation. Ask Recovery for that exact binding
         //◆               and pass the activation host Record discovered with it.
         private ReconcileAnswer Attempted(string observed, MonotonicCut cut, CancellationToken cancellation,
-            out RecordReadStatus status)
+            out RecordReadStatus status, out bool unsupportedFormat)
         {
             status = RecordReadStatus.Unavailable;
+            unsupportedFormat = false;
             ActivationRead read = _record.DiscoverActivation(_root, observed, cut, cancellation);
             if (read == null) return null;
             status = read.Status;
+            unsupportedFormat = read.UnsupportedFormat;
             if (read.Status != RecordReadStatus.Read || read.Activation == null
                 || read.Activation.Binding == null
                 || string.IsNullOrEmpty(read.Activation.Binding.ExecutionId))
