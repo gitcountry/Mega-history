@@ -440,7 +440,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.Equal(5, run.Answers.Length);
-            Assert.Contains("Unestablished", Thrown(run.Answers[2]));
+            Assert.StartsWith("FailedStop:", Thrown(run.Answers[2]));
             Assert.Equal("Released: Failed", run.Answers[3]);
             Assert.Equal(Void, run.Answers[4]);
             SlimObservation observed = Assert.Single(run.Observations);
