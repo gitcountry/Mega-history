@@ -24,6 +24,52 @@ namespace Mega.Tests.CooperationGuarantees
         private const string SecondCause = "lc-deadline-coop-2";
         private const string BoundaryWindowId = "w-boundary";
 
+        //◆ BoundInference:
+        //◆   From:       Two accepted Record rows proposing different terminal outcomes and revisions.
+        //◆   Warrants:   Public Review keeps Record's first accepted terminal and preserves both row proposals.
+        [Fact]
+        public void Reads_KeepsTheFirstAcceptedTerminal_WithoutReplacingLaterRowsOwnProposals()
+        {
+            new ReadSelectionRecordCourse("first-terminal").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                Assert.Equal(RecordOpenStatus.Opened, course.Open(facts).Status);
+                Committed("activate", facts.Commands.Activate(course.Activation(), course.Cut(),
+                    CancellationToken.None));
+                FactWriteAnswer first = facts.Commands.RecordLifecycle(course.BoundaryCause(Cause),
+                    course.Ending(Cause), course.Cut(), CancellationToken.None);
+                Committed("first terminal", first);
+                Assert.NotNull(first.Terminal);
+
+                var laterFact = new LifecycleFact(SecondCause, LifecycleFactKind.Deadline, BoundaryKind.None,
+                    BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                    null, course.Observed(80000000L), null, null, OwnClosureScope.None, null, null, 7L);
+                var laterProposal = new TerminalProposal(TerminalOutcome.Failed, 1L, course.Observed(81000000L),
+                    new TerminalBasis(BasisKind.Lifecycle, SecondCause));
+                FactWriteAnswer later = facts.Commands.RecordLifecycle(laterFact, laterProposal, course.Cut(),
+                    CancellationToken.None);
+                Committed("later proposal", later);
+                Assert.Equal(first.Terminal.Identity, later.Terminal.Identity);
+                Assert.Equal(first.Terminal.Revision, later.Terminal.Revision);
+                RecordCloseAnswer closed = facts.Control.Close(course.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+
+                ReviewReadsOffer review = course.Reviews(facts.Read);
+                ReviewAnswer read = Overview(review, course);
+                Assert.NotNull(read.Overview.Terminal);
+                Assert.Equal(first.Terminal.Identity, read.Overview.Terminal.Identity);
+                Assert.Equal(first.Terminal.Outcome, read.Overview.Terminal.Outcome);
+                Assert.Equal(first.Terminal.Revision, read.Overview.Terminal.Revision);
+                Assert.Equal(first.Terminal.Basis.FactId, read.Overview.Terminal.Basis.FactId);
+                ReviewSlice rows = review.Review.ReadReview(course.Rows(), CancellationToken.None);
+                Assert.Contains(rows.Timeline, row => row.Terminal != null
+                    && row.Terminal.Identity == Cause && row.Terminal.Outcome == TerminalOutcome.Succeeded);
+                Assert.Contains(rows.Timeline, row => row.Terminal != null
+                    && row.Terminal.Identity == SecondCause && row.Terminal.Outcome == TerminalOutcome.Failed
+                    && row.Terminal.Revision == 7L);
+            });
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Author selectors independently with equal raw text.
         //◇   Because:    Their typed selection kinds must remain distinct.
