@@ -140,6 +140,54 @@ namespace Mega.Tests.ProductGoals
                     "--mega-review", "locate", "--after", "not-a-token", "--max-items", "1", "--max-bytes", "1048576");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(2, run.Launch.ExitCode);
+                Assert.Equal("", run.Output);
+                Assert.Equal("invalid invocation: --after for locate must be \"1:\" or \"0:\" followed by a nonempty folder key",
+                    run.Error.Trim());
+            });
+        }
+
+        //◆ Scope:
+        //◆   Covers:     Evidence role is singleton; row roles repeat. Exact parse and deployment refusals differ.
+        //◆   Excludes:   An artifact read; the deliberately missing data-root setting stops admitted arguments.
+        [Fact]
+        public void OfflineReview_EvidenceRoleCannotRepeat_WhileRowRolesRemainRepeatable()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                environment.Remove("MEGA_DATA_ROOT");
+                string output = Path.Combine(command.Root, "unused-evidence.bin");
+                string[] common = { "--mega-review", "evidence", "--execution", "e", "--activation", "a",
+                    "--artifact", "artifact", "--representation", "mp4", "--rule", "qualification-rule",
+                    "--length", "1", "--sha256", new string('0', 64), "--out-file", output };
+                string[][] suffixes = {
+                    new[] { "--role", "VideoOutput" },
+                    new[] { "--role", "VideoOutput", "--role", "AdmittedStill" },
+                    new[] { "--role", "AdmittedStill", "--role", "AdmittedStill" },
+                    new[] { "--role", "VideoOutput", "--artifact", "other" }
+                };
+                string[] reasons = { "deployment refused: MEGA_DATA_ROOT is missing",
+                    "invalid invocation: --role is a singleton flag and cannot repeat",
+                    "invalid invocation: --role is a singleton flag and cannot repeat",
+                    "invalid invocation: --artifact is a singleton flag and cannot repeat" };
+                for (int at = 0; at < suffixes.Length; at++)
+                {
+                    var arguments = new List<string>(common);
+                    arguments.AddRange(suffixes[at]);
+                    CommandRun answer = command.Run(environment, 30000, arguments.ToArray());
+                    Assert.True(answer.Launch.NormalCompletion && answer.Launch.SingleProcess, answer.Describe());
+                    Assert.Equal(2, answer.Launch.ExitCode);
+                    Assert.Equal("", answer.Output);
+                    Assert.Equal(reasons[at], answer.Error.Trim());
+                }
+                CommandRun rows = command.Run(environment, 30000, "--mega-review", "rows", "--execution", "e",
+                    "--activation", "a", "--role", "VideoOutput", "--role", "AdmittedStill");
+                Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+                Assert.Equal(2, rows.Launch.ExitCode);
+                Assert.Equal("", rows.Output);
+                Assert.Equal("deployment refused: MEGA_DATA_ROOT is missing", rows.Error.Trim());
+                Assert.False(File.Exists(output));
+                Assert.Empty(Directory.GetFileSystemEntries(command.DataRoot));
             });
         }
 
