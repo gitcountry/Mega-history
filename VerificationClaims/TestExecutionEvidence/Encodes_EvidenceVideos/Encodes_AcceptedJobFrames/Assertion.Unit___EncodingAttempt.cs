@@ -1,5 +1,6 @@
 //◆ Scope: Checks native-attempt orchestration and exact existing-output verification cases.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Binds_ContentBytes;
@@ -33,6 +34,74 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private const string OtherDigest = "b7c1d2e3f4a5968778695a4b3c2d1e0fb7c1d2e3f4a5968778695a4b3c2d1e0f";
         private const long MaxVideoBytes = 100663296;
         private const long FreeDisk = 4294967296;
+
+        private enum FailureStep { Begin, Slice, Finalization, Ending }
+
+        //◆ Scope:
+        //◆   Covers:     Returned causes at all four concluded input-failure exits, with the existing null fallback.
+        //◆   Excludes:   A native trigger or a new result collection; the encoder and session replies are scripted.
+        [Fact]
+        public void ProcessVideo_PreservesEachConcludedNativeCause_WithoutExtraCallsOrChangingItsVerdict()
+        {
+            var actual = new List<string>();
+            var expected = new List<string>();
+            foreach (FailureStep step in new[] {
+                FailureStep.Begin, FailureStep.Slice, FailureStep.Finalization, FailureStep.Ending })
+            {
+                foreach (string cause in new[] { null, "the accepted input digest changed" })
+                {
+                    var port = new EncoderPort();
+                    var admission = new AdmissionPort();
+                    var host = new HostObservationPort();
+                    var session = new EncoderSessionPort();
+                    var slot = new EncodeJobSlot();
+                    var subject = new EncodingAttempt(port, admission, host, slot, new ManualClock());
+                    ExclusionAnswer hold = Hold();
+                    host.WillSample(Found(Machine(Disposition.Observed, 10.0, Disposition.Observed, FreeDisk)));
+                    admission.WillDecide(Start());
+                    admission.WillAcquire(hold);
+                    if (step == FailureStep.Begin)
+                        port.WillBegin(new EncodeOutcome(EncodeStatus.Failed, Scratch, cause, null, null), null);
+                    else
+                    {
+                        port.WillBegin(Outcome(EncodeStatus.Started), session);
+                        if (step == FailureStep.Slice)
+                            session.WillSlice(new EncodeSlice(EncodeStatus.Failed, 0, false, cause));
+                        else if (step == FailureStep.Finalization)
+                        {
+                            session.WillSlice(Written(EncodeStatus.Started, 1, true));
+                            session.WillFinalize(new EncodeOutcome(EncodeStatus.Failed, Scratch, cause, null, null));
+                        }
+                        else
+                        {
+                            session.WillSlice(Written(EncodeStatus.Unresumable, 0, false));
+                            session.WillAbandon(new EncodeOutcome(EncodeStatus.Failed, Scratch, cause, null, null));
+                        }
+                    }
+                    port.WillRemoveScratch(CleanupOutcome.Removed);
+
+                    VideoProcessingAnswer answer = subject.ProcessVideo(Processing(Live()), CancellationToken.None);
+                    Assert.Equal(VideoProcessingStatus.Irrecoverable, answer.Status);
+                    Assert.Equal(VideoPendingReason.None, answer.Pending);
+                    Assert.Null(slot.ReadActive());
+                    Assert.Equal(1, admission.ReleaseCalls);
+                    Assert.Same(hold, admission.LastReleased);
+                    Assert.Equal(1, port.BeginCalls);
+                    Assert.Equal(0, port.DecodeCalls);
+                    Assert.Equal(0, port.RetireCalls);
+                    Assert.Equal(1, port.CleanupCalls);
+                    Assert.Equal(step == FailureStep.Begin ? 0 : 1, session.EncodeCalls);
+                    Assert.Equal(step == FailureStep.Finalization ? 1 : 0, session.FinalizeCalls);
+                    Assert.Equal(step == FailureStep.Ending ? 1 : 0, session.AbandonCalls);
+                    actual.Add(answer.IrrecoverableReason);
+                    string lead = step == FailureStep.Begin
+                        ? "the encoder rejected this job's frozen representation"
+                        : "the encoder rejected this attempt's accepted frames";
+                    expected.Add(cause == null ? lead : lead + ": " + cause);
+                }
+            }
+            Assert.Equal(expected, actual);
+        }
 
         //◆ Scope:
         //◆   Covers:     Check the exact verified locator and observed binding.

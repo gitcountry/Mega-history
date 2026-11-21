@@ -91,10 +91,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class EncodeSlice
     {
-        internal EncodeSlice(EncodeStatus status, int framesWritten, bool allFramesWritten) { Status = status; FramesWritten = framesWritten; AllFramesWritten = allFramesWritten; }
+        internal EncodeSlice(EncodeStatus status, int framesWritten, bool allFramesWritten, string failure = null)
+        { Status = status; FramesWritten = framesWritten; AllFramesWritten = allFramesWritten; Failure = failure; }
         internal EncodeStatus Status { get; }
         internal int FramesWritten { get; }
         internal bool AllFramesWritten { get; }
+        internal string Failure { get; }
     }
 
     internal sealed class EncodeOutcome
