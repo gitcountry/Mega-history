@@ -1075,7 +1075,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             TerminalSnapshot terminal = _state.ReadAcceptedTerminal();
             if (terminal == null) return semanticAnswer;
             return new LineAnswer(semanticAnswer.Status, semanticAnswer.Message, ContinuationKind.Stop, terminal,
-                TerminalPersistence.Durable);
+                TerminalPersistence.Durable, semanticAnswer.ObservedValue);
         }
 
         //◆ Invariant:    An acknowledged same-instance retry returns Existing. While admission is open, retry the

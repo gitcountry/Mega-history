@@ -564,7 +564,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.Intent == CommandIntent.SetOperationTimeout
                 || line.Intent == CommandIntent.ResetOperationTimeout)
                 return Setting(prepared, arrival);
-            if (line.Intent == CommandIntent.SetVerificationPoint) return Point(arrival);
             //◆ Invariant:    Admit and record misplaced verification inputs and out-of-range authored timeouts as local
             //◆               refusals with their own reasons. They require no session, browser call or issuance.
             if (prepared.Refusal != RefusalExplanation.None)
@@ -573,6 +572,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                         ? "the authored operation timeout is outside the accepted bounds"
                         : "this authored operation does not accept the verification inputs this line carries",
                     arrival);
+            if (line.Intent == CommandIntent.SetVerificationPoint) return Point(arrival);
             if (line.Intent == CommandIntent.EstablishSession)
                 return Established(binding, line, reference, lineCut, arrival, cancellation);
             ObservedSession current = _state.CurrentSession;
