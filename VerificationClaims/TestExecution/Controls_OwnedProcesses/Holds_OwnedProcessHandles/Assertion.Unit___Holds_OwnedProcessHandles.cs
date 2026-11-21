@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -36,6 +37,36 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>> _pins = new List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>>();
         private readonly List<Process> _watched = new List<Process>();
         private readonly List<IDisposable> _children = new List<IDisposable>();
+
+        //◆ Scope: A refused observer cannot adopt the child's cleanup; its real owner ends it with code 23.
+        [Fact]
+        public void Watch_RejectsWrongBirthWithoutAdoptingTheChildForCleanup()
+        {
+            var child = new OwnedChildSetup();
+            _children.Add(child);
+            using (Process actual = Process.GetProcessById(child.Pid))
+            {
+                Assert.NotEqual(IntPtr.Zero, actual.Handle);
+                Assert.Equal(child.IndependentStartTime.UtcDateTime, actual.StartTime.ToUniversalTime());
+                var observer = new Holds_OwnedProcessHandlesUnitTest();
+                Exception primary = null, cleanup = null;
+                try
+                {
+                    Assert.Throws<Xunit.Sdk.EqualException>(() => observer.Watch(new ProcessRef(child.Pid,
+                        child.IndependentStartTime.AddTicks(1), null)));
+                }
+                catch (Exception failure) { primary = failure; }
+                try { observer.Dispose(); }
+                catch (Exception failure) { cleanup = failure; }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+                Assert.False(actual.HasExited, "the refused observer ended the real owner's child: " + cleanup);
+                Assert.Null(cleanup);
+                JobLaunchResult finished = child.Finish();
+                Assert.True(finished.NormalCompletion && finished.SingleProcess, finished.Describe());
+                Assert.Equal(OwnedChildSetup.ExitCode, finished.ExitCode);
+            }
+        }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Calibrate with a listed handle, then exclude the same event through launcher and native host.
