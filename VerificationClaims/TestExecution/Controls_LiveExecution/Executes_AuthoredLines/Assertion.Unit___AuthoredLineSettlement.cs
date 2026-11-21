@@ -450,7 +450,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Line(CommandIntent.SetVerificationPoint, authoredId: "8", command: "SetVerificationPoint",
                     target: "", singleObservationRequested: true));
             Assert.Equal(LineStatus.FailedContinue, invalidPoint.Status);
-            Assert.Contains("does not accept the verification inputs", invalidPoint.Message);
+            RecordedResult refusedPoint = world.Facts.Results().Last();
+            Assert.Equal(ObjectiveResultKind.Failed, refusedPoint.Result.Kind);
+            Assert.Null(refusedPoint.AttemptId);
             Assert.Empty(world.Effects.Requests());
 
             world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
