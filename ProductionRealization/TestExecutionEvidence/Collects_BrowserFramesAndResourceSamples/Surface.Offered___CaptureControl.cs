@@ -41,6 +41,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   Do:         Record a window for the recorded deadline or observed original boundary loss. Reference the
         //◆               already owned lifecycle fact and use its own observation. Admit it after stop until
         //◆               retirement, and refuse retired or never-started capture.
+        //◆               Once frame stop is latched, keep the requested extent but select only through its cutoff
+        //◆               and declare the rest missing. An unestablished cutoff makes the whole extent missing.
         //◆ Scope:
         //◆   Covers:     A window referencing the cause's identity.
         //◆   Excludes:   The original lifecycle fact and any authored command.

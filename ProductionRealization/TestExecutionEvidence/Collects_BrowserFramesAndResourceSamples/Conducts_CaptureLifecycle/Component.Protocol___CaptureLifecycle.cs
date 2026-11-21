@@ -220,14 +220,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             ProtectionStanding ending = ProtectionStanding.Released;
             try
             {
-                WindowFrames selected = selectable
-                    ? _frames.Select(extent, _stream.ReadAdmission(_state.Activation.Binding), cut, cancellation)
+                //◆ BoundInference:
+                //◆   From:       The actual frame stop read before selecting this past boundary.
+                //◆   Warrants:   Its latched cutoff limits availability. A deferred source stop does not.
+                //◆   LeavesOpen: A later stop; selection still uses its own admission snapshot and pool loss rules.
+                bool stopped = _state.TryReadFrameStop(out ObservationTime cutoff);
+                bool comparable = cutoff != null && !string.IsNullOrEmpty(cutoff.ClockDomain)
+                    && cutoff.ClockDomain == extent.From.ClockDomain && cutoff.ClockDomain == extent.To.ClockDomain;
+                bool shortened = stopped && (!comparable || cutoff.ReceiptTick < extent.To.ReceiptTick);
+                bool unavailable = shortened && (!comparable || cutoff.ReceiptTick < extent.From.ReceiptTick);
+                WindowDecision available = shortened && !unavailable
+                    ? new WindowDecision(WindowDecisionKind.Window, extent.From, cutoff, extent.Clamped) : extent;
+                WindowFrames selected = selectable && !unavailable
+                    ? _frames.Select(available, _stream.ReadAdmission(_state.Activation.Binding), cut, cancellation)
                     : null;
                 bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
                     && !selected.Frames.IsDefault;
+                bool stopExplainsMissing = shortened && selectable
+                    && (unavailable || (borrowed && !selected.Missing.IsDefault));
+                string stopReason = comparable ? "frame capture stopped before this boundary window ended"
+                    : "the frame cutoff was not established for this boundary window";
                 var window = new WindowFact(windowId, null, triggerClass, footage, ProfileDigest(),
                     extent.From, extent.To, extent.Clamped, observed,
-                    borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty, Missing(selected, extent),
+                    borrowed ? selected.Frames : ImmutableArray<FrameReference>.Empty,
+                    stopExplainsMissing ? TailMissing(selected, available, extent, stopReason)
+                        : Missing(selected, extent),
                     cause.Identity);
                 string refusal = ClaimOptionalFrames(footage, window.Frames);
                 if (refusal != null)

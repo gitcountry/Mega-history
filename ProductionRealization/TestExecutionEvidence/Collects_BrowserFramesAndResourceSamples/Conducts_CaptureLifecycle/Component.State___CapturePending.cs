@@ -155,6 +155,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             get { lock (_gate) { return _frameStopLatched ? _frameCutoff : _sourceCutoff; } }
         }
 
+        //◆ BoundInference:
+        //◆   From:       This read returning true.
+        //◆   Warrants:   The frame stop is latched with the returned cutoff, which may be unestablished.
+        //◆               A source stop deferred for a failure tail does not establish a frame stop.
+        internal bool TryReadFrameStop(out ObservationTime cutoff)
+        {
+            lock (_gate)
+            {
+                cutoff = _frameCutoff;
+                return _frameStopLatched;
+            }
+        }
+
         internal bool FinishingFailureTail(ObservationTime observed)
         {
             lock (_gate) { return _frameStopDeferred && HasFutureFailureTail(observed); }
