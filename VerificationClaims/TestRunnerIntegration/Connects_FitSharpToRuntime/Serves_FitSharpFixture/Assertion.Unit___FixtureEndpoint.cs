@@ -575,7 +575,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void Activate_AnswersWithoutABinding_RunOnlyTheRetireCourse_AndTheGateIsRefinedOnlyByAnAnswerThatNamesOne()
+        public void Activate_UnboundRefusalWithdrawsItsFreshHold_ButCancellationKeepsIt_AndOnlyABindingRefinesIt()
         {
             foreach (var shape in new[]
             {
@@ -594,8 +594,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, c.Kinds());
                 Assert.Equal(1, c.Channel.PendingReplies);
                 RunnerPredecessor held = c.Gate.Read();
-                Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
-                Assert.Equal("inv-1", held.InvocationId);
+                bool refused = shape.Item1.Status == RunActivationStatus.Refused;
+                Assert.Equal(refused ? PredecessorStanding.None : PredecessorStanding.Unreleased, held.Standing);
+                Assert.Equal(refused ? null : "inv-1", held.InvocationId);
                 Assert.Null(held.Execution);
                 Assert.False(held.ActivationAcknowledged);
             }
@@ -628,6 +629,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal("inv-1", held.InvocationId);
             Assert.Equal("e1", held.Execution.ExecutionId);
             Assert.False(held.ActivationAcknowledged);
+        }
+
+        [Fact]
+        public void Activate_WithdrawsItsFreshHold_WhenTheCutEndsBeforeAnySend()
+        {
+            foreach (bool cancelled in new[] { false, true })
+            {
+                var c = new Case();
+                c.Start();
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    if (cancelled) withdrawal.Cancel();
+                    var request = new ScriptActivateRequest("unsent", new ExternalReferences("run", "test", "1"),
+                        null, null, cancelled ? Budget : TimeSpan.Zero, Budget);
+                    ScriptActivateAnswer answer = c.Subject.Activate(request, withdrawal.Token);
+                    Assert.Equal(cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Expired, answer.Status);
+                    Assert.DoesNotContain(c.Channel.Sent, frame => frame.Kind == ChannelFrameKind.Activate);
+                    Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+                }
+            }
         }
 
         private static readonly ExecutionBinding E2 = new ExecutionBinding(new StorageRoot("root"), "e2", "a2");
