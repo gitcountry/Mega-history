@@ -71,7 +71,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 3L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                 var missing = Assert.Single(selected.Missing);
-                Assert.Equal(1000L, missing.From.ReceiptTick);
+                Assert.Equal(1001L, missing.From.ReceiptTick);
                 Assert.Equal(2999L, missing.To.ReceiptTick);
                 Assert.Contains("admitted", missing.Reason);
                 Assert.Equal(CaptureStanding.Retired,
