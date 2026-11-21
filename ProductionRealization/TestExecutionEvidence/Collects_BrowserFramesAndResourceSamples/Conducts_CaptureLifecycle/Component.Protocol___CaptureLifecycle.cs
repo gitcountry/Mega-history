@@ -1348,7 +1348,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ BoundInference:
         //◆   From:       Unknown frame loss.
         //◆   Warrants:   Source envelope or count was unestablished. An available source envelope is retained.
-        //◆               Otherwise the report keeps its receipt bracket.
+        //◆               Otherwise the report keeps any receipt bracket or says no extent was established.
         //◆ Invariant:    The gap identity comes from the loss stage and group so retirement retries the same gap.
         private static GapFact FrameLossGap(FrameLoss loss, EvidenceObligation obligation)
         {
@@ -1359,7 +1359,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 ? new MissingExtent(loss.FirstSource, loss.LastSource,
                     "the observed envelope of this cause's lost frames, not an exact missing interval")
                 : new MissingExtent(loss.FirstReceipt, loss.LastReceipt,
-                    "the receipt bracket of this cause's reports; its source extent is unestablished");
+                    loss.FirstReceipt == null && loss.LastReceipt == null
+                        ? "no source extent or receipt bracket was established for this cause"
+                        : "the receipt bracket of this cause's reports; its source extent is unestablished");
             return new GapFact("gap-frames-" + loss.Stage + "-" + loss.Group,
                 nameof(EvidenceSourceKind.BrowserFrames), EvidenceSourceKind.BrowserFrames,
                 sourced && counted ? GapKind.Missing : GapKind.Unknown,
