@@ -130,6 +130,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               success with no binding can leave this unknown. A decided reply, exhausted decoded
         //◆               uncertainty, undispatched OverBound, local refusal or an open predecessor gate does not create
         //◆               the hold.
+        //◆ BoundInference:
+        //◆   From:       A fresh close won by this call, no named binding, and only undispatched asks or decoded Refused.
+        //◆   Warrants:   Withdraw only this call's still-unbound hold. Other sent outcomes keep it.
+        //◆   LeavesOpen: Startup custody still needs retirement; an older predecessor or lost hold is never discharged.
         private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named, out bool lost)
         {
             named = null;
@@ -154,7 +158,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             ImmutableArray<byte> payload = _codec.EncodeActivate(activation);
             if (payload.IsDefault) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "the activation cannot be encoded within the frame bound");
             bool closedHere = _gate.TryCloseForInvocation(request.InvocationId, _host);
-            bool refusedWithoutActivation = false;
+            bool decodedRefused = false;
             ScriptActivateStatus outcome;
             string message;
             while (true)
@@ -249,7 +253,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         continue;
                     }
                     decided = true;
-                    refusedWithoutActivation = answer.Status == RunActivationStatus.Refused;
+                    decodedRefused = answer.Status == RunActivationStatus.Refused;
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
                         : answer.Status == RunActivationStatus.Cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Failed;
                     message = answer.Status == RunActivationStatus.Refused ? RefusedMessage(answer.Refusal) : "the runtime did not activate";
@@ -260,7 +264,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 break;
             }
             lost = olderHeld && asked && !decided && named == null;
-            if (closedHere && named == null && (!asked || refusedWithoutActivation))
+            if (closedHere && named == null && (!asked || decodedRefused))
                 _gate.WithdrawUnboundInvocation(request.InvocationId, _host);
             return new ScriptActivateAnswer(outcome, named == null ? null : named.ExecutionId, message);
         }

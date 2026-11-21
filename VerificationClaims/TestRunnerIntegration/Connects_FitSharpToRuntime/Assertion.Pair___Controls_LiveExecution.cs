@@ -45,7 +45,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         //◆ Scope:
         //◆   Covers:     A runtime refusal and a client envelope refusal followed by real admission on the same gate.
-        //◆   Excludes:   Native host launch and browser work, which the Product course owns.
+        //◆   Excludes:   Native host launch and browser work.
         [Fact]
         public void Activate_AdmitsTheNextInvocation_AfterTheRuntimeRefusedAFreshActivation()
         {
@@ -71,12 +71,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     ChannelPairing first = pairings.Create(runner, refused.Served);
                     Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
                     var request = overBound
-                            ? new ScriptActivateRequest("near-bound", new ExternalReferences(new string('x', 32715), "t", "a"),
+                        ? new ScriptActivateRequest("near-bound", new ExternalReferences(new string('x', 32715), "t", "a"),
                             null, null, Budget, Budget)
                         : Activation("invalid-duration", "1");
                     ScriptActivateAnswer declined = first.Fixture.Activate(request, CancellationToken.None);
-                        if (declined.Status == ScriptActivateStatus.Activated)
-                            first.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                    if (declined.Status == ScriptActivateStatus.Activated)
+                        first.Fixture.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
                     Assert.Equal(overBound ? ScriptActivateStatus.Failed : ScriptActivateStatus.Refused, declined.Status);
                     Assert.Contains(overBound ? "OverBound" : "Invalid", declined.Message);
                     Assert.Equal(overBound ? 0 : 1, refused.Served.ActivateCalls);

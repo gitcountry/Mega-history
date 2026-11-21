@@ -60,6 +60,11 @@ namespace Mega.Tests.ProductGoals
             steps.Add(StockRunnerCase.Step("call", "Dispose"));
             SlimRun run = runner.Run(steps.ToArray());
             AssertSlimRan(run, steps.Count);
+            if (reused)
+            {
+                Assert.DoesNotContain("__EXCEPTION__:", run.Answers[1]);
+                Assert.StartsWith("Released:", run.Answers[2]);
+            }
             Assert.Contains("Mega activation Refused:", run.Answers[refusal]);
             if (reused)
             {

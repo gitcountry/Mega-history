@@ -22,7 +22,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆               activation, answers before acquiring anything, and waits on nothing.
         //◆ BoundInference:
         //◆   From:       Refused with no binding.
-        //◆   Warrants:   This call accepted no new activation fact.
+        //◆   Warrants:   This call accepted no new activation fact and retains no proposal from an earlier ask of the
+        //◆               same immutable request meaning.
         //◆   LeavesOpen: Earlier Record or native custody may remain and still needs its owner's retirement.
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
         //◆ Duty:

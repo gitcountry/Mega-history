@@ -575,13 +575,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void Activate_UnboundRefusalWithdrawsItsFreshHold_ButCancellationKeepsIt_AndOnlyABindingRefinesIt()
+        public void Activate_UnboundRefusalWithdrawsItsFreshHold_ButFailedOrCancelledKeepsIt_AndOnlyABindingRefinesIt()
         {
             foreach (var shape in new[]
             {
                 Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict), ScriptActivateStatus.Refused),
                 Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid), ScriptActivateStatus.Refused),
-                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled)
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled),
+                Tuple.Create(new RunActivationAnswer(RunActivationStatus.Failed, null, null, RefusalExplanation.None), ScriptActivateStatus.Failed)
             })
             {
                 var c = new Case();
@@ -648,6 +649,24 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                     Assert.DoesNotContain(c.Channel.Sent, frame => frame.Kind == ChannelFrameKind.Activate);
                     Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
                 }
+            }
+        }
+
+        [Fact]
+        public void Activate_WithdrawsAFreshRetryOnlyOnDecodedRefusal_NotOverBoundAfterAnEarlierAsk()
+        {
+            foreach (bool refused in new[] { false, true })
+            {
+                var c = new Case();
+                c.Start();
+                c.Answer(new RunActivationAnswer(RunActivationStatus.Uncertain, null, null, RefusalExplanation.None));
+                if (refused)
+                    c.Answer(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid));
+                else c.Status(ChannelReplyStatus.OverBound);
+                Assert.Equal(refused ? ScriptActivateStatus.Refused : ScriptActivateStatus.Failed, c.Activate().Status);
+                Assert.Equal(2, c.Channel.Sent.Count(frame => frame.Kind == ChannelFrameKind.Activate));
+                Assert.Equal(refused ? PredecessorStanding.None : PredecessorStanding.Unreleased, c.Gate.Read().Standing);
+                if (!refused) Assert.Equal("inv-1", c.Gate.Read().InvocationId);
             }
         }
 
