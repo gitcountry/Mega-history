@@ -1,5 +1,4 @@
-//◆ Scope: Records Start/Retire, can hold the host's exit and returns the case's selected launch outcome.
-using System;
+//◆ Scope: Records Start/Retire and returns the selected outcome, including a held host exit.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
@@ -9,14 +8,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     internal sealed class ScriptedLaunch : IRuntimeLaunch
     {
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     While an ExitHold is unset, Retire counts the call, waits up to HeldExitWait and answers Owed.
-        //◇   Because:    The real launch observes host exit only within its cut. The wait only bounds a caller that
-        //◇               joins a held exit.
-        internal static readonly TimeSpan HeldExitWait = TimeSpan.FromSeconds(1);
+        //◆ Invariant:    A held exit counts each attempted retirement and answers Owed without a real wait.
         internal RuntimeLaunchAnswer StartAnswer;
         internal RuntimeLaunchRetireAnswer RetireAnswer = RuntimeLaunchRetireAnswer.Retired;
-        internal ManualResetEventSlim ExitHold;
+        internal bool ExitHeld;
         internal int StartCalls;
         internal int RetireCalls;
         internal int HeldRetires;
@@ -36,9 +31,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         {
             RetireCalls++;
             RetireCut = cut;
-            if (ExitHold == null || ExitHold.IsSet) return RetireAnswer;
+            if (!ExitHeld) return RetireAnswer;
             HeldRetires++;
-            return ExitHold.Wait(HeldExitWait) ? RetireAnswer : RuntimeLaunchRetireAnswer.Owed;
+            return RuntimeLaunchRetireAnswer.Owed;
         }
     }
 }

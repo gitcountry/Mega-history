@@ -275,7 +275,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Accept_RefusesAMalformedDigestBeforeCreatingAnyPipe()
+        public void Accept_RefusesAMalformedDigest_WithoutHoldingThePipeName()
         {
             string endpoint = Endpoint();
             var transport = new NamedPipeTransport(Clock);
@@ -283,8 +283,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             RunSystemTransports(() =>
             {
                 Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Self(), Digest.ToUpperInvariant(), Cut(1), CancellationToken.None).Status);
-                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal(TransportStatus.Expired, probe.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.Equal(TransportCloseStatus.Closed, probe.Close(Cut(10), CancellationToken.None));
             }, transport, probe);
         }

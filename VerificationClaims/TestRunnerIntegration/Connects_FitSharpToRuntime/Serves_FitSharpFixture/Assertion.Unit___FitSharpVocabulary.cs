@@ -169,9 +169,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("WaitCondition", "#status", "Verification", "text_equals", "a", "extra");
             Refused("WaitCondition", "#status", "Verification", "Visible");
             Refused("WaitCondition", "#status", "Verification", "visible/V1");
-            Refused("WaitCondition", "#spinner", "neutral", "hidden");
-            Refused("WaitCondition", "#spinner", "NotAWait", "hidden");
-            Refused("WaitCondition", "#spinner", "1", "hidden");
+            Refused("WaitCondition", "#spinner", "neutral", "visible");
+            Refused("WaitCondition", "#spinner", "NotAWait", "visible");
+            Refused("WaitCondition", "#spinner", "1", "visible");
+            Assert.Equal("malformed wait kind for WaitCondition", FitSharpVocabulary.Refusal(
+                Row("WaitCondition", "#spinner", "neutral", "visible")));
             Refused("WaitCondition", "#spinner", "Neutral");
             Refused("WaitCondition", "", "Neutral", "hidden");
         }
@@ -481,7 +483,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         {
             AuthoredLine disabled = Crosses("VerifyProperty", "#submit", "disabledState", "Equals", "true");
             Assert.Equal(CommandIntent.VerifyProperty, disabled.Intent);
-            Assert.Equal("DisabledState", disabled.ReadSelection.Kind.ToString());
+            Assert.Equal(BrowserReadKind.DisabledState, disabled.ReadSelection.Kind);
             Assert.Null(disabled.ReadSelection.AttributeName);
             Assert.Equal("disabledState", disabled.ProtectedValue);
             Assert.Equal("true", Assert.Single(disabled.ExpectedValues));
@@ -493,7 +495,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Null(disabled.OperationTimeout);
 
             AuthoredLine enabled = Crosses("VerifyProperty", "#submit", "disabledState", "NotEquals", "false");
-            Assert.Equal("DisabledState", enabled.ReadSelection.Kind.ToString());
+            Assert.Equal(BrowserReadKind.DisabledState, enabled.ReadSelection.Kind);
             Assert.Equal(MatchRule.OrdinalEquals, enabled.Match);
             Assert.True(enabled.Negated);
             Assert.Equal("false", Assert.Single(enabled.ExpectedValues));
@@ -501,7 +503,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             AuthoredLine wait = Crosses("WaitCondition", "#submit", "Verification", "disabled_state_equals", "false");
             Assert.Equal(CommandIntent.WaitCondition, wait.Intent);
             Assert.Equal(WaitIntent.Verification, wait.WaitIntent);
-            Assert.Equal("DisabledState", wait.ReadSelection.Kind.ToString());
+            Assert.Equal(BrowserReadKind.DisabledState, wait.ReadSelection.Kind);
             Assert.Null(wait.ReadSelection.AttributeName);
             Assert.Equal("disabled_state_equals", wait.ProtectedValue);
             Assert.Equal(new[] { "false" }, wait.ExpectedValues.ToArray());
@@ -695,6 +697,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("ActivateTarget", "#save", "expectRequest", "POST", "http://h/p", "201");
             Refused("ActivateTarget", "#save", "expectRequest", "POST", "http://h/p", "201", "1500", "extra");
             Refused("ActivateTarget", "", "expectRequest", "POST", "http://h/p", "201", "1500");
+            Crosses(Declared("POST", "http://h/p", "201", "1500"));
             foreach (string method in new[] { "", "post", "Post", "PO ST", "POST ", "GET1", "P-T" })
                 Refused(Declared(method, "http://h/p", "201", "1500"));
             foreach (string address in new[] { "", "ftp://h/p", "HTTP://h/p", "http://h", "https://h", "http:///p",

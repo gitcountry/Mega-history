@@ -1073,13 +1073,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◆ Scope:
-        //◆   Covers:     One accepted vocabulary row across five unestablished completions and one typed deadline twin.
+        //◆   Covers:     One accepted row across six unestablished completions and one typed deadline twin.
         //◆               The completions cover encoding refusal, Undelivered, transport OverBound, disconnect and
-        //◆               undecodable bytes.
+        //◆               undecodable bytes or a Timeout header with an undecodable body.
         //◆   Excludes:   Proof that the operation ran or that the runtime recorded nothing after an unknown send.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Keep the supported row identical and read the exact End witness.
-        //◇   Because:    The five unestablished completions mark it. The typed deadline carries its own cause and
+        //◇   Because:    The six unestablished completions mark it. The typed deadline carries its own cause and
         //◇               leaves it clear.
         [Fact]
         public void EndExecution_ReportsASupportedCompletionFailure_WhenAnAnswerDidNotArriveOrDidNotDecode()
@@ -1120,6 +1120,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptRowStatus.Unestablished,
                 undecodable.Subject.Execute(Supported(), CancellationToken.None).Status);
             Assert.True(EndReports(undecodable), "an undecodable answer reported no completion failure");
+
+            var malformedTimeout = new Case();
+            malformedTimeout.Activated();
+            malformedTimeout.Channel.Queue(frame => Reply(frame, malformedTimeout.Codec.EncodeTimeout(
+                new TimeoutNotice(null, StopStanding.Requested, TerminalPersistence.Unconfirmed, null))));
+            malformedTimeout.Codec.TimeoutBodyUndecodable = true;
+            ScriptRowAnswer malformed = malformedTimeout.Subject.Execute(Supported(), CancellationToken.None);
+            Assert.Equal(ScriptRowStatus.Unestablished, malformed.Status);
+            Assert.Equal("Unestablished: malformed timeout answer", malformed.Message);
+            Assert.True(EndReports(malformedTimeout), "an undecodable timeout reported no completion failure");
 
             var expired = new Case();
             expired.Activated();
@@ -1456,32 +1466,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             var c = new Case(shared);
             c.Activated();
             c.ReleasedEnd();
-            using (var exit = new ManualResetEventSlim(false))
-            {
-                c.Launch.ExitHold = exit;
-                ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
-                Assert.Equal(ScriptEndStatus.Released, answer.Status);
-                Assert.Equal(0, c.Launch.HeldRetires);
-                Assert.Equal(0, c.Launch.RetireCalls);
-                Assert.Equal(1, c.Channel.CloseCalls);
-                Assert.Equal(PredecessorStanding.None, shared.Read().Standing);
+            c.Launch.ExitHeld = true;
+            ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.Equal(ScriptEndStatus.Released, answer.Status);
+            Assert.Equal(0, c.Launch.HeldRetires);
+            Assert.Equal(0, c.Launch.RetireCalls);
+            Assert.Equal(1, c.Channel.CloseCalls);
+            Assert.Equal(PredecessorStanding.None, shared.Read().Standing);
 
-                var next = new Case(shared);
-                next.Start();
-                next.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E2, null, RefusalExplanation.None));
-                Assert.Equal(ScriptActivateStatus.Activated, next.Activate("inv-2").Status);
-                RunActivationRequest named = next.Codec.DecodeActivate(next.Channel.Sent[0].Payload,
-                    next.Channel.SendCuts[0]);
-                Assert.Equal(PredecessorStanding.None, named.Predecessor.Standing);
-                Assert.Equal(0, c.Launch.RetireCalls);
+            var next = new Case(shared);
+            next.Start();
+            next.Answer(new RunActivationAnswer(RunActivationStatus.Activated, E2, null, RefusalExplanation.None));
+            Assert.Equal(ScriptActivateStatus.Activated, next.Activate("inv-2").Status);
+            RunActivationRequest named = next.Codec.DecodeActivate(next.Channel.Sent[0].Payload,
+                next.Channel.SendCuts[0]);
+            Assert.Equal(PredecessorStanding.None, named.Predecessor.Standing);
+            Assert.Equal(0, c.Launch.RetireCalls);
 
-                Assert.Equal(ScriptRetireAnswer.Released,
-                    c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
-                Assert.Equal(0, c.Launch.HeldRetires);
-                Assert.Equal(0, c.Launch.RetireCalls);
-                Assert.Equal(2, c.Channel.CloseCalls);
-                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
-            }
+            Assert.Equal(ScriptRetireAnswer.Released,
+                c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(0, c.Launch.HeldRetires);
+            Assert.Equal(0, c.Launch.RetireCalls);
+            Assert.Equal(2, c.Channel.CloseCalls);
+            Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
         }
 
         [Fact]
@@ -1491,15 +1498,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.Activated();
             c.ReleasedEnd();
             Assert.Equal(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
-            using (var exit = new ManualResetEventSlim(false))
-            {
-                c.Launch.ExitHold = exit;
-                c.Channel.CloseAnswer = ChannelCloseAnswer.Owed;
-                Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
-                Assert.Equal(0, c.Launch.RetireCalls);
-                Assert.Equal(2, c.Channel.CloseCalls);
-                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
-            }
+            c.Launch.ExitHeld = true;
+            c.Channel.CloseAnswer = ChannelCloseAnswer.Owed;
+            Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(0, c.Launch.RetireCalls);
+            Assert.Equal(2, c.Channel.CloseCalls);
+            Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
         }
 
         //◇ JustifyNonobviousChoice:
@@ -1535,13 +1539,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.NotEqual(ScriptEndStatus.Released, c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
                 Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
                 Assert.Equal(1, c.Launch.RetireCalls);
-                using (var exit = new ManualResetEventSlim(false))
-                {
-                    c.Launch.ExitHold = exit;
-                    Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
-                    Assert.Equal(1, c.Launch.HeldRetires);
-                    Assert.Equal(2, c.Launch.RetireCalls);
-                }
+                c.Launch.ExitHeld = true;
+                Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+                Assert.Equal(1, c.Launch.HeldRetires);
+                Assert.Equal(2, c.Launch.RetireCalls);
             }
         }
 
@@ -1560,14 +1561,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptActivateStatus.Refused, c.Activate().Status);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             Assert.Equal(1, c.Launch.RetireCalls);
-            using (var exit = new ManualResetEventSlim(false))
-            {
-                c.Launch.ExitHold = exit;
-                Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
-                Assert.Equal(1, c.Launch.HeldRetires);
-                Assert.Equal(2, c.Launch.RetireCalls);
-                Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
-            }
+            c.Launch.ExitHeld = true;
+            Assert.Equal(ScriptRetireAnswer.Owed, c.Subject.Retire(new ScriptRetireRequest(Budget), CancellationToken.None));
+            Assert.Equal(1, c.Launch.HeldRetires);
+            Assert.Equal(2, c.Launch.RetireCalls);
+            Assert.DoesNotContain(ChannelFrameKind.Retire, c.Kinds());
         }
 
         [Fact]
@@ -1589,25 +1587,34 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void EndExecution_KeepsAKnownVerdictAndAnUnreleasedPredecessor_WhenAwaitReleaseExpires()
+        public void EndExecution_KeepsAKnownVerdictAndAnUnreleasedPredecessor_WhenAwaitReleaseDoesNotRelease()
         {
-            foreach (TerminalOutcome outcome in new[] { TerminalOutcome.Succeeded, TerminalOutcome.Failed,
-                TerminalOutcome.Interrupted })
+            var replies = new[]
+            {
+                Tuple.Create(TerminalOutcome.Succeeded, ReleaseStatus.Expired, ScriptEndStatus.Expired,
+                    "the runtime's AwaitRelease expired"),
+                Tuple.Create(TerminalOutcome.Failed, ReleaseStatus.Cancelled, ScriptEndStatus.Cancelled,
+                    "the runtime's AwaitRelease was cancelled"),
+                Tuple.Create(TerminalOutcome.Interrupted, ReleaseStatus.Refused, ScriptEndStatus.ReleaseOwed,
+                    "the runtime refused the release"),
+            };
+            foreach (var reply in replies)
             {
                 var origin = new Case();
                 origin.Activated();
-                var terminal = new TerminalSnapshot("t-1", outcome, 3, 1, null,
+                var terminal = new TerminalSnapshot("t-1", reply.Item1, 3, 1, null,
                     new TerminalBasis(BasisKind.Lifecycle, "f-1"));
                 origin.Answer(new EndAnswer(EndStatus.TerminalReported, terminal, true,
                     ImmutableArray<ReleaseBlocker>.Empty, null));
-                origin.Answer(new ReleaseAnswer(ReleaseStatus.Expired,
+                origin.Answer(new ReleaseAnswer(reply.Item2,
                     ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null));
 
                 ScriptEndAnswer ended = origin.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
-                Assert.Equal(ScriptEndStatus.Expired, ended.Status);
+                Assert.Equal(reply.Item3, ended.Status);
                 Assert.True(ended.OutcomeKnown);
-                Assert.Equal(outcome, ended.Outcome);
-                Assert.Contains("CleanupNotObserved", ended.Message);
+                Assert.Equal(reply.Item1, ended.Outcome);
+                Assert.Equal(reply.Item4 + "; blockers: CleanupNotObserved", ended.Message);
+                Assert.Equal(0, origin.Pause.Pauses);
                 Assert.Equal(PredecessorStanding.Unreleased, origin.Gate.Read().Standing);
                 Assert.Equal("t-1", origin.Gate.Read().ReportedTerminalIdentity);
                 Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.End, ChannelFrameKind.AwaitRelease,
@@ -1982,21 +1989,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Start the ordinary row with a genuinely cancelled caller token.
-        //◇   Because:    The same dispatch check must prevent a frame on the single-line path.
+        //◇   Choice:     Start the ordinary row with an expired budget or a genuinely cancelled caller token.
+        //◇   Because:    Both prevent dispatch and leave the supported-completion-failure witness clear.
         [Fact]
-        public void Execute_WithTheOrdinaryRow_WhenTheCallerIsAlreadyCancelled_SendsNoFrame_AndAnswersCancelled()
+        public void Execute_WithAnExpiredBudgetOrCancelledCaller_SendsNoFrame_AndReportsNoCompletionFailure()
         {
-            var c = new Case();
-            c.Activated();
-            using (var withdrawal = new CancellationTokenSource())
+            foreach (bool cancelled in new[] { false, true })
             {
-                withdrawal.Cancel();
-                ScriptRowAnswer answer = c.Subject.Execute(Row("ActivateTarget", "#save"), withdrawal.Token);
-                Assert.Equal(ScriptRowStatus.Cancelled, answer.Status);
-                Assert.False(answer.ContinueScript);
-                Assert.StartsWith("Cancelled: withdrawn before this line was sent", answer.Message);
-                Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
+                var c = new Case();
+                c.Activated();
+                using (var withdrawal = new CancellationTokenSource())
+                {
+                    if (cancelled) withdrawal.Cancel();
+                    var row = new ScriptRowRequest(4, ImmutableArray.Create("ActivateTarget", "#save"), "g", "p",
+                        cancelled ? Budget : TimeSpan.Zero);
+                    ScriptRowAnswer answer = c.Subject.Execute(row, withdrawal.Token);
+                    Assert.Equal(cancelled ? ScriptRowStatus.Cancelled : ScriptRowStatus.Expired, answer.Status);
+                    Assert.False(answer.ContinueScript);
+                    Assert.Equal(cancelled ? "Cancelled: withdrawn before this line was sent"
+                        : "Expired: the row budget ended before this line was sent", answer.Message);
+                    Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
+                    Assert.False(EndReports(c));
+                }
             }
         }
     }
