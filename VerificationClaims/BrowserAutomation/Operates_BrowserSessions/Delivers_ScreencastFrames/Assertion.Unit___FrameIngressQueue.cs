@@ -70,9 +70,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Expect(3L, false);
         }
 
-        //◆ Scope:        An earlier arrival stays pending while a later receipt has already acquired its number.
+        //◆ Scope:        An older arrival stays pending, then is lost instead of numbered after a later receipt.
         [Fact]
-        public void AdmissionSnapshot_KeepsAnEarlierArrivalPending_BesideALaterNumberedReceipt()
+        public void AdmissionSnapshot_KeepsAnEarlierArrivalPending_ThenDisclosesItsRejectionBehindALaterNumber()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
@@ -89,16 +89,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameAdmissionSnapshot overlapping = _queue.AdmissionFor(FrameSamples.Binding());
                 Assert.Equal(2L, overlapping.AdmittedThrough);
                 Assert.True(overlapping.UnnumberedImageMayRemain);
-                Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(150)));
+                Assert.Equal(IngressAnswer.Full, _queue.TryEnqueue(FrameSamples.Frame(150)));
+                Assert.True(_queue.AdmissionFor(FrameSamples.Binding()).UnnumberedImageMayRemain);
             }
             finally { _queue.ExitCallback(); }
-            Assert.True(_queue.AdmissionFor(FrameSamples.Binding()).UnnumberedImageMayRemain);
-            _clock.Advance(FrameSamples.Cadence);
-            Assert.Equal(IngressAnswer.Accepted, Select());
-            QueuedFrame earlier = Taken();
-            Assert.Equal(3L, earlier.Sequence);
-            Assert.Equal(150L, earlier.Frame.Source.ReceiptTick);
+            Assert.False(_queue.TryClaimDue(out _, out _));
+            Assert.Equal(2L, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.False(_queue.AdmissionFor(FrameSamples.Binding()).UnnumberedImageMayRemain);
+            FrameLoss loss = Assert.Single(_queue.Losses());
+            Assert.Equal(FrameLossReason.Full, loss.Reasons);
+            Assert.Equal(1L, loss.KnownCount);
+            Assert.Equal(150L, loss.FirstSource.ReceiptTick);
+            Assert.Equal(150L, loss.LastSource.ReceiptTick);
         }
 
         [Fact]
