@@ -750,7 +750,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             if (command.Classification == EffectiveClassification.Blocking) return TriggerClass.BlockingFailure;
             if (command.Classification != EffectiveClassification.ContinuationPermitted) return null;
             if (frozenMaximum == null || command.SoftFailureCount == null) return null;
-            return command.SoftFailureCount.Value > frozenMaximum.Value
+            return command.SoftFailureCount.Value >= frozenMaximum.Value
                 ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
         }
 

@@ -492,7 +492,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (command.Admission.Classification == EffectiveClassification.Blocking) return TriggerClass.BlockingFailure;
             if (command.Admission.Classification != EffectiveClassification.ContinuationPermitted) return null;
             if (!frozenKnown) { unclassified = true; return null; }
-            return command.SoftFailureCount >= frozenMaximum ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
+            return command.SoftFailureCount > frozenMaximum ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
         }
 
         //◆ Invariant:    A recorded deadline gives execution timeout. Original boundary loss requires a confirmed
