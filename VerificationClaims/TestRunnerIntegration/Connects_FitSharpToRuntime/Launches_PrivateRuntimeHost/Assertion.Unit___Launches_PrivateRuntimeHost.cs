@@ -23,6 +23,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             {
                 owned = test;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
+                LaunchCase.Until(() => test.Clock.Arms > 0, "the subject's own wake was armed");
                 stray = test.Clock.CreateTimer(_ => { throw delivery; }, null,
                     TimeSpan.Zero, Timeout.InfiniteTimeSpan);
                 test.BeginDelivery(TimeSpan.Zero);
@@ -33,7 +34,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             var cleanup = new System.Collections.Generic.List<Exception>();
             try { if (stray != null) stray.DisposeAsync().GetAwaiter().GetResult(); }
             catch (Exception error) { cleanup.Add(error); }
-            try { owned?.Dispose(); }
+            try { owned?.End(); }
             catch (Exception error) { cleanup.Add(error); }
             if (cleanup.Count != 0)
             {
@@ -53,7 +54,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         [Fact]
         public void Start_FailsWithoutCreation_WhenExactSelfIsUnavailable()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.SelfAvailable = false;
                 RuntimeLaunchAnswer answer = test.Start();
@@ -63,13 +64,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Null(answer.Runner);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void Start_ElapsedCallerPrecedesLateUnavailableSelf_WithoutCreatingAChild()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.SelfAvailable = false;
                 test.Host.AllowRead.Reset();
@@ -84,13 +85,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Null(answer.Runner);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void Start_PublishesActualHostWithExactBootstrapArgumentsAndOriginalCut()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 var cut = test.Cut();
                 RuntimeLaunchAnswer answer = test.Subject.Start(test.Bootstrap, cut, CancellationToken.None);
@@ -115,25 +116,25 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(-4)).UtcTicks.ToString(CultureInfo.InvariantCulture),
                     "entry-digest" }, request.Arguments);
                 Assert.DoesNotContain(test.Bootstrap.Credential, request.Arguments);
-            }
+            });
         }
 
         [Fact]
         public void Retire_ClosesUnusedLaunchWithoutStartingActivity()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
                 Assert.Equal(RuntimeLaunchStatus.Failed, test.Start().Status);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.False(test.Clock.CreateEntered.IsSet);
-            }
+            });
         }
 
         [Fact]
         public void Start_LosesPublicationToRetire_WhileActualLaunchIsHeld()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.AllowLaunch.Reset();
                 StartCall caller = test.BeginStart(test.Cut(), CancellationToken.None);
@@ -148,14 +149,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 LaunchCase.Until(() => test.Host.RetireCalls > 0, "unpublished exact scope cleanup");
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
                 Assert.Equal(0, test.Host.ReleaseCalls);
-            }
+            });
         }
 
         [Fact]
         public void Start_LosesPublicationToElapsedCutBeforeCancellation_AfterDelayedLaunch()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 test.Host.AllowLaunch.Reset();
                 var cut = test.Cut();
@@ -170,14 +171,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(cut.Bound, test.Host.Request.Cut.Bound);
                 Assert.True(test.Host.RetireCuts[0].EntryTimestamp > cut.EntryTimestamp);
                 Assert.Equal(TimeSpan.FromSeconds(2), test.Host.RetireCuts[0].Bound);
-            }
+            });
         }
 
         [Fact]
         public void Start_LosesPublicationToWithdrawal_AndKeepsOwnScopeCleanup()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 test.Host.AllowLaunch.Reset();
                 StartCall caller = test.BeginStart(test.Cut(), cancellation.Token);
@@ -187,13 +188,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchStatus.Cancelled, caller.Answer().Status);
                 LaunchCase.Until(() => test.Host.RetireCalls > 0, "withdrawn own-scope cleanup");
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
-            }
+            });
         }
 
         [Fact]
         public void FailedUnknownCreation_RetainsNullProcessScopeUntilActualCleanupAndDisposalJoin()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Status = LaunchStatus.Unknown;
                 test.Host.UnknownIdentity = true;
@@ -217,14 +218,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 LaunchCase.Until(() => test.Clock.Joined == 1, "actual wake disposal completion");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
                 Assert.Equal(0, test.Host.ReleaseCalls);
-            }
+            });
         }
 
         [Fact]
         public void FailedKnownCreation_RetiresOnlyItsEndpointScopeWithFreshPacedCuts()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 test.Host.AfterLaunch = cancellation.Cancel;
                 test.Host.ScopeSettled = false;
@@ -243,13 +244,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
                 Assert.NotNull(test.Host.ReturnedHost);
                 Assert.Equal(0, test.Host.ReleaseCalls);
-            }
+            });
         }
 
         [Fact]
         public void PublishedLastFixture_PassivelyReleasesExactPinWithoutAnyLaterFixtureCall()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 RuntimeLaunchAnswer answer = test.Start();
                 LaunchCase.Until(() => test.Clock.Arms > 0, "live host passive observation");
@@ -263,7 +264,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.True(test.Host.ReleaseCuts[1].EntryTimestamp > test.Host.ReleaseCuts[0].EntryTimestamp);
                 Assert.Equal(TimeSpan.FromSeconds(2), test.Host.ReleaseCuts[1].Bound);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -273,7 +274,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         [Fact]
         public void PublishedHost_WhoseExitIsHeld_KeepsReleasingItsExactPinUntilItExits_WithoutAnyRetire()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 RuntimeLaunchAnswer answer = test.Start();
                 for (int held = 1; held <= 3; held++)
@@ -297,41 +298,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 }
                 Assert.Equal(0, test.Host.RetireCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void PublishedUnknownHost_StaysUnkilledWhileAnotherLaunchProgresses()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 RuntimeLaunchAnswer first = test.Start();
                 LaunchCase.Until(() => test.Clock.Arms > 0, "first live pin observation");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(test.EndedCut(), CancellationToken.None));
-                IRuntimeLaunch second = UnitFactory.Create(test.Host, test.Host, "C:\\Runtime\\host.exe", test.Clock);
-                try
-                {
-                    var bootstrap = new LaunchBootstrap("pipe-private-48", "second-credential", "second-digest");
-                    RuntimeLaunchAnswer next = second.Start(bootstrap, test.Cut(), CancellationToken.None);
-                    Assert.Equal(RuntimeLaunchStatus.Started, next.Status);
-                    Assert.NotEqual(first.Host.Scope.ScopeId, next.Host.Scope.ScopeId);
-                    Assert.NotEqual(first.Host.Pid, next.Host.Pid);
-                    Assert.NotEqual(first.Host.StartTime, next.Host.StartTime);
-                    Assert.Equal(2, test.Host.LaunchCalls);
-                    Assert.Equal(0, test.Host.RetireCalls);
-                }
-                finally
-                {
-                    test.Host.Exited = true;
-                    test.JoinRetirement(second);
-                }
-            }
+                IRuntimeLaunch second = test.CreateSubject();
+                var bootstrap = new LaunchBootstrap("pipe-private-48", "second-credential", "second-digest");
+                RuntimeLaunchAnswer next = second.Start(bootstrap, test.Cut(), CancellationToken.None);
+                Assert.Equal(RuntimeLaunchStatus.Started, next.Status);
+                Assert.NotEqual(first.Host.Scope.ScopeId, next.Host.Scope.ScopeId);
+                Assert.NotEqual(first.Host.Pid, next.Host.Pid);
+                Assert.NotEqual(first.Host.StartTime, next.Host.StartTime);
+                Assert.Equal(2, test.Host.LaunchCalls);
+                Assert.Equal(0, test.Host.RetireCalls);
+            });
         }
 
         [Fact]
         public void PublishedPin_NoPinClosesOnlyPassiveDuty()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.PinAbsent = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
@@ -339,14 +332,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.False(test.Host.Exited);
                 Assert.Equal(1, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void PublishedHost_CallerWithdrawalDoesNotWithdrawPassiveRelease()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 Assert.Equal(RuntimeLaunchStatus.Started,
                     test.Subject.Start(test.Bootstrap, test.Cut(), cancellation.Token).Status);
@@ -359,13 +352,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.False(test.Host.ReleaseCancellation.CanBeCanceled);
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void Retire_StaysOwedWhilePublishedExactPinControlIsActing()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Exited = true;
                 test.Host.AllowRelease.Reset();
@@ -376,13 +369,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Host.AllowRelease.Set();
                 LaunchCase.Until(() => test.Clock.Joined == 1, "control then disposal join");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void Retire_StaysOwedUntilAnActingWakeCallbackActuallyJoins()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
                 LaunchCase.Until(() => test.Clock.Arms > 0, "live host pace before callback hold");
@@ -398,14 +391,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Clock.AllowCallback.Set();
                 LaunchCase.Until(() => test.Clock.Joined == 1, "actual held callback join");
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void Retire_CompletedResourcesStillRespectExpiredAndWithdrawnCalls_ThenValidRetryRetires()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 test.Host.Exited = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
@@ -417,13 +410,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
                 Assert.Equal(1, test.Host.ReleaseCalls);
                 Assert.Equal(1, test.Clock.Joined);
-            }
+            });
         }
 
         [Fact]
         public void Retire_FinalAnswerLosesToElapsedTimeAfterActualJoin_ThenValidRetryRetires()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Exited = true;
                 Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
@@ -434,41 +427,41 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(RuntimeLaunchRetireAnswer.Owed, test.Subject.Retire(cut, CancellationToken.None));
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
                 Assert.Equal(1, test.Clock.Joined);
-            }
+            });
         }
 
         [Fact]
         public void WakeSetupFailure_LaunchesNothing_AndRetiresWithoutResource()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Clock.ThrowCreate = true;
                 Assert.Equal(RuntimeLaunchStatus.Failed, test.Start().Status);
                 Assert.True(test.Clock.CreateEntered.IsSet);
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void EndedStart_LaunchesNothing_WithElapsedPrecedingWithdrawal()
         {
-            using (var test = new LaunchCase())
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 cancellation.Cancel();
                 Assert.Equal(RuntimeLaunchStatus.Expired,
                     test.Subject.Start(test.Bootstrap, test.EndedCut(), cancellation.Token).Status);
                 Assert.Equal(0, test.Host.LaunchCalls);
-            }
-            using (var test = new LaunchCase())
+            });
             using (var cancellation = new CancellationTokenSource())
+            LaunchCase.Run(test =>
             {
                 cancellation.Cancel();
                 Assert.Equal(RuntimeLaunchStatus.Cancelled,
                     test.Subject.Start(test.Bootstrap, test.Cut(), cancellation.Token).Status);
                 Assert.Equal(0, test.Host.LaunchCalls);
-            }
+            });
         }
 
         [Fact]
@@ -477,7 +470,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
             var refusals = new[] { OwnedRefusal.AcquisitionBusy, OwnedRefusal.AcquisitionClosed, OwnedRefusal.InvalidImage };
             foreach (OwnedRefusal refusal in refusals)
             {
-                using (var test = new LaunchCase())
+                LaunchCase.Run(test =>
                 {
                     test.Host.Status = LaunchStatus.Refused;
                     test.Host.Refusal = refusal;
@@ -489,34 +482,34 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     Assert.Equal(1, test.Host.LaunchCalls);
                     LaunchCase.Until(() => test.Clock.Joined == 1, "refused launch local join");
                     Assert.Equal(0, test.Host.ReleaseCalls);
-                }
+                });
             }
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Status = LaunchStatus.Failed;
                 Assert.Equal(RuntimeLaunchStatus.Failed, test.Start().Status);
                 LaunchCase.Until(() => test.Clock.Joined == 1, "failed launch local join");
                 Assert.Equal(1, test.Host.LaunchCalls);
-            }
+            });
         }
 
         [Fact]
         public void SelfReadException_LaunchesNothingAndJoinsEstablishedWake()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.ThrowRead = true;
                 Assert.Throws<InvalidOperationException>(() => test.Start());
                 LaunchCase.Until(() => test.Clock.Joined == 1, "read-failure wake join");
                 Assert.Equal(0, test.Host.LaunchCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void EarlyWake_RearmsRemainingPaceWithoutAnotherCleanupAttempt()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Status = LaunchStatus.Unknown;
                 test.Host.ScopeSettled = false;
@@ -529,13 +522,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Clock.Advance(TimeSpan.FromSeconds(1));
                 LaunchCase.Until(() => test.Clock.Joined == 1, "paced cleanup after real logical interval");
                 Assert.Equal(2, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void WakeArmingException_KeepsPassiveDutyAndUsesFailureBackoff()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Clock.ThrowChangeOnce = true;
                 test.Clock.ArmFailureEffect = () => test.Host.Exited = true;
@@ -546,13 +539,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void FalseWakeArming_KeepsPassiveDutyAndProgressesThroughExistingFailureBackoff()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Clock.FalseChangeOnce = true;
                 test.Clock.ArmFailureEffect = () => test.Host.Exited = true;
@@ -564,13 +557,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
                 Assert.Equal(RuntimeLaunchRetireAnswer.Retired, test.Subject.Retire(test.Cut(), CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void HeldWakeSetup_LosesToRetireAndNeverCreatesAChild()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Clock.AllowCreate.Reset();
                 StartCall caller = test.BeginStart(test.Cut(), CancellationToken.None);
@@ -580,13 +573,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Clock.AllowCreate.Set();
                 LaunchCase.Until(() => test.Clock.Joined == 1, "late setup disposal");
                 Assert.Equal(0, test.Host.LaunchCalls);
-            }
+            });
         }
 
         [Fact]
         public void LaunchException_AfterPossibleCreationKeepsAutonomousScopeCleanup()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.ThrowLaunch = true;
                 Assert.Throws<InvalidOperationException>(() => test.Start());
@@ -594,26 +587,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(1, test.Host.LaunchCalls);
                 Assert.Equal(1, test.Host.RetireCalls);
                 Assert.Same(test.Host.Request.Scope, test.Host.RetiredScope);
-            }
+            });
         }
 
         [Fact]
         public void FinalClockException_DoesNotOrphanTheCreatedUnpublishedHost()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.AfterLaunch = () => test.Clock.ThrowTimestampOnce = true;
                 Assert.Throws<InvalidOperationException>(() => test.Start());
                 LaunchCase.Until(() => test.Clock.Joined == 1, "final-check exception cleanup");
                 Assert.Equal(1, test.Host.RetireCalls);
                 Assert.Equal(0, test.Host.ReleaseCalls);
-            }
+            });
         }
 
         [Fact]
         public void ScopeControlException_RetainsDutyAndRetriesAutonomouslyAfterPace()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Status = LaunchStatus.Unknown;
                 test.Host.UnknownIdentity = true;
@@ -624,13 +617,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 test.Clock.Advance(TimeSpan.FromSeconds(1));
                 LaunchCase.Until(() => test.Clock.Joined == 1, "scope retry completion");
                 Assert.Equal(2, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void PassiveControlException_RetainsExactPinWithoutTurningItIntoKill()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Exited = true;
                 test.Host.ThrowReleaseOnce = true;
@@ -641,13 +634,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 LaunchCase.Until(() => test.Clock.Joined == 1, "passive retry completion");
                 Assert.Equal(2, test.Host.ReleaseCalls);
                 Assert.Equal(0, test.Host.RetireCalls);
-            }
+            });
         }
 
         [Fact]
         public void FaultedWakeDisposal_RetainsUnjoinedStandingWithoutASecondDisposalCertificate()
         {
-            using (var test = new LaunchCase())
+            LaunchCase.Run(test =>
             {
                 test.Host.Exited = true;
                 test.Clock.ThrowDisposeOnce = true;
@@ -660,7 +653,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                 Assert.Equal(0, test.Clock.Joined);
                 Assert.Equal(0, test.Clock.ActiveTimers);
                 Assert.Equal(1, test.Host.ReleaseCalls);
-            }
+            });
         }
     }
 }

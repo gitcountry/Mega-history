@@ -9,14 +9,26 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRunt
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost
 {
-    internal sealed class LaunchCase : IDisposable
+    internal sealed class LaunchCase
     {
         internal static void Run(Action<LaunchCase> body)
         {
-            using (var test = new LaunchCase()) body(test);
+            var test = new LaunchCase();
+            Exception primary = null;
+            try { body(test); }
+            catch (Exception error) { primary = error; }
+            try { test.End(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException(primary, cleanup);
+                throw;
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         private readonly List<StartCall> _callers = new List<StartCall>();
+        private readonly List<IRuntimeLaunch> _subjects = new List<IRuntimeLaunch>();
+        private bool _ended;
         private Thread _delivery;
         private ExceptionDispatchInfo _deliveryFault;
         internal readonly LaunchClock Clock = new LaunchClock();
@@ -27,7 +39,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
 
         internal LaunchCase()
         {
-            Subject = UnitFactory.Create(Host, Host, "C:\\Runtime\\host.exe", Clock);
+            Subject = CreateSubject();
+        }
+
+        internal IRuntimeLaunch CreateSubject()
+        {
+            IRuntimeLaunch subject = UnitFactory.Create(Host, Host, "C:\\Runtime\\host.exe", Clock);
+            _subjects.Add(subject);
+            return subject;
         }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
@@ -89,39 +108,91 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
                     throw new InvalidOperationException("launch arrangement retained an unfinished activity");
             }
         }
-        public void Dispose()
+        //◆ Duty:
+        //◆   Actor:      The arrangement.
+        //◆   Do:         Release holds and attempt each caller, delivery and subject join independently. Keep faults
+        //◆               together and retain gates while any actual user or timer remains unjoined.
+        internal void End()
         {
-            Host.AllowLaunch.Set();
-            Host.AllowRead.Set();
-            Host.AllowRelease.Set();
+            if (_ended) return;
+            var failures = new List<Exception>();
+            Attempt(Host.AllowLaunch.Set, failures);
+            Attempt(Host.AllowRead.Set, failures);
+            Attempt(Host.AllowRelease.Set, failures);
             Host.Exited = true;
             Host.ScopeSettled = true;
-            Clock.AllowCreate.Set();
-            Clock.AllowCallback.Set();
-            Clock.AllowDispose();
-            foreach (StartCall call in _callers) call.Join();
-            if (_delivery != null && !_delivery.Join(TimeSpan.FromSeconds(10)))
-                throw new InvalidOperationException("owned callback delivery did not join");
-            if (ExpectUnjoinedWake)
+            Attempt(Clock.AllowCreate.Set, failures);
+            Attempt(Clock.AllowCallback.Set, failures);
+            Attempt(Clock.AllowDispose, failures);
+            bool callersJoined = true;
+            foreach (StartCall call in _callers)
             {
-                Clock.DrainFaultedDisposal();
-                if (Subject.Retire(Cut(), CancellationToken.None) != RuntimeLaunchRetireAnswer.Owed)
-                    throw new InvalidOperationException("faulted original wake completion lost its unjoined standing");
+                try
+                {
+                    call.Join();
+                    Exception fault = call.TakeUnobservedFault();
+                    if (fault != null) failures.Add(fault);
+                }
+                catch (Exception error) { callersJoined = false; failures.Add(error); }
             }
-            else JoinRetirement(Subject);
-            if (Clock.ActiveTimers != 0) throw new InvalidOperationException("launch arrangement retained an undisposed timer");
-            foreach (StartCall call in _callers) call.Dispose();
-            Host.Dispose();
-            Clock.Dispose();
-            if (_deliveryFault != null) _deliveryFault.Throw();
+            bool deliveryJoined = true;
+            try
+            {
+                if (_delivery != null && !_delivery.Join(TimeSpan.FromSeconds(10)))
+                    throw new InvalidOperationException("owned callback delivery did not join; its gates are retained");
+                if (_deliveryFault != null)
+                {
+                    failures.Add(_deliveryFault.SourceException);
+                    _deliveryFault = null;
+                }
+            }
+            catch (Exception error) { deliveryJoined = false; failures.Add(error); }
+            bool subjectsJoined = true;
+            for (int index = _subjects.Count - 1; index >= 0; index--)
+            {
+                try
+                {
+                    IRuntimeLaunch subject = _subjects[index];
+                    if (ExpectUnjoinedWake && ReferenceEquals(subject, Subject))
+                    {
+                        Clock.DrainFaultedDisposal();
+                        MonotonicCut cut = Cut();
+                        RuntimeLaunchRetireAnswer answer = subject.Retire(cut, CancellationToken.None);
+                        if (answer != RuntimeLaunchRetireAnswer.Owed
+                            || cut.End(Clock.GetElapsedTime(cut.EntryTimestamp), false) != CutEnd.None)
+                            throw new InvalidOperationException("faulted wake did not join on a live retirement cut");
+                    }
+                    else JoinRetirement(subject);
+                }
+                catch (Exception error) { subjectsJoined = false; failures.Add(error); }
+            }
+            bool timersGone = Clock.ActiveTimers == 0;
+            if (!timersGone)
+                failures.Add(new InvalidOperationException("launch arrangement retained an undisposed timer and its gates"));
+            if (callersJoined && deliveryJoined && subjectsJoined && timersGone)
+            {
+                int beforeDisposal = failures.Count;
+                Attempt(Host.Dispose, failures);
+                Attempt(Clock.Dispose, failures);
+                if (failures.Count == beforeDisposal) _ended = true;
+            }
+            if (failures.Count != 0) throw new AggregateException("launch arrangement cleanup failed", failures);
+        }
+
+        private static void Attempt(Action step, List<Exception> failures)
+        {
+            try { step(); }
+            catch (Exception error) { failures.Add(error); }
         }
     }
 
-    internal sealed class StartCall : IDisposable
+    internal sealed class StartCall
     {
         private readonly Thread _thread;
         private ExceptionDispatchInfo _fault;
         private RuntimeLaunchAnswer _answer;
+        private bool _answerTaken;
+        private bool _faultReported;
         internal StartCall(Func<RuntimeLaunchAnswer> start)
         {
             _thread = new Thread(() =>
@@ -138,9 +209,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
         internal RuntimeLaunchAnswer Answer()
         {
             Join();
+            _answerTaken = true;
             if (_fault != null) _fault.Throw();
             return _answer;
         }
-        public void Dispose() { Join(); }
+        internal Exception TakeUnobservedFault()
+        {
+            if (_answerTaken || _faultReported || _fault == null) return null;
+            _faultReported = true;
+            return _fault.SourceException;
+        }
     }
 }
