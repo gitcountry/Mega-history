@@ -19,6 +19,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         private readonly List<IRecordControl> _courses = new List<IRecordControl>();
         private readonly List<ICommandFactReader> _commandReaders = new List<ICommandFactReader>();
         private readonly List<IEvidenceFactReader> _evidenceReaders = new List<IEvidenceFactReader>();
+        private readonly List<IRecordFile> _files = new List<IRecordFile>();
         private readonly string _base;
         private bool _retainOwnedInputs;
 
@@ -149,6 +150,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆   Actor:      The arrangement.
         //◆   Do:         Retain every opened reader and observe its actual close during cleanup, including failed
         //◆               cases.
+        internal void Retain(IRecordFile file)
+        {
+            if (file != null) _files.Add(file);
+        }
+
         internal ICommandFactReader Retain(ICommandFactReader reader)
         {
             if (reader != null) _commandReaders.Add(reader);
@@ -603,6 +609,16 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             MonotonicCut cut = Cut();
             var failures = new List<string>();
+            for (int index = _files.Count - 1; index >= 0; index--)
+            {
+                try
+                {
+                    ReaderCloseAnswer answer = _files[index].Close(cut, CancellationToken.None);
+                    if (answer.Status == ReaderCloseStatus.Retired) _files.RemoveAt(index);
+                    else failures.Add("record file close " + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("record file close failed: " + failure.ToString()); }
+            }
             for (int index = _commandReaders.Count - 1; index >= 0; index--)
             {
                 try

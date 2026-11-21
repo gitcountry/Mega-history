@@ -3727,6 +3727,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 var files = new RecordFiles(arrangement.Clock);
                 FileOpenAnswer liveOpen = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Live, true, arrangement.Cut(), CancellationToken.None, out IRecordFile live);
+                arrangement.Retain(live);
                 Assert.Equal(FileIoStanding.Completed, liveOpen.Standing);
                 Assert.Equal((long)torn, liveOpen.Length);
                 FileWriteAnswer refusedLive = live.TruncateIncomplete(torn, retainedEnd, arrangement.Cut(),
@@ -3741,6 +3742,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 FileOpenAnswer recoveryOpen = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Recovery, true, arrangement.Cut(), CancellationToken.None,
                     out IRecordFile repairing);
+                arrangement.Retain(repairing);
                 Assert.Equal(FileIoStanding.Completed, recoveryOpen.Standing);
 
                 ExecutionBinding sibling = arrangement.SiblingBinding();
@@ -5613,6 +5615,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆               the arrangement and mask itself behind an unconfirmed cleanup.
                 FileOpenAnswer noFolder = files.Open(arrangement.Binding, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile unopened);
+                arrangement.Retain(unopened);
                 if (unopened != null) unopened.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, noFolder.Standing);
                 Assert.Equal(RecordFault.Missing, noFolder.Fault);
@@ -5624,6 +5627,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     arrangement.ExecutionId, arrangement.Binding.ActivationId);
                 FileOpenAnswer noOrigin = files.Open(unreachable, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile unreachableFile);
+                arrangement.Retain(unreachableFile);
                 if (unreachableFile != null) unreachableFile.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, noOrigin.Standing);
                 Assert.Equal(RecordFault.Unestablished, noOrigin.Fault);
@@ -5632,6 +5636,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 FileOpenAnswer created = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Live, true, cut, token, out IRecordFile commandsFile);
+                arrangement.Retain(commandsFile);
                 ReaderCloseAnswer createdClose = commandsFile == null ? null : commandsFile.Close(cut, token);
                 Assert.Equal(FileIoStanding.Completed, created.Standing);
                 Assert.Equal(0L, created.Length);
@@ -5641,6 +5646,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
 
                 FileOpenAnswer absentStream = files.Open(arrangement.Binding, RecordStream.Evidence,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile stillAbsent);
+                arrangement.Retain(stillAbsent);
                 if (stillAbsent != null) stillAbsent.Close(cut, token);
                 Assert.Equal(FileIoStanding.Failed, absentStream.Standing);
                 Assert.Equal(RecordFault.Missing, absentStream.Fault);
@@ -5653,6 +5659,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆               authenticated head is the Record course's own judgement, not this open's.
                 FileOpenAnswer existing = files.Open(arrangement.Binding, RecordStream.Commands,
                     RecordOpenPurpose.Recovery, false, cut, token, out IRecordFile reopened);
+                arrangement.Retain(reopened);
                 ReaderCloseAnswer existingClose = reopened == null ? null : reopened.Close(cut, token);
                 Assert.Equal(FileIoStanding.Completed, existing.Standing);
                 Assert.Equal(RecordFault.None, existing.Fault);
