@@ -983,10 +983,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private Process Watch(ProcessRef process)
         {
             Process watched = Process.GetProcessById(process.Pid);
-            _watched.Add(watched);
-            Assert.NotEqual(IntPtr.Zero, watched.Handle);
-            Assert.Equal(process.StartTime.UtcDateTime, watched.StartTime.ToUniversalTime());
-            return watched;
+            try
+            {
+                Assert.NotEqual(IntPtr.Zero, watched.Handle);
+                Assert.Equal(process.StartTime.UtcDateTime, watched.StartTime.ToUniversalTime());
+                _watched.Add(watched);
+                return watched;
+            }
+            catch { watched.Dispose(); throw; }
         }
 
         private static NativeExitOutcome AwaitExit(IProcessHost host, PinnedProcess pin, Func<MonotonicCut> cut)

@@ -56,9 +56,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
         internal Process Watch(int pid, DateTimeOffset start)
         {
             Process watched = Process.GetProcessById(pid);
-            _watched.Add(watched);
-            if (watched.Handle == IntPtr.Zero || watched.StartTime.ToUniversalTime() != start.UtcDateTime) throw new InvalidOperationException("pid " + pid + " is not the answered process");
-            return watched;
+            try
+            {
+                if (watched.Handle == IntPtr.Zero || watched.StartTime.ToUniversalTime() != start.UtcDateTime)
+                    throw new InvalidOperationException("pid " + pid + " is not the answered process");
+                _watched.Add(watched);
+                return watched;
+            }
+            catch { watched.Dispose(); throw; }
         }
 
         //◆ Scope:        Start a child through ShellExecute outside the box for the Register case to adopt.
