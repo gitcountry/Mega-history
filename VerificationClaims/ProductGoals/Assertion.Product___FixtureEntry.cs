@@ -284,12 +284,12 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     A real image starts inside the owned Job but refuses its own startup on the neutral
-        //◆               environment, so connect expires and activation remains unacknowledged. The fixture cannot
+        //◆   Covers:     A real image starts inside the owned Job but refuses its own startup and leaves without
+        //◆               serving, so start fails and activation remains unacknowledged. The fixture cannot
         //◆               repeat Start and its abandonment returns.
-        //◆   Excludes:   The separate absent host package condition.
+        //◆   Excludes:   An absent host package or a host that remains alive without serving until the cut.
         [Fact]
-        public void FixtureEntryBegin_ThrowsTheExpiredStartAndRefusesASecondBegin_WhenTheDerivedHostCannotServe()
+        public void FixtureEntryBegin_ThrowsTheFailedStartAndRefusesASecondBegin_WhenTheDerivedHostLeavesWithoutServing()
         {
             FixtureEntryCase.With(entry =>
             {
@@ -302,7 +302,9 @@ namespace Mega.Tests.ProductGoals
                 AssertRan(run, 5);
                 Assert.True(run.Launch.TotalProcesses >= 2, run.Describe());
                 Assert.Equal(0, run.Launch.LiveMembers);
-                Assert.Equal(NotStarted + "Expired", run.Steps[1].Message);
+                Assert.Equal(Refusal, run.Steps[1].ExceptionType);
+                Assert.Equal(NotStarted + "Failed", run.Steps[1].Message);
+                Assert.Equal(Refusal, run.Steps[2].ExceptionType);
                 Assert.Equal("Mega already started a runtime for this fixture; one start per fixture.", run.Steps[2].Message);
                 Assert.Equal("false", run.Steps[3].Value);
                 Assert.True(run.Steps[4].Returned, run.Describe());

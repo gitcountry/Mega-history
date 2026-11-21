@@ -163,6 +163,45 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
+        //◆ Scope:        A one-place pool keeps its held prior, refuses a new sample and discloses the lost window.
+        [Fact]
+        public void Offer_RefusesAnInWindowImage_WhenTheOnlyPlaceHoldsTheProtectedPrior()
+        {
+            var arranged = new FramePoolArrangement("one-place-prior");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arranged.Activation(1, 80L, 400, 100L), arranged.Cut()).Standing);
+                FrameOffer earlier = arranged.Frame(1L, 11L, 1000L, 40);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(earlier));
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.ProtectBoundary("window", arranged.Window(1500L, 2000L)).Standing);
+                Assert.Equal(SinkAnswer.OverBound, sink.Offer(arranged.Frame(2L, 22L, 2000L, 40)));
+                Assert.Equal(earlier.Jpeg.ToArray(), System.IO.File.ReadAllBytes(arranged.FramePath(1L)));
+                Assert.False(System.IO.File.Exists(arranged.FramePath(2L)));
+
+                WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L),
+                    new FrameAdmissionSnapshot(2L, false), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(ProtectionStanding.Selected, selected.Standing);
+                Assert.Empty(selected.Frames);
+                var missing = Assert.Single(selected.Missing);
+                Assert.Equal(1500L, missing.From.ReceiptTick);
+                Assert.Equal(2000L, missing.To.ReceiptTick);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+                FrameLoss loss = Assert.Single(retirement.ReadLosses());
+                Assert.Equal(FrameLossStage.TemporaryStorage, loss.Stage);
+                Assert.Equal(FrameLossGroup.Ordinary, loss.Group);
+                Assert.Equal(FrameLossReason.Full, loss.Reasons);
+                Assert.True(loss.CountComplete);
+                Assert.Equal(1L, loss.KnownCount);
+                Assert.Equal(2000L, loss.FirstSource.ReceiptTick);
+                Assert.Equal(2000L, loss.LastSource.ReceiptTick);
+            });
+        }
+
         //◆ Scope:        An evicted admission between the prior and first in-window image prevents that borrow.
         [Fact]
         public void Select_LeavesTheLeadUnknown_WhenThePriorAndFirstImageHaveAMissingAdmissionBetweenThem()

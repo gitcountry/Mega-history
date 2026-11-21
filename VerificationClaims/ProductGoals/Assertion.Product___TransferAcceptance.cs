@@ -22,7 +22,7 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Scope:
         //◆   Covers:     Two real continuing failures' accepted windows, their exact union job and output binding,
-        //◆               and qualified retained stills per promised frame.
+        //◆               and qualified still promises from window frames or each row's bounded verification image.
         //◆   Excludes:   Physical encoding attempt count, independently decoded sample timing and the full clipping
         //◆               rule matrix. Native encoder cases own decoded overlap; capture-layer cases own clipping.
         [Fact]
@@ -236,7 +236,22 @@ namespace Mega.Tests.ProductGoals
                     string admission = Attributed(candidate);
                     Assert.Contains(admission, new[] { first.Admissions[0], second.Admissions[0] });
                     string ownWindow = admission == first.Admissions[0] ? firstWindow : secondWindow;
-                    Assert.Contains(raw.GetProperty("identity").GetString(), windows[ownWindow].Frames);
+                    string identity = raw.GetProperty("identity").GetString();
+                    if (Number(raw.GetProperty("sequence")) >= 0)
+                        Assert.Contains(identity, windows[ownWindow].Frames);
+                    else
+                    {
+                        AuthoredOperation own = admission == first.Admissions[0] ? first : second;
+                        AuthoredOperation next = rows[admission == first.Admissions[0] ? 5 : 6];
+                        Assert.Equal("frame-still-" + admission, identity);
+                        Assert.Equal("frames/" + identity + ".jpg", raw.GetProperty("relativePath").GetString());
+                        Assert.Equal(~own.Command.Sequence, Number(raw.GetProperty("sequence")));
+                        Assert.DoesNotContain(identity, promised);
+                        JsonElement represented = raw.GetProperty("represented");
+                        Assert.Equal(own.EndedDomain, represented.GetProperty("clockDomain").GetString());
+                        Assert.Equal(own.EndedDomain, next.StartedDomain);
+                        Assert.InRange(Number(represented.GetProperty("receiptTick")), own.EndedTick, next.StartedTick);
+                    }
                     string path = raw.GetProperty("relativePath").GetString();
                     Assert.False(string.IsNullOrEmpty(path));
                     if (!retainedStills.Contains(path)) retainedStills.Add(path);

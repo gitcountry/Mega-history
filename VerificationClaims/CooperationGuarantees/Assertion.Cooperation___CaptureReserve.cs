@@ -27,24 +27,27 @@ namespace Mega.Tests.CooperationGuarantees
         {
             ImmutableArray<byte> jpeg = TestJpeg();
 
-            RunLeg("zero", jpeg, jpeg.Length, 8, 0, true, true, true);
-            RunLeg("no-still", jpeg, jpeg.Length, 8, jpeg.Length, false, false, false);
-            RunLeg("room", jpeg, 2L * jpeg.Length, 8, jpeg.Length, true, true, false);
-            RunLeg("bytes", jpeg, jpeg.Length, 8, jpeg.Length, true, false, false);
-            RunLeg("count", jpeg, 2L * jpeg.Length, 1, jpeg.Length, true, false, false);
+            RunLeg("zero", jpeg, 2L * jpeg.Length, 8, 0, true, true, true);
+            RunLeg("no-still", jpeg, 2L * jpeg.Length, 8, 2L * jpeg.Length, false, false, false);
+            RunLeg("room", jpeg, 3L * jpeg.Length, 8, 2L * jpeg.Length, true, true, false);
+            RunLeg("bytes", jpeg, 2L * jpeg.Length, 8, 2L * jpeg.Length, true, false, false);
+            RunLeg("count", jpeg, 3L * jpeg.Length, 2, 2L * jpeg.Length, true, false, false);
         }
 
         [Fact]
         public void OptionalFailureWindow_LeavesTheRequiredReserveForTheNextRequiredFailureWindow()
         {
             ImmutableArray<byte> jpeg = TestJpeg();
-            RunLeg("video-zero", jpeg, jpeg.Length, 8, 0, true, true, true, optionalVideo: true);
-            RunLeg("no-video", jpeg, jpeg.Length, 8, jpeg.Length, false, false, false, optionalVideo: true);
-            RunLeg("video-room", jpeg, 2L * jpeg.Length, 8, jpeg.Length, true, true, false, optionalVideo: true);
-            RunLeg("video-count", jpeg, 2L * jpeg.Length, 1, jpeg.Length, true, false, false, optionalVideo: true);
-            RunLeg("video-bytes", jpeg, jpeg.Length, 8, jpeg.Length, true, false, false, optionalVideo: true);
+            RunLeg("video-zero", jpeg, 2L * jpeg.Length, 8, 0, true, true, true, optionalVideo: true);
+            RunLeg("no-video", jpeg, 2L * jpeg.Length, 8, 2L * jpeg.Length, false, false, false, optionalVideo: true);
+            RunLeg("video-room", jpeg, 3L * jpeg.Length, 8, 2L * jpeg.Length, true, true, false, optionalVideo: true);
+            RunLeg("video-count", jpeg, 3L * jpeg.Length, 2, 2L * jpeg.Length, true, false, false, optionalVideo: true);
+            RunLeg("video-bytes", jpeg, 2L * jpeg.Length, 8, 2L * jpeg.Length, true, false, false, optionalVideo: true);
         }
 
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Separate optional frame 1 from the required prior image 2, then offer current image 3.
+        //◇   Because:    The required working set needs both its held prior and its own first image.
         private void RunLeg(string name, ImmutableArray<byte> jpeg, long byteBound, int frameBound, long reserve,
             bool requestOptional, bool keepOptional, bool full, bool optionalVideo = false)
         {
@@ -92,11 +95,13 @@ namespace Mega.Tests.CooperationGuarantees
                     optionalFailure ? (TriggerClass?)TriggerClass.ContinuedFailure : null,
                     verification, c.Observed(210000000L), c.Cut(),
                     CancellationToken.None);
+                Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
+                    c.Binding.ExecutionId, session, jpeg, 16, 16, c.Observed(225000000L), 2L)));
                 Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(failureCommand,
                     BoundaryPhase.Start, null, false, c.Observed(330000000L),
                     c.Cut(), CancellationToken.None).Standing);
                 requiredOffer = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId,
-                    session, jpeg, 16, 16, c.Observed(335000000L), 2L));
+                    session, jpeg, 16, 16, c.Observed(335000000L), 3L));
                 Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failureCommand,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
                     c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
@@ -187,9 +192,8 @@ namespace Mega.Tests.CooperationGuarantees
                 else
                 {
                     Assert.Empty(capacityGaps);
-                    FrameReference frame = Assert.Single(window.Frames);
-                    Assert.Equal(2L, frame.Sequence);
-                    AssertRetained(c, frame, jpeg);
+                    Assert.Equal(new long[] { 2L, 3L }, window.Frames.Select(frame => frame.Sequence).ToArray());
+                    foreach (FrameReference frame in window.Frames) AssertRetained(c, frame, jpeg);
                 }
             });
             Assert.False(Directory.Exists(course.OwnedRoot));

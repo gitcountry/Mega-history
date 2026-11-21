@@ -210,16 +210,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         [Fact]
-        public void OverARealPipe_AnActivationAnswerNamingNoBinding_ArrivesAsNull_RunsOnlyTheRetireCourse_AndHoldsTheGateByInvocationOnly()
+        public void OverARealPipe_AnActivationAnswerNamingNoBinding_EndsItsChannel_AndOnlyADecodedRefusalReopensItsFreshGate()
         {
             ChannelPairings.With(pairings =>
             {
                 foreach (var shape in new[]
                 {
-                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null, RefusalExplanation.None), ScriptActivateStatus.PredecessorUnsettled),
-                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict), ScriptActivateStatus.Refused),
-                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid), ScriptActivateStatus.Refused),
-                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled)
+                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.PredecessorUnsettled, null, null, RefusalExplanation.None), ScriptActivateStatus.PredecessorUnsettled, PredecessorStanding.Unreleased),
+                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict), ScriptActivateStatus.Refused, PredecessorStanding.None),
+                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Invalid), ScriptActivateStatus.Refused, PredecessorStanding.None),
+                    Tuple.Create(new RunActivationAnswer(RunActivationStatus.Cancelled, null, null, RefusalExplanation.None), ScriptActivateStatus.Cancelled, PredecessorStanding.Unreleased)
                 })
                 {
                     RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
@@ -234,8 +234,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Empty(pairing.Run.Releases);
                     AssertTheFailedPairingEndedItsChannel(pairing);
                     RunnerPredecessor held = PredecessorTheNextFixtureNames(pairings, runner);
-                    Assert.Equal(PredecessorStanding.Unreleased, held.Standing);
-                    Assert.Equal("inv-box-null", held.InvocationId);
+                    Assert.Equal(shape.Item3, held.Standing);
+                    Assert.Equal(shape.Item3 == PredecessorStanding.None ? null : "inv-box-null", held.InvocationId);
+                    if (shape.Item3 == PredecessorStanding.None) Assert.Null(held.Host);
                     Assert.Null(held.Execution);
                     Assert.False(held.ActivationAcknowledged);
                 }
