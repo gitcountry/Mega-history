@@ -780,15 +780,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             QueuedFrame kept = Taken();
             Assert.True(kept.Sequence == 2 && kept.Frame.Source.ReceiptTick == 3000, "the trailing admitted frame still drains");
 
-            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(500)));
-            Assert.Equal(3, Taken().Sequence);
+            Assert.Equal(IngressAnswer.Full, _queue.TryEnqueue(FrameSamples.Frame(500)));
+            Assert.False(_queue.CandidateWaiting);
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(5000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(2000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(1002)));
-            Assert.Equal(3, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
 
-            FrameLoss loss = Assert.Single(_queue.Losses());
-            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0", FrameSamples.Describe(loss));
+            ImmutableArray<FrameLoss> losses = _queue.Losses();
+            Assert.Equal(2, losses.Length);
+            Assert.Equal("Ingress|Ordinary|1|1|True|1|0|1|True|500/500|500/500|500/500|500/500|0",
+                FrameSamples.Describe(losses[0]));
+            Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0",
+                FrameSamples.Describe(losses[1]));
         }
 
         [Fact]
