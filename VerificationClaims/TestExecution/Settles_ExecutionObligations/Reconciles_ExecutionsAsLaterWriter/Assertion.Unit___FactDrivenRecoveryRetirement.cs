@@ -513,8 +513,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Assessed(), new ScriptedWorkFiles(), cleanup, encoder, new ScriptedQualificationRetirement());
                 ExecutionBinding binding = Binding("exec-01", "activation-01");
                 ReconcileAnswer overlapping = null;
-                var course = new ReentrantOpenCourse(() => overlapping = recovery.Retire(Healthy(),
-                    CancellationToken.None));
+                var course = new ScriptedCourse(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy),
+                    ScriptedCourse.BothClosed());
+                course.BeforeOpenAnswer = () => overlapping = recovery.Retire(Healthy(), CancellationToken.None);
                 custody.Retain(binding, course, course, course);
                 if (!mediaFailed) custody.CleanupIsWithheld(binding, course, true);
 

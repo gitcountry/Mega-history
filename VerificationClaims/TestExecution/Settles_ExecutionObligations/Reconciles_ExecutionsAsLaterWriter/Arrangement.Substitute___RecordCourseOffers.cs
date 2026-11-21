@@ -532,7 +532,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal static FactWriteAnswer Unacknowledged()
         {
-            return new FactWriteAnswer(FactWriteStatus.Unavailable, RecordFault.Unestablished, null);
+            return new FactWriteAnswer(FactWriteStatus.Uncertain, RecordFault.IoFailure, null);
         }
 
         internal static FactWriteAnswer Accepted()
@@ -550,6 +550,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal void ScriptWrite(FactWriteAnswer write) { _write = write; }
 
         internal Action BeforeCloseAnswer { get; set; }
+        internal Action BeforeOpenAnswer { get; set; }
 
         internal static RecordOpenAnswer Opened()
         {
@@ -584,6 +585,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Opens++;
             OpenedBinding = binding;
             OpenedPurpose = purpose;
+            BeforeOpenAnswer?.Invoke();
             if (_open != null && _open.Status == RecordOpenStatus.Opened && _open.Activation == null
                 && binding != null)
                 return new RecordOpenAnswer(RecordOpenStatus.Opened, RecordFault.None,
@@ -839,139 +841,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             return new InvalidOperationException("this increment's recovery course reaches no " + member);
         }
-    }
-
-    //◇ JustifyNonobviousChoice:
-    //◇   Choice:     Let Open run the supplied action before answering.
-    //◇   Because:    A case can observe the subject while the port call is still entered.
-    internal sealed class ReentrantOpenCourse : IRecordControl, IRecordCommands, IRecordCapture, IRecordWork
-    {
-        private readonly ScriptedCourse _inner = new ScriptedCourse(
-            ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy), ScriptedCourse.BothClosed());
-        private readonly Action _whileOpening;
-
-        internal ReentrantOpenCourse(Action whileOpening) { _whileOpening = whileOpening; }
-
-        public bool IsEvidenceEndUnestablished() { return _inner.IsEvidenceEndUnestablished(); }
-
-        internal int Opens { get; private set; }
-
-        internal int Closes { get { return _inner.Closes; } }
-
-        public RecordOpenAnswer Open(ExecutionBinding binding, RecordOpenPurpose purpose, MonotonicCut cut,
-            CancellationToken cancellation)
-        {
-            Opens++;
-            _whileOpening();
-            return _inner.Open(binding, purpose, cut, cancellation);
-        }
-
-        public RecordCloseAnswer Close(MonotonicCut cut, CancellationToken cancellation)
-        {
-            return _inner.Close(cut, cancellation);
-        }
-
-        public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,
-            EffectReason reason, string justification, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.Issue(command, operation, attemptId, reason, justification, cut, cancellation); }
-
-        public FactWriteAnswer Activate(ActivationSnapshot activation, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.Activate(activation, cut, cancellation); }
-
-        public CommandWriteAnswer Admit(CommandAdmission command, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.Admit(command, cut, cancellation); }
-
-        public CommandWriteAnswer RecordResult(CommandReference command, string attemptId, ObjectiveResult result,
-            ContinuationKind continuation, int softFailureCount, TerminalProposal terminal, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordResult(command, attemptId, result, continuation, softFailureCount, terminal, cut, cancellation); }
-
-        public CommandWriteAnswer RecordUncertainty(CommandReference command, string attemptId,
-            UncertaintyKind uncertainty, CommandObservations observations, ContinuationKind continuation,
-            int softFailureCount, TerminalProposal terminal, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.RecordUncertainty(command, attemptId, uncertainty, observations, continuation, softFailureCount, terminal, cut, cancellation); }
-
-        public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordLifecycle(fact, terminal, cut, cancellation); }
-
-        public FactWriteAnswer CloseRecording(RecordingClosure closure, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.CloseRecording(closure, cut, cancellation); }
-
-        public FactWriteAnswer BindHandoff(HandoffFact handoff, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.BindHandoff(handoff, cut, cancellation); }
-
-        public FactWriteAnswer RecordWindow(WindowFact window, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.RecordWindow(window, cut, cancellation); }
-
-        public FactWriteAnswer RecordStill(StillFact still, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.RecordStill(still, cut, cancellation); }
-
-        public FactWriteAnswer RecordSample(ResourceSample sample, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordSample(sample, cut, cancellation); }
-
-        public FactWriteAnswer RecordGap(GapFact gap, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.RecordGap(gap, cut, cancellation); }
-
-        public FactWriteAnswer RecordSessionDiagnostics(UnassignedDiagnostics diagnostics, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordSessionDiagnostics(diagnostics, cut, cancellation); }
-
-        public FactWriteAnswer CloseCapture(CaptureClosure closure, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.CloseCapture(closure, cut, cancellation); }
-
-        public FactWriteAnswer DefineJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.DefineJob(job, cut, cancellation); }
-
-        public FactWriteAnswer RecordProgress(JobProgress progress, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordProgress(progress, cut, cancellation); }
-
-        public FactWriteAnswer RecordArtifact(QualifiedArtifact artifact, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordArtifact(artifact, cut, cancellation); }
-
-        public FactWriteAnswer RecordAbsence(InputAbsence absence, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordAbsence(absence, cut, cancellation); }
-
-        public RecordOpenStatus EstablishExistingEvidence(MonotonicCut cut, CancellationToken cancellation,
-            out RecordFault fault)
-        { return _inner.EstablishExistingEvidence(cut, cancellation, out fault); }
-
-        public FactWriteAnswer RecordRecoveredLifecycle(LifecycleFact fact, TerminalProposal terminal,
-            MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.RecordRecoveredLifecycle(fact, terminal, cut, cancellation); }
-
-        public FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.CloseRecoveredRecording(closure, cut, cancellation); }
-
-        public FactWriteAnswer CloseRecoveredCapture(CaptureClosure closure, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.CloseRecoveredCapture(closure, cut, cancellation); }
-
-        public FactWriteAnswer DefineRecoveredJob(VideoJob job, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.DefineRecoveredJob(job, cut, cancellation); }
-
-        public FactWriteAnswer BindRecoveredHandoff(HandoffFact handoff, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.BindRecoveredHandoff(handoff, cut, cancellation); }
-
-        public FactWriteAnswer Finalize(FinalizedFact finalized, MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.Finalize(finalized, cut, cancellation); }
-
-        public FactWriteAnswer RecordPublication(PublicationFact publication, MonotonicCut cut,
-            CancellationToken cancellation)
-        { return _inner.RecordPublication(publication, cut, cancellation); }
-
-        public SourceRead CopyStablePrefixes(RecordPrefix commands, RecordPrefix evidence, StorageRoot stage,
-            MonotonicCut cut, CancellationToken cancellation)
-        { return _inner.CopyStablePrefixes(commands, evidence, stage, cut, cancellation); }
     }
 
     //◆ Scope:

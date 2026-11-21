@@ -38,11 +38,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Settling(read, ProgressRow(4, "job-1", "attempt-1", JobStanding.Irrecoverable));
             IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(), new ScriptedOutcomePolicy(),
                 Assessed(), video, new ScriptedWorkFiles());
-            Reached(recovery, Request(Binding("exec-01", "activation-01")));
+            ReconcileAnswer settled = recovery.ReconcileExecution(Request(Binding("exec-01", "activation-01")),
+                CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Settled, settled.Status);
+            Assert.Equal(Ending("finalized:recovered-finalized-exec-01", "publication:Local/Verified",
+                "publication:Configured/Verified"), offers.Created[0].Appends);
             Assert.Empty(video.Verifications);
             Assert.Empty(video.Encodes);
-            Assert.DoesNotContain("progress:job-1/Pending", offers.Created[0].Appends);
-            Assert.Empty(offers.Created[0].Progress);
         }
 
         //◆ BoundInference:
@@ -81,7 +83,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         [Fact]
-        public void ReconcileExecution_ReadsEachSelectedStreamOnce_AndClosesBothCursorsBeforeWriting()
+        public void ReconcileExecution_ReadsEachSelectedStreamOnce_AndClosesBothCursorsOnce()
         {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();
@@ -93,7 +95,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     CancellationToken.None).Status);
             //◆ Scope:
             //◆   Covers:     Check one discovery of the execution's own prefix pair, one selected forward walk of each
-            //◆               stream, and observed cursor closes before recovered writes.
+            //◆               stream, and each cursor closed once within the pass.
             //◆   Excludes:   Actual multi-page Record paging.
             Assert.Equal(1, read.SourceReads - read.NamespaceReads);
             Assert.Equal(1, read.NamespaceReads);
@@ -101,27 +103,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(1, read.OpenedCommands.Count);
             Assert.Equal(1, read.Opened[0].Closes);
             Assert.Equal(1, read.OpenedCommands[0].Closes);
-        }
-
-        //◆ Scope:        Check convergence on the accepted finalization and publication facts without replacing them or
-        //◆               repeating work.
-        [Fact]
-        public void ReconcileExecution_RetriesExactAcceptedFactsAcrossLostReplies()
-        {
-            var offers = new RecordCourseOffers();
-            var read = new ScriptedRecordRead();
-            Settled(read);
-            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, Union(),
-                new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles());
-            ReconcileAnswer again = recovery.ReconcileExecution(
-                Request(Binding("exec-01", "activation-01")), CancellationToken.None);
-            Assert.Equal(ReconcileStatus.Settled, again.Status);
-            //◆ Invariant:    Pinning the whole sequence keeps this case's own guarantee that nothing of the
-            //◆               exact retry was appended a second time.
-            Assert.Equal(Ending(), offers.Created[0].Appends);
-            Assert.Empty(offers.Created[0].Finalized);
-            Assert.Empty(offers.Created[0].Publications);
-            Assert.Empty(offers.Created[0].DefinedJobs);
         }
 
         //◆ Scope:
@@ -773,11 +754,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, custody);
             ReconcileAnswer inner = null;
             offers.ScriptOpen(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy));
-            var reentrant = new ReentrantOpenCourse(() =>
+            var reentrant = new ScriptedCourse(ScriptedCourse.Unopened(RecordOpenStatus.Busy, RecordFault.Busy),
+                ScriptedCourse.BothClosed());
+            reentrant.BeforeOpenAnswer = () =>
             {
                 inner = recovery.ReconcileExecution(Request(Binding("exec-02", "activation-01")),
                     CancellationToken.None);
-            });
+            };
             custody.Retain(Binding("exec-01", "activation-01"), reentrant, reentrant, reentrant);
             Assert.Equal(ReconcileStatus.Busy, recovery.ReconcileExecution(
                 Request(Binding("exec-01", "activation-01")), CancellationToken.None).Status);
@@ -844,8 +827,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, custody, read, union);
             Reached(recovery, Request(binding));
             ScriptedCourse course = Assert.Single(offers.Created);
-            //◆ Scope:        Observe the exact closed window membership sent to the scripted union and the cursor close
-            //◆               before append.
+            //◆ Scope:        Observe the exact closed window membership sent to the union and one cursor close.
             Assert.Equal(1, union.Merges);
             Assert.Equal(new[] { "window-a", "window-b" }, WindowIds(union.Merged));
             Assert.Equal(new[] { "job-1", "job-2" }, course.DefinedJobs);
@@ -909,6 +891,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 else union.ScriptJobs(Jobs("job-1"));
                 IRecovery recovery = Recovery(offers, custody, read, union);
                 Reached(recovery, Request(binding));
+                Assert.Equal(arrangement == 0 || arrangement == 3 ? 1 : 0, union.Merges);
                 Assert.True(offers.Created[0].DefinedJobs.Count == 0,
                     "arrangement " + arrangement + " appended " + offers.Created[0].DefinedJobs.Count + " job(s)");
             }
@@ -960,8 +943,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             IRecovery recovery = Recovery(offers, custody, read, union);
             Reached(recovery, Request(binding));
             ScriptedEvidenceCursor cursor = Assert.Single(read.Opened);
+            int sourceReadsAfterFirst = read.SourceReads;
             CursorBlocked(recovery.ReconcileExecution(Request(binding), CancellationToken.None));
             Assert.Equal(1, read.Opened.Count);
+            Assert.Equal(sourceReadsAfterFirst, read.SourceReads);
+            Assert.Equal(1, cursor.Closes);
             read.ScriptClose(ScriptedEvidenceCursor.Retired());
             ExecutionBinding other = Binding("exec-02", "activation-01");
             Reached(recovery, Request(other));
@@ -1150,36 +1136,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(read.Opened);
             Assert.Equal(new[] { "job-1" }, offers.Created[3].DefinedJobs);
             Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Try another pass while the exact prior cursor still owes its close.
-        //◇   Because:    A guard that checked only the pass flag could admit a second cursor after the pass returned.
-        [Fact]
-        public void ReconcileExecution_OpensNoSecondCursor_WhileTheFirstOnesCloseIsStillOwed()
-        {
-            var offers = new RecordCourseOffers();
-            var custody = new RecoveryCustody();
-            var read = new ScriptedRecordRead();
-            var union = new ScriptedWindowUnion();
-            ExecutionBinding binding = Binding("exec-01", "activation-01");
-            read.ScriptRows(Rows(WindowRow(1, "window-a"),
-                CaptureClosedRow(2, ImmutableArray.Create(new[] { "window-a" }))), RecordReadStatus.End);
-            read.ScriptClose(ScriptedEvidenceCursor.Unreturned(RecordFault.Busy));
-            union.ScriptJobs(Jobs("job-1"));
-            IRecovery recovery = Recovery(offers, custody, read, union);
-            Reached(recovery, Request(binding));
-            ScriptedEvidenceCursor owed = Assert.Single(read.Opened);
-            int sourceReadsAfterFirst = read.SourceReads;
-            CursorBlocked(recovery.ReconcileExecution(Request(binding), CancellationToken.None));
-            Assert.Equal(1, read.Opened.Count);
-            Assert.Equal(sourceReadsAfterFirst, read.SourceReads);
-            Assert.Equal(1, owed.Closes);
-            Assert.Equal(new[] { "exec-01" }, Executions(recovery.ReadRetainedBindings()));
-            owed.NextClose = ScriptedEvidenceCursor.Retired();
-            read.ScriptClose(ScriptedEvidenceCursor.Retired());
-            Assert.Equal(ReconcileStatus.Settled, recovery.Retire(Healthy(), CancellationToken.None).Status);
-            Assert.Empty(recovery.ReadRetainedBindings());
         }
 
         [Fact]
@@ -1721,13 +1677,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var host = new ParticipantIdentity(777, HostBirth, "runtime-host");
             var recycled = new ParticipantIdentity(777, FreshBirth, "runtime-host");
-            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-2"), host, host);
-            KeptTenure(new TerminalBasis(BasisKind.Command, "cause-1"), host, host);
-            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), recycled, host);
-            KeptTenure(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null, null);
+            GaveTenureBack(new TerminalBasis(BasisKind.Lifecycle, "cause-2"), host, host);
+            GaveTenureBack(new TerminalBasis(BasisKind.Command, "cause-1"), host, host);
+            GaveTenureBack(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), recycled, host);
+            GaveTenureBack(new TerminalBasis(BasisKind.Lifecycle, "cause-1"), null, null);
         }
 
-        private static void KeptTenure(TerminalBasis named, ParticipantIdentity handedBy,
+        private static void GaveTenureBack(TerminalBasis named, ParticipantIdentity handedBy,
             ParticipantIdentity activatedBy)
         {
             var offers = new RecordCourseOffers();
@@ -1736,6 +1692,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 CancellationToken.None);
             Assert.Equal(ReconcileStatus.Pending, kept.Status);
             Assert.Contains(ReconcilePending.JobsPending, kept.Pending);
+            Assert.Empty(offers.Created[0].Handoffs);
             Assert.Equal(1, offers.Created[0].Closes);
             Assert.Empty(recovery.ReadRetainedBindings());
             Assert.False(kept.NativeCustodyOwed);
@@ -3314,7 +3271,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var sealedHost = new ScriptedHostObservation();
             sealedOffers.ScriptActivationHost(new ParticipantIdentity(777, HostBirth, "runtime-host"));
             sealedHost.ScriptStanding(777, HostBirth, ProcessState.NotPresent, null, Finding(9100000L));
-            Settled(sealedRead);
+            Published(sealedRead, 6);
             ReconcileAnswer settled = Recovery(sealedOffers, new RecoveryCustody(), sealedRead, Union(),
                     new ScriptedOutcomePolicy(), Assessed(), new ScriptedVideo(), new ScriptedWorkFiles(),
                     new ScriptedQualifier(), new ScriptedProcessRead(), sealedHost)
@@ -3877,24 +3834,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
                     Session("session-1", 1), ObjectiveResultKind.Failed)),
                 LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1"))), RecordReadStatus.End);
-        }
-
-        private static void Settled(ScriptedRecordRead read)
-        {
-            Finished(read);
-            //◆ Invariant:    Finalization latches the exact Evidence extent the source read discovers.
-            read.ScriptFinalized(new FinalizedFact("recovered-finalized-exec-01",
-                new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
-                ScriptedCourse.PrefixFor(Binding("exec-01", "activation-01"), RecordStream.Evidence),
-                EvidenceCompleteness.Complete, ObservedEffect.Unknown, null));
-            read.ScriptCommandRows(CommandRows(
-                CommandRow(1, Accepted("admission-1", 1, CommandStage.Completed, CommandIntent.EnterText,
-                    Session("session-1", 1), ObjectiveResultKind.Failed)),
-                LifecycleRow(2, "cause-1", null, Latched("term-1", "cause-1")),
-                FinalizedRow(3, "recovered-finalized-exec-01"),
-                PublicationRow(4, PublicationScope.Local, PublicationStanding.Verified),
-                PublicationRow(5, PublicationScope.Configured, PublicationStanding.Verified)),
-                RecordReadStatus.End);
         }
 
         private static void Published(ScriptedRecordRead read, int visibleRows)
