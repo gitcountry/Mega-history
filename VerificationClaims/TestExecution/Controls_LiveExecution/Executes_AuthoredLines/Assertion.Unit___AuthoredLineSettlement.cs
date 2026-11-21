@@ -448,7 +448,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer invalidPoint = world.Run("r-invalid-point",
                 Line(CommandIntent.SetVerificationPoint, authoredId: "8", command: "SetVerificationPoint",
-                    target: "", expectedValues: ImmutableArray.Create("misplaced input")));
+                    target: "", singleObservationRequested: true));
             Assert.Equal(LineStatus.FailedContinue, invalidPoint.Status);
             Assert.Contains("does not accept the verification inputs", invalidPoint.Message);
             Assert.Empty(world.Effects.Requests());
