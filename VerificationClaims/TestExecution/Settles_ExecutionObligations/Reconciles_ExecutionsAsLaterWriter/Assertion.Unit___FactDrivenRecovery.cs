@@ -3385,10 +3385,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var blockedFiles = new ScriptedWorkFiles();
             blocked.ScriptWrite(new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed, null));
             Settling(blockedRead);
-            Recovery(blocked, new RecoveryCustody(), blockedRead, Union(), new ScriptedOutcomePolicy(),
+            ReconcileAnswer refused = Recovery(blocked, new RecoveryCustody(), blockedRead, Union(), new ScriptedOutcomePolicy(),
                     Assessed(), blockedVideo, blockedFiles, new ScriptedQualifier(), new ScriptedProcessRead(),
                     new ScriptedHostObservation())
                 .ReconcileExecution(Request(Binding("exec-01", "activation-01")), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Refused, refused.Status);
+            LifecycleFact attempted = Assert.Single(blocked.Created[0].RecoveredLifecycles);
+            Assert.Equal(LifecycleFactKind.Participant, attempted.Kind);
+            Assert.Equal(BoundaryKind.SharedVideoWorker, attempted.Boundary);
+            Assert.Equal(BoundaryObservationKind.ProcessIdentityObserved, attempted.Observation);
+            Assert.Equal(4242, attempted.Participant.Pid);
+            Assert.Empty(blocked.Created[0].Closures);
+            Assert.Empty(blocked.Created[0].Handoffs);
             Assert.Empty(blockedVideo.Encodes);
             Assert.Empty(blockedFiles.Scratches);
 
