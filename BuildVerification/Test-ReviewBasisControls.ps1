@@ -5,9 +5,12 @@ $check = Join-Path $PSScriptRoot 'Test-ReviewBasis.ps1'
 $work = Join-Path $Folder ('controls-' + [DateTime]::UtcNow.ToString('yyyyMMddHHmmssfff'))
 $repo = Join-Path $work 'repo'
 $null = New-Item -ItemType Directory -Path $repo
-function Invoke-Tool([string]$File, [string]$Arguments) {
+$defaultCheck = Join-Path $repo 'BuildVerification/Test-ReviewBasis.ps1'
+$null = New-Item -ItemType Directory -Path (Split-Path $defaultCheck -Parent)
+Copy-Item -LiteralPath $check -Destination $defaultCheck
+function Invoke-Tool([string]$File, [string]$Arguments, [string]$WorkingDirectory = $repo) {
   $start = New-Object Diagnostics.ProcessStartInfo $File, $Arguments
-  $start.WorkingDirectory = $repo; $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
+  $start.WorkingDirectory = $WorkingDirectory; $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
   $process = [Diagnostics.Process]::Start($start)
   $null = $process.StandardError.ReadToEndAsync()
   $output = $process.StandardOutput.ReadToEnd()
@@ -44,14 +47,17 @@ $artifact = New-Artifact "Reviewed $($reviewed.Substring(0, 12))."
 $unrelated = New-Artifact 'A review of some other source.'
 function Use-Delta($Entry) { $Entry.source = $followUp; $Entry.review_basis.inspected_delta = @{ diff_sha256 = (DiffSha $reviewed $followUp); basis = 'comment-only'; inspector = 'lead' } }
 $script:wrong = 0
-function Case([string]$Name, [int]$Expected, [string]$Reason, [scriptblock]$Mutate = {}, [string]$Candidate = '') {
+function Case([string]$Name, [int]$Expected, [string]$Reason, [scriptblock]$Mutate = {}, [string]$Candidate = '', [bool]$DefaultRepository = $false) {
   $entry = @{ name = 'unit'; source = $reviewed; base = $base; review_basis = @{ reviewed_source = $reviewed; reviewed_diff_sha256 = (DiffSha $base $reviewed); review_path = $artifact.Path; review_sha256 = $artifact.Sha; verdict = 'READY'; reviewer = 'nonbuilder'; author = 'builder'; open_items = @(); unproved_joins = @('disclosed join'); unresolved = @() } }
   $record = @{ inputs = @($entry) }
   & $Mutate $entry $entry.review_basis $record
   $recordPath = Join-Path $work 'record.json'
   [IO.File]::WriteAllText($recordPath, ($record | ConvertTo-Json -Depth 8))
   $candidateArgument = if ($Candidate -ceq 'absent') { '' } elseif ($Candidate) { " -Candidate $Candidate" } else { " -Candidate $($entry.source)" }
-  $run = Invoke-Tool 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -File `"$check`" -Record `"$recordPath`"$candidateArgument -Repository `"$repo`""
+  $scriptPath = if ($DefaultRepository) { $defaultCheck } else { $check }
+  $repositoryArgument = if ($DefaultRepository) { '' } else { " -Repository `"$repo`"" }
+  $workingDirectory = if ($DefaultRepository) { $work } else { $repo }
+  $run = Invoke-Tool 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" -Record `"$recordPath`"$candidateArgument$repositoryArgument" $workingDirectory
   $lines = @($run.Output -split '\r?\n'); $holds = @($lines | Where-Object { $_ -clike 'HOLD *' })
   $reasonOk = if ($Expected) { $holds.Count -eq 1 -and $holds[0] -cmatch "^HOLD [^:]+: $Reason" } else { -not $holds.Count -and $lines[-1] -cmatch $Reason }
   $good = $run.Exit -eq $Expected -and $reasonOk
@@ -60,6 +66,7 @@ function Case([string]$Name, [int]$Expected, [string]$Reason, [scriptblock]$Muta
 }
 $pass = '^PASS review basis: 1 inputs, candidate [0-9a-f]{40}$'
 Case 'legit.canonical-hash' 0 $pass
+Case 'legit.default-repository' 0 $pass -DefaultRepository $true
 Case 'legit.plain-hash' 0 $pass { param($e, $b) $b.reviewed_diff_sha256 = (DiffSha $base $reviewed '--no-renames') }
 Case 'legit.exact-delta' 0 $pass { param($e, $b) Use-Delta $e }
 Case 'missing.inputs' 1 'missing: inputs' { param($e, $b, $r) $r.inputs = @() } $reviewed

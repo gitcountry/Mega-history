@@ -8,8 +8,9 @@
 #     "review_path": "...", "review_sha256": "<64hex>", "verdict": "READY|READY-WITH-NOTES|PASS", "reviewer": "...", "author": "...",
 #     "inspected_delta": { "diff_sha256": "<64hex>", "basis": "...", "inspector": "..." },
 #     "open_items": [], "unproved_joins": [], "unresolved": [] } } ] }
-param([Parameter(Mandatory = $true)][string]$Record, [string]$Candidate = '', [string]$Repository = (Split-Path $PSScriptRoot -Parent))
+param([Parameter(Mandatory = $true)][string]$Record, [string]$Candidate = '', [string]$Repository = '')
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('Repository')) { $Repository = Split-Path $PSScriptRoot -Parent }
 $hex40 = '\A[0-9a-f]{40}\z'; $hex64 = '\A[0-9a-f]{64}\z'
 $sha = [Security.Cryptography.SHA256]::Create()
 $repositoryPath = (Resolve-Path -LiteralPath $Repository).ProviderPath
