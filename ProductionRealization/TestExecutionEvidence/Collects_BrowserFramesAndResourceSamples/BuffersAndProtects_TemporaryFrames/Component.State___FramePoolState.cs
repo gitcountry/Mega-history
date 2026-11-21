@@ -47,10 +47,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
         private readonly List<Reservation> _reservations = new List<Reservation>();
         //◆ Invariant:    One fixed loss tally per observed refusal cause. Work never refused has no entry.
-        private readonly Tally _full = new Tally();
-        private readonly Tally _overBound = new Tally();
-        private readonly Tally _framingRefused = new Tally();
-        private readonly Tally _writeFailed = new Tally();
+        private readonly Tally _storageLosses = new Tally();
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Track active offers apart from reservations.
         //◇   Because:    An unfinished reservation may outlive the offer that created it.
@@ -444,28 +441,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             lock (_gate)
             {
                 if (_nativeRetired) return;
-                Tally tally = Of(reason);
-                if (tally != null) tally.Record(represented, receipt, bytes);
+                if (reason != FrameLossReason.Full && reason != FrameLossReason.OverBound
+                    && reason != FrameLossReason.FramingRefused && reason != FrameLossReason.WriteFailed) return;
+                _storageLosses.Record(reason, represented, receipt, bytes);
             }
         }
 
         //◆ BoundInference:
         //◆   From:       A final loss snapshot.
-        //◆   Warrants:   Before native retirement it is missing. Afterwards it has one fixed entry per observed refusal
-        //◆               cause, in stable order, with Empty meaning none.
+        //◆   Warrants:   Before native retirement it is missing. Afterwards one fixed storage-group entry combines
+        //◆               the observed refusal causes, with Empty meaning none.
         internal ImmutableArray<FrameLoss> ReadLosses()
         {
             lock (_gate)
             {
                 if (!_nativeRetired) return default(ImmutableArray<FrameLoss>);
-                var summaries = new List<FrameLoss>();
-                if (_full.Count > 0) summaries.Add(_full.Summarise(FrameLossReason.Full));
-                if (_overBound.Count > 0) summaries.Add(_overBound.Summarise(FrameLossReason.OverBound));
-                if (_framingRefused.Count > 0)
-                    summaries.Add(_framingRefused.Summarise(FrameLossReason.FramingRefused));
-                if (_writeFailed.Count > 0) summaries.Add(_writeFailed.Summarise(FrameLossReason.WriteFailed));
-                if (summaries.Count == 0) return ImmutableArray<FrameLoss>.Empty;
-                return ImmutableArray.Create(summaries.ToArray());
+                return _storageLosses.Count == 0 ? ImmutableArray<FrameLoss>.Empty
+                    : ImmutableArray.Create(_storageLosses.Summarise());
             }
         }
 
@@ -509,17 +501,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return false;
         }
 
-        private Tally Of(FrameLossReason reason)
-        {
-            if (reason == FrameLossReason.Full) return _full;
-            if (reason == FrameLossReason.OverBound) return _overBound;
-            if (reason == FrameLossReason.FramingRefused) return _framingRefused;
-            if (reason == FrameLossReason.WriteFailed) return _writeFailed;
-            return null;
-        }
-
         private sealed class Tally
         {
+            private FrameLossReason _reasons;
             private bool _countComplete = true;
             private long _knownSource;
             private long _bytes;
@@ -530,8 +514,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
             internal long Count { get; private set; }
 
-            internal void Record(ObservationTime represented, ObservationTime receipt, long bytes)
+            internal void Record(FrameLossReason reason, ObservationTime represented, ObservationTime receipt, long bytes)
             {
+                _reasons |= reason;
                 if (Count == long.MaxValue)
                 {
                     _countComplete = false;
@@ -552,11 +537,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
             //◆ BoundInference:
             //◆   From:       One temporary-storage loss entry.
-            //◆   Warrants:   One observed cause with its comparable represented sample envelope, receipt bracket and
-            //◆               refused bytes.
-            internal FrameLoss Summarise(FrameLossReason reason)
+            //◆   Warrants:   The combined observed causes, bounded counts, represented sample envelope, receipt
+            //◆               bracket and refused bytes. Counts are for the group, not separately for each cause.
+            internal FrameLoss Summarise()
             {
-                return new FrameLoss(FrameLossStage.TemporaryStorage, FrameLossGroup.Ordinary, reason, Count,
+                return new FrameLoss(FrameLossStage.TemporaryStorage, FrameLossGroup.Ordinary, _reasons, Count,
                     _countComplete, Count, 0L, _knownSource, _knownSource == Count, _firstSource, _lastSource,
                     _firstReceipt, _lastReceipt, _bytes);
             }
