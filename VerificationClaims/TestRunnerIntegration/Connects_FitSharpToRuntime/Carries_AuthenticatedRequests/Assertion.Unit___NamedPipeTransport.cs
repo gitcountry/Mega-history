@@ -1,5 +1,6 @@
 //◆ Scope: Checks real pipes, exact peer identity, credentials, framing, held work and Close.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
@@ -69,6 +70,52 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 ExceptionDispatchInfo.Capture(primary).Throw();
             }
             child.RemoveControl();
+        }
+
+        //◆ Scope: Owns only the supplied system-clock transports; attempt every Close and keep the original error.
+        private static void RunSystemTransports(Action check, params NamedPipeTransport[] transports)
+        {
+            Exception primary = null;
+            try { check(); }
+            catch (Exception failure) { primary = failure; }
+            var failures = new List<Exception>();
+            foreach (NamedPipeTransport transport in transports)
+            {
+                if (transport == null) continue;
+                try
+                {
+                    TransportCloseStatus closed = transport.Close(Cut(10), CancellationToken.None);
+                    if (closed != TransportCloseStatus.Closed)
+                        throw new InvalidOperationException("case-owned transport cleanup answered " + closed);
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
+            if (primary != null && failures.Count == 0) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (primary != null) failures.Insert(0, primary);
+            if (failures.Count != 0) throw new AggregateException("case-owned transport cleanup failed", failures);
+        }
+
+        [Fact]
+        public void CaseAssertionAfterActualAccept_PreservesItsErrorAndReleasesTheEndpointForAnotherOwner()
+        {
+            string endpoint = Endpoint();
+            var first = new NamedPipeTransport(Clock);
+            var probe = new NamedPipeTransport(Clock);
+            var primary = new InvalidOperationException("induced case assertion after a real listening pipe");
+            RunSystemTransports(() =>
+            {
+                Exception observed = Assert.Throws<InvalidOperationException>(() => RunSystemTransports(() =>
+                {
+                    Assert.Equal(TransportStatus.Expired,
+                        first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                    Assert.True(PipePeerChild.Listening(endpoint));
+                    throw primary;
+                }, first));
+                Assert.Same(primary, observed);
+                Assert.False(PipePeerChild.Listening(endpoint));
+                Assert.Equal(TransportStatus.Expired,
+                    probe.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+            }, first, probe);
         }
 
         private static TransportStatus RunWriter(NamedPipeTransport transport, byte[] frame, MonotonicCut cut,
@@ -146,13 +193,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             RunChild(new PipePeerRun("fixture", endpoint, UpperCredential, "silent"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
-                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                NamedPipeTransport again = null;
+                child.Release = () => { RunSystemTransports(() => { }, transport, again); return TransportCloseStatus.Closed; };
                 Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
                 Assert.Equal("ack 0", child.Await("ack"));
                 Assert.Equal(TransportStatus.Disconnected, transport.Read(16, Cut(1), CancellationToken.None).Status);
                 Assert.Equal(TransportStatus.Disconnected, transport.Write(ImmutableArray.Create<byte>(1), Cut(1), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
-                var again = new NamedPipeTransport(Clock);
+                again = new NamedPipeTransport(Clock);
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
@@ -196,10 +244,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             RunChild(new PipePeerRun("fixture", endpoint, Credential, "vanish"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
-                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                NamedPipeTransport again = null;
+                child.Release = () => { RunSystemTransports(() => { }, transport, again); return TransportCloseStatus.Closed; };
                 Assert.Equal(TransportStatus.Disconnected, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
-                var again = new NamedPipeTransport(Clock);
+                again = new NamedPipeTransport(Clock);
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
@@ -213,13 +262,16 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var first = new NamedPipeTransport(Clock);
             var second = new NamedPipeTransport(Clock);
             var third = new NamedPipeTransport(Clock);
-            Assert.Equal(TransportStatus.Expired, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportStatus.Disconnected, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportStatus.Disconnected, second.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportCloseStatus.Closed, first.Close(Cut(10), CancellationToken.None));
-            Assert.Equal(TransportStatus.Expired, third.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportCloseStatus.Closed, third.Close(Cut(10), CancellationToken.None));
-            Assert.Equal(TransportCloseStatus.Closed, second.Close(Cut(10), CancellationToken.None));
+            RunSystemTransports(() =>
+            {
+                Assert.Equal(TransportStatus.Expired, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, first.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportStatus.Disconnected, second.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, first.Close(Cut(10), CancellationToken.None));
+                Assert.Equal(TransportStatus.Expired, third.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, third.Close(Cut(10), CancellationToken.None));
+                Assert.Equal(TransportCloseStatus.Closed, second.Close(Cut(10), CancellationToken.None));
+            }, first, second, third);
         }
 
         [Fact]
@@ -227,11 +279,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             string endpoint = Endpoint();
             var transport = new NamedPipeTransport(Clock);
-            Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Self(), Digest.ToUpperInvariant(), Cut(1), CancellationToken.None).Status);
-            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
             var probe = new NamedPipeTransport(Clock);
-            Assert.Equal(TransportStatus.Expired, probe.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportCloseStatus.Closed, probe.Close(Cut(10), CancellationToken.None));
+            RunSystemTransports(() =>
+            {
+                Assert.Equal(TransportStatus.Refused, transport.Accept(endpoint, Self(), Digest.ToUpperInvariant(), Cut(1), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                Assert.Equal(TransportStatus.Expired, probe.Accept(endpoint, Self(), Digest, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, probe.Close(Cut(10), CancellationToken.None));
+            }, transport, probe);
         }
 
         [Fact]
@@ -289,8 +344,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Connect_AnswersExpired_WhenNoHostExists()
         {
             var transport = new NamedPipeTransport(Clock);
-            Assert.Equal(TransportStatus.Expired, transport.Connect(Endpoint(), Self(), Credential, Cut(0.3), CancellationToken.None).Status);
-            Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+            RunSystemTransports(() =>
+            {
+                Assert.Equal(TransportStatus.Expired, transport.Connect(Endpoint(), Self(), Credential, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+            }, transport);
         }
 
         [Fact]
@@ -429,7 +487,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             RunChild(new PipePeerRun("fixture", endpoint, Credential, "lazydrain"), child =>
             {
                 var transport = new NamedPipeTransport(Clock);
-                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                NamedPipeTransport again = null;
+                child.Release = () => { RunSystemTransports(() => { }, transport, again); return TransportCloseStatus.Closed; };
                 Assert.Equal(TransportStatus.Done, transport.Accept(endpoint, Identity(child), Digest, Cut(30), CancellationToken.None).Status);
                 Assert.Equal(TransportStatus.Expired, transport.Write(ImmutableArray.Create(Pattern(1024 * 1024)), Cut(0.5), CancellationToken.None).Status);
                 Assert.Equal(TransportStatus.Expired, transport.Read(16, Cut(0.3), CancellationToken.None).Status);
@@ -438,7 +497,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
                 child.Order("read");
                 Assert.Equal("ended", child.Await("ended"));
-                var again = new NamedPipeTransport(Clock);
+                again = new NamedPipeTransport(Clock);
                 Assert.Equal(TransportStatus.Expired, again.Accept(endpoint, Identity(child), Digest, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, again.Close(Cut(10), CancellationToken.None));
                 child.Complete();
