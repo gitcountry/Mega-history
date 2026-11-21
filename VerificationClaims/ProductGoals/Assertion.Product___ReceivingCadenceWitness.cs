@@ -246,7 +246,7 @@ namespace Mega.Tests.ProductGoals
             File.AppendAllText(prefix + ".time.txt", "end " + DateTime.UtcNow.ToString("o") + "\n");
             File.WriteAllText(prefix + ".job.txt", result.Describe());
             Assert.True(result.NormalCompletion && result.CleanupConfirmed && !result.ForcedCleanup
-                && (result.ExitCode == 0 || (observing && result.ExitCode == 1)), result.Describe());
+                && (result.ExitCode == 0 || (observing && result.ExitCode == 2)), result.Describe());
             return File.ReadAllText(prefix + ".json");
         }
 
