@@ -404,6 +404,9 @@ namespace Mega.Tests.ProductGoals
                 string produced = Produced(runnerCase.DataRoot, execution, relativePath);
                 byte[] bytes = File.ReadAllBytes(produced);
                 Assert.Equal(bytes.Length.ToString(CultureInfo.InvariantCulture), length);
+                using (var digest = SHA256.Create())
+                    Assert.Equal(sha256, BitConverter.ToString(digest.ComputeHash(bytes)).Replace("-", "")
+                        .ToLowerInvariant());
                 Assert.False(string.IsNullOrEmpty(sha256), produced);
                 Assert.True(bytes.Length > 12, "the encoded output is too small to carry a container: " + produced);
                 Assert.Equal("ftyp", Encoding.ASCII.GetString(bytes, 4, 4));
