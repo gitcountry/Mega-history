@@ -21,50 +21,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //◆               owns the test threads and cuts.
     //◆   Excludes:   Native frame, storage or source effects. The ports are controlled and the clock is scripted only
     //◆               where named.
-    public sealed class CaptureFactCustodyTest
+    public sealed partial class CaptureFactCustodyTest
     {
         private static readonly TimeSpan GateBound = TimeSpan.FromSeconds(60);
-
-        //◆ Scope:        A quiet scripted selection cannot establish footage beyond the latched frame cutoff.
-        [Fact]
-        public void RecordExecutionBoundary_DisclosesTheSpanAfterFrameStop_WithoutShorteningTheRequestedWindow()
-        {
-            foreach (long stop in new[] { 0L, 10000L, 7000L })
-            {
-                var arrangement = new CaptureLifecycleArrangement("boundary-after-frame-stop-" + stop);
-                arrangement.Run(() =>
-                {
-                    ICaptureControl control = arrangement.Capture();
-                    arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
-                    arrangement.Stream.AnswerAdmitted(4L);
-                    arrangement.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
-                        ImmutableArray.Create(arrangement.Frame(4L, 500L)), ImmutableArray<MissingExtent>.Empty));
-                    Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
-                        CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required)),
-                        arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
-                    if (stop != 0L)
-                        Assert.Equal(CaptureStanding.StopRequested,
-                            control.StopCaptureSources(arrangement.Sample(stop)).Standing);
-                    Assert.Equal(CaptureStanding.Recorded, control.RecordExecutionBoundary(
-                        Deadline(arrangement, "deadline-after-stop", 9000L), arrangement.Cut(),
-                        CancellationToken.None).Standing);
-                    WindowFact window = Assert.Single(arrangement.Record.Windows);
-                    Assert.Equal(1000L, window.From.ReceiptTick);
-                    Assert.Equal(9000L, window.To.ReceiptTick);
-                    Assert.Equal(4L, Assert.Single(window.Frames).Sequence);
-                    if (stop == 7000L)
-                    {
-                        MissingExtent missing = Assert.Single(window.Missing);
-                        Assert.Equal(7000L, missing.From.ReceiptTick);
-                        Assert.Equal(9000L, missing.To.ReceiptTick);
-                    }
-                    else Assert.Empty(window.Missing);
-                    Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
-                        arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L),
-                        arrangement.Cut(), CancellationToken.None).Standing);
-                });
-            }
-        }
 
         [Fact]
         public void VerificationStill_UsesABorrowableFrameWithoutRequestingAnImage()

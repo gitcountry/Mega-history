@@ -11,6 +11,25 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
     public sealed class FrameSamplingCutoffUnitTest
     {
         [Fact]
+        public void Closing_ReportsUncertainty_WhenAnAdmittedWaitsHeadIsUnorderedAgainstTheCutoff()
+        {
+            var clock = new UndeliveredTimerClock();
+            FrameIngressQueue queue = Started(clock);
+            Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(FrameSamples.Frame(140L)));
+            Assert.Equal(IngressAnswer.Buffered, queue.TryEnqueue(FrameSamples.Frame(151L)));
+            clock.Advance(FrameSamples.Cadence);
+            Assert.True(queue.TryClaimDue(out FrameEvent claim, out _));
+            AdmitAndTake(queue, claim);
+            Assert.True(queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(150L)));
+            Assert.True(queue.Close());
+            FrameLoss loss = Assert.Single(queue.Losses());
+            Assert.Equal(FrameLossGroup.Cutoff, loss.Group);
+            Assert.Equal(FrameLossReason.UnorderedCutoff, loss.Reasons);
+            Assert.Equal(1L, loss.KnownCount);
+            Assert.Equal(2L, queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
+        }
+
+        [Fact]
         public void Closing_DisclosesASampledOutEligibleFinalSelection_AndKeepsRepresentedOrTrailingWaitsQuiet()
         {
             (string route, long[] ticks, long cutoff, long missingFrom, long mark)[] rows =
