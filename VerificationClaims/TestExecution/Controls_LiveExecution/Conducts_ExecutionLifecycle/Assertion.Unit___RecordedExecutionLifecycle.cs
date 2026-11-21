@@ -3380,6 +3380,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 arranged.Record.CommandsClosed = false;
                 ReleaseAnswer closeOwed = arranged.Subject.AwaitRelease(request, token);
                 Assert.Equal(ReleaseStatus.Owed, closeOwed.Status);
+                Assert.Null(closeOwed.Terminal);
                 Assert.Equal(ReleaseBlocker.RecordCloseOwed, Assert.Single(closeOwed.Blockers));
                 HandoffFact handoff = Assert.Single(arranged.Record.Handoffs);
                 Assert.Equal(end.Terminal.Basis.FactId, handoff.Terminal.FactId);

@@ -71,6 +71,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.AwaitRelease));
                 Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
             }
+
+            var known = new Case();
+            known.Activated();
+            TerminalSnapshot failed = Terminal();
+            var later = new TerminalSnapshot("t-2", TerminalOutcome.Succeeded, 3, 2, null,
+                new TerminalBasis(BasisKind.Lifecycle, "later"));
+            known.Answer(new EndAnswer(EndStatus.TerminalReported, failed, true,
+                ImmutableArray<ReleaseBlocker>.Empty, null));
+            known.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null, later));
+            ScriptEndAnswer retained = known.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+            Assert.True(retained.OutcomeKnown);
+            Assert.Equal(failed.Outcome, retained.Outcome);
         }
 
         private sealed class Case
