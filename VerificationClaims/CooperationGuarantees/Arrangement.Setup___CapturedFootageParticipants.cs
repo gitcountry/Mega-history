@@ -209,13 +209,13 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         //◆ Invariant:    The frozen blocking-failure video and resource promises govern the same execution.
-        internal ActivationSnapshot Activation()
+        internal ActivationSnapshot Activation(TimeSpan? cadence = null)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
                 new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
                 new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
                     TriggerClass.BlockingFailure));
-            var terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations, CaptureTerms(),
+            var terms = new PolicyTerms(EvidenceSettingsSchema.Current, obligations, CaptureTerms(cadence),
                 new VideoSpecification(Width, Height, 4, 1200000, 805306368L),
                 new AdmissionTerms(90, 95, "mega-encoder-captured-footage", TimeSpan.FromSeconds(60)));
             return new ActivationSnapshot(_course.Binding, "invocation-captured-footage-1",
@@ -229,10 +229,10 @@ namespace Mega.Tests.CooperationGuarantees
                 _course.Observed(12000000L), 1L, "meaning-captured-footage");
         }
 
-        //◆ Invariant:    Uses production frame cadence and the frozen frame bound.
-        internal CaptureTerms CaptureTerms()
+        //◆ Invariant:    The chosen cadence and fixed frame bounds are frozen in this activation.
+        internal CaptureTerms CaptureTerms(TimeSpan? cadence = null)
         {
-            return new CaptureTerms(TimeSpan.FromMilliseconds(200), Width, Height, 60, 4194304L,
+            return new CaptureTerms(cadence ?? TimeSpan.FromMilliseconds(200), Width, Height, 60, 4194304L,
                 TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368L, 0L,
                 TimeSpan.FromSeconds(5), 64);
         }

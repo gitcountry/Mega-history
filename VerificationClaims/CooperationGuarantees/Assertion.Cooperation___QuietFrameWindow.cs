@@ -1,4 +1,4 @@
-//◆ Scope: Checks a protected prior image through real Capture, Record, native encoding and public coverage.
+//◆ Scope: Checks quiet and uncertain windows through real Capture, Record, native video and public description.
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -18,13 +18,14 @@ namespace Mega.Tests.CooperationGuarantees
     {
         //◆ Scope:
         //◆   Covers:     Physical JPEG retention, an actual prior image held at protection, the closed Record pair,
-        //◆               native qualification and public video completeness for that exact window.
-        //◆   Excludes:   Chrome delivery and later-writer publication. The case offers authored frames and records
-        //◆               the native candidate's completion itself.
+        //◆               native qualification and the public coverage description for quiet and pending snapshots.
+        //◆   Excludes:   Chrome delivery, decoded video pixels and later-writer publication. The case offers authored
+        //◆               frames and source facts, then records the native candidate's completion itself.
         [Fact]
-        public void ProtectedPriorImage_EncodesTheQuietWindow_AndPublicReviewKeepsItsCoverageComplete()
+        public void ProtectedPriorImage_EncodesQuietOrUnsettledCoverage_AndPublicReviewDisclosesTheDifference()
         {
-            new ReadSelectionRecordCourse("quiet-prior-window").Run(c =>
+            foreach (bool pending in new[] { false, true })
+            new ReadSelectionRecordCourse("quiet-prior-window-" + pending).Run(c =>
                 QueuedVideoMedia.Run(c, 300000000L, media =>
             {
                 var required = new EvidenceObligation(EvidenceSourceKind.FailureVideo,
@@ -56,6 +57,7 @@ namespace Mega.Tests.CooperationGuarantees
                     CancellationToken.None).Standing);
                 Assert.Equal(SinkAnswer.Accepted, stream.Offer(new FrameOffer(FrameOfferKind.Frame,
                     c.Binding.ExecutionId, session, jpeg, 320, 200, c.Observed(500000000L), 4L)));
+                stream.UnnumberedImageMayRemain = pending;
                 Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failure,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, c.Observed(340000000L),
                     c.Cut(), CancellationToken.None).Standing);
@@ -72,7 +74,14 @@ namespace Mega.Tests.CooperationGuarantees
                     .Select(row => row.Window));
                 Assert.Equal(3L, Assert.Single(window.Frames).Sequence);
                 Assert.True(window.Frames[0].Represented.ReceiptTick < window.From.ReceiptTick);
-                Assert.Empty(window.Missing);
+                if (pending)
+                {
+                    var span = Assert.Single(window.Missing);
+                    Assert.Equal(window.From.ReceiptTick, span.From.ReceiptTick);
+                    Assert.Equal(window.To.ReceiptTick, span.To.ReceiptTick);
+                    Assert.Contains("an arrived image had no number", span.Reason);
+                }
+                else Assert.Empty(window.Missing);
                 Assert.DoesNotContain(evidence.Rows, row => row.Gap != null
                     && row.Gap.Origin == EvidenceSourceKind.BrowserFrames);
                 ImmutableArray<WindowFact> windows = ImmutableArray.Create(window);
@@ -103,6 +112,8 @@ namespace Mega.Tests.CooperationGuarantees
                 CoverageItem video = Assert.Single(answer.Overview.Completeness.Items
                     .Where(item => item.Source == EvidenceSourceKind.FailureVideo));
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
+                if (pending) Assert.Contains("an arrived image had no number", video.Reason);
+                else Assert.DoesNotContain("an arrived image had no number", video.Reason);
                 Assert.Equal(VideoRetirementStatus.Retired, media.Retire(c.Cut()));
             }));
         }

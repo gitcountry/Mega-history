@@ -1,4 +1,4 @@
-//◆ Scope: Offer the case's exact frames through the real capture sink and expose their ingress marks.
+//◆ Scope: Offers authored frames to the real capture sink and supplies controlled admission snapshots.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,6 +12,7 @@ namespace Mega.Tests.CooperationGuarantees
     {
         private IFrameSink sink;
         private long lastOffered;
+        internal bool UnnumberedImageMayRemain { get; set; }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink admittedSink,
             CancellationToken cancellation)
@@ -32,11 +33,12 @@ namespace Mega.Tests.CooperationGuarantees
         public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
         { first = null; return false; }
 
-        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return new FrameAdmissionSnapshot(lastOffered, false); }
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return new FrameAdmissionSnapshot(lastOffered, UnnumberedImageMayRemain); }
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
         {
             sink = null;
+            UnnumberedImageMayRemain = false;
             return new FrameRetireAnswer(FrameRetireStatus.Retired, 0L, 0L, FrameOwedStage.None,
                 ImmutableArray<FrameLoss>.Empty);
         }

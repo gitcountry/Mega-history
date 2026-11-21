@@ -239,6 +239,83 @@ namespace Mega.Tests.CooperationGuarantees
             }));
         }
 
+        //◆ Scope:
+        //◆   Covers:     A real unnumbered candidate at an observed failure, its immutable window warning, native
+        //◆               encoding, later-writer publication and the public description on the same Record.
+        //◆   Excludes:   Default-cadence incidence, decoded video pixels and measured encoding capacity.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Freeze a thirty-second cadence for this course.
+        //◇   Because:    A repaint can remain pending while the failure is recorded, without sleeping for a cadence.
+        [Fact]
+        public void PendingIngressAtFailure_KeepsItsWindowUncertain_WhileTheRealVideoPublishes()
+        {
+            var course = new ReadSelectionRecordCourse("pending-ingress-window");
+            course.RetainOwnedInputs();
+            course.Run(c => CapturedFootageParticipants.Run(c, participants =>
+            {
+                ActivationSnapshot activation = participants.Activation(TimeSpan.FromSeconds(30));
+                Assert.Equal(RecordOpenStatus.Opened, c.Open(participants.Records).Status);
+                Assert.Equal(FactWriteStatus.Committed, participants.Records.Commands
+                    .Activate(activation, c.Cut(), CancellationToken.None).Status);
+                Assert.Equal(CaptureStanding.Started, participants.StartCapture(activation, participants.Cut(Budget),
+                    participants.Cut(Budget), CancellationToken.None).Standing);
+                SessionAnswer session = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(
+                    c.Binding, participants.Scope, CapturedFootageParticipants.ChangingPage(),
+                    participants.Attempt("establish-pending", 1L), participants.Cut(Budget)), CancellationToken.None);
+                Assert.Equal(SessionStatus.Established, session.Status);
+                var watch = Stopwatch.StartNew();
+                FrameAdmissionSnapshot admission;
+                do
+                {
+                    admission = participants.Stream.ReadAdmission(c.Binding);
+                    if (participants.Stream.Forwarded > 0 && admission.AdmittedThrough > 0
+                        && admission.UnnumberedImageMayRemain) break;
+                    Assert.True(watch.Elapsed < Budget,
+                        "the real stream never established both a delivered image and pending admission");
+                    Thread.Sleep(RetireStep);
+                }
+                while (true);
+                var failure = new CommandReference(c.Binding.ExecutionId, "pending-failure", 1L);
+                Assert.Equal(CaptureStanding.Protected, participants.Capture.Control.RecordCommandBoundary(failure,
+                    BoundaryPhase.Start, null, false, participants.Now(), participants.Cut(Budget),
+                    CancellationToken.None).Standing);
+                Assert.Equal(CaptureStanding.Recorded, participants.Capture.Control.RecordCommandBoundary(failure,
+                    BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, participants.Now(),
+                    participants.Cut(Budget), CancellationToken.None).Standing);
+                TerminalSnapshot ending = participants.EndNormally();
+                ObservationTime cutoff = participants.CaptureCutoff;
+                Assert.Equal(CaptureStanding.StopRequested,
+                    participants.Capture.Control.StopCaptureSources(cutoff).Standing);
+                Retired(participants, c.Binding, ending, cutoff);
+                Assert.False(participants.Stream.ReadAdmission(c.Binding).UnnumberedImageMayRemain);
+                RecordCloseAnswer closed = participants.Records.Control.Close(c.Cut(), CancellationToken.None);
+                Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
+                WindowFact window = Assert.Single(Evidence(c, participants.Records)
+                    .Where(row => row.Window != null).Select(row => row.Window));
+                Assert.NotEmpty(window.Frames);
+                MissingExtent span = Assert.Single(window.Missing);
+                Assert.Equal(window.From.ReceiptTick, span.From.ReceiptTick);
+                Assert.Equal(window.To.ReceiptTick, span.To.ReceiptTick);
+                Assert.Contains("an arrived image had no number", span.Reason);
+                ReconcileAnswer reconciled = Reconciled(participants, c);
+                Assert.False(reconciled.NativeCustodyOwed, reconciled.Reason);
+                ReadPublished(c, participants, out JobProgress completed, out QualifiedArtifact published, out _);
+                Assert.Equal(JobStanding.Completed, completed.Standing);
+                string output = participants.ExecutionPath(published.RelativePath);
+                Assert.True(File.Exists(output), output);
+                Assert.Equal(published.Content.Length, new FileInfo(output).Length);
+                ReviewAnswer review = c.Reviews(participants.Records.Read).Review.OpenReview(
+                    new OpenReviewRequest(c.Binding, c.Cut()), CancellationToken.None);
+                Assert.Equal(ReviewStatus.Found, review.Status);
+                CoverageItem video = Assert.Single(review.Overview.Completeness.Items
+                    .Where(item => item.Source == EvidenceSourceKind.FailureVideo));
+                Assert.Contains("an arrived image had no number", video.Reason);
+                ReconcileAnswer retired = participants.Recovery.Retire(participants.Cut(Budget), CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Settled, retired.Status);
+                Assert.False(retired.NativeCustodyOwed, retired.Reason);
+            }));
+        }
+
         //◆ Duty:
         //◆   Actor:      The retirement pass
         //◆   Do:         Attempt Capture retirement, retire Browser when Capture answers Owed, and retry under the same
