@@ -153,10 +153,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
 
                 Assert.Equal(ProtectionStanding.Protected,
-                    protection.ProtectBoundary("boundary", arrangement.Window(1000L, 1000L)).Standing);
-                WindowFrames selected = windows.Select(arrangement.Window(1000L, 1000L), 3L,
+                    protection.ProtectBoundary("boundary", arrangement.Window(1500L, 1500L)).Standing);
+                WindowFrames selected = windows.Select(arrangement.Window(1500L, 1500L), 3L,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
+                Assert.Empty(selected.Missing);
                 Assert.Equal(ProtectionStanding.Released,
                     protection.EndProtection(foreign, ProtectionStanding.Released).Standing);
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 14L, 4000L, 40)));
@@ -741,10 +742,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope:        Final loss summaries by observed refusal cause and represented point, with missing
-        //◆               distinguished from empty.
+        //◆ Scope:        A fixed storage-group loss summary keeps all observed causes, counts and provenance while
+        //◆               distinguishing unjoined custody from no observed refusal.
         [Fact]
-        public void ReadLosses_StaysDefaultBeforeRetirementThenNamesEachObservedCauseOnce()
+        public void ReadLosses_StaysDefaultUntilRetirementThenCombinesTheStorageGroupWithoutLosingCauses()
         {
             var arrangement = new FramePoolArrangement("losses");
             arrangement.Run(() =>
@@ -793,36 +794,37 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(CaptureStanding.Retired,
                     retirement.Finish(arrangement.Cut(), CancellationToken.None).Standing);
                 ImmutableArray<FrameLoss> losses = retirement.ReadLosses();
-                Assert.Equal(4, losses.Length);
-                Assert.Equal(new FrameLossReason[] { FrameLossReason.Full, FrameLossReason.OverBound,
-                    FrameLossReason.FramingRefused, FrameLossReason.WriteFailed }, Reasons(losses));
-                Assert.Equal(new long[] { 7000L, 3000L, 4000L, 5000L }, SourceTicks(losses));
-                for (int i = 0; i < losses.Length; i++)
-                {
-                    Assert.Equal(FrameLossStage.TemporaryStorage, losses[i].Stage);
-                    Assert.Equal(FrameLossGroup.Ordinary, losses[i].Group);
-                    Assert.Equal(1L, losses[i].KnownCount);
-                    Assert.True(losses[i].CountComplete);
-                    Assert.Equal(1L, losses[i].KnownSourceCount);
-                    Assert.True(losses[i].SourceComplete);
-                }
-                Assert.Equal(200L, losses[1].OmittedStageBytes);
-                Assert.Equal(40L, losses[2].OmittedStageBytes);
+                FrameLoss storage = Assert.Single(losses);
+                Assert.Equal(FrameLossReason.Full | FrameLossReason.OverBound | FrameLossReason.FramingRefused
+                    | FrameLossReason.WriteFailed, storage.Reasons);
+                Assert.Equal(FrameLossStage.TemporaryStorage, storage.Stage);
+                Assert.Equal(FrameLossGroup.Ordinary, storage.Group);
+                Assert.Equal(4L, storage.KnownCount);
+                Assert.True(storage.CountComplete);
+                Assert.Equal(4L, storage.KnownSourceCount);
+                Assert.True(storage.SourceComplete);
+                Assert.Equal(320L, storage.OmittedStageBytes);
+                Assert.Equal(3000L, storage.FirstSource.ReceiptTick);
+                Assert.Equal(7000L, storage.LastSource.ReceiptTick);
                 //◆ BoundInference:
                 //◆   From:       The loss extent and accompanying original frame provenance.
-                //◆   Warrants:   The local represented point has no UTC claim, and the image keeps its original point
-                //◆               and UTC bracket.
-                FrameLoss framing = losses[2];
-                Assert.Equal(arrangement.Domain, framing.FirstSource.ClockDomain);
-                Assert.True(framing.FirstSource.SourceKnown);
-                Assert.Equal(4000L, framing.FirstSource.SourceTick);
-                Assert.Equal(Disposition.Unavailable, framing.FirstSource.UtcDisposition);
-                Assert.Equal(44L, framing.FirstReceipt.SourceTick);
-                Assert.Equal(4000L, framing.FirstReceipt.ReceiptTick);
-                Assert.Equal(Disposition.Observed, framing.FirstReceipt.UtcDisposition);
+                //◆   Warrants:   The local represented envelope has no UTC claim, while the first and last original
+                //◆               observations keep their own points and UTC brackets.
+                Assert.Equal(arrangement.Domain, storage.FirstSource.ClockDomain);
+                Assert.True(storage.FirstSource.SourceKnown);
+                Assert.Equal(3000L, storage.FirstSource.SourceTick);
+                Assert.Equal(Disposition.Unavailable, storage.FirstSource.UtcDisposition);
+                Assert.Equal(33L, storage.FirstReceipt.SourceTick);
+                Assert.Equal(3000L, storage.FirstReceipt.ReceiptTick);
+                Assert.Equal(Disposition.Observed, storage.FirstReceipt.UtcDisposition);
+                Assert.Equal(77L, storage.LastReceipt.SourceTick);
+                Assert.Equal(7000L, storage.LastReceipt.ReceiptTick);
                 ImmutableArray<FrameLoss> again = retirement.ReadLosses();
-                Assert.Equal(4, again.Length);
-                Assert.Equal(new long[] { 7000L, 3000L, 4000L, 5000L }, SourceTicks(again));
+                FrameLoss repeated = Assert.Single(again);
+                Assert.Equal(storage.Reasons, repeated.Reasons);
+                Assert.Equal(storage.KnownCount, repeated.KnownCount);
+                Assert.Equal(storage.FirstSource.ReceiptTick, repeated.FirstSource.ReceiptTick);
+                Assert.Equal(storage.LastSource.ReceiptTick, repeated.LastSource.ReceiptTick);
                 arrangement.Pool(new FramingRules(), out IFrameSink quietSink, out IFrameProtection quietProtection,
                     out IWindowFrames quietWindows, out IFramePoolRetirement quietRetirement);
                 Assert.Equal(ProtectionStanding.Protected,
@@ -905,20 +907,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2000L, refused[0].FirstSource.ReceiptTick);
                 Assert.False(File.Exists(arrangement.FramePath(2L)));
             });
-        }
-
-        private static FrameLossReason[] Reasons(ImmutableArray<FrameLoss> losses)
-        {
-            var reasons = new FrameLossReason[losses.Length];
-            for (int i = 0; i < losses.Length; i++) reasons[i] = losses[i].Reasons;
-            return reasons;
-        }
-
-        private static long[] SourceTicks(ImmutableArray<FrameLoss> losses)
-        {
-            var ticks = new long[losses.Length];
-            for (int i = 0; i < losses.Length; i++) ticks[i] = losses[i].FirstSource.ReceiptTick;
-            return ticks;
         }
 
         private static long[] Sequences(ImmutableArray<FrameReference> frames)

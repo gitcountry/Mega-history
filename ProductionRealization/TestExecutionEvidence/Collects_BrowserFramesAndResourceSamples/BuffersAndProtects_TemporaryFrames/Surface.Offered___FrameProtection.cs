@@ -66,8 +66,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         CaptureAnswer Finish(MonotonicCut cut, CancellationToken cancellation);
         //◆ BoundInference:
         //◆   From:       The temporary storage loss array.
-        //◆   Warrants:   Default means native custody has yet to end. After it ends, one immutable entry names each
-        //◆               observed refusal cause at its represented sample points. Empty means no refusal was observed.
+        //◆   Warrants:   Default means native custody has yet to end. After it ends, one immutable entry combines the
+        //◆               temporary-storage group's observed refusal causes, bounded counts and sample envelope.
+        //◆               Empty means no refusal was observed. Cause flags do not allocate a separate count per cause.
         //◆               Ordinary rolling eviction and expected cleanup never enter this tally.
         ImmutableArray<FrameLoss> ReadLosses();
     }
