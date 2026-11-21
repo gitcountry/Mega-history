@@ -15,6 +15,7 @@ $dotnet = Join-Path $dotnetRoot 'dotnet.exe'
 $csc = Join-Path $dotnetRoot 'sdk/10.0.302/Roslyn/bincore/csc.dll'
 $framework = 'C:/Program Files (x86)/Reference Assemblies/Microsoft/Framework/.NETFramework/v4.7.2'
 $references = @('mscorlib.dll', 'System.dll', 'System.Core.dll') | ForEach-Object { Join-Path $framework $_ }
+$references += Join-Path $framework 'Facades/netstandard.dll'
 $references += $ImmutableReference
 foreach ($file in @($dotnet, $csc) + $references) { if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing pinned input: $file" } }
 $mark = [string][char]0x25C6
