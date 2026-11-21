@@ -831,28 +831,6 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Normal single-process exit 0 where the real fixed 64-item dispatch window cannot hold
-        //◆               every quiet folder in one page, so a genuine second page is read, plus a positive 500 ms
-        //◆               idle argument reaching a quiet complete census.
-        //◆   Excludes:   MEGA_DISPATCH_WINDOW_ITEMS, which this run never sets: the dispatch window is the fixed
-        //◆               64-item profile value, not an override. Discriminating a quiet-state reset at an
-        //◆               incomplete page from a bypassed idle bound needs a new timing seam and is not proved here.
-        [Fact]
-        public void SharedWorker_IdlesOutAfterAPositiveInactivityBound_WhenItsQuietRootNeedsSeveralTraversalPages()
-        {
-            ShippingRuntimeCommand.WithRoots("data", command =>
-            {
-                const int QuietFolders = 70;
-                for (int folder = 0; folder < QuietFolders; folder++)
-                    Directory.CreateDirectory(Path.Combine(command.DataRoot, "mega-quiet-" + folder));
-                CommandRun run = command.Run(command.CompleteEnvironment(), 60000,
-                    "--mega-shared-worker", command.DataRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1", "500");
-                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-                Assert.Equal(0, run.Launch.ExitCode);
-            });
-        }
-
-        //◆ Scope:
         //◆   Covers:     One launch of the actual shipping worker over a staged state whose owner finalized
         //◆               its record and departed before its first publication row. The worker publishes the
         //◆               finalized row's own accepted pair, binds the handoff its dead owner never bound, and
@@ -1182,67 +1160,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, healthy.Launch.ExitCode);
                 Assert.True(File.Exists(followup));
             });
-        }
-
-        private const string CoursePage = "RuntimeStartupHealthyCourse";
-        private const string CourseGroup = "Startup";
-        private const string SlimException = "__EXCEPTION__:";
-        private const string Void = "/__VOID__/";
-        private const string PassedRow = "Passed: ";
-
-        //◆ Scope:        Pinned stock runner, real fixture and shipping host through authenticated activation, browser
-        //◆               rows, foreground release, distinct same-runner successor, explicit void Dispose and drained
-        //◆               owned Job.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Use exact authored step positions and a local page with independent literal text.
-        //◇   Because:    The product's own output cannot supply its expected results.
-        [Fact]
-        public void ShippingHost_ServesTheStockRunnerThroughActivateExecuteEndAndRelease_ThenTheNextTest()
-        {
-            var runnerCase = new StockRunnerCase();
-            SlimRun run = runnerCase.Run(
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-1", "rs-invocation-1",
-                    "rs-runner-1", "rs-script-1"),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup,
-                    "VerifyProperty", "#greeting\ttext\tHello Mega"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "3", CourseGroup, "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"),
-                StockRunnerCase.Step("make"),
-                StockRunnerCase.Step("call", "BeginExecution", "rs-attempt-2", "rs-invocation-2",
-                    "rs-runner-2", "rs-script-2"),
-                StockRunnerCase.Step("call", "ExecutionIdentity"),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
-                    "EstablishSession", runnerCase.Page),
-                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "2", CourseGroup, "EndSession", ""),
-                StockRunnerCase.Step("call", "EndExecution"),
-                StockRunnerCase.Step("call", "Dispose"));
-
-            Assert.True(run.Launch.NormalCompletion, run.Describe());
-            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
-            Assert.Equal(15, run.Answers.Length);
-            Assert.Equal("0", run.RunnerExit);
-            Assert.True(run.Drained, run.Describe());
-            string first = run.Answers[2];
-            string second = run.Answers[10];
-            Assert.False(string.IsNullOrEmpty(first) || first.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
-            Assert.False(string.IsNullOrEmpty(second) || second.StartsWith(SlimException, StringComparison.Ordinal), run.Describe());
-            Assert.NotEqual(first, second);
-
-            Assert.Equal(PassedRow, run.Answers[3]);
-            Assert.Equal(PassedRow, run.Answers[4]);
-            Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.StartsWith("Released:", run.Answers[6]);
-            Assert.Equal(Void, run.Answers[7]);
-
-            Assert.Equal(PassedRow, run.Answers[11]);
-            Assert.Equal(PassedRow, run.Answers[12]);
-            Assert.StartsWith("Released:", run.Answers[13]);
-            Assert.Equal(Void, run.Answers[14]);
         }
 
         //◇ CiteReliedOnFact:

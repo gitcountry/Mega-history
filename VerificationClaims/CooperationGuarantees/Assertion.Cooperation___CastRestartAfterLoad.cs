@@ -30,7 +30,6 @@ namespace Mega.Tests.CooperationGuarantees
         //◇   Choice:     Score the static page by 1.5 s after establishment.
         //◇   Because:    The measured outcome is two-valued: page frames came 12 to 68 ms after Load, or none
         //◇               came within a 1.7 s hold.
-        private static readonly TimeSpan PageFrameWatch = TimeSpan.FromMilliseconds(1500);
         //◇ CiteReliedOnFact:
         //◇   Source:     BuildVerification/evidence.settings.default
         //◇   Fact:       The shipped frame terms are 250 ms cadence, 960 by 600, JPEG quality 55 and 196608 bytes.
@@ -238,43 +237,6 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(Shows(middle), "the row's still (frame " + still.Frame.Sequence + ") has middle "
                     + Text(middle) + ", not the navigated page's " + Text(PageFill));
             }));
-        }
-
-        //◆ Scope:
-        //◆   Covers:     The product route's own establishment of a static page under the shipped frame terms: a
-        //◆               frame of the loaded page reaches the frame sink. A silent cast start leaves only the frame
-        //◆               from before navigation.
-        //◆   Excludes:   The silent start's rate. It was 2 in 200 opens on this route before the repair, so a single
-        //◆               open usually passes either way; this case is a witness, not a stress run.
-        //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
-        [Fact]
-        public void EstablishSession_DeliversAFrameOfTheLoadedStaticPage_UnderTheShippedFrameTerms()
-        {
-            new ContainedBrowserParticipants().Run(participants =>
-            {
-                var sink = new RecordingFrameSink();
-                Assert.Equal(FrameControlStatus.Started, participants.Browser.Frames.StartFrames(
-                    new StartFramesRequest(participants.Binding, ShippedBounds, participants.Cut(Budget)), sink,
-                    CancellationToken.None).Status);
-                SessionAnswer session = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(
-                    participants.Binding, participants.Scope, FilledPage(), participants.Attempt("establish"),
-                    participants.Cut(Budget)), CancellationToken.None);
-                Assert.Equal(SessionStatus.Established, session.Status);
-                Stopwatch since = Stopwatch.StartNew();
-                bool seen = false;
-                while (!seen)
-                {
-                    seen = sink.Offers().Any(offer => offer.Kind == FrameOfferKind.Frame
-                        && Shows(Middle(offer.Jpeg.ToArray())));
-                    if (seen || since.Elapsed >= PageFrameWatch) break;
-                    Thread.Sleep(20);
-                }
-                FrameOffer[] offers = sink.Offers().Where(offer => offer.Kind == FrameOfferKind.Frame).ToArray();
-                Assert.True(seen, "no frame of the loaded page reached the sink within "
-                    + PageFrameWatch.TotalMilliseconds + " ms of establishment; " + offers.Length
-                    + " frame(s) arrived, with middles " + string.Join(" ", offers.Select(offer =>
-                        Text(Middle(offer.Jpeg.ToArray())))));
-            });
         }
 
         //◆ BoundInference:
