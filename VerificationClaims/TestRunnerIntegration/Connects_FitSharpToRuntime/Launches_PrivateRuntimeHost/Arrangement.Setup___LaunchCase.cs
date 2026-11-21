@@ -11,6 +11,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
 {
     internal sealed class LaunchCase : IDisposable
     {
+        internal static void Run(Action<LaunchCase> body)
+        {
+            using (var test = new LaunchCase()) body(test);
+        }
+
         private readonly List<StartCall> _callers = new List<StartCall>();
         private Thread _delivery;
         private ExceptionDispatchInfo _deliveryFault;

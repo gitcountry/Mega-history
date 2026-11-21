@@ -1,4 +1,4 @@
-//◆ Scope: Checks private-host launch over controlled public process contracts and an owned clock.
+//◆ Scope: Checks private-host launch and case cleanup over controlled process contracts and an owned clock.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -12,6 +12,44 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_P
 {
     public sealed class Launches_PrivateRuntimeHostUnitTest
     {
+        [Fact]
+        public void CaseCleanup_KeepsThePrimaryDeliveryAndTimerFailures_RetiresIndependently_AndCanRetry()
+        {
+            LaunchCase owned = null;
+            ITimer stray = null;
+            var primary = new InvalidOperationException("the launch case failed");
+            var delivery = new ApplicationException("the arranged timer callback failed");
+            Exception observed = Record.Exception(() => LaunchCase.Run(test =>
+            {
+                owned = test;
+                Assert.Equal(RuntimeLaunchStatus.Started, test.Start().Status);
+                stray = test.Clock.CreateTimer(_ => { throw delivery; }, null,
+                    TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+                test.BeginDelivery(TimeSpan.Zero);
+                throw primary;
+            }));
+            int joined = owned == null ? -1 : owned.Clock.Joined;
+            int active = owned == null ? -1 : owned.Clock.ActiveTimers;
+            var cleanup = new System.Collections.Generic.List<Exception>();
+            try { if (stray != null) stray.DisposeAsync().GetAwaiter().GetResult(); }
+            catch (Exception error) { cleanup.Add(error); }
+            try { owned?.Dispose(); }
+            catch (Exception error) { cleanup.Add(error); }
+            if (cleanup.Count != 0)
+            {
+                if (observed != null) cleanup.Insert(0, observed);
+                throw new AggregateException("the cleanup control could not drain its stray timer", cleanup);
+            }
+            Assert.NotNull(owned);
+            AggregateException failures = Assert.IsType<AggregateException>(observed);
+            Assert.Same(primary, failures.InnerExceptions[0]);
+            Assert.Contains(delivery, failures.Flatten().InnerExceptions);
+            Assert.Contains("undisposed timer", failures.ToString());
+            Assert.Equal(1, joined);
+            Assert.Equal(1, active);
+            Assert.Equal(0, owned.Clock.ActiveTimers);
+        }
+
         [Fact]
         public void Start_FailsWithoutCreation_WhenExactSelfIsUnavailable()
         {

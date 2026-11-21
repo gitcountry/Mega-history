@@ -1,4 +1,4 @@
-//◆ Scope: Checks native payload staging, output verification, no-replace publication and selective cleanup.
+//◆ Scope: Checks payload staging, verification, no-replace publication, selective cleanup and case ownership.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -27,6 +27,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◇   Because:    No other case supplies files or timing, and the elapsed state is established at entry.
     public sealed class WorkFilesUnitTest
     {
+        [Fact]
+        public void CaseCleanup_KeepsThePrimaryAndHeldSiblingFailure_RemovesIndependentRoots_AndCanRetry()
+        {
+            OwnedWorkRoot owned = null;
+            FileStream held = null;
+            var primary = new InvalidOperationException("the work-files case failed");
+            Exception observed = Record.Exception(() => OwnedWorkRoot.Run(root =>
+            {
+                owned = root;
+                Directory.CreateDirectory(root.Sibling);
+                held = File.Open(Path.Combine(root.Sibling, "held.bin"), FileMode.Create,
+                    FileAccess.ReadWrite, FileShare.None);
+                Directory.CreateDirectory(root.MissingPath);
+                throw primary;
+            }));
+            bool siblingRetained = owned != null && Directory.Exists(owned.Sibling);
+            bool missingRemoved = owned != null && !Directory.Exists(owned.MissingPath);
+            bool rootRemoved = owned != null && !Directory.Exists(owned.Path);
+            var cleanup = new List<Exception>();
+            try { held?.Dispose(); }
+            catch (Exception error) { cleanup.Add(error); }
+            try { owned?.Dispose(); }
+            catch (Exception error) { cleanup.Add(error); }
+            if (cleanup.Count != 0)
+            {
+                if (observed != null) cleanup.Insert(0, observed);
+                throw new AggregateException("the cleanup control could not release its held input", cleanup);
+            }
+            Assert.NotNull(owned);
+            AggregateException failures = Assert.IsType<AggregateException>(observed);
+            Assert.Same(primary, failures.InnerExceptions[0]);
+            Assert.Contains(owned.Sibling, failures.ToString());
+            Assert.True(siblingRetained);
+            Assert.True(missingRemoved && rootRemoved, "a refused sibling skipped independent root cleanup");
+            Assert.False(Directory.Exists(owned.Sibling));
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Derive the expected private leaf independently from the length-framed job and attempt tuple.
         //◇   Because:    The subject's returned name cannot serve as its own oracle or hide a tuple collision.
@@ -1103,6 +1140,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆   Excludes:   Writing to the build output.
         private sealed class OwnedWorkRoot : IDisposable
         {
+            internal static void Run(Action<OwnedWorkRoot> body)
+            {
+                using (var root = new OwnedWorkRoot()) body(root);
+            }
+
             private const string Prefix = "workfiles-";
             private const string DestinationPrefix = "wf";
             private const string ExecutionId = "exec-01";
