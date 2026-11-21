@@ -446,6 +446,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 readSelection: new BrowserReadSelection(BrowserReadKind.TextContent, null, null,
                     ImmutableArray<string>.Empty));
 
+            LineAnswer invalidPoint = world.Run("r-invalid-point",
+                Line(CommandIntent.SetVerificationPoint, authoredId: "8", command: "SetVerificationPoint",
+                    target: "", expectedValues: ImmutableArray.Create("misplaced input")));
+            Assert.Equal(LineStatus.FailedContinue, invalidPoint.Status);
+            Assert.Contains("does not accept the verification inputs", invalidPoint.Message);
+            Assert.Empty(world.Effects.Requests());
+
             world.Effects.Script(ConcludedRead(ObjectiveResultKind.Succeeded));
             Assert.Equal(LineStatus.Passed, world.Run("r-v0", verify).Status);
             Assert.False(world.Effects.Requests().Last().SingleObservation);

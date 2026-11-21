@@ -1703,12 +1703,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 int proposals = arranged.Outcomes.Proposals.Count;
 
                 arranged.Lines.StandingAnswer = new LineAnswer(LineStatus.Passed, "line answer",
-                    ContinuationKind.Continue, null, TerminalPersistence.NotApplicable);
+                    ContinuationKind.Continue, null, TerminalPersistence.NotApplicable, "accepted read");
+                var read = new AuthoredLine("line-2", 7, "ObserveValue", CommandIntent.ObserveValue,
+                    WaitIntent.NotAWait, TimeSpan.FromSeconds(10), "target-2", "text",
+                    ImmutableArray<string>.Empty, "group-1", "page-1", ImmutableArray<string>.Empty, null,
+                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
                 LineAnswer presented = arranged.Subject.Execute(new ExecuteRequest(arranged.Activation.Binding,
-                    "request-2", LifecycleValues.Line("line-2", "target-2")), CancellationToken.None);
+                    "request-2", read), CancellationToken.None);
 
                 Assert.Equal(LineStatus.Passed, presented.Status);
                 Assert.Equal("line answer", presented.Message);
+                Assert.Equal("accepted read", presented.ObservedValue);
+                Assert.Equal("accepted read", arranged.Lines.StandingAnswer.ObservedValue);
                 Assert.Equal(ContinuationKind.Stop, presented.Continuation);
                 Assert.Same(accepted, presented.Terminal);
                 Assert.Equal(TerminalPersistence.Durable, presented.Persistence);
