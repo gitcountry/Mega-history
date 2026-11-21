@@ -443,7 +443,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Check trigger class, referenced gap identity, source and kind, and empty job/window membership.
+        //◆   Covers:     Check trigger class, referenced gap identity/source/kind and empty job/window membership.
         //◆   Excludes:   The gap's reason and time extent, or gaps that no trigger references.
         private static bool OnlyOwnMissingResourceTriggers(Published published)
         {
