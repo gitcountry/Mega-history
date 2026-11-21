@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         [Fact]
         public void RecordExecutionBoundary_DisclosesTheSpanAfterFrameStop_WithoutShorteningTheRequestedWindow()
         {
-            foreach (long stop in new[] { 0L, 10000L, 9000L, 7000L })
+            foreach (long stop in new[] { 0L, 10000L, 9000L, 7000L, 1000L })
             {
                 var arrangement = new CaptureLifecycleArrangement("boundary-after-frame-stop-" + stop);
                 arrangement.Run(() =>
@@ -42,12 +42,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(4L, Assert.Single(window.Frames).Sequence);
                     WindowDecision selected = Assert.Single(arrangement.Pool.Selections);
                     Assert.Equal(1000L, selected.From.ReceiptTick);
-                    Assert.Equal(stop == 7000L ? 7000L : 9000L, selected.To.ReceiptTick);
-                    if (stop == 7000L)
+                    bool shortened = stop != 0L && stop < 9000L;
+                    Assert.Equal(shortened ? stop : 9000L, selected.To.ReceiptTick);
+                    if (shortened)
                     {
                         MissingExtent missing = Assert.Single(window.Missing);
-                        Assert.Equal(7000L, missing.From.ReceiptTick);
+                        Assert.Equal(stop, missing.From.ReceiptTick);
                         Assert.Equal(9000L, missing.To.ReceiptTick);
+                        Assert.Equal("frame capture stopped before this boundary window ended", missing.Reason);
                     }
                     else Assert.Empty(window.Missing);
                     Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
@@ -78,6 +80,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     MissingExtent missing = Assert.Single(window.Missing);
                     Assert.Equal(1000L, missing.From.ReceiptTick);
                     Assert.Equal(9000L, missing.To.ReceiptTick);
+                    Assert.Equal(shape == "before" ? "frame capture stopped before this boundary window ended"
+                        : "the frame cutoff was not established for this boundary window", missing.Reason);
                     Assert.Equal(CaptureStanding.Retired, capture.RetireCapture(
                         owner.Terminal(TerminalOutcome.Failed), owner.Sample(10000L), owner.Cut(),
                         CancellationToken.None).Standing);
@@ -96,7 +100,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     ICaptureControl capture = BoundaryVideo(owner);
                     owner.Pool.AnswerSelect(null);
                     if (refuseProtection) owner.Pool.RefuseProtect();
-                    capture.StopCaptureSources(owner.Sample(7000L));
+                    Assert.Equal(CaptureStanding.StopRequested,
+                        capture.StopCaptureSources(owner.Sample(7000L)).Standing);
                     Assert.Equal(CaptureStanding.Recorded, capture.RecordExecutionBoundary(
                         Deadline(owner, "deadline", 9000L), owner.Cut(), CancellationToken.None).Standing);
                     WindowFact window = Assert.Single(owner.Record.Windows);
