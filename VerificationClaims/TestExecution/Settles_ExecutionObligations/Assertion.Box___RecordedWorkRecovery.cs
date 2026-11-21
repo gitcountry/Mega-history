@@ -130,8 +130,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 PendingGivenBack("A", heldAnswer);
                 Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(heldRecord, root, held)).WindowIds));
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
                 Assert.Empty(recovery.ReadRetainedBindings());
             }
             catch (Exception primary)
@@ -256,8 +256,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Single(ProgressOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
                 Assert.Empty(prepared.Worker.Recovery.ReadRetainedBindings());
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
@@ -313,8 +313,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(prepared.Media.Asked[0].ScratchLocator, prepared.Media.Asked[1].ScratchLocator);
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
             }
@@ -436,8 +436,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     Settlement(binding, terminal.Identity), CancellationToken.None).Status);
 
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
 
                 ActivationRead readable = record.Read.ReadActivation(root, binding, Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, readable.Status);
@@ -943,8 +943,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Empty(AbsencesOf(prepared.TargetRecord, prepared.Root, prepared.Target));
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
                 Assert.Empty(prepared.Worker.Recovery.ReadRetainedBindings());
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
@@ -984,6 +984,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             IRecovery recovery = null;
             IRecovery fresh = null;
             bool retired = false;
+            bool freshRetired = false;
             try
             {
                 ExecutionFactsOffer record = FinalizedWithoutPublication(root, binding, producers);
@@ -1042,8 +1043,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 //◇   Because:    A second course while this one still owns Commands would test Busy instead of
                 //◇               the retry.
                 ReconcileAnswer closed = recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
                 Assert.Empty(recovery.ReadRetainedBindings());
 
                 fresh = Worker(root, rootPath, destination);
@@ -1059,6 +1060,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                     Scoped(converged, PublicationScope.Local).Evidence.End);
                 Assert.Single(HandoffsOf(record, root, binding));
                 Assert.Equal(ReconcileStatus.Settled, fresh.Retire(Cut(), CancellationToken.None).Status);
+                freshRetired = true;
 
                 //◆ BoundInference:
                 //◆   From:       WriterExcluded plus the bound handoff after a positively observed release.
@@ -1073,8 +1075,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             catch (Exception primary)
             {
                 var errors = new List<Exception> { primary };
-                List<string> owed = Cleanup(null, new Task[0], retired ? null : recovery, producers);
-                if (fresh != null && !retired) owed.Add("the fresh recovery's own courses were not retired");
+                List<string> owed = Cleanup(null, new Task[0], freshRetired ? null : fresh,
+                    new List<IRecordControl>());
+                owed.AddRange(Cleanup(null, new Task[0], retired ? null : recovery, producers));
                 if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
@@ -2236,11 +2239,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 if (closed.Status != ReconcileStatus.Settled)
                     failures.Add("the later worker's recovery retirement answered " + closed.Status + ": "
                         + closed.Reason);
+            }
+            catch (Exception failure) { failures.Add("the later recovery retirement threw: " + failure.Message); }
+            try
+            {
                 ReaderCloseAnswer given = worker.DispatchRetirement.Retire(Cut(), CancellationToken.None);
                 if (given.Status != ReaderCloseStatus.Retired)
                     failures.Add("the later worker's dispatch retirement answered " + given.Status);
             }
-            catch (Exception failure) { failures.Add("the later worker's retirement threw: " + failure.Message); }
+            catch (Exception failure) { failures.Add("the later dispatch retirement threw: " + failure.Message); }
             return failures;
         }
 
@@ -2292,10 +2299,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         //◆ Duty:
         //◆   Actor:      The case.
         //◆   Do:         Report primary and cleanup errors together and retain owned inputs after a body failure.
-        private static Exception Reported(TwoJobRoot prepared, bool retired, Exception primary)
+        private static Exception Reported(TwoJobRoot prepared, bool retired, Exception primary,
+            List<string> additionalCleanup = null)
         {
             var errors = new List<Exception> { primary };
             List<string> owed = Released(prepared, retired);
+            if (additionalCleanup != null) owed.AddRange(additionalCleanup);
             if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
             return new AggregateException("the case failed; its owned inputs are retained at " + prepared.Owned,
                 errors);

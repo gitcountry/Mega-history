@@ -316,8 +316,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.NotEqual(asked[0], asked[1]);
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
             }
             catch (Exception primary)
             {
@@ -351,8 +351,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.NotEmpty(AskedOf(prepared.Media, prepared.LaterPage));
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
             }
             catch (Exception primary)
             {
@@ -399,8 +399,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(2, ArtifactsOf(prepared.TargetRecord, prepared.Root, prepared.Target).Length);
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
             }
             catch (Exception primary)
             {
@@ -476,8 +476,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
 
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.Equal(ReconcileStatus.Settled, closed.Status);
+                retired = true;
             }
             catch (Exception primary)
             {
@@ -545,9 +545,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.True(closed.Status == ReconcileStatus.Settled && !closed.NativeCustodyOwed,
                     "the first worker's retirement answered " + closed.Status + ": " + closed.Reason);
+                retired = true;
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
                 Assert.Empty(prepared.Media.Asked);
                 //◆ Invariant:    The first worker leaves the accepted video and its frames owed.
@@ -578,14 +578,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Single(AbsencesOf(prepared.LaterRecord, prepared.Root, prepared.LaterPage));
 
                 List<string> ended = Retired(successor);
-                successorRetired = true;
                 Assert.True(ended.Count == 0, string.Join("; ", ended));
+                successorRetired = true;
             }
             catch (Exception primary)
             {
-                if (successor != null && !successorRetired) Retired(successor);
+                List<string> owed = successor != null && !successorRetired
+                    ? Retired(successor) : new List<string>();
                 stalled.Ease();
-                throw Reported(prepared, retired, primary);
+                throw Reported(prepared, retired, primary, owed);
             }
             Discarded(prepared, retired);
         }
@@ -665,9 +666,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(ReaderCloseStatus.Retired,
                     prepared.Worker.DispatchRetirement.Retire(Cut(), CancellationToken.None).Status);
                 ReconcileAnswer closed = prepared.Worker.Recovery.Retire(Cut(), CancellationToken.None);
-                retired = true;
                 Assert.True(closed.Status == ReconcileStatus.Settled && !closed.NativeCustodyOwed,
                     "the first worker's retirement answered " + closed.Status + ": " + closed.Reason);
+                retired = true;
                 Assert.Equal(1, media.Retirements);
                 Assert.Null(media.Holder);
                 Assert.Equal(ReleaseReadStatus.WriterExcluded, Exclusion(prepared).Status);
@@ -691,13 +692,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(2, fresh.Count(prepared.Target, "Verified"));
 
                 List<string> ended = Retired(successor);
-                successorRetired = true;
                 Assert.True(ended.Count == 0, string.Join("; ", ended));
+                successorRetired = true;
             }
             catch (Exception primary)
             {
-                if (successor != null && !successorRetired) Retired(successor);
-                throw Reported(prepared, retired, primary);
+                List<string> owed = successor != null && !successorRetired
+                    ? Retired(successor) : new List<string>();
+                throw Reported(prepared, retired, primary, owed);
             }
             Discarded(prepared, retired);
         }
