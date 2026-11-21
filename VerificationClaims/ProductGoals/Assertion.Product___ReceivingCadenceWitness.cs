@@ -157,7 +157,7 @@ namespace Mega.Tests.ProductGoals
                     if (load != null) SampleLoad(load, output, "initial-" + test[0]);
                 }
                 File.WriteAllLines(Path.Combine(output, "bindings.txt"), bindings.Select(b => string.Join("\t", b)));
-                File.WriteAllText(Path.Combine(output, "initial-complete.txt"), DateTime.UtcNow.ToString("o"));
+                File.WriteAllText(Path.Combine(output, "initial-collection-ended.txt"), DateTime.UtcNow.ToString("o"));
                 StopLoad(load, output);
                 foreach (string[] binding in bindings)
                 {
