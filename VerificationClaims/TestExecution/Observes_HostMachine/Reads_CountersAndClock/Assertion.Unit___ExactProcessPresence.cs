@@ -9,6 +9,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -36,7 +37,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         public void OpenOfTheReleasedIdentity_IsRefusedWithError87_AndIsReadNotPresent()
         {
             const int Code = 11;
-            WithOwnedChild(Code, child =>
+            new ExactChildProcess(Code).Run(child =>
             {
                 ProcessRef exact = child.Reference;
                 long expected = exact.StartTime.UtcDateTime.ToFileTimeUtc();
@@ -55,7 +56,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.True(held.Opened && held.TimesRead, "the probe could not read the pinned identity: " + held.Describe());
                 Assert.Equal(expected, held.CreationFileTime);
 
-                child.Dispose();
+                child.End();
                 RawPresence afterRelease = ExactProcessPresenceProbe.Observe(exact.Pid);
                 _output.WriteLine("probe after releasing every handle: " + afterRelease.Describe());
                 Assert.True(!afterRelease.Opened, "the identifier still opened after the release (" + afterRelease.Describe()
@@ -71,17 +72,16 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.Equal(Disposition.Unavailable, released.SourceTime.UtcDisposition);
                 Assert.False(released.SourceTime.SourceKnown);
 
-                var lapsing = new LapsingClock(1);
-                ProcessCounter lapsed = new WindowsCounters(lapsing, _context).ReadProcesses(ImmutableArray.Create(exact), new MonotonicCut(lapsing.Entry, Bound), CancellationToken.None)[0];
+                var lapsing = new CountingClock(1);
+                ProcessCounter lapsed = new WindowsCounters(lapsing, _context).ReadProcesses(ImmutableArray.Create(exact), new MonotonicCut(0, Bound), CancellationToken.None)[0];
                 _output.WriteLine("raw row with the cut lapsing right after the open: " + Describe(lapsed.Standing));
                 Assert.Equal(ProcessState.NotPresent, lapsed.Standing.State);
                 Assert.Equal(Disposition.Unavailable, lapsed.Standing.ExitCode.Disposition);
-                var expired = new LapsingClock(1);
+                var expired = new CountingClock(1);
                 ObserveProcessesResult whole = UnitFactory.Create(expired, _context).ObserveProcesses(
-                    new ObserveProcessesRequest(ImmutableArray.Create(exact), new MonotonicCut(expired.Entry, Bound)), CancellationToken.None);
+                    new ObserveProcessesRequest(ImmutableArray.Create(exact), new MonotonicCut(0, Bound)), CancellationToken.None);
                 Assert.Equal(ReadingStatus.Expired, whole.Status);
                 Assert.Empty(whole.Standings);
-                return true;
             });
         }
 
@@ -92,12 +92,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [Fact]
         public void OpenOfALiveIdentityWithTheQueryRightDenied_IsRefusedWithError5_AndStaysUnknown()
         {
-            WithOwnedChild(0, child =>
+            new ExactChildProcess(0).Run(child =>
             {
                 ProcessRef exact = child.Reference;
-                try
+                child.WithAccess(Synchronize, () =>
                 {
-                    child.GrantOnly(Synchronize);
                     RawPresence denied = ExactProcessPresenceProbe.Observe(exact.Pid);
                     _output.WriteLine("probe of the live child granted SYNCHRONIZE only: " + denied.Describe());
                     Assert.True(!denied.Opened, "the open was not refused for a child granted SYNCHRONIZE only: " + denied.Describe());
@@ -108,16 +107,14 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                     Assert.Equal(ProcessState.Unknown, standing.State);
                     Assert.Equal(Disposition.Unavailable, standing.ExitCode.Disposition);
                     Assert.Equal(Disposition.Unavailable, standing.SourceTime.UtcDisposition);
-                }
-                finally { child.Restore(); }
-                return false;
+                });
             });
         }
 
         [Fact]
         public void ReadableLiveIdentityNamedWithAnotherBirth_ShowsTheActualCreation_AndIsReadNotPresent()
         {
-            WithOwnedChild(0, child =>
+            new ExactChildProcess(0).Run(child =>
             {
                 ProcessRef exact = child.Reference;
                 var requested = new ProcessRef(exact.Pid, exact.StartTime.AddTicks(1), exact.Scope);
@@ -136,33 +133,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.Equal(Disposition.Unavailable, standing.SourceTime.UtcDisposition);
                 Assert.Same(requested, standing.Process);
                 Assert.Equal(ProcessState.Alive, ReadOnce(exact).State);
-                return false;
             });
-        }
-
-        //◆ Invariant:    The case releases its owned child on every outcome and reports cleanup alongside any original
-        //◆               failure.
-        private static void WithOwnedChild(int exitCode, Func<ExactChildProcess, bool> body)
-        {
-            var child = new ExactChildProcess(exitCode);
-            Exception primary = null;
-            bool disposed = false;
-            try
-            {
-                Assert.NotNull(child.Reference);
-                disposed = body(child);
-            }
-            catch (Exception failure) { primary = failure; }
-            if (!disposed)
-            {
-                try { child.Dispose(); }
-                catch (Exception cleanup)
-                {
-                    if (primary == null) throw;
-                    throw new AggregateException("the case failed and its owned child's cleanup also failed", primary, cleanup);
-                }
-            }
-            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
         }
 
         private ProcessStanding ReadOnce(ProcessRef exact)

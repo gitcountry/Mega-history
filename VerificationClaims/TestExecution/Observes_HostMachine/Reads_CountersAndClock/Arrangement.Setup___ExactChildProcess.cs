@@ -1,9 +1,10 @@
-//◆ Scope: Owns a PowerShell child that reports identity, awaits stop and exits with a chosen code.
+//◆ Scope: Owns an exact child and its root through confirmed launcher and Job cleanup; preserves case failures.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
@@ -16,7 +17,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
     //◇   Choice:     Commit untouched memory and use different write/read byte totals.
     //◇   Because:    The subject must distinguish private bytes, working set and I/O.
     //◆ Invariant:    Readiness is atomic. Join is bounded to 60 seconds and the Job covers failure.
-    internal sealed class ExactChildProcess : IDisposable
+    internal sealed class ExactChildProcess
     {
         private const string Script =
             "param($control, $code, $work, $malformed)\r\n" +
@@ -36,6 +37,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private Exception _failure;
         private Process _held;
         private int _reportedPid;
+        private bool _ended;
+        private bool _retainRoot;
 
         //◆ Duty:
         //◆   When:       Setup fails after child start.
@@ -86,29 +89,87 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         internal void Restore() { SetDacl("D:(A;;GA;;;" + WindowsIdentity.GetCurrent().User.Value + ")"); }
 
-        public void Dispose()
+        internal void Run(Action<ExactChildProcess> body)
         {
-            try { Stop(); } catch (IOException) { }
-            _launcher.Join(Watchdog);
-            if (_held != null) _held.Dispose();
-            try { Directory.Delete(_control, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            if (_launcher.IsAlive) throw new InvalidOperationException("the owned child's launcher did not finish within its watchdog");
-            if (_failure != null) throw new InvalidOperationException("the owned child's launch failed", _failure);
-            if (_result != null && !_result.CleanupConfirmed) throw new InvalidOperationException("the owned Job's cleanup was not confirmed: " + _result.Describe());
+            Exception primary = null;
+            try
+            {
+                if (Reference == null) throw new InvalidOperationException("child readiness was not established: " + _control);
+                body(this);
+            }
+            catch (Exception failure) { primary = failure; _retainRoot = true; }
+            try { End(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException(primary, cleanup);
+                throw;
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+        }
+
+        internal void WithAccess(uint mask, Action body)
+        {
+            Exception primary = null;
+            try { GrantOnly(mask); body(); }
+            catch (Exception failure) { primary = failure; }
+            try { Restore(); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException(primary, cleanup);
+                throw;
+            }
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+        }
+
+        internal void End()
+        {
+            if (_ended) return;
+            var failures = new List<Exception>();
+            try { Stop(); } catch (Exception failure) { failures.Add(failure); }
+            bool joined = false;
+            try { joined = _launcher.Join(Watchdog); }
+            catch (Exception failure) { failures.Add(failure); }
+            if (!joined) failures.Add(new InvalidOperationException(
+                "the owned child's launcher did not finish; custody retained at " + _control));
+            if (joined)
+            {
+                if (_failure != null) failures.Add(new InvalidOperationException("the owned child's launch failed", _failure));
+                if (_result == null || !_result.CleanupConfirmed)
+                    failures.Add(new InvalidOperationException("the owned Job's cleanup was not confirmed: "
+                        + (_result == null ? "no result" : _result.Describe())));
+                if (_result != null && _result.CleanupConfirmed)
+                {
+                    try { if (_held != null) { _held.Dispose(); _held = null; } }
+                    catch (Exception failure) { failures.Add(failure); }
+                    if (failures.Count == 0)
+                    {
+                        if (!_retainRoot) Directory.Delete(_control, true);
+                        _ended = true;
+                    }
+                }
+            }
+            if (failures.Count != 0)
+                throw new AggregateException("owned child cleanup not confirmed; retained at " + _control, failures);
         }
 
         private void ReleaseAfterFailedSetup(Exception setup, bool started)
         {
             var problems = new List<string>();
-            bool joined = false;
+            bool joined = !started;
             if (started)
             {
                 try { Stop(); } catch (Exception stop) { problems.Add("stop: " + stop.Message); }
                 try { joined = _launcher.Join(Watchdog); } catch (Exception join) { problems.Add("join: " + join.Message); }
             }
-            try { if (_held != null) _held.Dispose(); } catch (Exception held) { problems.Add("held process: " + held.Message); }
-            try { if (Directory.Exists(_control)) Directory.Delete(_control, true); }
-            catch (Exception directory) { problems.Add("directory: " + directory.Message); }
+            bool confirmed = !started || joined && _failure == null && _result != null && _result.CleanupConfirmed;
+            if (confirmed)
+            {
+                try { if (_held != null) _held.Dispose(); }
+                catch (Exception held) { problems.Add("held process: " + held.ToString()); }
+                try { if (Directory.Exists(_control)) Directory.Delete(_control, true); }
+                catch (Exception directory) { problems.Add("directory: " + directory.ToString()); }
+            }
+            else problems.Add("join or Job cleanup unconfirmed; custody retained at " + _control);
             setup.Data["OwnedChildPid"] = _reportedPid;
             setup.Data["OwnedChildStarted"] = started;
             setup.Data["OwnedChildCleanupConfirmed"] = started && joined && _failure == null && _result != null && _result.CleanupConfirmed;

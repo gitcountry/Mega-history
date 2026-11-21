@@ -1,4 +1,4 @@
-//◆ Scope: Tests BindInvocation's stable, domain-separated, location-independent tagged identifiers.
+//◆ Scope: Tests ASCII execution IDs and stable, domain-separated, location-independent invocation identifiers.
 using System.Collections.Generic;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Xunit;
@@ -7,6 +7,17 @@ namespace Mega.Tests.SharedPrimitives.Identifies_ExecutionSources
 {
     public sealed class ExecutionIdentityUnitTest
     {
+        [Fact]
+        public void IsAsciiExecutionId_RequiresNonemptyTextWithEveryCodeUnitWithinAscii()
+        {
+            Assert.False(ExecutionIdentity.IsAsciiExecutionId(null));
+            Assert.False(ExecutionIdentity.IsAsciiExecutionId(""));
+            Assert.True(ExecutionIdentity.IsAsciiExecutionId("execution-1"));
+            Assert.True(ExecutionIdentity.IsAsciiExecutionId("\u007f"));
+            Assert.False(ExecutionIdentity.IsAsciiExecutionId("\u0080"));
+            Assert.False(ExecutionIdentity.IsAsciiExecutionId("ascii-\u0080"));
+        }
+
         [Fact]
         public void BindInvocation_ReturnsTaggedDigestsMatchingIndependentlyComputedLiterals()
         {

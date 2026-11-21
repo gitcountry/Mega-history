@@ -9,6 +9,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
@@ -88,7 +89,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         public void ReadProcesses_ObservesAnExactChild_AliveThenExited_WithItsCodeAndExitTime()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
-            using (var child = new ExactChildProcess(7))
+            new ExactChildProcess(7).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 ProcessCounter alive = ReadOne(counters, TimeProvider.System, child.Reference);
@@ -109,7 +110,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.False(source.SourceKnown);
                 Assert.Equal(exited.Standing.Observed.ReceiptTick, source.ReceiptTick);
                 Assert.True(exited.ProcessorReadable);
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -119,12 +120,11 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         public void ReadProcesses_NeedsExactlyQueryLimitedAndSynchronize_AndAnswersUnknownWithLess()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
-            using (var child = new ExactChildProcess(0))
+            new ExactChildProcess(0).Run(child =>
             {
                 Assert.NotNull(child.Reference);
-                try
+                child.WithAccess(Synchronize | QueryLimitedInformation, () =>
                 {
-                    child.GrantOnly(Synchronize | QueryLimitedInformation);
                     ProcessCounter exact = ReadOne(counters, TimeProvider.System, child.Reference);
                     Assert.Equal(ProcessState.Alive, exact.Standing.State);
                     Assert.True(exact.ProcessorReadable && exact.MemoryReadable && exact.IoReadable);
@@ -136,9 +136,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                         Assert.Equal(ProcessState.Unknown, refused.Standing.State);
                         Assert.False(refused.ProcessorReadable || refused.MemoryReadable || refused.IoReadable);
                     }
-                }
-                finally { child.Restore(); }
-            }
+                });
+            });
         }
 
         [Fact]
@@ -202,7 +201,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         public void ReadProcesses_AnswersNotPresent_ForAnExitedProcessNamedWithAnotherStartTime()
         {
             var counters = new WindowsCounters(TimeProvider.System, Context);
-            using (var child = new ExactChildProcess(5))
+            new ExactChildProcess(5).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 child.Stop();
@@ -213,13 +212,13 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.Equal(Disposition.Unavailable, mismatched.Standing.ExitCode.Disposition);
                 Assert.False(mismatched.ProcessorReadable || mismatched.MemoryReadable || mismatched.IoReadable);
                 Assert.Equal(ProcessState.Exited, ReadOne(counters, TimeProvider.System, child.Reference).Standing.State);
-            }
+            });
         }
 
         [Fact]
         public void ReadProcesses_GivesTheExitTimeAtTheSystemTimeResolution()
         {
-            using (var child = new ExactChildProcess(0))
+            new ExactChildProcess(0).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 child.Stop();
@@ -227,7 +226,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 ObservationTime source = ReadOne(new WindowsCounters(TimeProvider.System, Context), TimeProvider.System, child.Reference).Standing.SourceTime;
                 Assert.Equal(Disposition.Observed, source.UtcDisposition);
                 Assert.InRange(source.UtcAfter - source.UtcBefore, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(50));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -237,7 +236,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         public void ReadProcesses_ReadsPrivateBytesAndTransferBytes_OfAChildWithAKnownWorkload()
         {
             const long Committed = 256L * 1024 * 1024, Written = 64L * 1024 * 1024, Read = 3L * 1024 * 1024;
-            using (var child = new ExactChildProcess(0, true))
+            new ExactChildProcess(0, true).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 ProcessCounter row = ReadOne(new WindowsCounters(TimeProvider.System, Context), TimeProvider.System, child.Reference);
@@ -247,7 +246,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 Assert.InRange(row.PrivateBytes, oracle - 32L * 1024 * 1024, oracle + 32L * 1024 * 1024);
                 Assert.True(row.IoWriteBytes >= Written, "written " + row.IoWriteBytes);
                 Assert.True(row.IoReadBytes >= Read && row.IoReadBytes < Written, "read " + row.IoReadBytes);
-            }
+            });
         }
 
         [Fact]
@@ -307,8 +306,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 for (int i = 0; i < 300; i++) ReadOne(counters, TimeProvider.System, own);
                 for (int i = 0; i < 300; i++)
                 {
-                    var clock = new LapsingClock(1);
-                    Assert.Equal(ProcessState.Unknown, new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(clock.Entry, Bound), CancellationToken.None)[0].Standing.State);
+                    var clock = new CountingClock(1);
+                    Assert.Equal(ProcessState.Unknown, new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(0, Bound), CancellationToken.None)[0].Standing.State);
                 }
                 self.Refresh();
                 Assert.InRange(self.HandleCount - before, -50, 50);
@@ -334,8 +333,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             };
             for (int k = 0; k < rows.Length; k++)
             {
-                var clock = new LapsingClock(k);
-                ProcessCounter row = new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(clock.Entry, Bound), CancellationToken.None)[0];
+                var clock = new CountingClock(k);
+                ProcessCounter row = new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(own), new MonotonicCut(0, Bound), CancellationToken.None)[0];
                 string at = "k=" + k;
                 Assert.True(rows[k].State == row.Standing.State, at + " state " + row.Standing.State);
                 Assert.True(rows[k].Processor == row.ProcessorReadable && rows[k].Memory == row.MemoryReadable && rows[k].Io == row.IoReadable, at + " readable " + row.ProcessorReadable + "/" + row.MemoryReadable + "/" + row.IoReadable);
@@ -350,7 +349,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForAnExitedProcess()
         {
-            using (var child = new ExactChildProcess(5))
+            new ExactChildProcess(5).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 child.Stop();
@@ -369,8 +368,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 };
                 for (int k = 0; k < rows.Length; k++)
                 {
-                    var clock = new LapsingClock(k);
-                    ProcessCounter row = new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(child.Reference), new MonotonicCut(clock.Entry, Bound), CancellationToken.None)[0];
+                    var clock = new CountingClock(k);
+                    ProcessCounter row = new WindowsCounters(clock, Context).ReadProcesses(ImmutableArray.Create(child.Reference), new MonotonicCut(0, Bound), CancellationToken.None)[0];
                     string at = "k=" + k;
                     Assert.True(rows[k].State == row.Standing.State, at + " state " + row.Standing.State);
                     Assert.True(rows[k].Code == row.Standing.ExitCode.Disposition, at + " code " + row.Standing.ExitCode.Disposition);
@@ -379,7 +378,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                     Assert.True(rows[k].Utc == row.Standing.SourceTime.UtcDisposition, at + " exit utc " + row.Standing.SourceTime.UtcDisposition);
                     Assert.True(rows[k].Readings == clock.Readings, at + " read the clock " + clock.Readings + " times");
                 }
-            }
+            });
         }
 
         //◆ Precondition: This native step-order case runs on a one-group host.
@@ -397,8 +396,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             };
             for (int k = 0; k < rows.Length; k++)
             {
-                var clock = new LapsingClock(k);
-                CounterSnapshot snapshot = new WindowsCounters(clock, Context).ReadMachine(root, new MonotonicCut(clock.Entry, Bound), CancellationToken.None);
+                var clock = new CountingClock(k);
+                CounterSnapshot snapshot = new WindowsCounters(clock, Context).ReadMachine(root, new MonotonicCut(0, Bound), CancellationToken.None);
                 string at = "k=" + k;
                 Assert.True(rows[k].Cpu == snapshot.CpuReadable && rows[k].Memory == snapshot.MemoryReadable && rows[k].Disk == snapshot.DiskReadable, at + " readable " + snapshot.CpuReadable + "/" + snapshot.MemoryReadable + "/" + snapshot.DiskReadable);
                 Assert.Equal(Domain, snapshot.Clock.ClockDomain);

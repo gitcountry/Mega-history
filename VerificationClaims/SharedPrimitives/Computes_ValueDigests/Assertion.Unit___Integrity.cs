@@ -1,4 +1,4 @@
-//◆ Scope: Tests canonical value digests and their promised distinctions.
+//◆ Scope: Tests canonical value digests, their promised distinctions and lowercase hexadecimal SHA-256 vectors.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,6 +10,16 @@ namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
     public sealed class IntegrityUnitTest
     {
         private static string Of(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }
+
+        [Fact]
+        public void HexText_UsesLowercaseNibblesAndTheKnownEmptyAndAbcSha256Vectors()
+        {
+            Assert.Equal("000fa0ff", HexText.Of(new byte[] { 0x00, 0x0f, 0xa0, 0xff }));
+            Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                HexText.Sha256Of(new byte[0]));
+            Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                HexText.Sha256Of(new byte[] { 0x61, 0x62, 0x63 }));
+        }
 
         [Fact]
         public void Of_ReturnsTheDigestOfTheCanonicalBytes_ForEachShape()
