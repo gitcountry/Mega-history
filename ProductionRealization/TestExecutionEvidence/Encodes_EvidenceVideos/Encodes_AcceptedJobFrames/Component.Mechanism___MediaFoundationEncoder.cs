@@ -1285,14 +1285,16 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             //◆               A pending closing sample keeps the last interval's composed planes across slices.
             private object Slice(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
-                if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _timeline.Length);
+                if (_ended != null)
+                    return new EncodeSlice(_ended.Status, _written, _written == _timeline.Length, _ended.Failure);
                 if (_finalizeObserved != null)
                 {
                     Release();
                     _ended = _finalizeObserved;
-                    return new EncodeSlice(_ended.Status, _written, true);
+                    return new EncodeSlice(_ended.Status, _written, true, _ended.Failure);
                 }
-                if (_operationFault != null) return new EncodeSlice(Latched(), _written, false);
+                if (_operationFault != null)
+                    return new EncodeSlice(Latched(), _written, false, _operationFault.Failure);
                 long began = _owner._time.GetTimestamp();
                 VideoSpecification video = Job.Specification;
                 while (_written < _timeline.Length && _owner._time.GetElapsedTime(began) < slice && _owner.Admitted(cut, cancellation))
@@ -1306,7 +1308,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         if (composed == Composed.Failed) return Fail(failure);
                         if (composed == Composed.Unavailable)
                             return new EncodeSlice(_operationFault == null ? EncodeStatus.Unavailable : Latched(),
-                                _written, false);
+                                _written, false, _operationFault == null ? null : _operationFault.Failure);
                     }
                     if (!_owner.Admitted(cut, cancellation)) break;
                     long closing = _written == _timeline.Length - 1 ? _closingSampleDuration : 0;
@@ -1320,7 +1322,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     {
                         if (_operationFault == null) ObserveUnavailable(thrown);
                         ThrowCleanup(thrown);
-                        return new EncodeSlice(Latched(), _written, false);
+                        return new EncodeSlice(Latched(), _written, false, _operationFault.Failure);
                     }
                     _presented += duration;
                     if (_closingSamplePending || closing == 0)
@@ -1338,7 +1340,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 _operationFault = new EncodeOutcome(EncodeStatus.Failed, Path, Bounded(reason), null, null);
                 Release();
                 _ended = _operationFault;
-                return new EncodeSlice(EncodeStatus.Failed, _written, false);
+                return new EncodeSlice(EncodeStatus.Failed, _written, false, _ended.Failure);
             }
 
             private static string Bounded(string reason)

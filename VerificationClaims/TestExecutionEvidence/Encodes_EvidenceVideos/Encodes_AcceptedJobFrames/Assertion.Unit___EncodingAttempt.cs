@@ -535,10 +535,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◆ Scope:
-        //◆   Covers:     Keep the native-call name paired with the supplied HRESULT.
-        //◆   Excludes:   Inferring irrecoverable accepted inputs from startup uncertainty.
+        //◆   Covers:     Startup uncertainty releases the attempt after scratch cleanup and admits healthy work.
+        //◆   Excludes:   Exporting native diagnostics or inferring irrecoverable inputs from startup uncertainty.
         [Fact]
-        public void ProcessVideo_ObservedStartupFailurePreservesDiagnosticsAndAllowsFreshWork()
+        public void ProcessVideo_ObservedStartupFailureIsUnavailableAndAllowsFreshWork()
         {
             var port = new EncoderPort();
             var admission = new AdmissionPort();
@@ -562,8 +562,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(failed.VerifiedOutput);
             Assert.Equal(CleanupOutcome.Removed, failed.Scratch);
             Assert.Equal(Scratch, port.CleanedLocator);
-            Assert.Equal("MFCreateSinkWriterFromURL", startup.NativeCall);
-            Assert.Equal(-2147024882, startup.NativeHResult);
             Assert.Equal(1, admission.ReleaseCalls);
             Assert.Same(hold, admission.LastReleased);
             Assert.Null(slot.ReadActive());

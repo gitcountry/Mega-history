@@ -1822,6 +1822,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                             + "', observed " + failed.Status + " with " + failed.FramesWritten + " written");
                         Assert.Equal(0, failed.FramesWritten);
                         Assert.False(failed.AllFramesWritten);
+                        Assert.Equal(causes[i], failed.Failure);
                         EncodeOutcome ended = bad.Finalize(Cut(time, 120), CancellationToken.None);
                         Assert.Equal(EncodeStatus.Failed, ended.Status);
                         Assert.Equal(causes[i], ended.Failure);

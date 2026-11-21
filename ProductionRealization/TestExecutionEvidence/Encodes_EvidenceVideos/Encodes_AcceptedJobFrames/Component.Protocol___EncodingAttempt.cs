@@ -168,7 +168,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (begun == null)
                     return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
                 if (begun.Status == EncodeStatus.Failed)
-                    return Discard(held, session, Broken("the encoder rejected this job's frozen representation"),
+                    return Discard(held, session, Rejected("the encoder rejected this job's frozen representation", begun.Failure),
                         cut, cancellation);
                 if (begun.Status == EncodeStatus.StartupFailed
                     || (begun.Status == EncodeStatus.Started && session == null))
@@ -187,7 +187,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (slice == null)
                     return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
                 if (slice.Status == EncodeStatus.Failed)
-                    return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
+                    return Discard(held, session, Rejected("the encoder rejected this attempt's accepted frames", slice.Failure),
                         cut, cancellation);
                 if (slice.Status == EncodeStatus.Unresumable) return EndNow(held, session, cut, cancellation);
                 if (slice.Status != EncodeStatus.Started && slice.Status != EncodeStatus.Finalized)
@@ -216,7 +216,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (closed == null)
                     return Keep(held, session, Answer(VideoProcessingStatus.Uncertain, VideoPendingReason.None));
                 if (closed.Status == EncodeStatus.Failed)
-                    return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
+                    return Discard(held, session, Rejected("the encoder rejected this attempt's accepted frames", closed.Failure),
                         cut, cancellation);
                 if (closed.Status == EncodeStatus.Unresumable) return EndNow(held, session, cut, cancellation);
                 if (closed.Status != EncodeStatus.Finalized) return Keep(held, session, Reported(closed.Status));
@@ -337,7 +337,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return null;
             }
             if (owed.Status == EncodeStatus.Failed)
-                return Discard(held, session, Broken("the encoder rejected this attempt's accepted frames"),
+                return Discard(held, session, Rejected("the encoder rejected this attempt's accepted frames", owed.Failure),
                     cut, cancellation);
             if (owed.Status != EncodeStatus.Abandoned) return Keep(held, session, Reported(owed.Status));
             return Discard(held, session,
@@ -663,6 +663,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private static VideoProcessingAnswer Answer(VideoProcessingStatus status, VideoPendingReason reason)
         {
             return new VideoProcessingAnswer(status, null, reason, null, null);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A concluded input failure and the encoder's already bounded cause, if supplied.
+        //◆   Warrants:   The same irrecoverable verdict without a second native collection.
+        private static VideoProcessingAnswer Rejected(string lead, string cause)
+        {
+            return Broken(string.IsNullOrEmpty(cause) ? lead : lead + ": " + cause);
         }
 
         private static VideoProcessingAnswer Broken(string reason)
