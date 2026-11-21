@@ -923,8 +923,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
                     CancellationToken.None));
                 Assert.Empty(run.Retires);
-                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
-                    CancellationToken.None));
+                run.BoundaryGate.Set();
+                Assert.True(SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog));
             });
         }
 
