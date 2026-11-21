@@ -423,7 +423,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     The peer passes, owes no failure footage and holds no video input or loss trigger.
-        //◆               Only its own Missing ResourceSeries gaps without jobs or windows are allowed.
+        //◆               Any trigger refers only to its own Missing ResourceSeries gap, without jobs or windows.
         private static void ProveUntouchedPeer(StockRunnerCase runner, SlimRun run)
         {
             Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
@@ -442,7 +442,9 @@ namespace Mega.Tests.ProductGoals
             Assert.All(Footage(published.Overview), item => Assert.Equal(0, Count(item, "expected")));
         }
 
-        //◆ Scope:        Reject loss or foreign facts while allowing an honestly missed peer resource interval.
+        //◆ Scope:
+        //◆   Covers:     Check trigger class, referenced gap identity, source and kind, and empty job/window membership.
+        //◆   Excludes:   The gap's reason and time extent, or gaps that no trigger references.
         private static bool OnlyOwnMissingResourceTriggers(Published published)
         {
             string ownGap = "resource-gap-" + published.Execution;

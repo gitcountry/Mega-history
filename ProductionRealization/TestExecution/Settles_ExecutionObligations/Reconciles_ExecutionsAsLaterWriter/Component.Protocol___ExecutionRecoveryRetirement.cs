@@ -59,9 +59,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //◆   LeavesOpen: Whether a later owner can establish cleanup.
         //◆ BoundInference:
         //◆   From:       Settled.
-        //◆   Warrants:   Both dependent owners retired and no retained course, owed cursor, held media attempt or owed
-        //◆               frame sweep remains.
-        //◆   LeavesOpen: Whether unrelated native owners of the host retired.
+        //◆   Warrants:   No record course, owed cursor or frame sweep remains retained. A dependent owner may have
+        //◆               answered Failed, so Settled alone does not establish successful native retirement.
+        //◆   LeavesOpen: Native retirement behind a Failed answer, and unrelated native owners of the host.
         //◆ Invariant:    Request owned close even after the caller cut ends, passing the original cut to bound each
         //◆               wait. An unfinished cursor close keeps its course retained.
         public ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
