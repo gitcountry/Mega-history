@@ -74,8 +74,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
         }
 
         //◆ BoundInference:
-        //◆   From:       Expired, Cancelled, or Unavailable with Incomplete from the review read.
-        //◆   Warrants:   The selection stays pending under the original cut. An incomplete append can be read again.
+        //◆   From:       Expired, Cancelled, or a review whose fault is Incomplete, with or without an overview.
+        //◆   Warrants:   The selection stays pending under the original cut. An incomplete append can be read again;
+        //◆               a readiness snapshot beside that fault does not establish a completed review.
         //◆ BoundInference:
         //◆   From:       Another unestablished or failed review.
         //◆   Warrants:   This is a candidate for invalid selection. Settled applies the live-cut rule.
@@ -84,7 +85,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (answer == null) return SelectedStanding.Invalid;
             if (answer.Status == ReviewStatus.Expired || answer.Status == ReviewStatus.Cancelled)
                 return SelectedStanding.Pending;
-            if (answer.Status == ReviewStatus.Unavailable && answer.Fault == ReviewFault.Incomplete)
+            if (answer.Fault == ReviewFault.Incomplete)
                 return SelectedStanding.Pending;
             if (answer.Status == ReviewStatus.Partial) return SelectedStanding.Invalid;
             Readiness readiness = answer.Readiness;
