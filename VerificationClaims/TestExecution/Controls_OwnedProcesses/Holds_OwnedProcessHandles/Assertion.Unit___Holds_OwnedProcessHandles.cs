@@ -1,4 +1,4 @@
-//◆ Scope: Checks native launch, pin and termination through owned compiled children and observed Jobs.
+//◆ Scope: Checks native launch, pin, termination and cleanup continuation through owned children and observed Jobs.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -37,6 +37,88 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>> _pins = new List<Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>>>();
         private readonly List<Process> _watched = new List<Process>();
         private readonly List<IDisposable> _children = new List<IDisposable>();
+
+        //◆ Scope:
+        //◆   Covers:     A scripted exit-observation failure and a throw after real pin release cannot skip the later
+        //◆               native pin; both original failures remain and the watched child exits with its own code.
+        //◆   Excludes:   A throwing native kill and the watched Kill race. Their per-item cleanup is source-reviewed.
+        [Fact]
+        public void CaseCleanup_ReleasesAllPinsAndRetainsBothFailures_WhenObservationAndReleaseThrow()
+        {
+            var observer = new Holds_OwnedProcessHandlesUnitTest();
+            var native = new NativeProcessHost(TimeProvider.System);
+            var observationFailure = new InvalidOperationException("scripted exit observation failed");
+            var releaseFailure = new InvalidOperationException("release completed before this injected failure");
+            var scripted = new ScriptedProcessHost
+            {
+                OnObserveExit = (pin, cut, token) => throw observationFailure,
+                OnRelease = pin => pin.Handle.Dispose()
+            };
+            PinnedProcess inert = observer.Track(scripted, scripted.NewProcess(), SystemCut);
+            PinnedProcess first = null, second = null;
+            ChildRoot firstRoot = null, secondRoot = null;
+            var failures = new List<Exception>();
+            void Finish(Action step)
+            {
+                try { step(); }
+                catch (Exception error) { failures.Add(error); }
+            }
+            try
+            {
+                firstRoot = observer.Root("cleanup-first-");
+                secondRoot = observer.Root("cleanup-second-");
+                int throwOnce = 1;
+                var throwingRelease = new RecordingProcessHost(native, null, () =>
+                {
+                    if (Interlocked.Exchange(ref throwOnce, 0) != 0) throw releaseFailure;
+                });
+                NativeLaunchOutcome firstLaunch = native.Create(LaunchedChild.WorkerSpec(firstRoot.Path),
+                    SystemCut(), CancellationToken.None);
+                Assert.Equal(NativeLaunchStatus.Created, firstLaunch.Status);
+                first = observer.Track(throwingRelease, firstLaunch.Process, SystemCut);
+                NativeLaunchOutcome secondLaunch = native.Create(LaunchedChild.WorkerSpec(secondRoot.Path),
+                    SystemCut(), CancellationToken.None);
+                Assert.Equal(NativeLaunchStatus.Created, secondLaunch.Status);
+                second = observer.Track(native, secondLaunch.Process, SystemCut);
+                using (Process watched = Process.GetProcessById(second.Pid))
+                {
+                    Assert.NotEqual(IntPtr.Zero, watched.Handle);
+                    Assert.True(second.StartTime.HasValue);
+                    Assert.Equal(second.StartTime.Value.UtcDateTime, watched.StartTime.ToUniversalTime());
+                    Exception reported = Record.Exception(observer.Dispose);
+                    Assert.True(inert.Handle.IsClosed, "an exit-observation failure skipped the exact pin release");
+                    Assert.True(first.Handle.IsClosed, "the first real pin was never released");
+                    Assert.True(second.Handle.IsClosed, "one cleanup failure skipped the later real pin");
+                    Assert.True(watched.WaitForExit((int)Watchdog.TotalMilliseconds));
+                    Assert.Equal(LaunchedChild.WorkerExitCode, watched.ExitCode);
+                    Assert.Equal(1, scripted.Calls.Count(call => call.Name == "Release" && call.Pid == inert.Pid));
+                    Assert.Single(throwingRelease.Released);
+                    var combined = Assert.IsType<AggregateException>(reported).Flatten();
+                    Assert.Equal(2, combined.InnerExceptions.Count);
+                    Assert.Contains(combined.InnerExceptions, error => ReferenceEquals(error, observationFailure));
+                    Assert.Contains(combined.InnerExceptions, error => ReferenceEquals(error, releaseFailure));
+                }
+            }
+            catch (Exception error) { failures.Add(error); }
+            finally
+            {
+                if (firstRoot != null && Directory.Exists(firstRoot.Path)) Finish(firstRoot.Release);
+                if (secondRoot != null && Directory.Exists(secondRoot.Path)) Finish(secondRoot.Release);
+                if (!inert.Handle.IsClosed) Finish(() => scripted.Release(inert));
+                foreach (PinnedProcess pin in new[] { first, second })
+                    if (pin != null && !pin.Handle.IsClosed)
+                        Finish(() =>
+                        {
+                            NativeExitOutcome ended = AwaitExit(native, pin, SystemCut);
+                            if (ended.Status != NativeExitStatus.Exited)
+                                throw new InvalidOperationException("the cleanup-control child did not end on release");
+                            native.Release(pin);
+                        });
+                if (firstRoot != null) Finish(firstRoot.Dispose);
+                if (secondRoot != null) Finish(secondRoot.Dispose);
+            }
+            if (failures.Count > 0) throw new AggregateException(failures);
+        }
 
         //◆ Scope: A refused observer cannot adopt the child's cleanup; its real owner ends it with code 23.
         [Fact]
