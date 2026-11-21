@@ -101,6 +101,40 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(0, untouched.Reads);
         }
 
+        [Fact]
+        public void LocateExecutions_AReadAllowanceCanEndACleanFilteredWalk_AndItsContinuationReachesTheMatch()
+        {
+            var folders = new CountedExecutionFolders(
+                new FolderPage(RecordReadStatus.Read, ImmutableArray.Create("exec-a"), "exec-a", false,
+                    ImmutableArray<string>.Empty),
+                new FolderPage(RecordReadStatus.Read, ImmutableArray.Create("exec-b"), "exec-b", true,
+                    ImmutableArray<string>.Empty));
+            var record = new CannedActivationRecord();
+            record.Set("exec-a", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                Activation("exec-a", "other-run", "test-1", "attempt-1"), null));
+            record.Set("exec-b", new ActivationRead(RecordReadStatus.Read, RecordFault.None,
+                Activation("exec-b", "run-1", "test-1", "attempt-2"), null));
+            var limits = new ReviewReadLimits(2, 16, 64, 65536, 2, 4096);
+            var discovery = new ExecutionDiscovery(folders, record, new CannedReadiness(), limits);
+            var selector = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
+            LocateAnswer first = discovery.LocateExecutions(new LocateRequest(Root(), selector, 10, 4096,
+                null, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Partial, first.Status);
+            Assert.Empty(first.Items);
+            Assert.Empty(first.UnreadableFolders);
+            Assert.False(first.TraversalComplete);
+            Assert.True(first.After.CleanSoFar);
+            Assert.Equal("exec-a", first.After.AfterFolder);
+            Assert.Equal(1, folders.Reads);
+            LocateAnswer next = discovery.LocateExecutions(new LocateRequest(Root(), selector, 10, 4096,
+                first.After, Cut()), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, next.Status);
+            Assert.Equal("exec-b", Assert.Single(next.Items).Binding.ExecutionId);
+            Assert.Empty(next.UnreadableFolders);
+            Assert.True(next.TraversalComplete);
+            Assert.Null(next.After);
+        }
+
         //◆ Scope:
         //◆   Covers:     Expire one header read after a valid prior cursor. Feed back the cursor on a fresh cut.
         //◆   Excludes:   Expiry of the native folder page itself.
