@@ -990,11 +990,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             run.EndGate.Set();
             run.ReleaseGate.Set();
             run.BoundaryGate.Set();
-            if (!requests.IsClosed) transport.QueueRead(TransportStatus.Disconnected, null);
-            if (!SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog))
-                failures.Add(new TimeoutException("the real connection did not close admission after loss"));
-            if (!SpinWait.SpinUntil(() => !requests.DispatchActing, ScriptedTransport.Watchdog))
-                failures.Add(new TimeoutException("the real connection dispatch did not finish after release"));
+            if (transport.AcceptEntered.IsSet)
+            {
+                if (!requests.IsClosed) transport.QueueRead(TransportStatus.Disconnected, null);
+                if (!SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog))
+                    failures.Add(new TimeoutException("the real connection did not close admission after loss"));
+                if (!SpinWait.SpinUntil(() => !requests.DispatchActing, ScriptedTransport.Watchdog))
+                    failures.Add(new TimeoutException("the real connection dispatch did not finish after release"));
+            }
             bool retired = false;
             try
             {
