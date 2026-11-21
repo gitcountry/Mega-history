@@ -8,7 +8,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Invariant:    Only this owner compares and applies negation to each genuinely observed paired cell, in detail
     //◆               then cell order. Never invert a whole verdict; unread, missing and unpaired values satisfy neither
-        //◆               polarity. An undeclared literal rule establishes neither polarity nor a matcher identity.
+    //◆               polarity. An undeclared literal rule establishes neither polarity nor a matcher identity.
     internal static class ObservedComparison
     {
         internal const string Matcher = "ordinal-equals";

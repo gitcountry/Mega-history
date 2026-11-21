@@ -417,7 +417,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, document.RootElement.GetProperty("answer").GetProperty("items").GetArrayLength());
         }
 
-        //◆ Scope: Checks an actually absent private-stage witness, its public provider code and failed release.
+        //◆ Scope:
+        //◆   Covers:     An actually absent private-stage witness, its public provider code and failed release.
+        //◆   Excludes:   A browser or driver that started and ended before the process observation.
         [Fact]
         public void StockRunnerScript_MissingDriverWitnessReportsItsActualCause_WithoutObservedBrowserOrDriver()
         {

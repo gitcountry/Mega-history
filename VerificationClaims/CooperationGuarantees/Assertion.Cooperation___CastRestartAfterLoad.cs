@@ -27,15 +27,6 @@ namespace Mega.Tests.CooperationGuarantees
         //◆               bound only limits a case that never gets one.
         private static readonly TimeSpan RestartWatch = TimeSpan.FromSeconds(10);
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Score the static page by 1.5 s after establishment.
-        //◇   Because:    The measured outcome is two-valued: page frames came 12 to 68 ms after Load, or none
-        //◇               came within a 1.7 s hold.
-        //◇ CiteReliedOnFact:
-        //◇   Source:     BuildVerification/evidence.settings.default
-        //◇   Fact:       The shipped frame terms are 250 ms cadence, 960 by 600, JPEG quality 55 and 196608 bytes.
-        private static readonly FrameBounds ShippedBounds = new FrameBounds(196608, 960, 600,
-            TimeSpan.FromMilliseconds(250), 55);
-        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give the real stream a one-hour cadence.
         //◇   Because:    Within a case only a cast start's own first point can then admit a frame, so the admitted
         //◇               count counts the cast starts that delivered a frame.

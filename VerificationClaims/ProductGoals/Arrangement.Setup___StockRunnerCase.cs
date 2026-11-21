@@ -1,4 +1,4 @@
-//◆ Scope: Stages isolated stock-runner packages and removes private copies after their last use.
+//◆ Scope: Stages verified runner packages, runs cases, reads reports and removes private copies after last use.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

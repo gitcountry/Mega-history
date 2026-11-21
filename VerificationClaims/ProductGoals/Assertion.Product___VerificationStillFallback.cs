@@ -13,6 +13,7 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class VerificationStillFallbackProductTest
     {
+        //◆ Scope:        Also checks last-use package removal preserves the report, data, still and publication.
         [Fact]
         public void VerificationOnAStaticPage_PublishesThatPageBeforeTheNextRowNavigates()
         {
