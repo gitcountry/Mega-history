@@ -1,4 +1,4 @@
-//◆ Scope: Checks that real frame-pool loss reaches public Review for a window with retained footage.
+//◆ Scope: Checks distinct real storage losses survive one durable identity and reach public Review with retained footage.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -21,7 +21,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ Scope:        Exercises window attribution through comparable producer loss extent, without a command or
         //◆               window ID on the loss.
         [Fact]
-        public void AFrameTheRealPoolRefusedInsideARetainedWindow_ReachesThePublicAssessmentThroughTheDurableRecord()
+        public void DistinctPoolRefusalsInsideARetainedWindow_KeepBothCausesThroughOneDurableGapAndPublicAssessment()
         {
             var course = new ReadSelectionRecordCourse("retained-window-source-loss");
             course.Run(c =>
@@ -52,7 +52,7 @@ namespace Mega.Tests.CooperationGuarantees
                 var terminal = new TerminalSnapshot("retained-terminal", TerminalOutcome.Failed, 1L, 1L, cutoff,
                     new TerminalBasis(BasisKind.Lifecycle, "retained-close"));
 
-                SinkAnswer kept, refused;
+                SinkAnswer kept, refused, oversized;
                 CaptureClosure closure;
                 c.OwnCapture(capture.Control, terminal, cutoff);
                 Assert.Equal(CaptureStanding.Started, capture.Control.StartCapture(activation, c.Cut(),
@@ -64,6 +64,8 @@ namespace Mega.Tests.CooperationGuarantees
                     jpeg, 16, 16, c.Observed(335000000L), 1L));
                 refused = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
                     jpeg, 16, 16, c.Observed(336000000L), 2L));
+                oversized = stream.Offer(new FrameOffer(FrameOfferKind.Frame, c.Binding.ExecutionId, session,
+                    jpeg.Add(0), 16, 16, c.Observed(337000000L), 3L));
                 Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(failure,
                     BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false,
                     c.Observed(340000000L), c.Cut(), CancellationToken.None).Standing);
@@ -76,6 +78,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                 Assert.Equal(SinkAnswer.Accepted, kept);
                 Assert.Equal(SinkAnswer.OverBound, refused);
+                Assert.Equal(SinkAnswer.OverBound, oversized);
 
                 RecordCloseAnswer closed = record.Control.Close(c.Cut(), CancellationToken.None);
                 Assert.True(closed.CommandsClosed && closed.EvidenceClosed,
@@ -105,6 +108,13 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆               text.
                 GapFact loss = Assert.Single(page.Facts.Where(row => row.Gap != null
                     && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap));
+                Assert.Equal("gap-frames-TemporaryStorage-Ordinary", loss.Identity);
+                Assert.Equal("the TemporaryStorage stage reported Full, OverBound", loss.Reason);
+                Assert.Contains(loss.Identity, closure.GapIds);
+                Assert.DoesNotContain(page.Facts, row => row.Gap != null
+                    && row.Gap.Identity == "capture-gap-disclosure:" + loss.Identity);
+                Assert.Equal(c.Observed(336000000L).ReceiptTick, loss.Extent.From.ReceiptTick);
+                Assert.Equal(c.Observed(337000000L).ReceiptTick, loss.Extent.To.ReceiptTick);
 
                 Assert.Equal(EvidenceRequirement.Required, window.Obligation.Requirement);
                 Assert.Contains(window.WindowId, closure.WindowIds);
