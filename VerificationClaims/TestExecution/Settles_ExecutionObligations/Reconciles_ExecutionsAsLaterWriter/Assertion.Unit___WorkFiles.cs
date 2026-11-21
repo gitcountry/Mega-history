@@ -1136,7 +1136,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Own one isolated TEMP tree and its named siblings. Keep primary and independent cleanup faults.
+        //◆   Covers:     Own one isolated TEMP tree and its named siblings. Keep primary and independent cleanup
+        //◆               faults together.
         //◆   Excludes:   Writing to the build output.
         private sealed class OwnedWorkRoot
         {
