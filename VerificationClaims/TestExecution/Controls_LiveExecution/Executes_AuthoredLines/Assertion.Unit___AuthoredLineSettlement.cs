@@ -405,11 +405,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             foreach (CommandIntent other in new[] { CommandIntent.ActivateTarget, CommandIntent.EnterText,
                 CommandIntent.VerifyCollection, CommandIntent.WaitCondition })
             {
+                int resultsBefore = world.Facts.Results().Length;
                 LineAnswer refused = world.Run("r-leak-" + other, Line(other, authoredId: "2",
                     command: other.ToString(), target: "#t", match: MatchRule.Contains, negated: true));
                 Assert.Equal(LineStatus.FailedContinue, refused.Status);
                 Assert.Empty(world.Effects.Requests());
-                RecordedResult recorded = world.Facts.Results().Last();
+                RecordedResult[] results = world.Facts.Results();
+                Assert.Equal(resultsBefore + 1, results.Length);
+                RecordedResult recorded = results.Last();
                 Assert.Null(recorded.AttemptId);
                 Assert.Equal(ObjectiveResultKind.Failed, recorded.Result.Kind);
                 Assert.Empty(recorded.Result.Observations.Details);

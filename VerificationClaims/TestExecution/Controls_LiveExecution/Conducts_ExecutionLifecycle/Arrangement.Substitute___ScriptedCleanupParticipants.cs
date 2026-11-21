@@ -86,6 +86,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆   From:       ReadEntered signalled.
         //◆   Warrants:   A diagnostics read reached the hold barrier.
         internal ManualResetEventSlim ReadEntered { get; } = new ManualResetEventSlim(false);
+        internal Exception HoldFailure { get; private set; }
 
         public CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut,
             MonotonicCut cut, CancellationToken cancellation)
@@ -158,7 +159,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             DiagnosticReads.Add(request.AfterSequence);
             ReadEntered.Set();
             if (!ReadHeld.Wait(TimeSpan.FromSeconds(30)))
-                throw new TimeoutException("The held diagnostics read was never released.");
+            {
+                HoldFailure = HoldFailure ?? new TimeoutException("The held diagnostics read was never released.");
+                throw HoldFailure;
+            }
             CutEnd end = request.Cut.End(_time.GetElapsedTime(request.Cut.EntryTimestamp),
                 cancellation.IsCancellationRequested);
             if (end != CutEnd.None)

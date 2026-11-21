@@ -37,6 +37,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         //◆   Warrants:   A diagnostic append reached the hold barrier.
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);
         internal Exception Throws { get; set; }
+        internal Exception HoldFailure { get; private set; }
 
         //◆ Invariant:    Take one scripted status per call. Unscripted calls commit.
         internal void Script(params FactWriteStatus[] statuses)
@@ -51,7 +52,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             SubmittedCuts.Add(cut);
             Entered.Set();
             if (!Held.Wait(TimeSpan.FromSeconds(10)))
-                throw new InvalidOperationException("the held diagnostics append was never released");
+            {
+                HoldFailure = HoldFailure ?? new InvalidOperationException("the held diagnostics append was never released");
+                throw HoldFailure;
+            }
             if (Throws != null) throw Throws;
             FactWriteStatus status = _scripted.Count > 0 ? _scripted.Dequeue() : FactWriteStatus.Committed;
             //◆ Invariant:    An exact retry of an already stored batch answers Existing regardless of the remaining
@@ -93,7 +97,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Gaps.Add(gap);
             Entered.Set();
             if (!Held.Wait(TimeSpan.FromSeconds(10)))
-                throw new InvalidOperationException("the held gap append was never released");
+            {
+                HoldFailure = HoldFailure ?? new InvalidOperationException("the held gap append was never released");
+                throw HoldFailure;
+            }
             FactWriteStatus status = _scripted.Count > 0 ? _scripted.Dequeue() : FactWriteStatus.Committed;
             if (status == FactWriteStatus.Committed && gap != null && Stored.Contains(gap.Identity))
                 status = FactWriteStatus.Existing;

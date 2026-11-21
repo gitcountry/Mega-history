@@ -431,7 +431,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆   From:       Five submitted boundary shapes in the real typed record.
         //◆   Warrants:   Distinct observations and participant birth identities without invented causal inference.
         [Fact]
-        public void ObserveBoundary_PreservesExactBirthSessionOwnCloseAndUnknownLoss()
+        public void ObserveBoundary_PreservesParticipantBirthAndEachDistinctBoundaryObservation()
         {
             LiveExecutionArrangement.Run(new LiveExecutionArrangement("observe-boundary", "invocation-1"), world =>
             {
@@ -440,7 +440,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     world.ScriptStop, CancellationToken.None);
                 Assert.Equal(RunActivationStatus.Activated, activated.Status);
 
-                //◆ Invariant:    Keep PID absence, control loss, member exit, own stop and unknown loss separate.
+                //◆ Invariant:    Keep PID absence, control loss, member exit, observed stop and unknown loss separate.
                 ObservationTime seen = world.Observation.ReadClock().Observed;
                 Assert.Equal(ObservationAnswer.Recorded, world.RunControl.ObserveBoundary(
                     new BoundaryObservationRequest("invocation-1", world.Binding, BoundaryKind.Runner,
@@ -488,13 +488,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     Assert.NotNull(observed[at].Participant);
                     Assert.Equal(world.Moment(1), observed[at].Participant.StartTime);
                 }
-                var pids = new System.Collections.Generic.List<int>();
-                for (int at = 0; at < observed.Count; at++) pids.Add(observed[at].Participant.Pid);
-                Assert.Contains(4100, pids);
-                Assert.Contains(4201, pids);
-                Assert.Contains(4202, pids);
-                Assert.Contains(4203, pids);
-                Assert.Contains(4204, pids);
+                var expected = new[]
+                {
+                    Tuple.Create(4100, BoundaryKind.Runner, BoundaryObservationKind.ProcessNotPresent),
+                    Tuple.Create(4201, BoundaryKind.Chrome, BoundaryObservationKind.Disconnected),
+                    Tuple.Create(4202, BoundaryKind.PageLifecycle, BoundaryObservationKind.ProcessExitObserved),
+                    Tuple.Create(4203, BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved),
+                    Tuple.Create(4204, BoundaryKind.RuntimeHost, BoundaryObservationKind.Unknown),
+                };
+                foreach (var row in expected)
+                {
+                    LifecycleFact fact = observed.Find(each => each.Participant.Pid == row.Item1);
+                    Assert.NotNull(fact);
+                    Assert.Equal(row.Item2, fact.Boundary);
+                    Assert.Equal(row.Item3, fact.Observation);
+                }
                 for (int at = 0; at < observed.Count; at++) Assert.Null(observed[at].Command);
             });
         }
@@ -552,6 +560,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     world.Commands.Held.Set();
                     try { Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)), "the lapse caller did not join"); }
                     catch (Exception error) { cleanup = error; }
+                    if (lapsing.IsCompleted && world.Commands.HoldFailure != null)
+                        cleanup = cleanup == null ? world.Commands.HoldFailure
+                            : new AggregateException(cleanup, world.Commands.HoldFailure);
                 }
                 if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
                 if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
@@ -562,9 +573,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 //◆   Warrants:   The lifecycle did not request a second notice.
                 //◆   LeavesOpen: Receipt of the requested notice by a runner.
                 clock.Advance(System.TimeSpan.FromSeconds(1));
-                world.RunControl.AwaitRelease(
+                ReleaseAnswer later = world.RunControl.AwaitRelease(
                     new AwaitReleaseRequest(world.Binding, null, world.Cut()), CancellationToken.None);
-
+                Assert.Equal(ReleaseStatus.Released, later.Status);
                 Assert.Single(world.ScriptStop.Requests);
             });
         }

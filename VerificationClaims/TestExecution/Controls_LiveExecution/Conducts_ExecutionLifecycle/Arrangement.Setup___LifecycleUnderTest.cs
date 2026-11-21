@@ -1,4 +1,4 @@
-//◆ Scope: Composes real lifecycle internals over case-local scripted ports and observes their retirement.
+//◆ Scope: Composes real lifecycle internals over case-local ports and requests retirement on disposal.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -10,8 +10,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     //◆ Duty:
     //◆   Actor:      The fixture.
-    //◆   Do:         On disposal, record the retirement reply and whether its controlled timers were disposed,
-    //◆               including after an assertion failure.
+    //◆   Do:         Request retirement on disposal. A case that claims a completed retirement must observe it itself.
     internal sealed class LifecycleUnderTest : IDisposable
     {
         internal LifecycleUnderTest()
@@ -50,8 +49,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal LifecycleProgress Progress { get; }
         internal ExecutionLifecycle Subject { get; }
         internal ActivationSnapshot Activation { get; private set; }
-        internal RunRetireAnswer Retirement { get; private set; }
-        internal bool TimersDisposedAtExit { get; private set; }
 
         //◆ BoundInference:
         //◆   From:       A seeded activation.
@@ -111,9 +108,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         public void Dispose()
         {
-            Retirement = Subject.Retire(new RunRetireRequest(CallerCut(TimeSpan.FromSeconds(5))),
+            Subject.Retire(new RunRetireRequest(CallerCut(TimeSpan.FromSeconds(5))),
                 CancellationToken.None);
-            TimersDisposedAtExit = Time.AllTimersDisposed();
         }
     }
 }

@@ -178,10 +178,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 throw new InvalidOperationException("Could not open the Commands reader: " + opened);
             _readers.Add(reader);
             var facts = new List<RecordedCommand>();
+            bool ended = false;
             for (int page = 0; page < MaximumPages; page++)
             {
                 CommandPage read = reader.ReadNext(256, 256 * 1024, cut, CancellationToken.None);
-                if (read.Status == RecordReadStatus.End) break;
+                if (read.Status == RecordReadStatus.End) { ended = true; break; }
                 if (read.Status != RecordReadStatus.Read)
                     throw new InvalidOperationException("The Commands read stopped: " + read.Status + "/"
                         + read.Fault);
@@ -191,6 +192,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             if (closed.Status != ReaderCloseStatus.Retired)
                 throw new InvalidOperationException("The Commands reader did not retire: " + closed.Status + "/"
                     + closed.Fault);
+            if (!ended) throw new InvalidOperationException("The Commands scan reached its page bound before End.");
             return ImmutableArray.Create(facts.ToArray());
         }
 

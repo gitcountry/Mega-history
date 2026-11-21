@@ -170,6 +170,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         //◆   Warrants:   A lifecycle append reached the hold barrier before the real port.
         internal ManualResetEventSlim Held { get; } = new ManualResetEventSlim(true);
         internal ManualResetEventSlim Entered { get; } = new ManualResetEventSlim(false);
+        internal Exception HoldFailure { get; private set; }
 
         //◆ BoundInference:
         //◆   From:       Target identity.
@@ -197,7 +198,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         {
             Entered.Set();
             if (!Held.Wait(TimeSpan.FromSeconds(30)))
-                throw new TimeoutException("the case did not release its lifecycle append hold");
+            {
+                HoldFailure = HoldFailure ?? new TimeoutException("the case did not release its lifecycle append hold");
+                throw HoldFailure;
+            }
             FactWriteAnswer real = _real.RecordLifecycle(fact, terminal, cut, cancellation);
             bool lose;
             lock (_gate)
