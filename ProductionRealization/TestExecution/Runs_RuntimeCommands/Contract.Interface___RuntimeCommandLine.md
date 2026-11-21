@@ -133,6 +133,12 @@ Defaults are600seconds and1,000ms poll. Accepted timeout is0..86,400 seconds;
 poll50..10,000ms. The original observer cut governs the whole selection.
 Wait expiry does not mutate outcome or expire durable pending work.
 
+An `Unavailable` review with `Incomplete` source standing can be an append that
+has not reached a complete frame. Final wait re-reads it under that same original
+cut; if it never becomes readable the result is unresolved (`3`). Other failed
+or partial reads, including damage to a complete frame, retain their report or
+source failure (`2`). This observation never starts recovery or extends a budget.
+
 | Exit | Meaning |
 |---|---|
 | 0 | Every selected execution has accepted source and verified local final review, or explicit empty selection |

@@ -548,6 +548,8 @@ Operator final-wait results — V:
 | `2` | Invalid input, a report failure, or a discovery failure: the invocation index did not list a selected execution. That is not proof that it was never produced, that nothing exists or that nothing is owed. |
 | `3` | The deadline was reached with unresolved pending/missing/corrupt publication details. |
 
+An `Unavailable`/`Incomplete` source read stays pending under the original observer cut so an unfinished append can become readable. If it never does, exit `3` reports unresolved observation. This does not retry other unavailable or partial reads: a damaged complete frame remains a source/report failure (`2`). Waiting neither repairs the Record nor extends the selected executions' obligations.
+
 - These are finalization results, not automation verdicts: a failed test can still have a successfully completed review bundle.
 - The wait report must be written to a new output location without overwriting a previous report.
 

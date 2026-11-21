@@ -66,6 +66,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //◆               listing; Partial discloses any read it could not trust; NativeCustodyOwed is
         //◆               true when a reconciled execution disclosed owed custody or a release this
         //◆               invocation attempted did not observe its own close.
+        //◆ BoundInference:
+        //◆   From:       Record's authenticated UnsupportedFormat indication for an observed folder.
+        //◆   Warrants:   That observation is blocked, never settled. It does not make an otherwise trusted census
+        //◆               Partial. A later pass reads it again; other corrupt or unavailable reads stay untrusted.
         DispatchSummary RunDispatch(RunDispatchRequest request, CancellationToken cancellation);
     }
     public interface IWorkDispatchRetirement

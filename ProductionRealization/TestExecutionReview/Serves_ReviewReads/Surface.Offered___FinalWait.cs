@@ -21,6 +21,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆               is unresolved.
         //◆ Invariant:    Mixed selection uses precedence 2, 1, 3, 0. Expiry leaves automation outcome and pending work
         //◆               intact.
+        //◆ Duty:
+        //◆   When:       A review is Unavailable with Incomplete because an append is not yet a full frame.
+        //◆   Actor:      Final wait.
+        //◆   Do:         Re-read under the original cut. If it never becomes readable, return unresolved, not a report
+        //◆               failure. This does not retry other failed or partial reviews, including complete-frame damage.
         FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation);
     }
 }

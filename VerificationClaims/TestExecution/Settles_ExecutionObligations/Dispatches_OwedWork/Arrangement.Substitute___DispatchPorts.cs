@@ -35,10 +35,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     new ActivationSnapshot(binding, null, null, null, null, null, host, null, null, 0, null), null);
         }
 
-        internal void Answers(string observed, RecordReadStatus status)
+        internal void Answers(string observed, RecordReadStatus status, RecordFault fault = RecordFault.None,
+            bool unsupportedFormat = false)
         {
             lock (_gate)
-                _answers[observed] = new ActivationRead(status, RecordFault.None, null, null);
+                _answers[observed] = new ActivationRead(status, fault, null, null, unsupportedFormat);
         }
 
         public string ExecutionFolderKey(string executionId)

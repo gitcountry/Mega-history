@@ -33,6 +33,51 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _root.Dispose();
         }
 
+        //◆ Scope:
+        //◆   Covers:     Current dispatch classification and fresh rereads of scripted authenticated-format standing.
+        //◆   Excludes:   Physical head authentication and actual shared-worker retirement.
+        [Fact]
+        public void RunDispatch_ClassifiesOnlyAnAuthenticatedUnsupportedHeadAsBlocked_AndReadsItAgainNextPass()
+        {
+            var storage = new StorageRoot(_root.Sub("unsupported-head"));
+            var record = new ScriptedRecordRead();
+            var recovery = new ScriptedRecovery();
+            var files = new ScriptedDispatchFiles();
+            var dispatch = new WorkDispatch(storage, recovery, record, files, files, 7, TimeProvider.System);
+            record.Answers("alpha", RecordReadStatus.Unavailable, RecordFault.Corrupt, unsupportedFormat: true);
+            record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
+            recovery.Answers("beta", ReconcileStatus.Settled, false);
+            files.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+
+            DispatchSummary blocked = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()), CancellationToken.None);
+            Assert.Equal(DispatchStanding.Unavailable, blocked.Standing);
+            Assert.True(blocked.TraversalComplete);
+            Assert.False(blocked.Partial);
+            Assert.Equal(2, blocked.Visited);
+            Assert.Equal(1, blocked.Settled);
+            Assert.Equal(0, blocked.Pending);
+            Assert.Equal(0, recovery.AskedFor("alpha"));
+            Assert.Equal(1, recovery.AskedFor("beta"));
+
+            record.Answers("alpha", RecordReadStatus.Unavailable, RecordFault.Corrupt);
+            files.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+            DispatchSummary damaged = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()), CancellationToken.None);
+            Assert.True(damaged.Partial);
+            Assert.False(damaged.TraversalComplete);
+
+            record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
+            recovery.Answers("alpha", ReconcileStatus.Settled, false);
+            files.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+            DispatchSummary healed = dispatch.RunDispatch(new RunDispatchRequest(null, Cut()), CancellationToken.None);
+            Assert.Equal(DispatchStanding.Idle, healed.Standing);
+            Assert.True(healed.TraversalComplete);
+            Assert.False(healed.Partial);
+            Assert.Equal(2, healed.Settled);
+            Assert.Equal(1, recovery.AskedFor("alpha"));
+            Assert.Equal(new[] { "alpha", "beta", "alpha", "beta", "alpha", "beta" }, record.Asked);
+            Assert.Equal(ReaderCloseStatus.Retired, dispatch.Retire(Cut(), CancellationToken.None).Status);
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Observe the real Run holder and the competing caller before releasing custody.
         //◇   Because:    The deferred invocation consumes no work. The healthy retry must reach the kicked target once
