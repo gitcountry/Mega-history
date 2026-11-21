@@ -12,6 +12,41 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
 
         [Fact]
+        public void PacedCaller_JoinsAfterAWithdrawalCallbackThrows_AndPreservesTheCheckFailure()
+        {
+            var clock = new PacedCallerSetup.Clock();
+            var entered = new ManualResetEventSlim(false);
+            var released = new ManualResetEventSlim(false);
+            var primary = new InvalidOperationException("the paced check failed");
+            var withdrawalFailure = new ApplicationException("the withdrawal callback failed");
+            Thread caller = null;
+            Exception observed = Record.Exception(() => PacedCallerSetup.Run(clock, token =>
+            {
+                using (token.Register(() => { released.Set(); throw withdrawalFailure; }))
+                {
+                    entered.Set();
+                    if (!released.Wait(Watchdog)) throw new TimeoutException("the caller was never released");
+                }
+            }, asking =>
+            {
+                caller = asking;
+                Assert.True(entered.Wait(Watchdog));
+                throw primary;
+            }));
+            bool joined = caller != null && caller.Join(Watchdog);
+            if (joined)
+            {
+                entered.Dispose();
+                released.Dispose();
+                clock.TimerCreated.Dispose();
+            }
+            Assert.True(joined, "the withdrawal caller did not join; its signals remain retained");
+            AggregateException failures = Assert.IsType<AggregateException>(observed).Flatten();
+            Assert.Contains(primary, failures.InnerExceptions);
+            Assert.Contains(withdrawalFailure, failures.InnerExceptions);
+        }
+
+        [Fact]
         public void Pause_WaitsOneIntervalOnTheClock_AndNeverPastTheCutsRemainder()
         {
             var clock = new PacedCallerSetup.Clock();
