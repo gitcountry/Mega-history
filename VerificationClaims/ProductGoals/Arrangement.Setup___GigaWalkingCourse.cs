@@ -98,6 +98,7 @@ namespace Mega.Tests.ProductGoals
                     string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
                     string fixtureAssembly;
                     string stage = StageOwnedFixture(out fixtureAssembly);
+                    record.Add("owned-stage " + ChildText.Encode(stage));
                     WriteOwnedPolicy(profile, stage);
                     //◇ JustifyNonobviousChoice:
                     //◇   Choice:     Use a short owned TEMP publication parent as ReadRoot.
@@ -145,6 +146,9 @@ namespace Mega.Tests.ProductGoals
                     LocateExecution(caseRoot, runIdentity, environment, record, out executionId, out activationId);
                     record.Add("execution " + ChildText.Encode(executionId) + " " + ChildText.Encode(activationId));
                     ReadShippingReview(caseRoot, environment, executionId, activationId, record);
+                    if (run.Launch.NormalCompletion && run.Launch.CleanupConfirmed
+                        && !run.Launch.ForcedCleanup && run.Drained)
+                        StockRunnerCase.RemoveOwnHostPackage(stage);
                     return FixtureEntryChild.Completed;
                 }
                 catch (Exception failure)
