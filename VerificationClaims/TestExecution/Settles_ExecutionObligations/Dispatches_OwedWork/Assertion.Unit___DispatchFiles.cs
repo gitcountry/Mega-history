@@ -208,7 +208,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         [Fact]
-        public void Read_LapsedCutIsPartialAndNeverEnumerates()
+        public void Read_LapsedCutIsPartialWithNoNames()
         {
             string root = _root.Sub("executions-lapsed");
             Directory.CreateDirectory(Path.Combine(root, "x"));

@@ -1,5 +1,6 @@
 //◆ Scope: Checks one bounded dispatch pass: target first, real Run exclusion, bounded page and disclosed reads.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
@@ -24,6 +25,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◆ Invariant:    An unconfirmed join keeps the owned root and reports its path. Only an ended pass permits
         //◆               removal.
         private Thread _unjoinedPass;
+        private Exception _passFailure;
 
         public void Dispose()
         {
@@ -75,48 +77,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, healed.Settled);
             Assert.Equal(1, recovery.AskedFor("alpha"));
             Assert.Equal(new[] { "alpha", "beta", "alpha", "beta", "alpha", "beta" }, record.Asked);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Observe the real Run holder and the competing caller before releasing custody.
-        //◇   Because:    The deferred invocation consumes no work. The healthy retry must reach the kicked target once
-        //◇               even when it also appears in the folder page.
-        [Fact]
-        public void RunDispatch_CoalescesRunAndWaiterWithoutLosingBusyKickWork()
-        {
-            string locks = _root.Sub("locks-coalesce");
-            var storage = new StorageRoot(_root.Sub("root-coalesce"));
-            Directory.CreateDirectory(Path.Combine(storage.Identity, "alpha"));
-            var binding = new ExecutionBinding(storage, "alpha", "activation-alpha");
-            var record = new ScriptedRecordRead();
-            var recovery = new ScriptedRecovery();
-            record.Validates("alpha", binding);
-            recovery.Answers("alpha", ReconcileStatus.Settled, false);
-            UnitFactory.CreateDispatch(storage, recovery, record, locks, 10, TimeProvider.System,
-                out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
-            _root.Own(retirement);
-
-            var contender = _root.Own(new DispatchFiles(locks, TimeProvider.System));
-            Assert.Equal(WorkerExclusionStanding.Held, contender.AcquireRun(Cut(), CancellationToken.None));
-
-            DispatchSummary busy = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
-                CancellationToken.None);
-            Assert.Equal(DispatchStanding.Pending, busy.Standing);
-            Assert.Equal(0, busy.Visited);
-            Assert.False(busy.NativeCustodyOwed);
-            Assert.Empty(recovery.Asked);
-
-            Assert.Equal(ReaderCloseStatus.Retired, contender.Retire(Cut(), CancellationToken.None).Status);
-
-            DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()),
-                CancellationToken.None);
-            Assert.Equal(DispatchStanding.Idle, healthy.Standing);
-            Assert.Equal(1, healthy.Visited);
-            Assert.Equal(1, healthy.Settled);
-            Assert.True(healthy.TraversalComplete);
-            Assert.False(healthy.Partial);
-            Assert.Equal(1, recovery.AskedFor("alpha"));
-            Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
         }
 
         //◆ Scope:        Observe one pending target attempt and still reach a healthy folder in the same pass. Retry is
@@ -185,42 +145,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 out IWorkDispatch dispatch, out IWorkDispatchRetirement retirement);
             _root.Own(retirement);
 
-            try
-            {
-                DispatchSummary summary = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
-                    CancellationToken.None);
-                Assert.Equal(2, summary.Visited);
-                Assert.Equal(1, recovery.AskedFor("alpha"));
-                Assert.Equal(1, recovery.AskedFor("beta"));
-                Assert.Same(alphaHost, recovery.HostAskedFor("alpha"));
-                Assert.Same(betaHost, recovery.HostAskedFor("beta"));
-            }
-            catch (Exception primary)
-            {
-                Exception unretired = RetiredAfterFailure(retirement);
-                if (unretired != null) throw new AggregateException(primary, unretired);
-                throw;
-            }
+            DispatchSummary summary = dispatch.RunDispatch(new RunDispatchRequest(alpha, Cut()),
+                CancellationToken.None);
+            Assert.Equal(2, summary.Visited);
+            Assert.Equal(1, recovery.AskedFor("alpha"));
+            Assert.Equal(1, recovery.AskedFor("beta"));
+            Assert.Same(alphaHost, recovery.HostAskedFor("alpha"));
+            Assert.Same(betaHost, recovery.HostAskedFor("beta"));
             Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status);
-        }
-
-        //◆ Duty:
-        //◆   Actor:      The arrangement.
-        //◆   Do:         Retire a failed case's dispatcher so its real Run exclusion does not outlive the case.
-        //◆               Return a failed or unsettled retirement for the caller to report beside its own failure.
-        private static Exception RetiredAfterFailure(IWorkDispatchRetirement retirement)
-        {
-            try
-            {
-                ReaderCloseStatus status = retirement.Retire(Cut(), CancellationToken.None).Status;
-                if (status == ReaderCloseStatus.Retired) return null;
-                return new InvalidOperationException("the failed case's dispatcher answered " + status
-                    + " to retirement, so its Run exclusion may still be held");
-            }
-            catch (Exception failure)
-            {
-                return failure;
-            }
         }
 
         //◆ Scope:
@@ -246,7 +178,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Hold();
             var pass = new Thread(delegate ()
             {
-                summary = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None);
+                try { summary = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None); }
+                catch (Exception error) { _passFailure = error; }
             });
             pass.IsBackground = true;
             pass.Start();
@@ -257,12 +190,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
             catch (Exception primary)
             {
-                string unconfirmed = ReleaseAndJoin(recovery, pass);
-                if (unconfirmed != null) throw new AggregateException(unconfirmed, primary);
+                Exception unconfirmed = ReleaseAndJoin(recovery, pass);
+                if (unconfirmed != null) throw new AggregateException(primary, unconfirmed);
                 throw;
             }
-            string ended = ReleaseAndJoin(recovery, pass);
-            if (ended != null) throw new InvalidOperationException(ended);
+            Exception ended = ReleaseAndJoin(recovery, pass);
+            if (ended != null) throw ended;
             Assert.Equal(DispatchStanding.Pending, summary.Standing);
             Assert.True(summary.NativeCustodyOwed);
             //◆ BoundInference:
@@ -322,61 +255,65 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Advance the actual case clock immediately before the named beta reconciliation.
-        //◇   Because:    The recovery substitute reads the same original cut and answers Expired only after the
-        //◇               advance, independent of incidental clock-read count.
+        //◇   Choice:     Advance the case clock or withdraw the received token at the beta reconciliation.
+        //◇   Because:    The substitute judges the original cut and token after entry, without incidental read counts.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Retry with a fresh cut after the advance on the same continuation.
-        //◇   Because:    Each reached name receives its pass's entry timestamp. The driven beta lapse and fresh
-        //◇               pass exercise the two boundaries over the same page and input cursor.
+        //◇   Choice:     Retry the same page with a fresh cut and an unwithdrawn token.
+        //◇   Because:    Both ended and healthy calls carry their own entry timestamp over the same input cursor.
         [Fact]
-        public void RunDispatch_StopsAtAGenuinelyLapsedCut_AndAFreshCutOverTheSamePageThenProgresses()
+        public void RunDispatch_StopsAtExpiryOrWithdrawal_AndAFreshCallOverTheSamePageThenProgresses()
         {
-            var storage = new StorageRoot(_root.Sub("root-cut"));
-            var ports = new ScriptedDispatchFiles();
-            var record = new ScriptedRecordRead();
-            var clock = new AdvanceableDispatchClock();
-            var recovery = new CutHonoringRecovery(clock);
-            record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
-            record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
-            recovery.Answers("alpha", ReconcileStatus.Settled);
-            recovery.Answers("beta", ReconcileStatus.Settled);
-            var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, clock);
-
-            recovery.BeforeCutReading = executionId =>
+            foreach (bool withdraw in new[] { false, true })
+            using (var withdrawal = new CancellationTokenSource())
             {
-                if (executionId == "alpha") clock.Advance(TimeSpan.FromTicks(1));
-                else if (executionId == "beta") clock.Advance(TimeSpan.FromDays(1));
-            };
-            var cut1 = new MonotonicCut(clock.GetTimestamp(), Long);
-            ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
-            DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, cut1),
-                CancellationToken.None);
-            Assert.Equal(DispatchStanding.Expired, exhausted.Standing);
-            Assert.Equal(2, exhausted.Visited);
-            Assert.Equal(1, exhausted.Settled);
-            Assert.False(exhausted.TraversalComplete);
-            Assert.False(exhausted.Partial);
-            Assert.Null(ports.Cursors[0]);
-            Assert.Equal(2, recovery.Asked.Count);
-            Assert.Equal(cut1.EntryTimestamp, recovery.Asked[0].EntryTimestamp);
-            Assert.Equal(cut1.EntryTimestamp, recovery.Asked[1].EntryTimestamp);
+                var storage = new StorageRoot(_root.Sub("root-cut"));
+                var ports = new ScriptedDispatchFiles();
+                var record = new ScriptedRecordRead();
+                var clock = new AdvanceableDispatchClock();
+                var recovery = new CutHonoringRecovery(clock);
+                record.Validates("alpha", new ExecutionBinding(storage, "alpha", "activation-alpha"));
+                record.Validates("beta", new ExecutionBinding(storage, "beta", "activation-beta"));
+                recovery.Answers("alpha", ReconcileStatus.Settled);
+                recovery.Answers("beta", ReconcileStatus.Settled);
+                var dispatch = new WorkDispatch(storage, recovery, record, ports, ports, 10, clock);
 
-            recovery.BeforeCutReading = null;
-            var cut2 = new MonotonicCut(clock.GetTimestamp(), Long);
-            Assert.NotEqual(cut1.EntryTimestamp, cut2.EntryTimestamp);
-            ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
-            DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, cut2),
-                CancellationToken.None);
-            Assert.Null(ports.Cursors[1]);
-            Assert.Equal(DispatchStanding.Idle, healthy.Standing);
-            Assert.Equal(2, healthy.Visited);
-            Assert.Equal(2, healthy.Settled);
-            Assert.True(healthy.TraversalComplete);
-            Assert.False(healthy.Partial);
-            Assert.Equal(4, recovery.Asked.Count);
-            Assert.Equal(cut2.EntryTimestamp, recovery.Asked[2].EntryTimestamp);
-            Assert.Equal(cut2.EntryTimestamp, recovery.Asked[3].EntryTimestamp);
+                recovery.BeforeCutReading = executionId =>
+                {
+                    if (executionId == "alpha") clock.Advance(TimeSpan.FromTicks(1));
+                    else if (executionId == "beta")
+                    {
+                        if (withdraw) withdrawal.Cancel();
+                        else clock.Advance(TimeSpan.FromDays(1));
+                    }
+                };
+                var cut1 = new MonotonicCut(clock.GetTimestamp(), Long);
+                ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+                DispatchSummary exhausted = dispatch.RunDispatch(new RunDispatchRequest(null, cut1), withdrawal.Token);
+                Assert.Equal(withdraw ? DispatchStanding.Cancelled : DispatchStanding.Expired, exhausted.Standing);
+                Assert.Equal(2, exhausted.Visited);
+                Assert.Equal(1, exhausted.Settled);
+                Assert.False(exhausted.TraversalComplete);
+                Assert.False(exhausted.Partial);
+                Assert.Null(ports.Cursors[0]);
+                Assert.Equal(2, recovery.Asked.Count);
+                Assert.Equal(cut1.EntryTimestamp, recovery.Asked[0].EntryTimestamp);
+                Assert.Equal(cut1.EntryTimestamp, recovery.Asked[1].EntryTimestamp);
+
+                recovery.BeforeCutReading = null;
+                var cut2 = new MonotonicCut(clock.GetTimestamp(), Long);
+                Assert.NotEqual(cut1.EntryTimestamp, cut2.EntryTimestamp);
+                ports.Pages(ImmutableArray.Create("alpha", "beta"), null, true, false);
+                DispatchSummary healthy = dispatch.RunDispatch(new RunDispatchRequest(null, cut2), CancellationToken.None);
+                Assert.Null(ports.Cursors[1]);
+                Assert.Equal(DispatchStanding.Idle, healthy.Standing);
+                Assert.Equal(2, healthy.Visited);
+                Assert.Equal(2, healthy.Settled);
+                Assert.True(healthy.TraversalComplete);
+                Assert.False(healthy.Partial);
+                Assert.Equal(4, recovery.Asked.Count);
+                Assert.Equal(cut2.EntryTimestamp, recovery.Asked[2].EntryTimestamp);
+                Assert.Equal(cut2.EntryTimestamp, recovery.Asked[3].EntryTimestamp);
+            }
         }
 
         //◇ JustifyNonobviousChoice:
@@ -502,6 +439,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 CancellationToken.None);
             Assert.Equal(DispatchStanding.Pending, queued.Standing);
             Assert.Equal(0, queued.Visited);
+            Assert.False(queued.NativeCustodyOwed);
             Assert.Empty(successorRecovery.Asked);
 
             Assert.Equal(ReaderCloseStatus.Retired,
@@ -616,7 +554,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             recovery.Hold();
             var pass = new Thread(delegate ()
             {
-                summary = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None);
+                try { summary = dispatch.RunDispatch(new RunDispatchRequest(binding, Cut()), CancellationToken.None); }
+                catch (Exception error) { _passFailure = error; }
             });
             pass.IsBackground = true;
             pass.Start();
@@ -629,12 +568,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
             catch (Exception primary)
             {
-                string unconfirmed = ReleaseAndJoin(recovery, pass);
-                if (unconfirmed != null) throw new AggregateException(unconfirmed, primary);
+                Exception unconfirmed = ReleaseAndJoin(recovery, pass);
+                if (unconfirmed != null) throw new AggregateException(primary, unconfirmed);
                 throw;
             }
-            string ended = ReleaseAndJoin(recovery, pass);
-            if (ended != null) throw new InvalidOperationException(ended);
+            Exception ended = ReleaseAndJoin(recovery, pass);
+            if (ended != null) throw ended;
 
             Assert.Equal(1, summary.Visited);
             Assert.Equal(1, summary.Settled);
@@ -661,25 +600,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         //◆   Actor:      The arrangement.
         //◆   Do:         Release the held reconcile and join its pass within the independent cleanup bound. Preserve
         //◆               the root if the join remains unconfirmed.
-        private string ReleaseAndJoin(ScriptedRecovery recovery, Thread pass)
+        private Exception ReleaseAndJoin(ScriptedRecovery recovery, Thread pass)
         {
-            string failure = null;
+            var failures = new List<Exception>();
             try { recovery.Release(); }
-            catch (Exception released)
-            { failure = "releasing the held reconcile failed: " + released.Message; }
+            catch (Exception released) { failures.Add(released); }
             if (!pass.Join(Join))
             {
                 _unjoinedPass = pass;
-                return Combined(failure,
-                    "the dispatch pass did not join within its bound, so its thread may still act");
+                failures.Add(new TimeoutException("the dispatch pass did not join; its thread may still act"));
             }
-            return failure;
-        }
-
-        private static string Combined(string first, string second)
-        {
-            if (first == null) return second;
-            return first + "; " + second;
+            else if (_passFailure != null) failures.Add(_passFailure);
+            return failures.Count == 0 ? null : new AggregateException("the dispatch pass did not end cleanly", failures);
         }
 
         private static MonotonicCut Cut()

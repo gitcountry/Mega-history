@@ -53,7 +53,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private static readonly byte[] KnownBytes = new byte[] { 3, 3, 3, 3, 3, 3, 3, 3 };
         private static readonly TimeSpan Budget = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan BreakBound = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan ProgressBound = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(120);
         //◇ CiteReliedOnFact:
@@ -102,7 +101,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 heldPass = Task.Factory.StartNew(() => heldAnswer = subject.ReconcileExecution(
                     new ReconcileRequest(held, null, Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(hold.WaitBreak(BreakBound), "no real open reached A's held Commands file " + heldPath);
-                Assert.False(heldPass.Wait(Quiet), "A's held recovery pass already returned");
                 //◆ BoundInference:
                 //◆   From:       The oplock break, A's unreturned pass and its competing Busy answer. B returns and
                 //◆               its Record contains the expected job while A is still held.
@@ -121,7 +119,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 PendingGivenBack("B", healthyAnswer);
                 Assert.Equal(WindowId, Assert.Single(Assert.Single(JobsOf(healthyRecord, root, healthy)).WindowIds));
 
-                Assert.False(heldPass.Wait(Quiet), "A's held recovery pass returned before its hold was released");
+                ReconcileAnswer stillCompeting = recovery.ReconcileExecution(
+                    new ReconcileRequest(held, null, Cut()), CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Busy, stillCompeting.Status);
+                Assert.True(stillCompeting.NativeCustodyOwed);
                 Assert.Equal(new[] { held.ExecutionId }, Executions(recovery.ReadRetainedBindings()));
 
                 hold.Close();
