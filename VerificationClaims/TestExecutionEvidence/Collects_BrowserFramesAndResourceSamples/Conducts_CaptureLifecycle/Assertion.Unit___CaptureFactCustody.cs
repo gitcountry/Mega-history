@@ -809,6 +809,62 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Scope:        Final loss causes keep distinct identities even when receipts are shared or absent.
+        [Fact]
+        public void FinalLosses_KeepSeparateCausesAndDoNotInventAnObservationOrExtent()
+        {
+            var arrangement = new CaptureLifecycleArrangement("loss-cause-identity");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.BlockingFailure,
+                        EvidenceRequirement.Required)), arrangement.Cut(), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                ObservationTime first = Reading(2000L, true);
+                ObservationTime last = Reading(4000L, true);
+                arrangement.Stream.AnswerRetired(ImmutableArray.Create(
+                    new FrameLoss(FrameLossStage.Ingress, FrameLossGroup.Ordinary, FrameLossReason.Full,
+                        3L, true, 1L, 0L, 3L, true, first, last, first, last, 0L),
+                    new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider,
+                        1L, true, 1L, 0L, 0L, false, null, null, last, last, 0L),
+                    new FrameLoss(FrameLossStage.Ingress, FrameLossGroup.Cutoff, FrameLossReason.UnorderedCutoff,
+                        0L, false, 1L, 1L, 0L, false, null, null, null, null, 0L)));
+                Assert.Equal(CaptureStanding.StopRequested,
+                    control.StopCaptureSources(arrangement.Sample(5000L)).Standing);
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(5000L),
+                    arrangement.Cut(), CancellationToken.None).Standing);
+
+                Assert.Equal(3, arrangement.Record.Gaps.Count);
+                GapFact ingress = arrangement.Record.Gaps[0];
+                Assert.Equal("gap-frames-Ingress-Ordinary", ingress.Identity);
+                Assert.Equal(GapKind.Missing, ingress.Kind);
+                Assert.Same(first, ingress.Extent.From);
+                Assert.Same(last, ingress.Extent.To);
+                Assert.Same(last, ingress.Observed);
+                GapFact provider = arrangement.Record.Gaps[1];
+                Assert.Equal("gap-frames-Provider-Ordinary", provider.Identity);
+                Assert.Equal(GapKind.Unknown, provider.Kind);
+                Assert.Same(last, provider.Observed);
+                GapFact cutoff = arrangement.Record.Gaps[2];
+                Assert.Equal("gap-frames-Ingress-Cutoff", cutoff.Identity);
+                Assert.Equal(GapKind.Unknown, cutoff.Kind);
+                Assert.Null(cutoff.Observed);
+                Assert.Null(cutoff.Extent.From);
+                Assert.Null(cutoff.Extent.To);
+                Assert.Equal("no source extent or receipt bracket was established for this cause",
+                    cutoff.Extent.Reason);
+                foreach (GapFact gap in arrangement.Record.Gaps)
+                {
+                    Assert.Null(gap.Command);
+                    Assert.Null(gap.WindowId);
+                }
+                Assert.Equal<string>(new[] { ingress.Identity, provider.Identity, cutoff.Identity },
+                    Assert.Single(arrangement.Record.Closures).GapIds);
+            });
+        }
+
         //◆ Scope:
         //◆   Covers:     Checks progress of a second command while the first append is held inside the controlled
         //◆               Record port.

@@ -135,17 +135,31 @@ namespace Mega.Tests.CooperationGuarantees
                 //◆   LeavesOpen: Whether its end exceeds the window. The case does not require clipping.
                 Assert.InRange(held.FirstSource.ReceiptTick, window.From.ReceiptTick, window.To.ReceiptTick);
 
-                //◆ Invariant:    Each producer summary must correlate to a distinct durable row through its own
-                //◆               observation.
+                //◆ Invariant:    Each stage-and-group summary has its own durable row. Its observation may be absent
+                //◆               or shared with another cause; it is not a row identity.
                 GapFact[] correlated = retirement.Losses
-                    .Select(each => Assert.Single(frameGaps.Where(gap => Observes(gap, each)))).ToArray();
+                    .Select(each => Assert.Single(frameGaps.Where(gap =>
+                        gap.Identity == "gap-frames-" + each.Stage + "-" + each.Group))).ToArray();
                 Assert.Equal(retirement.Losses.Length,
                     correlated.Select(gap => gap.Identity).Distinct(StringComparer.Ordinal).Count());
+                for (int i = 0; i < retirement.Losses.Length; i++)
+                {
+                    ObservationTime reported = retirement.Losses[i].LastReceipt
+                        ?? retirement.Losses[i].FirstReceipt;
+                    if (reported == null) Assert.Null(correlated[i].Observed);
+                    else
+                    {
+                        Assert.NotNull(correlated[i].Observed);
+                        Assert.Equal(reported.ClockDomain, correlated[i].Observed.ClockDomain);
+                        Assert.Equal(reported.ReceiptTick, correlated[i].Observed.ReceiptTick);
+                    }
+                }
 
                 //◆ BoundInference:
                 //◆   From:       The correlated BrowserFrames row.
                 //◆   Warrants:   Carries the producer’s known extent without inventing a command or window association.
-                GapFact loss = Assert.Single(frameGaps.Where(gap => Observes(gap, held)));
+                GapFact loss = Assert.Single(frameGaps.Where(gap =>
+                    gap.Identity == "gap-frames-Ingress-Ordinary"));
                 Assert.Equal(EvidenceSourceKind.BrowserFrames, loss.Origin);
                 Assert.Null(loss.Command);
                 Assert.Null(loss.WindowId);
@@ -374,14 +388,6 @@ namespace Mega.Tests.CooperationGuarantees
             frameGaps = rows.Where(row => row.Gap != null
                 && row.Gap.Origin == EvidenceSourceKind.BrowserFrames).Select(row => row.Gap).ToImmutableArray();
             Assert.NotEmpty(frameGaps);
-        }
-
-        private static bool Observes(GapFact gap, FrameLoss loss)
-        {
-            ObservationTime observed = loss.LastReceipt ?? loss.FirstReceipt;
-            return gap.Observed != null && observed != null
-                && gap.Observed.ClockDomain == observed.ClockDomain
-                && gap.Observed.ReceiptTick == observed.ReceiptTick;
         }
 
         private static void ReadPublished(ReadSelectionRecordCourse course,
