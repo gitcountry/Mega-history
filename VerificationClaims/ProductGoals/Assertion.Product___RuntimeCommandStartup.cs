@@ -85,50 +85,6 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Set retired names to formerly effective or refused values and observe a real kick drain over
-        //◇               the supplied root.
-        //◇   Because:    An old reader or override would take the wrong image/path or refuse. Exact worker launch
-        //◇               arguments remain the separate recovery cohort's proof.
-        [Fact]
-        public void RuntimeCommand_KicksRecoveryIgnoringFormerImagePolicyAndLimitInputs_NamingTheImageItAlreadyRuns()
-        {
-            ShippingRuntimeCommand.WithRoots("data", command =>
-            {
-                Dictionary<string, string> ignored = command.CompleteEnvironment();
-                foreach (string retired in RetiredInputs)
-                    Assert.False(ignored.ContainsKey(retired), retired + " is still part of a complete environment");
-                ignored["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
-                ignored["MEGA_EVIDENCE_SETTINGS"] = Path.Combine(command.Root, "no-such-policy.settings");
-                foreach (string zeroed in new[] { "MEGA_RECONCILIATION_TIMEOUT_MS", "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS",
-                    "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_CHANNEL_MAX_FRAME_BYTES" })
-                    ignored[zeroed] = "0";
-                foreach (string past in new[] { "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_MAX_OUTPUT_BYTES",
-                    "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS" })
-                    ignored[past] = "2147483648";
-                WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, ignored, RecoveryDrainMs,
-                    "--mega-recover", "mega-" + Guid.NewGuid().ToString("N"), "a1");
-                Assert.True(kicked.Launch.LauncherConsoleAttached, kicked.Describe());
-                Assert.True(kicked.Launch.NormalCompletion, kicked.Describe());
-                Assert.Equal(RecoveryWatch.Settled, kicked.Launch.ExitCode);
-                Assert.True(kicked.RecoveryExitCode == 0, kicked.Describe());
-            });
-        }
-
-        private static readonly string[] RetiredInputs =
-        {
-            "MEGA_RUNTIME_EXECUTABLE", "MEGA_EVIDENCE_SETTINGS",
-            "MEGA_BROWSER_VIEWPORT_WIDTH", "MEGA_BROWSER_VIEWPORT_HEIGHT", "MEGA_CHANNEL_MAX_FRAME_BYTES",
-            "MEGA_EXCHANGE_TIMEOUT_MS", "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "MEGA_RECONCILIATION_TIMEOUT_MS",
-            "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS",
-            "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_REVIEW_MAX_CONCURRENT_READS",
-            "MEGA_REVIEW_MAX_FOLD_ENTRIES", "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_PAGE_BYTES",
-            "MEGA_REVIEW_SOURCE_PAGE_FACTS", "MEGA_REVIEW_SOURCE_PAGE_BYTES", "MEGA_REVIEW_OUTPUT_BUFFER_BYTES",
-            "MEGA_REVIEW_MAX_OUTPUT_BYTES", "MEGA_WORKER_WAITER_TIMEOUT_MS",
-        };
-
-        private const int RecoveryDrainMs = 180000;
-
-        //◇ JustifyNonobviousChoice:
         //◇   Choice:     Omit the required N: prefix from the locate cursor.
         //◇   Because:    The argument layer refuses before any locate or root read.
         [Fact]
@@ -673,7 +629,7 @@ namespace Mega.Tests.ProductGoals
         //◆   Covers:     Normal single-process exit 0 from the shipping worker on an empty root at zero idle.
         //◆   Excludes:   Counting censuses, directly checking Run/Waiter cleanup or reaching an actual execution.
         [Fact]
-        public void SharedWorker_DrainsAnEmptyDataRootAndRetiresItsOwnExclusions_WhenTheFrozenIdleBoundIsZero()
+        public void SharedWorker_ExitsNormallyAsOneProcess_OnAnEmptyDataRootAtZeroIdle()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {

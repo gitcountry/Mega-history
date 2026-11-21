@@ -15,6 +15,18 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class RecoverAcceptedEvidenceProductTest
     {
+        private static readonly string[] RetiredInputs =
+        {
+            "MEGA_RUNTIME_EXECUTABLE", "MEGA_EVIDENCE_SETTINGS",
+            "MEGA_BROWSER_VIEWPORT_WIDTH", "MEGA_BROWSER_VIEWPORT_HEIGHT", "MEGA_CHANNEL_MAX_FRAME_BYTES",
+            "MEGA_EXCHANGE_TIMEOUT_MS", "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "MEGA_RECONCILIATION_TIMEOUT_MS",
+            "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS",
+            "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_REVIEW_MAX_CONCURRENT_READS",
+            "MEGA_REVIEW_MAX_FOLD_ENTRIES", "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_PAGE_BYTES",
+            "MEGA_REVIEW_SOURCE_PAGE_FACTS", "MEGA_REVIEW_SOURCE_PAGE_BYTES", "MEGA_REVIEW_OUTPUT_BUFFER_BYTES",
+            "MEGA_REVIEW_MAX_OUTPUT_BYTES", "MEGA_WORKER_WAITER_TIMEOUT_MS",
+        };
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Write the internal 30-second pass budget independently of source.
         //◇   Because:    The worker-life floor must exceed it to distinguish the two bounds.
@@ -50,11 +62,11 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     A real recovery launch with one worker, its exact five-argument vector and natural life beyond
-        //◆               the internal pass budget.
+        //◆               the internal pass budget, despite invalid former image, policy and limit inputs.
         //◆   Excludes:   A variable pass input, a measured pass duration, or recovery of work. The requested execution
         //◆               is absent from the empty root.
         [Fact]
-        public void RecoverAcceptedEvidence_RoundTripsTheLiteralKickedVector_AndStopsOnItsOwnIdleDefaultRatherThanItsPassBudget()
+        public void RecoverAcceptedEvidence_IgnoresFormerInputs_AndKeepsItsOwnWorkerVectorAndNaturalIdleLifetime()
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
@@ -62,6 +74,16 @@ namespace Mega.Tests.ProductGoals
                 const string Activation = "a1";
 
                 Dictionary<string, string> admitted = command.CompleteEnvironment();
+                foreach (string retired in RetiredInputs)
+                    Assert.False(admitted.ContainsKey(retired), retired + " is still part of a complete environment");
+                admitted["MEGA_RUNTIME_EXECUTABLE"] = Path.Combine(command.Root, "no-such-build", "Mega.Other.exe");
+                admitted["MEGA_EVIDENCE_SETTINGS"] = Path.Combine(command.Root, "no-such-policy.settings");
+                foreach (string zeroed in new[] { "MEGA_RECONCILIATION_TIMEOUT_MS", "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS",
+                    "MEGA_RECORD_MAX_ROW_BYTES", "MEGA_DISPATCH_WINDOW_ITEMS", "MEGA_CHANNEL_MAX_FRAME_BYTES" })
+                    admitted[zeroed] = "0";
+                foreach (string past in new[] { "MEGA_REVIEW_PAGE_ITEMS", "MEGA_REVIEW_MAX_OUTPUT_BYTES",
+                    "MEGA_OPERATOR_READ_TIMEOUT_MS", "MEGA_REPORT_WRITE_TIMEOUT_MS" })
+                    admitted[past] = "2147483648";
                 WatchedRecovery kicked = RecoveryWatchLaunch.Run(command.Root, admitted, DrainWatchMs,
                     "--mega-recover", drained, Activation);
                 Console.Error.WriteLine("kicked recovery: " + kicked.Describe());
@@ -87,7 +109,8 @@ namespace Mega.Tests.ProductGoals
                 string[] vector = worker.Arguments();
                 Assert.Equal(5, vector.Length);
                 Assert.True(string.Equals(vector[0], Path.GetFullPath(ShippingRuntimeCommand.ExecutablePath),
-                    StringComparison.OrdinalIgnoreCase), worker.Describe());
+                    StringComparison.OrdinalIgnoreCase), "MEGA_RUNTIME_EXECUTABLE must not replace the owned image: "
+                        + worker.Describe());
                 Assert.Equal(new[] { WorkerLaunchTerms.SharedWorkerMode, command.DataRoot, drained, Activation },
                     new[] { vector[1], vector[2], vector[3], vector[4] });
                 //◆ BoundInference:
