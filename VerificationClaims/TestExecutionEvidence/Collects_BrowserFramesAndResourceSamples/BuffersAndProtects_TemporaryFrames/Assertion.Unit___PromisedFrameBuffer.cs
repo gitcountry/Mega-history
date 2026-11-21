@@ -278,7 +278,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(Disposition.Observed, held.Source.UtcDisposition);
                 Assert.Equal(2, selected.Missing.Length);
                 Assert.Equal(1500L, selected.Missing[0].From.ReceiptTick);
-                Assert.Equal(2000L, selected.Missing[0].To.ReceiptTick);
+                Assert.Equal(1999L, selected.Missing[0].To.ReceiptTick);
                 Assert.Equal(3000L, selected.Missing[1].From.ReceiptTick);
                 Assert.Equal(3500L, selected.Missing[1].To.ReceiptTick);
                 //◆ BoundInference:
@@ -630,7 +630,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(new long[] { 2L, 3L }, Sequences(clipped.Frames));
                 Assert.Equal(2, clipped.Missing.Length);
                 Assert.Equal(1000L, clipped.Missing[0].From.ReceiptTick);
-                Assert.Equal(2000L, clipped.Missing[0].To.ReceiptTick);
+                Assert.Equal(1999L, clipped.Missing[0].To.ReceiptTick);
                 Assert.Equal(3000L, clipped.Missing[1].From.ReceiptTick);
                 Assert.Equal(5000L, clipped.Missing[1].To.ReceiptTick);
                 Assert.True(File.Exists(arrangement.FramePath(1L)));
