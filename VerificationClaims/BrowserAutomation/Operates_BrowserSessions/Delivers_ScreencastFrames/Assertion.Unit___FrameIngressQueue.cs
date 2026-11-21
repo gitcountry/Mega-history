@@ -70,6 +70,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Expect(3L, false);
         }
 
+        //◆ Scope:        An earlier arrival stays pending while a later receipt has already acquired its number.
+        [Fact]
+        public void AdmissionSnapshot_KeepsAnEarlierArrivalPending_BesideALaterNumberedReceipt()
+        {
+            Bind();
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Taken();
+            _queue.EnterCallback();
+            try
+            {
+                _queue.EnterCallback();
+                try { Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(200))); }
+                finally { _queue.ExitCallback(); }
+                _clock.Advance(FrameSamples.Cadence);
+                Assert.Equal(IngressAnswer.Accepted, Select());
+                Assert.Equal(2L, Taken().Sequence);
+                FrameAdmissionSnapshot overlapping = _queue.AdmissionFor(FrameSamples.Binding());
+                Assert.Equal(2L, overlapping.AdmittedThrough);
+                Assert.True(overlapping.UnnumberedImageMayRemain);
+                Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(150)));
+            }
+            finally { _queue.ExitCallback(); }
+            Assert.True(_queue.AdmissionFor(FrameSamples.Binding()).UnnumberedImageMayRemain);
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            QueuedFrame earlier = Taken();
+            Assert.Equal(3L, earlier.Sequence);
+            Assert.Equal(150L, earlier.Frame.Source.ReceiptTick);
+            Assert.False(_queue.AdmissionFor(FrameSamples.Binding()).UnnumberedImageMayRemain);
+        }
+
         [Fact]
         public void ClosingCadence_UsesTheActualCutoffThroughBothEnqueueRoutesAndLatchTimes_OnAThreeKhzClock()
         {

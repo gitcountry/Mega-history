@@ -73,8 +73,8 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Covers:     The page paints a loading colour until Load, held about 1.5 s by one late image, and the
         //◆               loaded colour in its load handler. Exactly one restart follows the Load, and its point goes to
         //◆               the restarted cast's first frame, not to a loading frame queued before it.
-        //◆   Excludes:   A late callback of the old cast beside the first new frame. The provider dispatches cast
-        //◆               callbacks one at a time, so that order needs the ingress unit's own case.
+        //◆   Excludes:   Overlapping old and new cast callbacks. This course does not arrange that interleaving;
+        //◆               the ingress unit's own case controls their enqueue order.
         //◆ Precondition: Use the declared pinned Chrome provider on the run owner's native proof route.
         [Fact]
         public void EstablishSession_GivesItsOneRestartPointToTheLoadedPage_NotToALoadingFrameQueuedBeforeIt()

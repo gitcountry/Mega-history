@@ -26,8 +26,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 WindowFrames selected = windows.Select(arranged.Window(1000L, 2000L),
                     new FrameAdmissionSnapshot(2L, true), arranged.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
-                Assert.Contains(selected.Missing, span => span.From.ReceiptTick <= 1500L
-                    && span.To.ReceiptTick >= 1500L);
+                MissingExtent missing = Assert.Single(selected.Missing);
+                Assert.Equal(1000L, missing.From.ReceiptTick);
+                Assert.Equal(2000L, missing.To.ReceiptTick);
+                Assert.Equal("an arrived image had no number when this window was selected; "
+                    + "its place in this window is unestablished", missing.Reason);
+                WindowFrames quiet = windows.Select(arranged.Window(1000L, 2000L),
+                    new FrameAdmissionSnapshot(2L, false), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(selected.Frames, quiet.Frames);
+                Assert.Empty(quiet.Missing);
                 Assert.Equal(CaptureStanding.Retired,
                     retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
             });
@@ -64,7 +71,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     else Assert.Empty(live.Missing);
                     Assert.Equal(CaptureStanding.Retired,
                         retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
-                    Assert.Empty(windows.Select(arranged.Window(1000L, 2000L), admission,
+                    WindowFrames stale = windows.Select(arranged.Window(1000L, 2000L), admission,
+                        arranged.Cut(), CancellationToken.None);
+                    Assert.Equal(pending ? 1 : 0, stale.Missing.Length);
+                    Assert.Empty(windows.Select(arranged.Window(1000L, 2000L),
+                        new FrameAdmissionSnapshot(admission.AdmittedThrough, false),
                         arranged.Cut(), CancellationToken.None).Missing);
                 });
             }
