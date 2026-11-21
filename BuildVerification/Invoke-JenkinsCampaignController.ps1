@@ -23,7 +23,9 @@ $git=Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue 
 if(-not $node -or -not $git){throw 'node.exe and git.exe must already resolve on the explicit checked PATH'}
 $head=(& $git.Source -C $info.sourceRoot rev-parse HEAD).Trim()
 if($LASTEXITCODE -ne 0 -or $head -cne $info.sourceCommit){throw 'prepared source commit differs from the actual checkout'}
-if(& $git.Source -C $info.sourceRoot status --porcelain){throw 'prepared source checkout is dirty'}
+$dirty=@(& $git.Source -C $info.sourceRoot status --porcelain)
+if($LASTEXITCODE -ne 0){throw "could not establish source cleanliness: git status exited $LASTEXITCODE"}
+if($dirty.Count){throw 'prepared source checkout is dirty'}
 $bindings=@{'controller-config.xml'=$info.controllerConfigSha256;'api-token-config.xml'=$info.apiTokenConfigSha256;'startup.groovy'=$info.startupSha256;'job-config.xml'=$info.jobConfigSha256}
 foreach($leaf in $bindings.Keys){
  if((Get-FileHash -LiteralPath (Join-Path $prep $leaf) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $bindings[$leaf]){throw ('prepared input changed: '+$leaf)}

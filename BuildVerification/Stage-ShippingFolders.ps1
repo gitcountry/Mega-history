@@ -396,6 +396,7 @@ if (-not $RunnerPackage) { $RunnerPackage = Join-Path $env:USERPROFILE '.nuget\p
 . (Join-Path $PSScriptRoot 'Build-Provenance.ps1')
 $git = (Get-Command git -ErrorAction Stop).Source
 $dirty = @(& $git -C $root status --porcelain)
+if ($LASTEXITCODE -ne 0) { Fail "could not establish source cleanliness: git status exited $LASTEXITCODE" }
 if ($dirty.Count) { Fail 'the source tree is not clean; a stage names one exact commit' }
 $commit = (& $git -C $root rev-parse HEAD).Trim()
 $branch = ((@(& $git -C $root branch --show-current)) -join '').Trim()
