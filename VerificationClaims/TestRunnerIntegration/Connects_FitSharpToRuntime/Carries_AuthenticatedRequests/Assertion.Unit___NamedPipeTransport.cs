@@ -649,8 +649,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var transport = new NamedPipeTransport(clock);
             string endpoint = Endpoint();
             TransportStatus connected = TransportStatus.Done;
-            var connector = new Thread(() => connected = transport.Connect(endpoint, Self(), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status) { IsBackground = true };
+            Exception caller = null;
+            var connector = new Thread(() =>
+            {
+                try { connected = transport.Connect(endpoint, Self(), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status; }
+                catch (Exception failure) { caller = failure; }
+            }) { IsBackground = true };
             connector.Start();
+            var failures = new List<Exception>();
             using (var cancelled = new CancellationTokenSource())
             {
                 cancelled.Cancel();
@@ -661,15 +667,12 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Assert.True(connector.IsAlive);
                     clock.Advance(TimeSpan.FromMilliseconds(10));
                     Assert.True(connector.Join(TimeSpan.FromSeconds(10)));
+                    Assert.Equal(TransportStatus.Disconnected, connected);
+                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
                 }
-                finally
-                {
-                    clock.Advance(TimeSpan.FromSeconds(60));
-                    connector.Join(TimeSpan.FromSeconds(20));
-                }
-                Assert.Equal(TransportStatus.Disconnected, connected);
-                Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
+                catch (Exception failure) { failures.Add(failure); }
             }
+            SettleRetryingConnect(clock, transport, connector, () => caller, failures);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -688,6 +691,37 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
+        //◆ Scope: Ends the two retrying-connect cases on their own fake clock and existing cleanup bounds.
+        private static void SettleRetryingConnect(TimerSignallingClock clock, NamedPipeTransport transport,
+            Thread connector, Func<Exception> readCallerFailure, List<Exception> failures)
+        {
+            try { clock.Advance(TimeSpan.FromSeconds(60)); }
+            catch (Exception failure) { failures.Add(failure); }
+            bool joined = false;
+            try
+            {
+                joined = connector.Join(TimeSpan.FromSeconds(20));
+                if (!joined) failures.Add(new InvalidOperationException("the case-owned connector did not join"));
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            try
+            {
+                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                    if (transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), watchdog.Token)
+                        != TransportCloseStatus.Closed)
+                        failures.Add(new InvalidOperationException("the case-owned connect transport did not close"));
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (joined)
+            {
+                clock.TimerArmed.Dispose();
+                Exception caller = readCallerFailure();
+                if (caller != null) failures.Add(caller);
+            }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("connect case and cleanup failed", failures);
+        }
+
         [Fact]
         public void Connect_ThatWaitedInItsRetryPause_CompletesWhenTheHostAppears_AndCloseThenAnswersClosed()
         {
@@ -698,8 +732,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 var transport = new NamedPipeTransport(clock);
                 child.Release = () => transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
                 TransportStatus connected = TransportStatus.Expired;
-                var connector = new Thread(() => connected = transport.Connect(endpoint, Identity(child), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status) { IsBackground = true };
+                Exception caller = null;
+                var connector = new Thread(() =>
+                {
+                    try { connected = transport.Connect(endpoint, Identity(child), Credential, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status; }
+                    catch (Exception failure) { caller = failure; }
+                }) { IsBackground = true };
                 connector.Start();
+                var failures = new List<Exception>();
                 try
                 {
                     Assert.True(clock.TimerArmed.Wait(TimeSpan.FromSeconds(10)));
@@ -709,21 +749,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Assert.True(PipePeerChild.Listening(endpoint));
                     clock.Advance(TimeSpan.FromMilliseconds(10));
                     Assert.True(connector.Join(TimeSpan.FromSeconds(10)));
+                    Assert.Equal(TransportStatus.Done, connected);
+                    Assert.Equal("credential " + Credential, child.Await("credential"));
+                    using (var cancelled = new CancellationTokenSource())
+                    {
+                        cancelled.Cancel();
+                        Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
+                    }
+                    Assert.Equal("ended", child.Await("ended"));
+                    child.Complete();
                 }
-                finally
-                {
-                    clock.Advance(TimeSpan.FromSeconds(60));
-                    connector.Join(TimeSpan.FromSeconds(20));
-                }
-                Assert.Equal(TransportStatus.Done, connected);
-                Assert.Equal("credential " + Credential, child.Await("credential"));
-                using (var cancelled = new CancellationTokenSource())
-                {
-                    cancelled.Cancel();
-                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), cancelled.Token));
-                }
-                Assert.Equal("ended", child.Await("ended"));
-                child.Complete();
+                catch (Exception failure) { failures.Add(failure); }
+                SettleRetryingConnect(clock, transport, connector, () => caller, failures);
             });
         }
 
@@ -751,8 +788,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             string endpoint = Endpoint();
             var transport = new NamedPipeTransport(Clock);
             TransportStatus accepted = TransportStatus.Done;
-            var acceptor = new Thread(() => accepted = transport.Accept(endpoint, Self(), Digest, Cut(30), CancellationToken.None).Status) { IsBackground = true };
+            Exception caller = null;
+            var acceptor = new Thread(() =>
+            {
+                try { accepted = transport.Accept(endpoint, Self(), Digest, Cut(30), CancellationToken.None).Status; }
+                catch (Exception failure) { caller = failure; }
+            }) { IsBackground = true };
             acceptor.Start();
+            var failures = new List<Exception>();
             try
             {
                 Stopwatch waited = Stopwatch.StartNew();
@@ -762,14 +805,26 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                 Assert.True(acceptor.Join(TimeSpan.FromSeconds(10)));
                 Assert.True(took.Elapsed < TimeSpan.FromSeconds(10));
+                Assert.Equal(TransportStatus.Disconnected, accepted);
+                Assert.False(PipePeerChild.Listening(endpoint));
             }
-            finally
+            catch (Exception failure) { failures.Add(failure); }
+            try
             {
-                transport.Close(Cut(10), CancellationToken.None);
-                acceptor.Join(TimeSpan.FromSeconds(40));
+                if (transport.Close(Cut(10), CancellationToken.None) != TransportCloseStatus.Closed)
+                    failures.Add(new InvalidOperationException("the case-owned accept transport did not close"));
             }
-            Assert.Equal(TransportStatus.Disconnected, accepted);
-            Assert.False(PipePeerChild.Listening(endpoint));
+            catch (Exception failure) { failures.Add(failure); }
+            bool joined = false;
+            try
+            {
+                joined = acceptor.Join(TimeSpan.FromSeconds(40));
+                if (!joined) failures.Add(new InvalidOperationException("the case-owned acceptor did not join"));
+            }
+            catch (Exception failure) { failures.Add(failure); }
+            if (joined && caller != null) failures.Add(caller);
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException("accept case and cleanup failed", failures);
         }
 
         [Fact]
