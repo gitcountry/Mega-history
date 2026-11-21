@@ -1365,7 +1365,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇               remains in the ledger.
             //◆ Invariant:    The callback still pays SDK message handling, text extraction/copy and ack. Decode refusal
             //◆               belongs to the later ingress selection.
-            //◆ Invariant:    Announce an arrival before its receipt read and release it after enqueue or loss reporting.
+            //◆ Invariant:    Announce before the receipt read; release after enqueue or loss reporting.
             //◆               Native callback custody ends even if ingress release throws.
             private void OnCastFrame(object sender, JsonElement? message)
             {
