@@ -467,7 +467,7 @@ namespace Mega.Tests.ProductGoals
                 using (JsonDocument document = JsonDocument.Parse(wrong.Output))
                 {
                     string status = document.RootElement.GetProperty("answer").GetProperty("status").GetString();
-                    Assert.NotEqual("Read", status);
+                    Assert.Equal("Changed", status);
                 }
 
                 string missingParent = Path.Combine(command.Root, "missing-destination-parent");

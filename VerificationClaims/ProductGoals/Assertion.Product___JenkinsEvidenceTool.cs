@@ -649,8 +649,7 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement review = document.RootElement.GetProperty("occurrences")[0].GetProperty("review");
                 string seriesStanding = review.GetProperty("seriesStanding").GetString();
-                Assert.True(seriesStanding != "WholePinnedReturnedSeries",
-                    tag + ": expected not-whole, got " + seriesStanding);
+                Assert.Equal("ReturnedPagesOnlyOrUnavailable", seriesStanding);
             }
         }
 
