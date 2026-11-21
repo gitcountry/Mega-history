@@ -304,7 +304,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith(SlimException, run.Answers[6]);
                 Assert.Contains("FailedContinue", run.Answers[6]);
                 Assert.StartsWith("Passed: ", run.Answers[7]);
-                Assert.Contains(run.Answers[8], new[] { "Released: Failed", "Released: outcome unknown" });
+                Assert.Equal("Released: Failed", run.Answers[8]);
                 Assert.Equal(Void, run.Answers[9]);
 
                 string successor = run.Answers[12];
@@ -316,7 +316,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith("Passed: ", run.Answers[13]);
                 Assert.StartsWith("Passed: ", run.Answers[14]);
                 Assert.StartsWith("Passed: ", run.Answers[15]);
-                Assert.Contains(run.Answers[16], new[] { "Released: Succeeded", "Released: outcome unknown" });
+                Assert.Equal("Released: Succeeded", run.Answers[16]);
                 Assert.Equal(Void, run.Answers[17]);
 
                 //◆ Scope:        Normal stock runner exit, actual owned Job drain and observed cleanup.

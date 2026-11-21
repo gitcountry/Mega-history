@@ -1332,9 +1332,15 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             c.Status(ChannelReplyStatus.Undelivered);
             Assert.False(c.Subject.Execute(Row("ActivateTarget", "#save"), CancellationToken.None).ContinueScript);
             Assert.Equal(PredecessorStanding.Unreleased, c.Gate.Read().Standing);
-            c.ReleasedEnd();
+            var terminal = new TerminalSnapshot("t-1", TerminalOutcome.Succeeded, 0, 1, null,
+                new TerminalBasis(BasisKind.Lifecycle, "end"));
+            c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+            c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null, terminal));
             ScriptEndAnswer end = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
             Assert.Equal(ScriptEndStatus.Released, end.Status);
+            Assert.True(end.OutcomeKnown);
+            Assert.Equal(TerminalOutcome.Succeeded, end.Outcome);
+            Assert.Equal("fixture rows stopped before End", end.Message);
             Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
         }
 

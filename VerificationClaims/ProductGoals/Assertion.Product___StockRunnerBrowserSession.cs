@@ -174,7 +174,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.Equal(PassedRow, run.Answers[4]);
             if (explicitEndSession) Assert.Equal(PassedRow, run.Answers[5]);
-            Assert.Contains(run.Answers[run.Answers.Length - 2], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[run.Answers.Length - 2]);
             Assert.Equal(Void, run.Answers[run.Answers.Length - 1]);
 
             List<HostExit> hostExits = ReadHostExits(run);

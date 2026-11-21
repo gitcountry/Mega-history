@@ -304,7 +304,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Null(run.Killed);
             Assert.StartsWith("Passed: ", run.Answers[4]);
             Assert.StartsWith("Passed: ", run.Answers[5]);
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[6]);
             using (JsonDocument document = Overview(cohort, result.Index, execution, activation))
                 Assert.Equal("Succeeded", document.RootElement.GetProperty("answer").GetProperty("overview")
                     .GetProperty("terminal").GetProperty("outcome").GetString());

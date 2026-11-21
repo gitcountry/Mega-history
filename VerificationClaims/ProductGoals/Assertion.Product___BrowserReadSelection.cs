@@ -154,7 +154,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Neutral: ", run.Answers[12]);
             Assert.Equal(PassedRow, run.Answers[13]);
             Assert.Equal(PassedRow, run.Answers[14]);
-            Assert.Contains(run.Answers[15], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[15]);
             Assert.Equal(Void, run.Answers[16]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
@@ -285,7 +285,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal(9, run.Answers.Length);
             for (int at = 2; at <= 6; at++) Assert.Equal(PassedRow, run.Answers[at]);
-            Assert.Contains(run.Answers[7], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[7]);
             Assert.Equal(Void, run.Answers[8]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
@@ -739,7 +739,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal(9, run.Answers.Length);
             for (int at = 2; at <= 6; at++) Assert.Equal(PassedRow, run.Answers[at]);
-            Assert.Contains(run.Answers[7], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[7]);
             Assert.Equal(Void, run.Answers[8]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());

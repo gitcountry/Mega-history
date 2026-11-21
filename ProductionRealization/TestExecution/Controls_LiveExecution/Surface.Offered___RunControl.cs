@@ -49,8 +49,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   From:       Released.
         //◆   Warrants:   The handoff is bound, both Record streams closed and foreground handles joined. The scope's
         //◆               owned processes were retired or held only under an accepted stop of its exact Job. A
-        //◆               terminal or video standing alone establishes no release. A named terminal matches the one
-        //◆               accepted for that execution.
+        //◆               terminal or video standing alone establishes no release. The answer carries the terminal
+        //◆               accepted for that execution, including when End could not return it earlier.
         //◆   LeavesOpen: Chrome's exit, browser profile disposition and launch retirement. Release does not
         //◆               establish them.
         ReleaseAnswer AwaitRelease(AwaitReleaseRequest request, CancellationToken cancellation);

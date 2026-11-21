@@ -386,8 +386,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               non-release send Retire, close and observe launch retirement, and keep the primary answer
         //◆               and visible blockers.
         //◆ BoundInference:
-        //◆   From:       An observed End terminal and a separate release answer.
-        //◆   Warrants:   End's terminal alone establishes OutcomeKnown. A later failed release reply leaves that
+        //◆   From:       End's terminal, or a confirmed release's terminal when End returned none.
+        //◆   Warrants:   That accepted fact establishes OutcomeKnown. A later failed release reply leaves End's
         //◆               terminal intact. Only confirmed release can open the exact held gate. Disconnect reports
         //◆               RuntimeGone. Unknown, Undelivered and malformed replies establish no new terminal or release.
         //◆ Duty:
@@ -504,6 +504,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 if (!answer.Blockers.IsDefault && answer.Blockers.Length > 0) blockers = answer.Blockers;
                 if (answer.Status == ReleaseStatus.Released)
                 {
+                    terminal = terminal ?? answer.Terminal;
                     _gate.OpenAfterRelease(binding);
                     _released = true;
                     return Exit(ScriptEndStatus.Released, terminal, ImmutableArray<ReleaseBlocker>.Empty, null);

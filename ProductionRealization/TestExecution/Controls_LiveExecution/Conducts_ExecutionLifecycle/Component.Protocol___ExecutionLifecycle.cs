@@ -379,7 +379,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (NamesAnotherTerminal(request))
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
             if (released)
-                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault);
+                return new ReleaseAnswer(ReleaseStatus.Released, NoBlockers(), _lastFault,
+                    _state.ReadAcceptedTerminal());
             if (!_state.TryBeginAttempt())
             {
                 RequestProgressQuietly();
@@ -394,7 +395,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (NamesAnotherTerminal(request))
                 return new ReleaseAnswer(ReleaseStatus.Refused, NoBlockers(), _lastFault);
             return new ReleaseAnswer(blockers.Length == 0 ? ReleaseStatus.Released : ReleaseStatus.Owed,
-                blockers, _lastFault);
+                blockers, _lastFault, blockers.Length == 0 ? _state.ReadAcceptedTerminal() : null);
         }
 
         //◆ BoundInference:

@@ -82,7 +82,7 @@ namespace Mega.Tests.ProductGoals
             string recorded = RecordedResults(runnerCase, AssertPublished(runnerCase));
             Assert.True(run.Answers[2] == PassedRow, "recorded results: " + recorded + "; " + run.Describe());
             Assert.True(run.Answers[3] == PassedRow, "recorded results: " + recorded + "; " + run.Describe());
-            Assert.Contains(run.Answers[4], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[4]);
             Assert.Equal(Void, run.Answers[5]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());

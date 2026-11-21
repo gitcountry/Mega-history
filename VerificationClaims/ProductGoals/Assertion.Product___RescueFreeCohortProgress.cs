@@ -48,7 +48,7 @@ namespace Mega.Tests.ProductGoals
             {
                 SlimRun run = Completed(result);
                 Assert.StartsWith("Passed: ", run.Answers[3]);
-                Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+                Assert.Equal("Released: Failed", run.Answers[6]);
                 Assert.True(executions.Add(run.Answers[2]), result.Describe());
                 Assert.Equal(2, run.Report.Count(line => line.StartsWith("await-marker matched ", StringComparison.Ordinal)));
             }
@@ -59,7 +59,7 @@ namespace Mega.Tests.ProductGoals
             SlimRun sixth = Completed(cohort.RunLater(count, Steps(cohort.Runner(count), count, false)));
             Assert.DoesNotContain(sixth.Answers[2], executions);
             Assert.StartsWith("Passed: ", sixth.Answers[4]);
-            Assert.Contains(sixth.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", sixth.Answers[6]);
             AssertDurableOutcomeAndRequiredVideo(cohort, count, sixth.Answers[2], expectVideo: false);
         }
 

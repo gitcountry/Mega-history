@@ -63,7 +63,7 @@ namespace Mega.Tests.ProductGoals
             if (reused)
             {
                 Assert.DoesNotContain("__EXCEPTION__:", run.Answers[1]);
-                Assert.StartsWith("Released:", run.Answers[2]);
+                Assert.Equal("Released: Succeeded", run.Answers[2]);
             }
             Assert.Contains("Mega activation Refused:", run.Answers[refusal]);
             if (reused)
@@ -77,7 +77,7 @@ namespace Mega.Tests.ProductGoals
             }
             else Assert.Contains("(Invalid)", run.Answers[refusal]);
             Assert.DoesNotContain("__EXCEPTION__:", run.Answers[admitted]);
-            Assert.StartsWith("Released:", run.Answers[admitted + 1]);
+            Assert.Equal("Released: Succeeded", run.Answers[admitted + 1]);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -132,7 +132,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("call", "Dispose"),
                 StockRunnerCase.Step("await-host-exit", derived, "20000"));
             AssertSlimRan(run, 4);
-            Assert.Contains(run.Answers[2], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[2]);
 
             SlimObservation observed = Assert.Single(run.Observations);
             AssertClosureLoadedOnce(observed, runner.Deployment);
@@ -277,7 +277,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Mega " + execution, run.Answers[2]);
             Assert.Equal(Repeat, Thrown(run.Answers[3]));
             Assert.Equal(Repeat, Thrown(run.Answers[4]));
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[6]);
             Assert.False(run.Answers[7].StartsWith(SlimException, StringComparison.Ordinal));
             AssertPinnedHostExited(run);
         }
@@ -410,7 +410,7 @@ namespace Mega.Tests.ProductGoals
                 AssertSlimRan(run, 5);
                 string execution = run.Answers[2];
                 Assert.Equal("Mega " + execution, run.Answers[1]);
-                Assert.Contains(run.Answers[3], new[] { "Released: Succeeded", "Released: outcome unknown" });
+                Assert.Equal("Released: Succeeded", run.Answers[3]);
                 AssertPinnedHostExited(run);
 
                 Dictionary<string, string> read = runner.CompleteEnvironment();
@@ -570,7 +570,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Passed: ", run.Answers[7]);
             Assert.Contains("Mega row refused: sourceRow is not a decimal row number", run.Answers[8]);
             Assert.Contains(RowsStopped, run.Answers[9]);
-            Assert.Contains(run.Answers[10], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal("Released: Failed", run.Answers[10]);
 
             string execution = run.Answers[2];
             Dictionary<string, string> read = runner.CompleteEnvironment();
@@ -676,10 +676,10 @@ namespace Mega.Tests.ProductGoals
                 Thrown(run.Answers[4]));
             Assert.Equal("Refused: an earlier row stopped the script; nothing was sent; call #4 stopped by call #3 (Refused); source row 4",
                 Thrown(run.Answers[5]));
-            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal("Released: Failed", run.Answers[6]);
             Assert.Equal(Void, run.Answers[7]);
             Assert.StartsWith("Passed: ", run.Answers[10]);
-            Assert.Contains(run.Answers[11], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[11]);
             Assert.Equal(Void, run.Answers[12]);
         }
 

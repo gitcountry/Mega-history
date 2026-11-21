@@ -96,8 +96,8 @@ namespace Mega.Tests.ProductGoals
                 AssertSlimRan(run, 10);
                 Assert.StartsWith(PassedRow, run.Answers[2]);
                 Assert.StartsWith(PassedRow, run.Answers[7]);
-                Assert.Contains(run.Answers[3], new[] { "Released: Succeeded", "Released: outcome unknown" });
-                Assert.Contains(run.Answers[8], new[] { "Released: Succeeded", "Released: outcome unknown" });
+                Assert.Equal("Released: Succeeded", run.Answers[3]);
+                Assert.Equal("Released: Succeeded", run.Answers[8]);
                 Assert.Equal(SecondCadenceMs, PublishedCadence(runnerCase));
 
                 Assert.Equal(2, run.Observations.Length);

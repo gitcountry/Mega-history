@@ -190,7 +190,7 @@ namespace Mega.Tests.ProductGoals
             string execution = run.Answers[2];
             Assert.False(string.IsNullOrEmpty(execution), run.Describe());
             AuthoredResults(run);
-            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal("Released: Failed", run.Answers[6]);
             Assert.Equal("0", run.RunnerExit);
             //◆ BoundInference:
             //◆   From:       The release runner exits and the driver reports its Job drained.
@@ -1617,7 +1617,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(8, run.Answers.Length);
             Assert.False(string.IsNullOrEmpty(run.Answers[2]), run.Describe());
             AuthoredResults(run);
-            Assert.Contains(run.Answers[6], new[] { "Released: Failed", "Released: outcome unknown" });
+            Assert.Equal("Released: Failed", run.Answers[6]);
             Assert.Equal("0", run.RunnerExit);
             Assert.True(run.Drained, run.Describe());
         }

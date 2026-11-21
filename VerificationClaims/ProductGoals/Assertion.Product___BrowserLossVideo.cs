@@ -433,7 +433,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(PassedRow, run.Answers[3]);
             Assert.StartsWith(PassedRow, run.Answers[4]);
             Assert.StartsWith(PassedRow, run.Answers[5]);
-            Assert.Contains(run.Answers[6], new[] { "Released: Succeeded", "Released: outcome unknown" });
+            Assert.Equal("Released: Succeeded", run.Answers[6]);
             Published published = Publish(runner, run.Answers[2]);
             Assert.True(OnlyOwnMissingResourceTriggers(published), "the peer has a trigger beyond its own resource gap");
             Assert.Empty(Group(published.Rows, "jobs"));

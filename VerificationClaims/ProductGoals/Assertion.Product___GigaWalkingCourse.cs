@@ -89,7 +89,7 @@ namespace Mega.Tests.ProductGoals
                         " (" + string.Join("\t", expected.Rows[row - 1]) + ") did not answer the literal 'Passed: ': " + answer);
                 }
                 string endExecutionAnswer = transcript.Answers[expected.Rows.Count + 2];
-                Assert.Contains(endExecutionAnswer, new[] { "Released: Succeeded", "Released: outcome unknown" });
+                Assert.Equal("Released: Succeeded", endExecutionAnswer);
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Require the Slim void answer for Dispose.
                 //◇   Because:    Process exit alone cannot establish that the call returned.
@@ -202,7 +202,7 @@ namespace Mega.Tests.ProductGoals
                         + " ms, not a genuine ~60000ms poll");
 
                 string endExecutionAnswer = transcript.Answers[expected.Rows.Count + 2];
-                Assert.Contains(endExecutionAnswer, new[] { "Released: Failed", "Released: outcome unknown" });
+                Assert.Equal("Released: Failed", endExecutionAnswer);
                 string disposeAnswer = transcript.Answers[expected.Rows.Count + 3];
                 Assert.Equal("/__VOID__/", disposeAnswer);
 
