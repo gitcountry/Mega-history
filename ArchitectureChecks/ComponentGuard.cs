@@ -1183,7 +1183,8 @@ namespace Mega.ArchitectureChecks
                 if (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Corlib(named) || Immutable(named, "System.Collections.Immutable.ImmutableArray`1")) return named.TypeArguments.All(PureArgument);
                 return named.TypeKind != TypeKind.Interface && named.TypeKind != TypeKind.Delegate && Kind(named) == "Value" && SafeType(named);
             }
-            //◆ Invariant:    SpecialType also names services, delegates and open carriers; only these scalars are inert.
+            //◆ Invariant:    Corlib SpecialType also names services, delegates and open carriers.
+            //◆               Admit only the listed scalars as inert.
             private static bool InertCorlibValue(ITypeSymbol type)
             {
                 if (!Corlib(type)) return false;
