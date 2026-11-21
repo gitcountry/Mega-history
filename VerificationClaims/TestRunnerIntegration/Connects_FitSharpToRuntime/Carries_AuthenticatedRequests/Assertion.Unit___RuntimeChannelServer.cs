@@ -1139,7 +1139,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal RunRetireStatus RetireAnswer = RunRetireStatus.Retired;
             internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null);
             //◆ Invariant:    Every rendezvous gate starts set, so an ungated case is unaffected. A case that resets
-            //◆               one holds that dispatch inside run control, outside this substitute's record lock.
+            //◆               one holds that call inside run control, outside this substitute's record lock.
             internal readonly ManualResetEventSlim ExecuteGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim ExecuteEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim ActivateGate = new ManualResetEventSlim(true);

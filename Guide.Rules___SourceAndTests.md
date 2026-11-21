@@ -190,6 +190,8 @@ Production and VerificationClaims share the supported runtime-construction/disco
 
 ### Enforced by every guarded compilation and build
 
+The named specimen and violation references in the tables below are historical evidence, not an executable test catalogue. Current scoped compiler controls are [startup diagnostics](BuildVerification/Test-StartupDiagnosticsGuard.ps1), [fixture deployment](BuildVerification/Test-FixtureDeploymentGuard.ps1) and [closed value shapes](BuildVerification/Test-ClosedShapeGuard.ps1). Supply their declared inputs from the guarded build and a fresh control workspace; they are separate runs, not automatically executed by a compilation or counted as release Facts. [Source cleanliness controls](BuildVerification/Test-SourceCleanliness.ps1) exercise the real controller/staging preflights in a fresh scratch repository without launching either course. Follow each script's parameters and retain its result when changing the corresponding rule.
+
 #### Compiler and project fences
 - Unit privacy: a unit's internals are visible only to its own unit test assembly, through the generated `MegaUnitFriend` fragment.
 - Project references are the dependency truth.
