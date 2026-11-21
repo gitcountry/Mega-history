@@ -423,6 +423,10 @@ namespace Mega.Tests.ProductGoals
             StockRunnerCase runnerCase = StockRunnerCase.OwnStage();
             string hostFolder = Path.GetDirectoryName(runnerCase.RuntimeImage);
             string asset = Path.Combine(hostFolder, "MegaAssets", "DriverStartupWitness.js");
+            string original = Path.Combine(Path.GetDirectoryName(ShippingRuntimeCommand.ExecutablePath),
+                "MegaAssets", "DriverStartupWitness.js");
+            Assert.NotEqual(Path.GetFullPath(original), Path.GetFullPath(asset));
+            byte[] originalBytes = File.ReadAllBytes(original);
             Assert.True(File.Exists(asset), "the owned stage never held the real startup witness");
             File.Delete(asset);
             Assert.False(File.Exists(asset));
@@ -485,6 +489,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             Assert.Contains("witness-asset-absent", codes);
+            Assert.Equal<byte>(originalBytes, File.ReadAllBytes(original));
         }
 
         private static CommandRun RunReviewTool(IDictionary<string, string> environment, params string[] arguments)
