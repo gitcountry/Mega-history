@@ -154,6 +154,7 @@ namespace Mega.Tests.ProductGoals
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                string[] before = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 environment.Remove("MEGA_DATA_ROOT");
                 string output = Path.Combine(command.Root, "unused-evidence.bin");
@@ -187,7 +188,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("", rows.Output);
                 Assert.Equal("deployment refused: MEGA_DATA_ROOT is missing", rows.Error.Trim());
                 Assert.False(File.Exists(output));
-                Assert.Empty(Directory.GetFileSystemEntries(command.DataRoot));
+                Assert.Equal(before, Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories));
             });
         }
 
@@ -262,11 +263,15 @@ namespace Mega.Tests.ProductGoals
                     "--mega-recover", "", "a1");
                 Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.SingleProcess, recovery.Describe());
                 Assert.Equal(2, recovery.Launch.ExitCode);
+                Assert.Equal("", recovery.Output);
+                Assert.Equal("invalid invocation: the recovery EXECUTION is empty", recovery.Error.Trim());
 
                 CommandRun worker = command.Run(command.CompleteEnvironment(), 30000,
                     "--mega-shared-worker", command.DataRoot, "", "a1");
                 Assert.True(worker.Launch.NormalCompletion && worker.Launch.SingleProcess, worker.Describe());
                 Assert.Equal(2, worker.Launch.ExitCode);
+                Assert.Equal("", worker.Output);
+                Assert.Equal("invalid invocation: the shared-worker EXECUTION is empty", worker.Error.Trim());
 
                 string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
                 Assert.Equal(before, after);
@@ -277,6 +282,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(review.Launch.NormalCompletion && review.Launch.SingleProcess, review.Describe());
                 Assert.Equal(2, review.Launch.ExitCode);
                 Assert.Equal("", review.Output);
+                Assert.Equal("invalid invocation: --execution requires a nonempty value", review.Error.Trim());
 
                 string report = Path.Combine(command.Root, "malformed-ids-report.txt");
                 CommandRun wait = command.Run(command.CompleteEnvironment(), 30000,
@@ -284,6 +290,8 @@ namespace Mega.Tests.ProductGoals
                     "--timeout-seconds", "0", "--poll-ms", "50");
                 Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
                 Assert.Equal(2, wait.Launch.ExitCode);
+                Assert.Equal("", wait.Output);
+                Assert.Equal("invalid invocation: --execution requires a nonempty value", wait.Error.Trim());
                 Assert.False(File.Exists(report));
 
                 string healthyReport = Path.Combine(command.Root, "malformed-ids-healthy-report.txt");
@@ -310,6 +318,8 @@ namespace Mega.Tests.ProductGoals
                     "--timeout-seconds", "0", "--poll-ms", "50");
                 Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
                 Assert.Equal(2, wait.Launch.ExitCode);
+                Assert.Equal("", wait.Output);
+                Assert.Equal("invalid invocation: --report-file must be an absolute path", wait.Error.Trim());
                 Assert.False(File.Exists(Path.Combine(command.Root, relativeReport)));
 
                 string relativeOut = Path.Combine("relative", "out.bin");
@@ -318,6 +328,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(evidence.Launch.NormalCompletion && evidence.Launch.SingleProcess, evidence.Describe());
                 Assert.Equal(2, evidence.Launch.ExitCode);
                 Assert.Equal("", evidence.Output);
+                Assert.Equal("invalid invocation: --out-file must be an absolute path", evidence.Error.Trim());
                 Assert.False(File.Exists(Path.Combine(command.Root, relativeOut)));
 
                 string healthyReport = Path.Combine(command.Root, "malformed-output-path-healthy-report.txt");
@@ -580,10 +591,22 @@ namespace Mega.Tests.ProductGoals
         {
             ShippingRuntimeCommand.WithRoots("data", command =>
             {
+                string execution = "mega-" + Guid.NewGuid().ToString("N");
                 CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
-                    "--mega-shared-worker", command.PublicationRoot, "mega-" + Guid.NewGuid().ToString("N"), "a1");
+                    "--mega-shared-worker", command.PublicationRoot, execution, "a1", "0");
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
                 Assert.Equal(2, run.Launch.ExitCode);
+                Assert.Equal("", run.Output);
+                Assert.Equal("", run.Error);
+                //◆ BoundInference:
+                //◆   From:       Only ROOT changes on the healthy follow-up; the mismatch issues no reason text.
+                //◆   Warrants:   The same environment and argument shape admit the configured origin.
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-shared-worker", command.DataRoot, execution, "a1", "0");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.Equal(0, healthy.Launch.ExitCode);
+                Assert.Equal("", healthy.Output);
+                Assert.Equal("", healthy.Error);
             });
         }
 
@@ -600,12 +623,18 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(missingActivation.Launch.NormalCompletion && missingActivation.Launch.SingleProcess,
                     missingActivation.Describe());
                 Assert.Equal(2, missingActivation.Launch.ExitCode);
+                Assert.Equal("", missingActivation.Output);
+                Assert.Equal("invalid invocation: --mega-shared-worker requires ROOT EXECUTION ACTIVATION and an optional IDLE_MS",
+                    missingActivation.Error.Trim());
 
                 CommandRun invalidIdle = command.Run(command.CompleteEnvironment(), 30000,
                     "--mega-shared-worker", command.DataRoot, execution, "a1", "-1");
                 Assert.True(invalidIdle.Launch.NormalCompletion && invalidIdle.Launch.SingleProcess,
                     invalidIdle.Describe());
                 Assert.Equal(2, invalidIdle.Launch.ExitCode);
+                Assert.Equal("", invalidIdle.Output);
+                Assert.Equal("invalid invocation: the shared-worker IDLE_MS is not a nonnegative invariant decimal",
+                    invalidIdle.Error.Trim());
                 Assert.Equal(before, Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories));
             });
         }
