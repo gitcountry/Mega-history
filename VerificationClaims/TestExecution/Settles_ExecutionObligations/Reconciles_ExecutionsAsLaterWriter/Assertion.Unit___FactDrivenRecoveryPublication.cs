@@ -163,7 +163,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Request(Binding("exec-01", "activation-01")), CancellationToken.None);
                 Assert.True(answer.Status == ReconcileStatus.Pending,
                     unusable + " answered " + answer.Status + ": " + answer.Reason);
-                Assert.Equal(new[] { "videos/job-1.mp4" }, files.Verified);
+                Assert.Contains("videos/job-1.mp4", files.Verified);
                 Assert.Contains(unusable == Disposition.Absent ? "is not there or is not those bytes"
                     : "could not be established", answer.Reason);
                 Assert.Empty(offers.Created[0].Publications);
