@@ -61,6 +61,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   From:       A positive-length trailing span with no missing extent.
         //◆   Warrants:   The marked admissions and retained images establish a quiet protected or stable suffix.
         //◆   LeavesOpen: Browser source loss and unretained images admitted beyond the supplied mark.
+        //◆ Invariant:    Pending unnumbered work warns across the whole window without discarding selected images.
+        //◆               Its receipt need not follow the last numbered image; a stale pending snapshot stays so
+        //◆               after pool retirement. A fresh final source snapshot supplies the settled fact.
         //◆ Invariant:    Unknown or truncated membership stays missing. Invalid input answers Unresolved, as does
         //◆               selection without standing overlap before retirement.
         //◆ Invariant:    Lead-in loss ends before the first selected image. Interior loss starts on the prior image

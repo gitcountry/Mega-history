@@ -854,7 +854,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Duty:
         //◆   Actor:      Capture.
         //◆   Do:         Borrow the nearest eligible frame at or before the observed ending from the command's own
-        //◆               protected span.
+        //◆               protected span, only when the pool establishes coverage at that ending. Otherwise request
+        //◆               the existing bounded screenshot when eligible.
         //◆ BoundInference:
         //◆   From:       No eligible frame.
         //◆   Warrants:   Capture appends no still and invents no coordinate or separate event.
@@ -869,7 +870,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             WindowFrames selected = _frames.Select(extent, mark, cut, cancellation);
             if (selected == null || selected.Standing != ProtectionStanding.Selected || selected.Frames.IsDefault)
                 return "frame selection for this verification still is unestablished";
-            if (selected.Frames.Length > 0)
+            if (selected.Frames.Length > 0 && EndingCovered(selected, observed))
             {
                 FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
                 if (nearest.Represented != null && nearest.Represented.ReceiptTick >= protection.From.ReceiptTick)
@@ -882,6 +883,24 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 && !AcceptedStill(StillId(command)))
                 stillNeed = new VerificationStillNeed(command, obligation, phase, observed);
             return "no borrowable frame covers this verification still";
+        }
+
+        //◆ BoundInference:
+        //◆   From:       True.
+        //◆   Warrants:   The pool's declared missing extents leave the observed ending covered. Earlier lead-in loss
+        //◆               does not disqualify an in-span still. Default or incomparable extents leave it unestablished.
+        private static bool EndingCovered(WindowFrames selection, ObservationTime ending)
+        {
+            if (selection.Missing.IsDefault) return false;
+            for (int i = 0; i < selection.Missing.Length; i++)
+            {
+                MissingExtent span = selection.Missing[i];
+                if (span?.From == null || span.To == null || span.From.ClockDomain != ending.ClockDomain
+                    || span.To.ClockDomain != ending.ClockDomain) return false;
+                if (span.From.ReceiptTick <= ending.ReceiptTick && span.To.ReceiptTick >= ending.ReceiptTick)
+                    return false;
+            }
+            return true;
         }
 
         public void CompleteVerificationStill(VerificationStillNeed need, VerificationStillImage image,

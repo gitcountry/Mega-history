@@ -1365,6 +1365,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇               remains in the ledger.
             //◆ Invariant:    The callback still pays SDK message handling, text extraction/copy and ack. Decode refusal
             //◆               belongs to the later ingress selection.
+            //◆ Invariant:    Announce an arrival before its receipt read and release it after enqueue or loss reporting.
+            //◆               Native callback custody ends even if ingress release throws.
             private void OnCastFrame(object sender, JsonElement? message)
             {
                 if (message == null) return;
@@ -1382,6 +1384,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     restart = _castRestart;
                 }
                 bool handedToIngress = false;
+                bool arrival = false;
                 try
                 {
                     if (!open) return;
@@ -1393,6 +1396,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         var ack = new Dictionary<string, object> { { "sessionId", frameSession } };
                         _owner.Run(() => cast.SendAsync("Page.screencastFrameAck", ack));
                     }
+                    _owner._ingress.BeginArrival();
+                    arrival = true;
                     ClockReading reading = _owner._observation.ReadClock();
                     JsonElement encoded;
                     string image = data.TryGetProperty("data", out encoded) && encoded.ValueKind == JsonValueKind.String ? encoded.GetString() : null;
@@ -1406,8 +1411,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 finally
                 {
-                    lock (_owner._gate) _castCallbacks--;
-                    _owner.ExitCallback();
+                    try { if (arrival) _owner._ingress.EndArrival(); }
+                    catch (Exception) { ReportUnprocessedFrame(session, true); }
+                    finally
+                    {
+                        lock (_owner._gate) _castCallbacks--;
+                        _owner.ExitCallback();
+                    }
                 }
             }
 

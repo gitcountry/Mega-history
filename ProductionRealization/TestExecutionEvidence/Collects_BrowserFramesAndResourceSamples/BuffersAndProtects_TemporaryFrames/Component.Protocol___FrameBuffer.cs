@@ -306,7 +306,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 out truncated, out covered, out endEstablished, out openBefore);
             if (!covered) return Unresolved();
             return new WindowFrames(ProtectionStanding.Selected, frames,
-                Missing(window, frames, truncated, endEstablished, openBefore));
+                Missing(window, frames, truncated, endEstablished, openBefore, admission.UnnumberedImageMayRemain));
         }
 
         //◆ Duty:
@@ -371,17 +371,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   From:       The declared missing extents.
         //◆   Warrants:   Empty selection marks the request missing. Otherwise disclose uncovered ends and each
         //◆               unestablished admitted interval; whole-protection knowledge may establish a quiet tail.
+        //◆               Pending unnumbered work warns throughout the window while real selected images remain visible.
         //◆   LeavesOpen: Browser source loss, which has its own disclosure, and admissions beyond the supplied mark
         //◆               whose images are no longer retained.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
         //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.
         private static ImmutableArray<MissingExtent> Missing(WindowDecision window,
-            ImmutableArray<FrameReference> frames, bool truncated, bool endEstablished, ImmutableArray<bool> openBefore)
+            ImmutableArray<FrameReference> frames, bool truncated, bool endEstablished, ImmutableArray<bool> openBefore,
+            bool unnumberedImageMayRemain)
         {
             if (frames.IsDefaultOrEmpty)
                 return ImmutableArray.Create(new MissingExtent(window.From, window.To,
                     "frames in this extent could not be borrowed"));
+            if (unnumberedImageMayRemain)
+                return ImmutableArray.Create(new MissingExtent(window.From, window.To,
+                    "an arrived image had no number when this window was selected; "
+                        + "its place in this window is unestablished"));
             var missing = new MissingExtent[frames.Length + 2];
             int count = 0;
             ObservationTime first = frames[0].Represented;

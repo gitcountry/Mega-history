@@ -106,7 +106,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             lock (_gate)
             {
                 if (_binding == null || !Same(_binding, binding)) return new FrameAdmissionSnapshot(0L, false);
-                return new FrameAdmissionSnapshot(_admitted, false);
+                return new FrameAdmissionSnapshot(_admitted,
+                    !_closed && (_callbacks != 0 || _candidate != null || _claims != 0));
             }
         }
 

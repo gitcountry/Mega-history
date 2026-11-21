@@ -28,7 +28,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆   LeavesOpen: Whether future frames will be admitted.
         //◆ Duty:
         //◆   Actor:      Capture
-        //◆   Do:         Wait for actual retirement before fixing terminal window and still membership.
+        //◆   Do:         Read at or after each observed ending in the same clock domain. Re-read after actual
+        //◆               retirement before fixing terminal window and still membership.
         FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding);
 
         //◆ BoundInference:
