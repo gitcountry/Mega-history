@@ -17,7 +17,7 @@ overview, rows, series and failures; Page or Partial for locate; Read for eviden
 with the output file written when one was asked. Exit 2 means it was not: any other
 answer, invalid input, a refused startup, or a report or output failure. These
 views never exit 1. Exit 0 does not mean complete: a Partial answer exits 0, so read
-status, fault and after. A complete document's entryExit is the same number. This
+the answer's status, fault and after fields. A complete document's entryExit is the same number. This
 is not automation outcome or the FitSharp/Jenkins verdict. Final-wait exits follow
 Contract.Interface___RuntimeCommandLine.md instead.
 

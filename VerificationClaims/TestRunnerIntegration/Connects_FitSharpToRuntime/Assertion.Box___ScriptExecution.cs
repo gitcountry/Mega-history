@@ -237,6 +237,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     Assert.Equal(shape.Item3, held.Standing);
                     Assert.Equal(shape.Item3 == PredecessorStanding.None ? null : "inv-box-null", held.InvocationId);
                     if (shape.Item3 == PredecessorStanding.None) Assert.Null(held.Host);
+                    else Assert.NotNull(held.Host);
                     Assert.Null(held.Execution);
                     Assert.False(held.ActivationAcknowledged);
                 }
