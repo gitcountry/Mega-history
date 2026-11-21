@@ -10,6 +10,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     public sealed class WindowFrameSelectionTest
     {
+        //◆ Scope:        Without a receipt-order guarantee, an unnumbered arrival can precede the last known image.
+        [Fact]
+        public void Select_LeavesTheWindowUncertain_WhenAnUnnumberedArrivalCouldPrecedeTheLastKnownImage()
+        {
+            var arranged = new FramePoolArrangement("pending-before-last-image");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                protection.Begin(arranged.Activation(4, 160L, 400, 100L), arranged.Cut());
+                protection.ProtectBoundary("window", arranged.Window(1000L, 2000L));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 2000L, 40)));
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 2000L),
+                    new FrameAdmissionSnapshot(2L, true), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L, 2L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
+                Assert.Contains(selected.Missing, span => span.From.ReceiptTick <= 1500L
+                    && span.To.ReceiptTick >= 1500L);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
         //◆ Scope:        Pending unnumbered work keeps the tail open even beside a later retained number.
         [Fact]
         public void Select_KeepsAnOpenLiveTailWhileAdmissionIsPending_ThenClosesItAfterRetirement()

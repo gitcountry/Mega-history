@@ -24,7 +24,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 owner.Rules.AnswerOnEnd(owner.Window(1000L, 3000L, false));
                 owner.Stream.AnswerAdmission(new FrameAdmissionSnapshot(42L, true));
                 owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
-                    ImmutableArray.Create(owner.Frame(42L, 3000L)), ImmutableArray<MissingExtent>.Empty));
+                    ImmutableArray.Create(owner.Frame(42L, 3000L)), ImmutableArray.Create(new MissingExtent(
+                        owner.Derived(1000L), owner.Derived(3000L), "an arrival remains unnumbered"))));
                 var activation = owner.Activation(8, CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional),
                     new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional,
                         TriggerClass.BlockingFailure));
@@ -58,9 +59,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     ICaptureControl capture = owner.Capture();
                     owner.Rules.AnswerOnStart(owner.Protection(1000L, 9000L));
                     owner.Stream.AnswerAdmitted(2L);
+                    var lead = new MissingExtent(owner.Derived(1000L), owner.Derived(1999L),
+                        "no image covers the lead-in");
                     ImmutableArray<MissingExtent> missing = open
-                        ? ImmutableArray.Create(new MissingExtent(owner.Sample(2000L), owner.Sample(3000L),
-                            "a numbered image could not be borrowed")) : ImmutableArray<MissingExtent>.Empty;
+                        ? ImmutableArray.Create(lead, new MissingExtent(owner.Derived(2000L), owner.Derived(3000L),
+                            "a numbered image could not be borrowed")) : ImmutableArray.Create(lead);
                     owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
                         ImmutableArray.Create(owner.Frame(1L, 2000L)), missing));
                     var activation = owner.Activation(8,
