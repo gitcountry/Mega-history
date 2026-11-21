@@ -1,4 +1,4 @@
-//◆ Scope: Checks clock-driven retry waits, cut limits and prompt refusal of lapse/withdrawal.
+//◆ Scope: Checks retry waits, cut/withdrawal refusal and paced-caller failure preservation through cleanup.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

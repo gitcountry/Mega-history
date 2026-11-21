@@ -68,15 +68,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Exception primary = null, cleanup = null;
             try { check(p); }
             catch (Exception error) { primary = error; }
+            try { p.Withdrawal.Cancel(); }
+            catch (Exception error) { cleanup = error; }
             try
             {
-                p.Withdrawal.Cancel();
                 Assert.True(p.Caller.Join(Watchdog), "the paused caller did not join after withdrawal");
                 p.Clock.Armed.Dispose();
                 p.Withdrawal.Dispose();
                 if (p.Failure != null) ExceptionDispatchInfo.Capture(p.Failure).Throw();
             }
-            catch (Exception error) { cleanup = error; }
+            catch (Exception error)
+            { cleanup = cleanup == null ? error : new AggregateException(cleanup, error); }
             if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
             if (cleanup != null) ExceptionDispatchInfo.Capture(cleanup).Throw();

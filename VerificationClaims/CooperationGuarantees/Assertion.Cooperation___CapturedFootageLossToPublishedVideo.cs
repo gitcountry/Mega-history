@@ -250,7 +250,6 @@ namespace Mega.Tests.CooperationGuarantees
         public void PendingIngressAtFailure_KeepsItsWindowUncertain_WhileTheRealVideoPublishes()
         {
             var course = new ReadSelectionRecordCourse("pending-ingress-window");
-            course.RetainOwnedInputs();
             course.Run(c => CapturedFootageParticipants.Run(c, participants =>
             {
                 ActivationSnapshot activation = participants.Activation(TimeSpan.FromSeconds(30));

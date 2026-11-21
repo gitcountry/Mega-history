@@ -1,5 +1,6 @@
 //◆ Scope: Checks real test-root ownership and preservation of setup, primary and cleanup failures.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Xunit;
 
@@ -38,6 +39,15 @@ namespace Mega.Tests.ProductGoals
             string[] roots = File.ReadAllLines(Path.Combine(failed.FailureEvidenceRoot, "roots.txt"));
             Assert.Contains(failedStage, roots);
             Assert.Contains(failedPolicy, roots);
+            var cleanup = new List<Exception>();
+            try { StockRunnerCase.RemoveOwnHostPackage(failedStage); }
+            catch (Exception failure) { cleanup.Add(failure); }
+            try { Directory.Delete(failed.FailureEvidenceRoot, true); }
+            catch (Exception failure) { cleanup.Add(failure); }
+            if (cleanup.Count != 0) throw new AggregateException("induced-failure control cleanup failed", cleanup);
+            Assert.False(Directory.Exists(failedStage));
+            Assert.False(File.Exists(failedPolicy));
+            Assert.False(Directory.Exists(failed.FailureEvidenceRoot));
         }
 
         [Fact]
@@ -77,6 +87,7 @@ namespace Mega.Tests.ProductGoals
                 if (held != null) held.Dispose();
                 if (command != null) command.Dispose();
             }
+            Directory.Delete(command.FailureEvidenceRoot, true);
         }
 
         [Fact]
@@ -88,6 +99,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Single(roots);
             Assert.False(Directory.Exists(roots[0]));
             Assert.True(Directory.Exists(Path.Combine(evidence, "case")));
+            Directory.Delete(evidence, true);
         }
 
         [Fact]
@@ -146,6 +158,7 @@ namespace Mega.Tests.ProductGoals
             Assert.False(Directory.Exists(healthy.Root));
             Assert.False(Directory.Exists(healthy.PublicationRoot));
             Assert.False(Directory.Exists(failing.PublicationRoot));
+            Directory.Delete(failing.FailureEvidenceRoot, true);
         }
 
         [Fact]

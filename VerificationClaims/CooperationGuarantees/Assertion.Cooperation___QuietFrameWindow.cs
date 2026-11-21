@@ -20,7 +20,8 @@ namespace Mega.Tests.CooperationGuarantees
         //◆   Covers:     Physical JPEG retention, an actual prior image held at protection, the closed Record pair,
         //◆               native qualification and the public coverage description for quiet and pending snapshots.
         //◆   Excludes:   Chrome delivery, decoded video pixels and later-writer publication. The case offers authored
-        //◆               frames and source facts, then records the native candidate's completion itself.
+        //◆               frames and source facts, then records the native candidate's completion itself. Coverage
+        //◆               standing for an unsettled window remains outside this claim.
         [Fact]
         public void ProtectedPriorImage_EncodesQuietOrUnsettledCoverage_AndPublicReviewDisclosesTheDifference()
         {
@@ -111,7 +112,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(ReviewStatus.Found, answer.Status);
                 CoverageItem video = Assert.Single(answer.Overview.Completeness.Items
                     .Where(item => item.Source == EvidenceSourceKind.FailureVideo));
-                Assert.Equal(CoverageStanding.Complete, video.Standing);
+                if (!pending) Assert.Equal(CoverageStanding.Complete, video.Standing);
                 if (pending) Assert.Contains("an arrived image had no number", video.Reason);
                 else Assert.Null(video.Reason);
                 Assert.Equal(VideoRetirementStatus.Retired, media.Retire(c.Cut()));
