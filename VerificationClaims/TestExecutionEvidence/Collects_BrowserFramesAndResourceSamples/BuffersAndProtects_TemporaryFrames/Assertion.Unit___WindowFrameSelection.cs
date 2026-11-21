@@ -10,6 +10,67 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     public sealed class WindowFrameSelectionTest
     {
+        //◆ Scope:        Pending unnumbered work keeps the tail open even beside a later retained number.
+        [Fact]
+        public void Select_KeepsAnOpenLiveTailWhileAdmissionIsPending_ThenClosesItAfterRetirement()
+        {
+            foreach (bool pending in new[] { false, true })
+            foreach (bool future in new[] { false, true })
+            {
+                var arranged = new FramePoolArrangement("pending-tail-" + pending + "-" + future);
+                arranged.Run(() =>
+                {
+                    arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                        out IWindowFrames windows, out IFramePoolRetirement retirement);
+                    Assert.Equal(ProtectionStanding.Protected,
+                        protection.Begin(arranged.Activation(4, 160L, 400, 100L), arranged.Cut()).Standing);
+                    Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                    protection.ProtectBoundary("window", arranged.Window(1000L, 2000L));
+                    if (future) Assert.Equal(SinkAnswer.Accepted,
+                        sink.Offer(arranged.Frame(2L, 22L, 3000L, 40)));
+                    var admission = new FrameAdmissionSnapshot(future ? 2L : 1L, pending);
+                    WindowFrames live = windows.Select(arranged.Window(1000L, 2000L), admission,
+                        arranged.Cut(), CancellationToken.None);
+                    Assert.Equal(1L, Assert.Single(live.Frames).Sequence);
+                    if (pending)
+                    {
+                        var missing = Assert.Single(live.Missing);
+                        Assert.Equal(1000L, missing.From.ReceiptTick);
+                        Assert.Equal(2000L, missing.To.ReceiptTick);
+                    }
+                    else Assert.Empty(live.Missing);
+                    Assert.Equal(CaptureStanding.Retired,
+                        retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+                    Assert.Empty(windows.Select(arranged.Window(1000L, 2000L), admission,
+                        arranged.Cut(), CancellationToken.None).Missing);
+                });
+            }
+        }
+
+        //◆ Scope:        An owned as-of image remains borrowable while uncertainty bands only the requested window.
+        [Fact]
+        public void Select_KeepsTheAsOfImageUnderAWholeWindowBand_WhileAdmissionIsPending()
+        {
+            var arranged = new FramePoolArrangement("pending-as-of");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arranged.Activation(4, 160L, 400, 100L), arranged.Cut()).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                protection.ProtectBoundary("window", arranged.Window(1500L, 2000L));
+                WindowFrames live = windows.Select(arranged.Window(1500L, 2000L),
+                    new FrameAdmissionSnapshot(1L, true), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(1L, Assert.Single(live.Frames).Sequence);
+                var missing = Assert.Single(live.Missing);
+                Assert.Equal(1500L, missing.From.ReceiptTick);
+                Assert.Equal(2000L, missing.To.ReceiptTick);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
         //◆ Scope:        A consecutive in-window image admits its held prior only within the same frame bound.
         [Fact]
         public void Select_BorrowsTheConsecutivePriorOnlyWhenTheWindowHasRoomForIt()

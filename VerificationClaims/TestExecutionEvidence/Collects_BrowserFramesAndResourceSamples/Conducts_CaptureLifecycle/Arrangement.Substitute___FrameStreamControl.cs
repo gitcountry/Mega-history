@@ -1,4 +1,4 @@
-//◆ Scope: Controls frame-stream start, admitted mark and retirement for one binding.
+//◆ Scope: Controls frame-stream start, admission snapshot and retirement for one binding.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -77,9 +77,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding)
         {
+            AdmissionReads++;
             _journal.Note("stream.admitted");
-            return new FrameAdmissionSnapshot(_admitted, false);
+            return _admission ?? new FrameAdmissionSnapshot(_admitted, false);
         }
+
+        private FrameAdmissionSnapshot _admission;
+        internal int AdmissionReads { get; private set; }
+        internal void AnswerAdmission(FrameAdmissionSnapshot admission) { _admission = admission; }
 
         //◆ Invariant:    The one-shot retirement failure retains the requested cutoff before throwing.
         internal void ThrowOnceOnRetire() { _throwOnRetire = true; }

@@ -43,14 +43,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Promised = new List<ImmutableArray<FrameReference>>();
             Endings = new List<ProtectionStanding>();
             Selections = new List<WindowDecision>();
-            Marks = new List<long>();
+            Admissions = new List<FrameAdmissionSnapshot>();
         }
 
         internal List<ProtectionSpec> Protections { get; }
         internal List<ImmutableArray<FrameReference>> Promised { get; }
         internal List<ProtectionStanding> Endings { get; }
         internal List<WindowDecision> Selections { get; }
-        internal List<long> Marks { get; }
+        internal List<FrameAdmissionSnapshot> Admissions { get; }
         internal FrameReference RetainedImage { get; set; }
         internal FrameReference ReleasedImage { get; private set; }
         internal int BeginCalls { get; private set; }
@@ -196,7 +196,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             CancellationToken cancellation)
         {
             Selections.Add(window);
-            Marks.Add(admissionMark.AdmittedThrough);
+            Admissions.Add(admissionMark);
             _journal.Note("pool.select");
             if (_interleave != null && Selections.Count == _interleaveAt)
             {

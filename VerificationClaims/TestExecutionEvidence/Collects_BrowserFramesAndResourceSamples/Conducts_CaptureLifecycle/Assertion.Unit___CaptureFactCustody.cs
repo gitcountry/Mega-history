@@ -453,7 +453,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Empty(arrangement.Pool.Promised[0]);
                 Assert.True(empty.Clamped);
                 Assert.Equal(5000L, empty.Mark.ReceiptTick);
-                Assert.Equal(42L, arrangement.Pool.Marks[0]);
+                Assert.Equal(42L, arrangement.Pool.Admissions[0].AdmittedThrough);
                 Assert.Equal("policy-digest-1", empty.ProfileDigest);
 
                 CommandReference second = arrangement.Command("adm-2", 2L);
@@ -3531,7 +3531,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Same(requested.From, timeout.From);
                 Assert.Same(requested.To, timeout.To);
                 Assert.Same(requested, arrangement.Pool.Selections[0]);
-                Assert.Equal(42L, arrangement.Pool.Marks[0]);
+                Assert.Equal(42L, arrangement.Pool.Admissions[0].AdmittedThrough);
                 Assert.Equal("policy-digest-1", timeout.ProfileDigest);
                 Assert.Single(arrangement.Pool.Promised[0]);
 
@@ -4020,7 +4020,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(1, settles.Rules.OnExecutionBoundaryCalls);
                 Assert.Equal(1, settles.Journal.Count("pool.select"));
                 Assert.Equal(1, settles.Pool.Marks.Count);
-                Assert.Equal(42L, settles.Pool.Marks[0]);
+                Assert.Equal(42L, settles.Pool.Admissions[0].AdmittedThrough);
                 Assert.Single(settles.Pool.Promised);
                 Assert.Same(originalFrame, Assert.Single(settles.Pool.Promised[0]));
                 Assert.Equal(2, settles.Record.Windows.Count);

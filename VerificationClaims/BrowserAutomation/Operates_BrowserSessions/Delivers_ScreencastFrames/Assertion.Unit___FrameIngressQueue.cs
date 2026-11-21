@@ -25,6 +25,51 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.Activate();
         }
 
+        //◆ Scope:        Read admission and unnumbered arrival/candidate/decode work as one snapshot through sealing.
+        [Fact]
+        public void AdmissionSnapshot_TracksUnnumberedWork_AndStaysFinalAfterSealing()
+        {
+            Bind();
+            void Expect(long admitted, bool pending)
+            {
+                FrameAdmissionSnapshot read = _queue.AdmissionFor(FrameSamples.Binding());
+                Assert.Equal(admitted, read.AdmittedThrough);
+                Assert.Equal(pending, read.UnnumberedImageMayRemain);
+            }
+            Expect(0L, false);
+            Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
+            Taken();
+            Expect(1L, false);
+            _queue.EnterCallback();
+            try
+            {
+                Expect(1L, true);
+                Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(110)));
+            }
+            finally { _queue.ExitCallback(); }
+            Expect(1L, true);
+            FrameAdmissionSnapshot foreign = _queue.AdmissionFor(FrameSamples.Binding("other", FrameSamples.Execution, "activation-other"));
+            Assert.Equal(0L, foreign.AdmittedThrough);
+            Assert.False(foreign.UnnumberedImageMayRemain);
+            Assert.False(_queue.TryClaimDue(out _, out _));
+            _clock.Advance(FrameSamples.Cadence);
+            Assert.True(_queue.TryClaimDue(out FrameEvent claimed, out _));
+            Expect(1L, true);
+            Assert.Equal(IngressAnswer.Accepted, _queue.Admit(claimed, EncodedFrameSample.Decoded(claimed.Encoded)));
+            Expect(2L, false);
+            Assert.Equal(2L, Taken().Sequence);
+            Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.Frame(120)));
+            Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(200)));
+            Expect(2L, true);
+            Assert.Equal(IngressAnswer.Accepted, Select());
+            Assert.Equal(3L, Taken().Sequence);
+            Assert.True(_queue.Close());
+            _queue.EnterCallback();
+            try { Expect(3L, false); }
+            finally { _queue.ExitCallback(); }
+            Expect(3L, false);
+        }
+
         [Fact]
         public void ClosingCadence_UsesTheActualCutoffThroughBothEnqueueRoutesAndLatchTimes_OnAThreeKhzClock()
         {
