@@ -21,10 +21,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆   Do:         Ask again under its own original cut. This owner samples the settlement once per
         //◆               activation, answers before acquiring anything, and waits on nothing.
         //◆ BoundInference:
-        //◆   From:       Refused with no binding.
-        //◆   Warrants:   This call accepted no new activation fact and retains no proposal from an earlier ask of the
-        //◆               same immutable request meaning.
-        //◆   LeavesOpen: Earlier Record or native custody may remain and still needs its owner's retirement.
+        //◆   From:       Any answer with no binding other than Failed.
+        //◆   Warrants:   This call accepted no activation fact and retained no proposal.
+        //◆   LeavesOpen: Whether another call holds one. Earlier Record or native custody may remain and still
+        //◆               needs its owner's retirement.
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
         //◆ Duty:
         //◆   Actor:      Run control.

@@ -131,8 +131,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆               uncertainty, undispatched OverBound, local refusal or an open predecessor gate does not create
         //◆               the hold.
         //◆ BoundInference:
-        //◆   From:       A fresh close won by this call, no named binding, and only undispatched asks or decoded Refused.
-        //◆   Warrants:   Withdraw only this call's still-unbound hold. Other sent outcomes keep it.
+        //◆   From:       A fresh close won by this call, no answer naming a binding, and either no ask dispatched or
+        //◆               the last answer decoded Refused.
+        //◆   Warrants:   None of this call's asks retained a proposal, and this endpoint is its private host's only
+        //◆               activation caller. Withdraw only this call's still-unbound hold. Other sent outcomes keep it.
         //◆   LeavesOpen: Startup custody still needs retirement; an older predecessor or lost hold is never discharged.
         private ScriptActivateAnswer AskFirstActivation(ScriptActivateRequest request, MonotonicCut cut, CancellationToken cancellation, out ExecutionBinding named, out bool lost)
         {
