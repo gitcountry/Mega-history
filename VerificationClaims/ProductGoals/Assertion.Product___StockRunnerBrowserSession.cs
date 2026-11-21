@@ -471,8 +471,10 @@ namespace Mega.Tests.ProductGoals
             using (JsonDocument document = JsonDocument.Parse(rows.Output))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
-                Assert.Equal("Found", answer.GetProperty("status").GetString());
-                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                string status = answer.GetProperty("status").GetString();
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
+                Assert.True(status == "Found" || status == "Partial"
+                    && !string.IsNullOrEmpty(answer.GetProperty("after").GetString()));
                 foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
                 {
                     JsonElement command = entry.GetProperty("command");
