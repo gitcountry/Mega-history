@@ -31,7 +31,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         internal static void Run(Clock clock, Action<CancellationToken> call, Action<Thread> check)
         {
             var cancellation = new CancellationTokenSource();
-            Exception primary = null, caller = null;
+            Exception primary = null, caller = null, withdrawal = null;
             var asking = new Thread(() =>
             {
                 try { call(cancellation.Token); }
@@ -40,7 +40,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             asking.Start();
             try { check(asking); }
             catch (Exception error) { primary = error; }
-            cancellation.Cancel();
+            try { cancellation.Cancel(); }
+            catch (Exception error) { withdrawal = error; }
             if (!asking.Join(TimeSpan.FromSeconds(20)))
                 caller = new InvalidOperationException("the paced caller did not join after cancellation");
             else
@@ -48,6 +49,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 cancellation.Dispose();
                 clock.TimerCreated.Dispose();
             }
+            if (withdrawal != null)
+                caller = caller == null ? withdrawal : new AggregateException(caller, withdrawal);
             if (primary != null && caller != null) throw new AggregateException(primary, caller);
             if (caller != null) ExceptionDispatchInfo.Capture(caller).Throw();
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
