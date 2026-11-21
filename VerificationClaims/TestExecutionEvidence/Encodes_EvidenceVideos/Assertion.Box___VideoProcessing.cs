@@ -118,47 +118,58 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         }
 
         //◆ BoundInference:
-        //◆   From:       The frozen cap is below the real output size and below the free-disk observation.
-        //◆   Warrants:   The cap admits the start on disk and refuses the oversize output after decode. The owner
-        //◆               removes its scratch and leaves accepted inputs.
+        //◆   From:       A changed accepted input binding or a cap below the real output and free-disk observation.
+        //◆   Warrants:   The real native path names the input contradiction or the decoded output bound, removes
+        //◆               its scratch and leaves the source files.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Assert Removed and check physical absence before retirement.
         //◇   Because:    Remaining also supplies a nonnull cleanup answer, and retirement would erase the separate
         //◇               scratch witness.
         [Fact]
-        public void ProcessVideo_FrozenOutputByteLimitRefusesOversizeWithoutDeletingInputs()
+        public void ProcessVideo_InputOrOutputContradictionKeepsItsActualCauseWithoutDeletingInputs()
         {
-            EncodesEvidenceVideosSetup.NativeJob job = EncodesEvidenceVideosSetup.StartNativeJob(
-                TimeProvider.System, maxVideoBytes: 32);
-            VideoProcessingAnswer answer = null;
-            VideoRetirementStatus retirement;
-            bool scratchAbsent = false;
-            bool firstFrameRemains = false;
-            bool secondFrameRemains = false;
-            try
+            foreach (bool changedInput in new[] { false, true })
             {
-                answer = EncodesEvidenceVideosSetup.Asked(
-                    () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
-                scratchAbsent = !File.Exists(job.Request.ScratchLocator);
-                firstFrameRemains = File.Exists(job.FirstFramePath);
-                secondFrameRemains = File.Exists(job.SecondFramePath);
-            }
-            finally
-            {
-                retirement = job.RetireAndRelease();
-            }
+                EncodesEvidenceVideosSetup.NativeJob job = changedInput
+                    ? EncodesEvidenceVideosSetup.StartNativeJob(TimeProvider.System)
+                    : EncodesEvidenceVideosSetup.StartNativeJob(TimeProvider.System, maxVideoBytes: 32);
+                VideoProcessingAnswer answer = null;
+                VideoRetirementStatus retirement;
+                bool scratchAbsent = false, firstFrameRemains = false, secondFrameRemains = false;
+                try
+                {
+                    if (changedInput)
+                    {
+                        byte[] bytes = File.ReadAllBytes(job.FirstFramePath);
+                        bytes[0] ^= 1;
+                        File.WriteAllBytes(job.FirstFramePath, bytes);
+                    }
+                    answer = EncodesEvidenceVideosSetup.Asked(
+                        () => job.Offer.Processing.ProcessVideo(job.Request, CancellationToken.None));
+                    scratchAbsent = !File.Exists(job.Request.ScratchLocator);
+                    firstFrameRemains = File.Exists(job.FirstFramePath);
+                    secondFrameRemains = File.Exists(job.SecondFramePath);
+                }
+                finally
+                {
+                    retirement = job.RetireAndRelease();
+                }
 
-            Assert.NotNull(answer);
-            Assert.Equal(VideoProcessingStatus.Irrecoverable, answer.Status);
-            Assert.NotNull(answer.IrrecoverableReason);
-            Assert.Null(answer.VerifiedOutput);
-            Assert.Equal(VideoPendingReason.None, answer.Pending);
-            Assert.Equal(CleanupOutcome.Removed, answer.Scratch);
-            Assert.True(scratchAbsent, "the refused attempt's own scratch output is still on disk");
-            Assert.True(firstFrameRemains, "the first accepted source frame was deleted");
-            Assert.True(secondFrameRemains, "the second accepted source frame was deleted");
-            Assert.Equal(VideoRetirementStatus.Retired, retirement);
-            Assert.True(job.TemporaryFilesRemoved);
+                Assert.NotNull(answer);
+                Assert.Equal(VideoProcessingStatus.Irrecoverable, answer.Status);
+                Assert.Equal(changedInput
+                    ? "the encoder rejected this attempt's accepted frames: "
+                        + "the frame file's own bytes are not its accepted content binding"
+                    : "the output exceeds the frozen maximum output bytes", answer.IrrecoverableReason);
+                Assert.Null(answer.VerifiedOutput);
+                Assert.Equal(VideoPendingReason.None, answer.Pending);
+                Assert.Equal(CleanupOutcome.Removed, answer.Scratch);
+                Assert.True(scratchAbsent, "the refused attempt's own scratch output is still on disk");
+                Assert.True(firstFrameRemains, "the first accepted source frame was deleted");
+                Assert.True(secondFrameRemains, "the second accepted source frame was deleted");
+                Assert.Equal(VideoRetirementStatus.Retired, retirement);
+                Assert.True(job.TemporaryFilesRemoved);
+            }
         }
 
         //◆ BoundInference:
