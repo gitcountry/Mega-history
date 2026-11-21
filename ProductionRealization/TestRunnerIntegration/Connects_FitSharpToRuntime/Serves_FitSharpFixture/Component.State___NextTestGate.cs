@@ -6,10 +6,10 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    //◆ Invariant:    An open gate closes for the first invocation before dispatch. A closed gate preserves its
-    //◆               predecessor for a successor request and changes only when an answer names the binding or a
-    //◆               Released answer discharges the exact held binding. A refused, owed, expired, cancelled or gone
-    //◆               answer, fixture replacement or retirement without release never discharges it.
+    //◆ Invariant:    An open gate closes for the first invocation before dispatch. A closed gate carries its
+    //◆               predecessor into a successor request. An answer can refine it with a binding; only an exact
+    //◆               Released answer discharges that binding. No refusal or uncertain answer discharges a
+    //◆               binding. Only its closer may withdraw a fresh unbound hold after establishing no new activation.
     //◆ BoundInference:
     //◆   From:       ActivationAcknowledged for the exact held predecessor.
     //◆   Warrants:   True records that the fixture acknowledged this exact predecessor. False records no
@@ -64,6 +64,22 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 _reportedTerminal = null;
                 _acknowledged = false;
                 return true;
+            }
+        }
+
+        //◆ Precondition: The caller won this close and established no submission or a decoded refusal with no binding.
+        //◆ Invariant:    Withdraw only the same invocation and host while still unbound and unacknowledged. A terminal
+        //◆               or lost-activation hold leaves it closed. No prior binding or lost hold is discharged.
+        internal void WithdrawUnboundInvocation(string invocationId, ProcessRef host)
+        {
+            lock (_gate)
+            {
+                if (!_closed || !string.Equals(_invocationId, invocationId, StringComparison.Ordinal)
+                    || !ReferenceEquals(_host, host) || _execution != null || _acknowledged
+                    || _reportedTerminal != null || _lostInvocation != null) return;
+                _closed = false;
+                _invocationId = null;
+                _host = null;
             }
         }
 

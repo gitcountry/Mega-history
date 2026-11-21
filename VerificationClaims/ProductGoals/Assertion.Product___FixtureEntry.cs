@@ -61,7 +61,16 @@ namespace Mega.Tests.ProductGoals
             SlimRun run = runner.Run(steps.ToArray());
             AssertSlimRan(run, steps.Count);
             Assert.Contains("Mega activation Refused:", run.Answers[refusal]);
-            Assert.Contains(reused ? "OriginalOwnerEnded" : "Invalid", run.Answers[refusal]);
+            if (reused)
+            {
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Accept the two refusals of this previously released invocation.
+                //◇   Because:    Its later writer may still hold the Record (Conflict), or the new host reads the
+                //◇               earlier activation (OriginalOwnerEnded). Neither accepts a new activation.
+                Assert.True(run.Answers[refusal].Contains("(Conflict)")
+                    || run.Answers[refusal].Contains("(OriginalOwnerEnded)"), run.Answers[refusal]);
+            }
+            else Assert.Contains("(Invalid)", run.Answers[refusal]);
             Assert.DoesNotContain("__EXCEPTION__:", run.Answers[admitted]);
             Assert.StartsWith("Released:", run.Answers[admitted + 1]);
         }

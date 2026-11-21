@@ -661,7 +661,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             return first;
         }
 
-        private static bool NextTestStarts(NextTestGate shared, string invocation)
+        private static bool ScriptedActivationIsDispatched(NextTestGate shared, string invocation)
         {
             var next = new Case(shared);
             next.Start();
@@ -727,7 +727,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 first.ReleasedEnd();
                 Assert.Equal(ScriptEndStatus.Released, first.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
                 Assert.Equal(PredecessorStanding.None, shared.Read().Standing);
-                Assert.False(NextTestStarts(shared, "inv-4"));
+                Assert.False(ScriptedActivationIsDispatched(shared, "inv-4"));
                 Assert.Equal("inv-2", shared.ReadLostActivation());
             }
         }
@@ -748,7 +748,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptActivateStatus.Disconnected, again.Activate("inv-2").Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Retire }, again.Kinds());
             Assert.Equal("inv-2", shared.ReadLostActivation());
-            Assert.False(NextTestStarts(shared, "inv-3"));
+            Assert.False(ScriptedActivationIsDispatched(shared, "inv-3"));
 
             var learned = new Case(shared);
             learned.Start();
@@ -758,7 +758,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             RunnerPredecessor held = shared.Read();
             Assert.Equal("inv-2", held.InvocationId);
             Assert.Equal("e2", held.Execution.ExecutionId);
-            Assert.True(NextTestStarts(shared, "inv-5"));
+            Assert.True(ScriptedActivationIsDispatched(shared, "inv-5"));
         }
 
         [Fact]
@@ -772,7 +772,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptActivateStatus.PredecessorUnsettled, known.Activate("inv-2").Status);
             Assert.Null(unsettled.ReadLostActivation());
             Assert.Equal("inv-1", unsettled.Read().InvocationId);
-            Assert.True(NextTestStarts(unsettled, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(unsettled, "inv-3"));
 
             var refusedKnown = (NextTestGate)FixtureFactory.CreateGate();
             WithOlderPredecessor(refusedKnown);
@@ -781,7 +781,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             conflict.Answer(new RunActivationAnswer(RunActivationStatus.Refused, null, null, RefusalExplanation.Conflict));
             Assert.Equal(ScriptActivateStatus.Refused, conflict.Activate("inv-2").Status);
             Assert.Null(refusedKnown.ReadLostActivation());
-            Assert.True(NextTestStarts(refusedKnown, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(refusedKnown, "inv-3"));
 
             var noSend = (NextTestGate)FixtureFactory.CreateGate();
             WithOlderPredecessor(noSend);
@@ -797,7 +797,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             overBound.Status(ChannelReplyStatus.OverBound);
             Assert.Equal(ScriptActivateStatus.Failed, overBound.Activate("inv-4").Status);
             Assert.Null(noSend.ReadLostActivation());
-            Assert.True(NextTestStarts(noSend, "inv-5"));
+            Assert.True(ScriptedActivationIsDispatched(noSend, "inv-5"));
 
             var open = (NextTestGate)FixtureFactory.CreateGate();
             var lostOnOpen = new Case(open);
@@ -823,7 +823,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptEndStatus.Released, successor.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
             Assert.Equal(PredecessorStanding.None, released.Read().Standing);
             Assert.Null(released.ReadLostActivation());
-            Assert.True(NextTestStarts(released, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(released, "inv-3"));
 
             foreach (RunActivationStatus retried in new[] { RunActivationStatus.Uncertain, RunActivationStatus.Unavailable, RunActivationStatus.Expired })
             {
@@ -838,7 +838,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Null(budgeted.ReadLostActivation());
                 older.ReleasedEnd();
                 Assert.Equal(ScriptEndStatus.Released, older.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None).Status);
-                Assert.True(NextTestStarts(budgeted, "inv-3"));
+                Assert.True(ScriptedActivationIsDispatched(budgeted, "inv-3"));
             }
 
             var withdrawn = (NextTestGate)FixtureFactory.CreateGate();
@@ -852,7 +852,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Assert.Equal(ScriptActivateStatus.Cancelled, withdrawing.Subject.Activate(new ScriptActivateRequest("inv-2", null, null, null, Budget, Budget), withdrawal.Token).Status);
             }
             Assert.Null(withdrawn.ReadLostActivation());
-            Assert.True(NextTestStarts(withdrawn, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(withdrawn, "inv-3"));
 
             var boundGate = (NextTestGate)FixtureFactory.CreateGate();
             WithOlderPredecessor(boundGate);
@@ -864,7 +864,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptActivateStatus.Disconnected, namedThenLost.Activate("inv-2").Status);
             Assert.Null(boundGate.ReadLostActivation());
             Assert.Equal("e2", boundGate.Read().Execution.ExecutionId);
-            Assert.True(NextTestStarts(boundGate, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(boundGate, "inv-3"));
 
             var overBoundGate = (NextTestGate)FixtureFactory.CreateGate();
             WithOlderPredecessor(overBoundGate);
@@ -875,7 +875,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(ScriptActivateStatus.Failed, reasked.Activate("inv-2").Status);
             Assert.Equal(new[] { ChannelFrameKind.Activate, ChannelFrameKind.Activate, ChannelFrameKind.Retire }, reasked.Kinds());
             Assert.Null(overBoundGate.ReadLostActivation());
-            Assert.True(NextTestStarts(overBoundGate, "inv-3"));
+            Assert.True(ScriptedActivationIsDispatched(overBoundGate, "inv-3"));
         }
 
         [Fact]

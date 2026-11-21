@@ -1,4 +1,4 @@
-//◆ Scope: Checks exact-predecessor closure, refinement, activation latch and opening only on exact release.
+//◆ Scope: Checks exact-predecessor closure, refinement, activation latch, release and fresh unbound withdrawal.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -16,6 +16,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         private static ExecutionBinding Binding(string execution, string activation)
         {
             return new ExecutionBinding(new StorageRoot("root"), execution, activation);
+        }
+
+        [Fact]
+        public void WithdrawUnboundInvocation_OpensOnlyItsExactFreshHold_AndKeepsBoundOrLostPredecessors()
+        {
+            var gate = new NextTestGate();
+            Assert.True(gate.TryCloseForInvocation("fresh", HostA));
+            gate.WithdrawUnboundInvocation("other", HostA);
+            Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
+            gate.WithdrawUnboundInvocation("fresh", HostB);
+            Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
+            gate.WithdrawUnboundInvocation("fresh", HostA);
+            Assert.Equal(PredecessorStanding.None, gate.Read().Standing);
+
+            gate.TryCloseForInvocation("bound", HostA);
+            ExecutionBinding binding = Binding("e1", "a1");
+            gate.CloseFor("bound", HostA, binding);
+            gate.RecordActivationAcknowledged(binding);
+            gate.RecordReportedTerminal(binding, "terminal");
+            gate.WithdrawUnboundInvocation("bound", HostA);
+            Assert.Same(binding, gate.Read().Execution);
+            Assert.True(gate.Read().ActivationAcknowledged);
+            Assert.Equal("terminal", gate.Read().ReportedTerminalIdentity);
+            gate.OpenAfterRelease(binding);
+
+            gate.TryCloseForInvocation("lost", HostA);
+            gate.HoldAfterLostActivation("lost");
+            gate.WithdrawUnboundInvocation("lost", HostA);
+            Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
+            Assert.Equal("lost", gate.ReadLostActivation());
         }
 
         [Fact]

@@ -153,7 +153,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 _runner, predecessor, cut);
             ImmutableArray<byte> payload = _codec.EncodeActivate(activation);
             if (payload.IsDefault) return new ScriptActivateAnswer(ScriptActivateStatus.Failed, null, "the activation cannot be encoded within the frame bound");
-            _gate.TryCloseForInvocation(request.InvocationId, _host);
+            bool closedHere = _gate.TryCloseForInvocation(request.InvocationId, _host);
+            bool refusedWithoutActivation = false;
             ScriptActivateStatus outcome;
             string message;
             while (true)
@@ -248,6 +249,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                         continue;
                     }
                     decided = true;
+                    refusedWithoutActivation = answer.Status == RunActivationStatus.Refused;
                     outcome = answer.Status == RunActivationStatus.Refused ? ScriptActivateStatus.Refused
                         : answer.Status == RunActivationStatus.Cancelled ? ScriptActivateStatus.Cancelled : ScriptActivateStatus.Failed;
                     message = answer.Status == RunActivationStatus.Refused ? RefusedMessage(answer.Refusal) : "the runtime did not activate";
@@ -258,6 +260,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 break;
             }
             lost = olderHeld && asked && !decided && named == null;
+            if (closedHere && named == null && (!asked || refusedWithoutActivation))
+                _gate.WithdrawUnboundInvocation(request.InvocationId, _host);
             return new ScriptActivateAnswer(outcome, named == null ? null : named.ExecutionId, message);
         }
 
