@@ -1128,7 +1128,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             malformedTimeout.Codec.TimeoutBodyUndecodable = true;
             ScriptRowAnswer malformed = malformedTimeout.Subject.Execute(Supported(), CancellationToken.None);
             Assert.Equal(ScriptRowStatus.Unestablished, malformed.Status);
-            Assert.Equal("Unestablished: malformed timeout answer", malformed.Message);
+            Assert.Equal("Unestablished: malformed timeout answer; call #1; source row 4", malformed.Message);
             Assert.True(EndReports(malformedTimeout), "an undecodable timeout reported no completion failure");
 
             var expired = new Case();
@@ -2006,8 +2006,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                     ScriptRowAnswer answer = c.Subject.Execute(row, withdrawal.Token);
                     Assert.Equal(cancelled ? ScriptRowStatus.Cancelled : ScriptRowStatus.Expired, answer.Status);
                     Assert.False(answer.ContinueScript);
-                    Assert.Equal(cancelled ? "Cancelled: withdrawn before this line was sent"
-                        : "Expired: the row budget ended before this line was sent", answer.Message);
+                    Assert.Equal((cancelled ? "Cancelled: withdrawn before this line was sent"
+                        : "Expired: the row budget ended before this line was sent")
+                        + "; call #1; source row 4", answer.Message);
                     Assert.Empty(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.Execute));
                     Assert.False(EndReports(c));
                 }

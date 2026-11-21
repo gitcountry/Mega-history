@@ -421,20 +421,32 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             {
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 ConnectionStart started = ConnectionStart.Started;
-                var starter = new Thread(() => started = h.Start()) { IsBackground = true };
-                starter.Start();
+                Exception starterFailure = null;
+                var failures = new List<Exception>();
+                var starter = new Thread(() =>
+                {
+                    try { started = h.Start(); }
+                    catch (Exception error) { starterFailure = error; }
+                }) { IsBackground = true };
+                bool callerStarted = false;
                 try
                 {
+                    starter.Start();
+                    callerStarted = true;
                     Assert.True(starterEntered.Wait(ScriptedTransport.Watchdog));
                     ConnectionStop early = h.Subject.Stop(h.Lapsed(), CancellationToken.None);
                     Assert.False(early.Joined);
                     Assert.Equal(ConnectionActivity.Setup, early.Acting);
                 }
-                finally
+                catch (Exception error) { failures.Add(error); }
+                starterGate.Set();
+                if (callerStarted)
                 {
-                    starterGate.Set();
-                    Assert.True(starter.Join(ScriptedTransport.Watchdog));
+                    if (!starter.Join(ScriptedTransport.Watchdog))
+                        failures.Add(new TimeoutException("the arranged startup caller did not join after release"));
+                    else if (starterFailure != null) failures.Add(starterFailure);
                 }
+                if (failures.Count != 0) throw new AggregateException("the arranged startup failed", failures);
                 Assert.Equal(ConnectionStart.Stopped, started);
                 Assert.True(h.StopWithin().Joined);
                 Assert.Equal(0, h.Transport.ReadCalls);
@@ -494,23 +506,45 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.True(h.Transport.AwaitReadCalls(1));
                 h.Transport.CloseGate.Reset();
                 ConnectionStop first = null, second = null;
-                var a = new Thread(() => first = h.StopWithin()) { IsBackground = true };
-                var b = new Thread(() => second = h.StopWithin()) { IsBackground = true };
-                a.Start();
-                b.Start();
+                Exception firstFailure = null, secondFailure = null;
+                var failures = new List<Exception>();
+                var a = new Thread(() =>
+                {
+                    try { first = h.StopWithin(); }
+                    catch (Exception error) { firstFailure = error; }
+                }) { IsBackground = true };
+                var b = new Thread(() =>
+                {
+                    try { second = h.StopWithin(); }
+                    catch (Exception error) { secondFailure = error; }
+                }) { IsBackground = true };
+                bool firstStarted = false, secondStarted = false;
                 try
                 {
+                    a.Start();
+                    firstStarted = true;
+                    b.Start();
+                    secondStarted = true;
                     Stopwatch waited = Stopwatch.StartNew();
                     while (h.Transport.CloseCalls < 2 && waited.Elapsed < ScriptedTransport.Watchdog) Thread.Sleep(5);
                     Assert.Equal(2, h.Transport.CloseCalls);
                     Assert.False(ScriptedTransport.IsDisposed(h.Transport.LastToken));
                 }
-                finally
+                catch (Exception error) { failures.Add(error); }
+                h.Transport.CloseGate.Set();
+                if (firstStarted)
                 {
-                    h.Transport.CloseGate.Set();
-                    Assert.True(a.Join(ScriptedTransport.Watchdog));
-                    Assert.True(b.Join(ScriptedTransport.Watchdog));
+                    if (!a.Join(ScriptedTransport.Watchdog))
+                        failures.Add(new TimeoutException("the first arranged stop caller did not join after release"));
+                    else if (firstFailure != null) failures.Add(firstFailure);
                 }
+                if (secondStarted)
+                {
+                    if (!b.Join(ScriptedTransport.Watchdog))
+                        failures.Add(new TimeoutException("the second arranged stop caller did not join after release"));
+                    else if (secondFailure != null) failures.Add(secondFailure);
+                }
+                if (failures.Count != 0) throw new AggregateException("the arranged stop callers failed", failures);
                 Assert.True(first.Joined);
                 Assert.True(second.Joined);
                 Assert.Equal(new[] { false, false }, h.Transport.TokenDisposedAtClose);

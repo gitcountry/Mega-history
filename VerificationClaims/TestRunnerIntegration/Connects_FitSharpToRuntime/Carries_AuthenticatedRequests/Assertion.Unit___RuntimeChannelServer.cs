@@ -150,21 +150,14 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var h = new Harness();
             h.Transport.AcceptGate.Reset();
             ServeAnswer answer = ServeAnswer.Unavailable;
-            var starting = new Thread(() => answer = h.Serve());
-            starting.Start();
-            try
+            RunHeldDispatch(h, h.Transport.AcceptGate, () => answer = h.Serve(), starting =>
             {
                 Assert.True(h.Transport.AcceptEntered.Wait(ScriptedTransport.Watchdog));
                 Assert.Equal(ServeRetireAnswer.Owed, h.Subject.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
                 Assert.False(h.Requests.IsClosed);
                 Assert.Empty(h.Run.Retires);
                 Assert.Equal(0, h.Connection.StopCalls);
-            }
-            finally
-            {
-                h.Transport.ReleaseAll();
-                Assert.True(starting.Join(ScriptedTransport.Watchdog));
-            }
+            });
             Assert.Equal(ServeAnswer.Serving, answer);
             h.Receive(Frame(ChannelFrameKind.Execute, "after-retire", PayloadVectors.ExecuteTimeout), 5);
             Assert.Single(h.Run.Lines);
@@ -1036,7 +1029,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             {
                 try { dispatch(); }
                 catch (Exception error) { caller = error; }
-            });
+            }) { IsBackground = true };
             receiving.Start();
             try { check(receiving); }
             catch (Exception error) { primary = error; }
