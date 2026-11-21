@@ -1374,9 +1374,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         //◆ Duty:
         //◆   Actor:      Lifecycle.
-        //◆   Do:         Latch the first observed or unestablished admission cutoff, request all source stops and
-        //◆               retain the original ending cause. Later closes cannot restamp the cutoff or replace an elected
-        //◆               cause.
+        //◆   Do:         Latch the first admission cutoff, request source stops before browser intervention and retain
+        //◆               the original ending cause. Later closes cannot restamp the cutoff or replace an elected cause.
         //◆ Invariant:    Only the close that actually performed the latch offers the runner's timeout answer, so one
         //◆               lapse is reported once however it is discovered. Every End reaches this and the retained
         //◆               cut stays lapsed once it has lapsed, so an ungated offer would repeat on every later End.
@@ -1397,11 +1396,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             bool firstClose = _state.CloseAdmission(observed, cause);
             if (runnerExit != null && !firstClose) return;
             ObservationTime cutoff = _state.ReadAdmissionClosure();
-            BrowserInterveneAnswer intervened = InterveneQuietly(activation, cut, cancellation);
             bool configuredTail = HasFailureTail(activation);
             bool holdTail = configuredTail && permitFailureTail && firstClose && !lapsed && cutoff != null
                 && retainedCut.HasValue && LiveFailureTailOffer(cut, retainedCut.Value, cancellation);
             StopCaptureSourcesQuietly(configuredTail ? observed ?? cutoff : cutoff, holdTail);
+            BrowserInterveneAnswer intervened = InterveneQuietly(activation, cut, cancellation);
             RequestDeadlineStopQuietly();
             if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
