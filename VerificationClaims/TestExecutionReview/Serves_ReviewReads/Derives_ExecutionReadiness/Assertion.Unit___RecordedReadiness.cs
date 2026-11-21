@@ -296,6 +296,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(ReadinessUnavailable.Incomplete, incompleteOverAbsent.Unavailable);
         }
 
+        [Fact]
+        public void Derive_DistinguishesUnestablishedCleanupFromAnObservedFailedAttempt()
+        {
+            foreach (ObservedEffect cleanup in new[] { ObservedEffect.None, ObservedEffect.Unknown,
+                ObservedEffect.Failed, ObservedEffect.Observed })
+            {
+                Readiness answer = _subject.Derive(Facts(terminal: Terminal(TerminalOutcome.Succeeded),
+                    handoff: Handoff(), captureClosed: Capture(), finalized: Finalized(),
+                    localPublication: Publication(PublicationScope.Local, PublicationStanding.Verified),
+                    cleanup: cleanup));
+                bool owed = cleanup == ObservedEffect.None || cleanup == ObservedEffect.Unknown;
+                Assert.Equal(owed ? ReadinessKind.TerminalPendingWork : ReadinessKind.Published, answer.Kind);
+                Assert.Equal(owed, answer.Pending.Contains(PendingWorkReason.CleanupOwed));
+                Assert.Equal(owed ? 1 : 0, answer.Pending.Length);
+            }
+        }
+
         //◆ Invariant:    Pending reasons remain distinct and retain actual job identities.
         [Fact]
         public void Derive_PreservesEveryActualPendingReasonWithoutInventedProgress()
