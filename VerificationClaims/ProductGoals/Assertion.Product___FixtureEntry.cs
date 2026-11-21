@@ -26,36 +26,44 @@ namespace Mega.Tests.ProductGoals
         //◆   Covers:     One stock runner replacing a refused fixture, then admitting and releasing a new invocation.
         //◆   Excludes:   Browser startup or a fabricated acknowledgement in a runner substitute.
         [Fact]
-        public void FixtureEntry_AdmitsTheNextInvocation_AfterAnInvalidDurationOrReusedInvocationWasRefused()
+        public void FixtureEntry_AdmitsTheNextInvocation_AfterAnInvalidDurationWasRefused()
         {
-            foreach (bool reused in new[] { false, true })
+            ProveAdmissionAfterRefusedBegin(false);
+        }
+
+        [Fact]
+        public void FixtureEntry_AdmitsTheNextInvocation_AfterAReusedInvocationWasRefused()
+        {
+            ProveAdmissionAfterRefusedBegin(true);
+        }
+
+        private static void ProveAdmissionAfterRefusedBegin(bool reused)
+        {
+            var runner = new StockRunnerCase();
+            var steps = new List<string> { StockRunnerCase.Step("make") };
+            if (reused)
             {
-                var runner = new StockRunnerCase();
-                var steps = new List<string> { StockRunnerCase.Step("make") };
-                if (reused)
-                {
-                    steps.Add(StockRunnerCase.Step("call", "BeginExecution", "seed", "old-invocation", "run", "test"));
-                    steps.Add(StockRunnerCase.Step("call", "EndExecution"));
-                    steps.Add(StockRunnerCase.Step("call", "Dispose"));
-                    steps.Add(StockRunnerCase.Step("make"));
-                }
-                int refusal = steps.Count;
-                steps.Add(reused
-                    ? StockRunnerCase.Step("call", "BeginExecution", "refused", "old-invocation", "run", "test")
-                    : StockRunnerCase.Step("call", "BeginExecutionWithDuration", "refused", "bad-duration", "run", "test", "1"));
-                steps.Add(StockRunnerCase.Step("call", "Dispose"));
-                steps.Add(StockRunnerCase.Step("make"));
-                int admitted = steps.Count;
-                steps.Add(StockRunnerCase.Step("call", "BeginExecution", "healthy", "new-invocation", "run", "test"));
+                steps.Add(StockRunnerCase.Step("call", "BeginExecution", "seed", "old-invocation", "run", "test"));
                 steps.Add(StockRunnerCase.Step("call", "EndExecution"));
                 steps.Add(StockRunnerCase.Step("call", "Dispose"));
-                SlimRun run = runner.Run(steps.ToArray());
-                AssertSlimRan(run, steps.Count);
-                Assert.Contains("Mega activation Refused:", run.Answers[refusal]);
-                Assert.Contains(reused ? "OriginalOwnerEnded" : "Invalid", run.Answers[refusal]);
-                Assert.DoesNotContain("__EXCEPTION__:", run.Answers[admitted]);
-                Assert.StartsWith("Released:", run.Answers[admitted + 1]);
+                steps.Add(StockRunnerCase.Step("make"));
             }
+            int refusal = steps.Count;
+            steps.Add(reused
+                ? StockRunnerCase.Step("call", "BeginExecution", "refused", "old-invocation", "run", "test")
+                : StockRunnerCase.Step("call", "BeginExecutionWithDuration", "refused", "bad-duration", "run", "test", "1"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            steps.Add(StockRunnerCase.Step("make"));
+            int admitted = steps.Count;
+            steps.Add(StockRunnerCase.Step("call", "BeginExecution", "healthy", "new-invocation", "run", "test"));
+            steps.Add(StockRunnerCase.Step("call", "EndExecution"));
+            steps.Add(StockRunnerCase.Step("call", "Dispose"));
+            SlimRun run = runner.Run(steps.ToArray());
+            AssertSlimRan(run, steps.Count);
+            Assert.Contains("Mega activation Refused:", run.Answers[refusal]);
+            Assert.Contains(reused ? "OriginalOwnerEnded" : "Invalid", run.Answers[refusal]);
+            Assert.DoesNotContain("__EXCEPTION__:", run.Answers[admitted]);
+            Assert.StartsWith("Released:", run.Answers[admitted + 1]);
         }
 
         //◇ JustifyNonobviousChoice:

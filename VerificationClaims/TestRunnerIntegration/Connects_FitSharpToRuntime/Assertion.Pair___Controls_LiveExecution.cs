@@ -47,44 +47,52 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         //◆   Covers:     A runtime refusal and a client envelope refusal followed by real admission on the same gate.
         //◆   Excludes:   Native host launch and browser work, which the Product course owns.
         [Fact]
-        public void Activate_AdmitsTheNextInvocation_WhenTheFreshRequestWasRefusedOrCouldNotBeDispatched()
+        public void Activate_AdmitsTheNextInvocation_AfterTheRuntimeRefusedAFreshActivation()
         {
-            foreach (bool overBound in new[] { false, true })
-            {
-                var hosts = new List<LivePairHost>();
-                Exception primary = null;
-                try
-                {
-                    ChannelPairings.With(pairings =>
-                    {
-                        RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
-                        LivePairHost refused = Host(hosts, "fresh-decline");
-                        ChannelPairing first = pairings.Create(runner, refused.Served);
-                        Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
-                        var request = overBound
-                            ? new ScriptActivateRequest("near-bound", new ExternalReferences(new string('x', 32700), "t", "a"),
-                                null, null, Budget, Budget)
-                            : Activation("invalid-duration", "1");
-                        ScriptActivateAnswer declined = first.Fixture.Activate(request, CancellationToken.None);
-                        Assert.Equal(overBound ? ScriptActivateStatus.Failed : ScriptActivateStatus.Refused, declined.Status);
-                        Assert.Contains(overBound ? "OverBound" : "Invalid", declined.Message);
-                        Assert.Equal(overBound ? 0 : 1, refused.Served.ActivateCalls);
-                        Assert.Equal(0, refused.Neighbours.CaptureStarts);
+            ProveAdmissionAfterFreshDecline(false);
+        }
 
-                        LivePairHost healthy = Host(hosts, "after-fresh-decline");
-                        ChannelPairing next = pairings.Create(runner, healthy.Served);
-                        Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
-                        AssertTheRuntimeActivated(next.Fixture.Activate(Activation("healthy", null),
-                            CancellationToken.None), healthy, "healthy");
-                        Assert.Equal(ScriptEndStatus.Released, next.Fixture.EndExecution(
-                            new ScriptEndRequest(Budget), CancellationToken.None).Status);
-                        Assert.Equal(TerminalOutcome.Succeeded, healthy.ReadCommandFacts("healthy")
-                            .First(fact => fact.Terminal != null).Terminal.Outcome);
-                    });
-                }
-                catch (Exception error) { primary = error; }
-                finally { DisposeHosts(hosts, primary); }
+        [Fact]
+        public void Activate_AdmitsTheNextInvocation_AfterTheClientRefusedTheWholeActivationFrame()
+        {
+            ProveAdmissionAfterFreshDecline(true);
+        }
+
+        private static void ProveAdmissionAfterFreshDecline(bool overBound)
+        {
+            var hosts = new List<LivePairHost>();
+            Exception primary = null;
+            try
+            {
+                ChannelPairings.With(pairings =>
+                {
+                    RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                    LivePairHost refused = Host(hosts, "fresh-decline");
+                    ChannelPairing first = pairings.Create(runner, refused.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                    var request = overBound
+                        ? new ScriptActivateRequest("near-bound", new ExternalReferences(new string('x', 32700), "t", "a"),
+                            null, null, Budget, Budget)
+                        : Activation("invalid-duration", "1");
+                    ScriptActivateAnswer declined = first.Fixture.Activate(request, CancellationToken.None);
+                    Assert.Equal(overBound ? ScriptActivateStatus.Failed : ScriptActivateStatus.Refused, declined.Status);
+                    Assert.Contains(overBound ? "OverBound" : "Invalid", declined.Message);
+                    Assert.Equal(overBound ? 0 : 1, refused.Served.ActivateCalls);
+                    Assert.Equal(0, refused.Neighbours.CaptureStarts);
+
+                    LivePairHost healthy = Host(hosts, "after-fresh-decline");
+                    ChannelPairing next = pairings.Create(runner, healthy.Served);
+                    Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                    AssertTheRuntimeActivated(next.Fixture.Activate(Activation("healthy", null),
+                        CancellationToken.None), healthy, "healthy");
+                    Assert.Equal(ScriptEndStatus.Released, next.Fixture.EndExecution(
+                        new ScriptEndRequest(Budget), CancellationToken.None).Status);
+                    Assert.Equal(TerminalOutcome.Succeeded, healthy.ReadCommandFacts("healthy")
+                        .First(fact => fact.Terminal != null).Terminal.Outcome);
+                });
             }
+            catch (Exception error) { primary = error; }
+            finally { DisposeHosts(hosts, primary); }
         }
 
         [Fact]
