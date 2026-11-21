@@ -197,6 +197,13 @@ namespace Mega.Tests.ProductGoals
             {
                 _output.WriteLine("Rows view of {0}: {1} real page(s) [{2}], {3} established row(s).",
                     executionId, rows.Pages, rows.Course, rows.Timeline.Count);
+                Assert.DoesNotContain(rows.Timeline, entry =>
+                {
+                    JsonElement fact = entry.GetProperty("lifecycle");
+                    return fact.ValueKind != JsonValueKind.Null
+                        && fact.GetProperty("kind").GetString() == "Participant"
+                        && fact.GetProperty("boundary").GetString() == "SharedVideoWorker";
+                });
 
                 //◆ Scope:
                 //◆   Covers:     One disconnected Runner observation attributed to the exact runner PID and birth. The

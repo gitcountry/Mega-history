@@ -416,6 +416,75 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, document.RootElement.GetProperty("answer").GetProperty("items").GetArrayLength());
         }
 
+        //◆ Scope: Checks an actually absent private-stage witness, its public provider code and failed release.
+        [Fact]
+        public void StockRunnerScript_MissingDriverWitnessReportsItsActualCause_WithoutObservedBrowserOrDriver()
+        {
+            StockRunnerCase runnerCase = StockRunnerCase.OwnStage();
+            string hostFolder = Path.GetDirectoryName(runnerCase.RuntimeImage);
+            string asset = Path.Combine(hostFolder, "MegaAssets", "DriverStartupWitness.js");
+            Assert.True(File.Exists(asset), "the owned stage never held the real startup witness");
+            File.Delete(asset);
+            Assert.False(File.Exists(asset));
+            Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+            SlimRun run = runnerCase.Run(environment,
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "missing-witness-attempt", "missing-witness-invocation",
+                    "missing-witness-run", "missing-witness-test"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", CoursePage, "1", CourseGroup,
+                    "EstablishSession", "data:text/html,<title>witness</title>"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+            Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+            Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+            Assert.Equal("0", run.RunnerExit);
+            Assert.Equal(5, run.Answers.Length);
+            Assert.Contains("Unestablished", Thrown(run.Answers[2]));
+            Assert.Equal("Released: Failed", run.Answers[3]);
+            Assert.Equal(Void, run.Answers[4]);
+            SlimObservation observed = Assert.Single(run.Observations);
+            string driver = Path.Combine(hostFolder, ".playwright", "node", "win32_x64", "node.exe");
+            Assert.DoesNotContain(observed.Members,
+                member => string.Equals(member.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(observed.Members,
+                member => string.Equals(member.Image, driver, StringComparison.OrdinalIgnoreCase));
+
+            CommandRun locate = runnerCase.Command(environment, "--mega-review", "locate", "--test",
+                "missing-witness-test", "--format", "json");
+            Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess, locate.Describe());
+            Assert.Equal(0, locate.Launch.ExitCode);
+            string execution, activation;
+            using (JsonDocument document = JsonDocument.Parse(locate.Output))
+            {
+                JsonElement items = document.RootElement.GetProperty("answer").GetProperty("items");
+                Assert.Equal(1, items.GetArrayLength());
+                JsonElement binding = items[0].GetProperty("binding");
+                execution = binding.GetProperty("executionId").GetString();
+                activation = binding.GetProperty("activationId").GetString();
+            }
+            CommandRun rows = runnerCase.Command(environment, "--mega-review", "rows", "--execution", execution,
+                "--activation", activation, "--format", "json", "--max-items", "100", "--max-bytes", "1048576");
+            Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
+            Assert.Equal(0, rows.Launch.ExitCode);
+            var codes = new List<string>();
+            using (JsonDocument document = JsonDocument.Parse(rows.Output))
+            {
+                JsonElement answer = document.RootElement.GetProperty("answer");
+                Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal(JsonValueKind.Null, answer.GetProperty("after").ValueKind);
+                foreach (JsonElement entry in answer.GetProperty("timeline").EnumerateArray())
+                {
+                    JsonElement command = entry.GetProperty("command");
+                    if (command.ValueKind == JsonValueKind.Null) continue;
+                    JsonElement observations = command.GetProperty("observations");
+                    if (observations.ValueKind != JsonValueKind.Null)
+                        codes.Add(observations.GetProperty("providerCode").GetString());
+                }
+            }
+            Assert.Contains("witness-asset-absent", codes);
+        }
+
         private static CommandRun RunReviewTool(IDictionary<string, string> environment, params string[] arguments)
         {
             string root = Path.GetTempPath().TrimEnd('\\');
