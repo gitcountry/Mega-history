@@ -9,21 +9,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class ObservedComparisonUnitTest
     {
-        //◆ Scope: An undeclared literal rule establishes neither polarity nor an invented matcher identity.
-        [Fact]
-        public void Compare_AnUndeclaredLiteralRuleEstablishesNeitherPolarityNorAMatcherIdentity()
-        {
-            var expected = ImmutableArray.Create("wanted");
-            foreach (bool negated in new[] { true, false })
-            {
-                ImmutableArray<CommandDetail> answer = ObservedComparison.Compare(
-                    One(Disposition.Observed, "other"), expected, null, (MatchRule)37, negated);
-                Assert.False(Cell(answer).Matched);
-                Assert.Null(Cell(answer).Matcher);
-                Assert.False(ObservedComparison.Satisfied(answer, expected));
-            }
-        }
-
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a soft hyphen in the literal probe.
         //◇   Because:    A culture-sensitive search can ignore its code unit and incorrectly match.
@@ -157,8 +142,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Choose observed pairs that would satisfy Contains.
-        //◇   Because:    They distinguish an undeclared rule from a fall-through rule. Request admission owns rejection
-        //◇               before a negated comparison.
+        //◇   Because:    They distinguish an undeclared rule from a fall-through rule under either polarity.
+        //◇               Shipping request admission independently rejects the unknown rule before comparison.
         [Fact]
         public void Matches_DeclaresFourRulesOnly_AndAnyOtherCodeMatchesNothing()
         {
@@ -176,8 +161,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     ImmutableArray<string> expected = ImmutableArray.Create("Payroll.QuickEntry");
                     ImmutableArray<CommandDetail> compared = ObservedComparison.Compare(
                         One(Disposition.Observed, "Payroll.QuickEntry"), expected, null, undeclared, negated);
-                    Assert.Equal(negated, Cell(compared).Matched);
-                    Assert.Equal(negated, ObservedComparison.Satisfied(compared, expected));
+                    Assert.False(Cell(compared).Matched);
+                    Assert.Null(Cell(compared).Matcher);
+                    Assert.False(ObservedComparison.Satisfied(compared, expected));
                 }
             }
         }
