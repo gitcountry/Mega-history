@@ -12,9 +12,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Scope:        The allocation fault itself is not forced: KeepUnissued (internal for this unit's own test) places
-    //◆               a real process exactly where Create's fault course leaves it, through a handle the case opened, so
-    //◆               the kept course after the fault runs on real processes.
+    //◆ Scope:
+    //◆   Covers:     Set up retained native handles through this unit's KeepUnissued, then check their settlement.
+    //◆   Excludes:   An allocation failure during Create or transfer into KeepUnissued from that failure.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     Use each child’s own test Job to distinguish termination from natural exit.
     //◇   Because:    Each child's own Job tells a kill (137) from its own end (23).

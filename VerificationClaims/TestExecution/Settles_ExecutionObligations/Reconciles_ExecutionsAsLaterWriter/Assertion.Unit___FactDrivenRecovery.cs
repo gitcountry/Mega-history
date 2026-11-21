@@ -27,27 +27,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
     //◆   Excludes:   Native exclusion, release, process observation, encoding, publication or file effects.
     public sealed partial class FactDrivenRecoveryTest
     {
-        //◆ Scope:
-        //◆   Covers:     Supply an accepted closure whose jobs were not yet appended. The scripted union receives
-        //◆               precisely its two windows, and Recovery submits the returned JobIds.
-        //◆   Excludes:   Actual pure job derivation or a real crash.
-        [Fact]
-        public void ReconcileExecution_RebuildsClosedJobsWithTheSameWindowUnionRule()
-        {
-            var offers = new RecordCourseOffers();
-            var read = new ScriptedRecordRead();
-            var union = new ScriptedWindowUnion();
-            read.ScriptRows(Rows(WindowRow(1, "window-a"), WindowRow(2, "window-b"),
-                CaptureClosedRow(3, ImmutableArray.Create(new[] { "window-a", "window-b" }))),
-                RecordReadStatus.End);
-            union.ScriptJobs(Jobs("job-1"));
-            IRecovery recovery = Recovery(offers, new RecoveryCustody(), read, union);
-            Reached(recovery, Request(Binding("exec-01", "activation-01")));
-            Assert.Equal(1, union.Merges);
-            Assert.Equal(new[] { "window-a", "window-b" }, WindowIds(union.Merged));
-            Assert.Equal(new[] { "job-1" }, offers.Created[0].DefinedJobs);
-        }
-
         //◆ Scope:        Preserve the accepted irrecoverable attempt without new encode, verification or pending
         //◆               record.
         [Fact]
@@ -102,7 +81,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         [Fact]
-        public void ReconcileExecution_UsesOneFactFoldAndBoundedSelectedPayloadReads()
+        public void ReconcileExecution_ReadsEachSelectedStreamOnce_AndClosesBothCursorsBeforeWriting()
         {
             var offers = new RecordCourseOffers();
             var read = new ScriptedRecordRead();

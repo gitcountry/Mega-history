@@ -85,8 +85,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ BoundInference:
         //◆   From:       A scripted retained-payload copy cannot establish verification.
-        //◆   Warrants:   Local publication remains Failed, no publication fact is requested, and the configured
-        //◆               namespace remains unsealed.
+        //◆   Warrants:   Recovery stays Pending, requests no publication fact and leaves the configured namespace
+        //◆               unsealed.
         [Fact]
         public void ReconcileExecution_PublishesNoConfiguredNamespace_WhenARetainedPayloadCannotBeStaged()
         {
