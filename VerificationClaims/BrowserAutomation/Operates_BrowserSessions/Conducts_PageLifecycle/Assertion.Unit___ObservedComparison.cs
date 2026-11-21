@@ -9,6 +9,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class ObservedComparisonUnitTest
     {
+        //◆ Scope: An undeclared literal rule establishes neither polarity nor an invented matcher identity.
+        [Fact]
+        public void Compare_AnUndeclaredLiteralRuleEstablishesNeitherPolarityNorAMatcherIdentity()
+        {
+            var expected = ImmutableArray.Create("wanted");
+            foreach (bool negated in new[] { true, false })
+            {
+                ImmutableArray<CommandDetail> answer = ObservedComparison.Compare(
+                    One(Disposition.Observed, "other"), expected, null, (MatchRule)37, negated);
+                Assert.False(Cell(answer).Matched);
+                Assert.Null(Cell(answer).Matcher);
+                Assert.False(ObservedComparison.Satisfied(answer, expected));
+            }
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use a soft hyphen in the literal probe.
         //◇   Because:    A culture-sensitive search can ignore its code unit and incorrectly match.
