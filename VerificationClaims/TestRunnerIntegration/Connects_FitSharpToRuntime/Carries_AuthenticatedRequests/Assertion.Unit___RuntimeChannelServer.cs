@@ -958,7 +958,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Single(run.Retires);
         }
 
-        //◇ Scope: Owns the reader, writer and dispatch started by the three real-connection cases.
+        //◆ Scope: The setup helper preserves an early failure without inventing closure work on an unstarted server.
+        [Fact]
+        public void RealConnectionCase_PreservesTheOriginalFailure_WhenAcceptNeverStarted()
+        {
+            var clock = new FakeTimeProvider();
+            var transport = new ScriptedTransport();
+            var requests = new OutstandingRequests();
+            var run = new ScriptedRunControl();
+            var server = new RuntimeChannelServer(run, new ScriptedObservation(), transport, requests,
+                new RunnerConnection(transport, requests, 4096, clock), new PayloadCodec(4096), 4096,
+                "endpoint-1", ExchangeBudget, clock);
+            var primary = new InvalidOperationException("case setup stopped before StartServing");
+            Exception observed = Record.Exception(() => RunRealConnectionCase(server, transport, requests, run,
+                () => throw primary));
+            Assert.Same(primary, observed);
+            Assert.False(transport.AcceptEntered.IsSet);
+            Assert.True(requests.IsClosed);
+            Assert.Single(run.Retires);
+        }
+
+        //◇ Scope: Owns started connection work and signal disposal, including an early failure before serving.
         private static void RunRealConnectionCase(RuntimeChannelServer server, ScriptedTransport transport,
             OutstandingRequests requests, ScriptedRunControl run, Action check)
         {
