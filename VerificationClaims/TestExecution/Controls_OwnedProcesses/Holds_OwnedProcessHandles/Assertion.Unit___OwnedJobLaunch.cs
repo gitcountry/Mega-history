@@ -1062,32 +1062,41 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         private void ReleaseChildren()
         {
-            var problems = new List<string>();
+            var problems = new List<Exception>();
             foreach (ChildRoot root in _roots)
             {
-                root.Release();
-                LaunchedChild.ReleaseGrandchild(root.Path);
+                OwnedProcessCase.CleanupStep(problems, root.Release);
+                OwnedProcessCase.CleanupStep(problems, () => LaunchedChild.ReleaseGrandchild(root.Path));
             }
             for (int at = 0; at < _composed.Count; at++)
             {
-                RetireOwnedResult retired = _composed[at].Processes.Retire(new RetireOwnedRequest(_scopes[at], Live()), CancellationToken.None);
-                if (retired.Status != RetireOwnedStatus.Retired) problems.Add(_scopes[at].ScopeId + " retired " + retired.Status);
-                AcquisitionRetirementStatus quiesced = _composed[at].Quiesce();
-                if (quiesced != AcquisitionRetirementStatus.Retired) problems.Add(_scopes[at].ScopeId + " root retirement " + quiesced);
+                OwnedProcessCase.CleanupStep(problems, () =>
+                {
+                    RetireOwnedResult retired = _composed[at].Processes.Retire(
+                        new RetireOwnedRequest(_scopes[at], Live()), CancellationToken.None);
+                    if (retired.Status != RetireOwnedStatus.Retired)
+                        problems.Add(new InvalidOperationException(_scopes[at].ScopeId + " retired " + retired.Status));
+                });
+                OwnedProcessCase.CleanupStep(problems, () =>
+                {
+                    AcquisitionRetirementStatus quiesced = _composed[at].Quiesce();
+                    if (quiesced != AcquisitionRetirementStatus.Retired)
+                        problems.Add(new InvalidOperationException(_scopes[at].ScopeId + " root retirement " + quiesced));
+                });
             }
-            foreach (SafeWaitHandle process in _watched) process.Dispose();
+            foreach (SafeWaitHandle process in _watched) OwnedProcessCase.CleanupStep(problems, process.Dispose);
             bool retirementEstablished = problems.Count == 0;
             foreach (ChildRoot root in _roots)
             {
                 if (!retirementEstablished)
                 {
-                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because the retirement of its tree's creator was not established: " + root.Path);
+                    if (Directory.Exists(root.Path)) problems.Add(new InvalidOperationException(
+                        "this root is kept because the retirement of its tree's creator was not established: " + root.Path));
                     continue;
                 }
-                try { root.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+                OwnedProcessCase.CleanupStep(problems, root.Dispose);
             }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         private ComposedOwnedProcesses Composed(string scopeId, out RecordingProcessHost recorder, out OwnedScope scope)

@@ -473,39 +473,40 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆               the trees keep their release files, while every handle is still closed.
         private void ReleaseChildren()
         {
-            var problems = new List<string>();
+            var problems = new List<Exception>();
             foreach (ChildRoot tree in _trees)
             {
-                tree.Release();
-                LaunchedChild.ReleaseGrandchild(tree.Path);
+                OwnedProcessCase.CleanupStep(problems, tree.Release);
+                OwnedProcessCase.CleanupStep(problems, () => LaunchedChild.ReleaseGrandchild(tree.Path));
             }
-            foreach (OwnedChildSetup child in _children)
-            {
-                try { child.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
+            foreach (OwnedChildSetup child in _children) OwnedProcessCase.CleanupStep(problems, child.Dispose);
             foreach (SafeWaitHandle watched in _watched)
             {
-                if (watched.IsInvalid || watched.IsClosed)
-                    problems.Add("a process this fixture still watched can no longer answer: its handle is " + (watched.IsInvalid ? "invalid" : "closed") + ", so its exit is unknown");
-                else if (!LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
-                    problems.Add("a process this case watched did not end within its bound, so its exit was not established");
-                watched.Dispose();
+                try
+                {
+                    OwnedProcessCase.CleanupStep(problems, () =>
+                    {
+                        if (watched.IsInvalid || watched.IsClosed)
+                            problems.Add(new InvalidOperationException("a process this fixture still watched can no longer "
+                                + "answer: its handle is " + (watched.IsInvalid ? "invalid" : "closed")
+                                + ", so its exit is unknown"));
+                        else if (!LaunchedChild.ExitCodeWithin(watched, Generous).HasValue)
+                            problems.Add(new InvalidOperationException("a process this case watched did not end within "
+                                + "its bound, so its exit was not established"));
+                    });
+                }
+                finally { OwnedProcessCase.CleanupStep(problems, watched.Dispose); }
             }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         //◆ Invariant:    Every tree's own removal is attempted and every refusal stays visible; one refused removal
         //◆               never hides another tree's.
         private void RemoveTrees()
         {
-            var problems = new List<string>();
-            foreach (ChildRoot tree in _trees)
-            {
-                try { tree.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            var problems = new List<Exception>();
+            foreach (ChildRoot tree in _trees) OwnedProcessCase.CleanupStep(problems, tree.Dispose);
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         private static string[] Courses(ControlledOwnedProcesses o)

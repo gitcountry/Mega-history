@@ -126,17 +126,19 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal void EndCase(Action releaseChildren)
         {
             var failures = new List<Exception>();
-            if (releaseChildren != null)
-            {
-                try { releaseChildren(); }
-                catch (Exception failure) { failures.Add(failure); }
-            }
+            if (releaseChildren != null) CleanupStep(failures, releaseChildren);
             for (int at = _compositions.Count - 1; at >= 0; at--)
-            {
-                try { _compositions[at].Dispose(); }
-                catch (Exception failure) { failures.Add(failure); }
-            }
+                CleanupStep(failures, _compositions[at].Dispose);
             if (failures.Count > 0) throw new AggregateException("process case cleanup failed", failures);
+        }
+
+        //◆ Duty:
+        //◆   Actor:      The case cleanup.
+        //◆   Do:         Attempt each independently owned step and retain its original exception beside later failures.
+        internal static void CleanupStep(List<Exception> failures, Action step)
+        {
+            try { step(); }
+            catch (Exception failure) { failures.Add(failure); }
         }
     }
 

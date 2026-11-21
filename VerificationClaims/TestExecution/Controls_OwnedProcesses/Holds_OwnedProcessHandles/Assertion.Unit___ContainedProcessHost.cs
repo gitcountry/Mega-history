@@ -521,34 +521,41 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         public void Dispose()
         {
-            var problems = new List<string>();
+            var problems = new List<Exception>();
             foreach (ChildRoot root in _roots)
             {
-                root.Release();
-                LaunchedChild.ReleaseGrandchild(root.Path);
+                OwnedProcessCase.CleanupStep(problems, root.Release);
+                OwnedProcessCase.CleanupStep(problems, () => LaunchedChild.ReleaseGrandchild(root.Path));
             }
             foreach (PinnedProcess pin in _pins.ToArray())
             {
                 if (pin.Handle.IsClosed) continue;
-                if (AwaitExitQuietly(pin).Status != NativeExitStatus.Exited) problems.Add("pid " + pin.Pid + " did not end after its release");
-                _cleanup.Release(pin);
+                try
+                {
+                    OwnedProcessCase.CleanupStep(problems, () =>
+                    {
+                        if (AwaitExitQuietly(pin).Status != NativeExitStatus.Exited)
+                            problems.Add(new InvalidOperationException("pid " + pin.Pid
+                                + " did not end after its release"));
+                    });
+                }
+                finally { OwnedProcessCase.CleanupStep(problems, () => _cleanup.Release(pin)); }
             }
             foreach (ContainmentJob job in _jobs.ToArray())
-            {
-                if (!job.Handle.IsClosed) _cleanup.ReleaseContainment(job);
-            }
+                if (!job.Handle.IsClosed)
+                    OwnedProcessCase.CleanupStep(problems, () => _cleanup.ReleaseContainment(job));
             bool creatorsJoined = problems.Count == 0;
             foreach (ChildRoot root in _roots)
             {
                 if (!creatorsJoined)
                 {
-                    if (Directory.Exists(root.Path)) problems.Add("this root is kept because a creator of its tree was not joined: " + root.Path);
+                    if (Directory.Exists(root.Path)) problems.Add(new InvalidOperationException(
+                        "this root is kept because a creator of its tree was not joined: " + root.Path));
                     continue;
                 }
-                try { root.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
+                OwnedProcessCase.CleanupStep(problems, root.Dispose);
             }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         private static bool OnlyItsOwnJob(int[] listed, int root, int self)

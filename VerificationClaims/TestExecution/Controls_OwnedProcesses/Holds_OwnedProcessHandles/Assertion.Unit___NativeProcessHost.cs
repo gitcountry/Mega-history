@@ -414,18 +414,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         private void ReleaseChildren()
         {
-            var problems = new List<string>();
-            foreach (IDisposable child in _children)
-            {
-                try { child.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
-            foreach (ChildRoot root in _roots)
-            {
-                try { root.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            var problems = new List<Exception>();
+            foreach (IDisposable child in _children) OwnedProcessCase.CleanupStep(problems, child.Dispose);
+            foreach (ChildRoot root in _roots) OwnedProcessCase.CleanupStep(problems, root.Dispose);
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         private OwnedChildSetup Child()

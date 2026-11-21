@@ -109,10 +109,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     if (pin != null && !pin.Handle.IsClosed)
                         Finish(() =>
                         {
-                            NativeExitOutcome ended = AwaitExit(native, pin, SystemCut);
-                            if (ended.Status != NativeExitStatus.Exited)
-                                throw new InvalidOperationException("the cleanup-control child did not end on release");
-                            native.Release(pin);
+                            try
+                            {
+                                NativeExitOutcome ended = AwaitExit(native, pin, SystemCut);
+                                if (ended.Status != NativeExitStatus.Exited)
+                                    throw new InvalidOperationException("the cleanup-control child did not end on release");
+                            }
+                            finally { native.Release(pin); }
                         });
                 if (firstRoot != null) Finish(firstRoot.Dispose);
                 if (secondRoot != null) Finish(secondRoot.Dispose);
@@ -941,39 +944,41 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         private void ReleaseChildren()
         {
-            var problems = new List<string>();
-            foreach (ChildRoot root in _roots) root.Release();
+            var problems = new List<Exception>();
+            foreach (ChildRoot root in _roots) OwnedProcessCase.CleanupStep(problems, root.Release);
             foreach (Tuple<IProcessHost, PinnedProcess, Func<MonotonicCut>> held in _pins)
             {
                 if (held.Item2.Handle.IsClosed) continue;
-                if (AwaitExit(held.Item1, held.Item2, held.Item3).Status != NativeExitStatus.Exited)
+                try
                 {
-                    problems.Add("pid " + held.Item2.Pid + " did not end after its release and was killed");
-                    held.Item1.Terminate(held.Item2, InterventionKind.Kill, held.Item3(), CancellationToken.None);
+                    OwnedProcessCase.CleanupStep(problems, () =>
+                    {
+                        if (AwaitExit(held.Item1, held.Item2, held.Item3).Status == NativeExitStatus.Exited) return;
+                        problems.Add(new InvalidOperationException("pid " + held.Item2.Pid
+                            + " did not end after its release and was killed"));
+                        held.Item1.Terminate(held.Item2, InterventionKind.Kill, held.Item3(), CancellationToken.None);
+                    });
                 }
-                held.Item1.Release(held.Item2);
+                finally { OwnedProcessCase.CleanupStep(problems, () => held.Item1.Release(held.Item2)); }
             }
             foreach (Process watched in _watched)
             {
-                if (!watched.WaitForExit((int)Watchdog.TotalMilliseconds))
+                try
                 {
-                    problems.Add("pid " + watched.Id + " did not end after its release and was killed");
-                    watched.Kill();
-                    watched.WaitForExit((int)Watchdog.TotalMilliseconds);
+                    OwnedProcessCase.CleanupStep(problems, () =>
+                    {
+                        if (watched.WaitForExit((int)Watchdog.TotalMilliseconds)) return;
+                        problems.Add(new InvalidOperationException("pid " + watched.Id
+                            + " did not end after its release and was killed"));
+                        watched.Kill();
+                        watched.WaitForExit((int)Watchdog.TotalMilliseconds);
+                    });
                 }
-                watched.Dispose();
+                finally { OwnedProcessCase.CleanupStep(problems, watched.Dispose); }
             }
-            foreach (IDisposable child in _children)
-            {
-                try { child.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
-            foreach (ChildRoot root in _roots)
-            {
-                try { root.Dispose(); }
-                catch (InvalidOperationException failure) { problems.Add(failure.Message); }
-            }
-            if (problems.Count > 0) throw new InvalidOperationException("cleanup refused: " + string.Join("; ", problems));
+            foreach (IDisposable child in _children) OwnedProcessCase.CleanupStep(problems, child.Dispose);
+            foreach (ChildRoot root in _roots) OwnedProcessCase.CleanupStep(problems, root.Dispose);
+            if (problems.Count > 0) throw new AggregateException("cleanup refused", problems);
         }
 
         private void AssertRunsAndDiesByKill(NativeProcessHost host, PinnedProcess pin, ChildRoot root, Func<MonotonicCut> fresh)
