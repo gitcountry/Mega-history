@@ -352,28 +352,63 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Connect_AnswersDisconnected_WhenTheAbsentEndpointsExpectedPeerHasExitedOrHasAnotherBirth()
+        public void Connect_AnswersDisconnected_WhenTheExpectedExitedPeerObjectIsStillHeld()
         {
-            foreach (bool exited in new[] { true, false })
+            string endpoint = Endpoint();
+            RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
             {
-                string endpoint = Endpoint();
-                RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () => transport.Close(Cut(10), CancellationToken.None);
+                using (Process held = Process.GetProcessById(child.Pid))
                 {
-                    var transport = new NamedPipeTransport(Clock);
-                    child.Release = () =>
-                    {
-                        TransportCloseStatus closed = transport.Close(Cut(10), CancellationToken.None);
-                        if (!exited) child.Kill();
-                        return closed;
-                    };
+                    Assert.Equal(child.StartTicks, held.StartTime.ToUniversalTime().Ticks);
+                    Assert.NotEqual(IntPtr.Zero, held.Handle);
                     Assert.False(PipePeerChild.Listening(endpoint));
-                    if (exited) child.Kill();
+                    child.Kill();
+                    Assert.True(held.WaitForExit(0));
                     Assert.Equal(TransportStatus.Disconnected, transport.Connect(endpoint,
-                        Identity(child, exited ? 0 : 1), Credential, Cut(0.3), CancellationToken.None).Status);
+                        Identity(child), Credential, Cut(0.3), CancellationToken.None).Status);
                     Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
                     child.Complete();
-                });
-            }
+                }
+            });
+        }
+
+        [Fact]
+        public void Connect_AnswersDisconnected_AfterTheExitedExpectedPeerHasBeenJoined()
+        {
+            string endpoint = Endpoint();
+            RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
+            {
+                ProcessRef expected = Identity(child);
+                Assert.False(PipePeerChild.Listening(endpoint));
+                child.Kill();
+                child.Complete();
+                var transport = new NamedPipeTransport(Clock);
+                RunSystemTransports(() => Assert.Equal(TransportStatus.Disconnected,
+                    transport.Connect(endpoint, expected, Credential, Cut(0.3), CancellationToken.None).Status),
+                    transport);
+            });
+        }
+
+        [Fact]
+        public void Connect_AnswersDisconnected_WhenOnlyAnotherBirthIsAliveAtTheExpectedPid()
+        {
+            string endpoint = Endpoint();
+            RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
+            {
+                var transport = new NamedPipeTransport(Clock);
+                child.Release = () =>
+                {
+                    try { return transport.Close(Cut(10), CancellationToken.None); }
+                    finally { child.Kill(); }
+                };
+                Assert.False(PipePeerChild.Listening(endpoint));
+                Assert.Equal(TransportStatus.Disconnected, transport.Connect(endpoint,
+                    Identity(child, 1), Credential, Cut(0.3), CancellationToken.None).Status);
+                Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                child.Complete();
+            });
         }
 
         [Fact]
