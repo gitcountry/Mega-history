@@ -1770,8 +1770,8 @@ namespace Mega.Tests.ProductGoals
                 steps.Add(step / TimeSpan.TicksPerMillisecond);
             }
 
-            //◆ Invariant:    Each selected frame names a window listed by an accepted job. Its receipt must fit
-            //◆               that job's extent in the same producing domain.
+            //◆ Invariant:    Each selected frame names a window listed by an accepted job in the producing domain.
+            //◆               Only its first image may precede the job; its next member must be consecutive.
             var extents = new Dictionary<string, long[]>();
             foreach (JsonElement entry in common.RowGroups.GetProperty("jobs").EnumerateArray())
             {
@@ -1788,7 +1788,15 @@ namespace Mega.Tests.ProductGoals
             {
                 Assert.True(extents.ContainsKey(frame.WindowId),
                     "a selected frame names window " + frame.WindowId + ", which no accepted job owns");
-                Assert.InRange(frame.ReceiptTick, extents[frame.WindowId][0], extents[frame.WindowId][1]);
+                long[] extent = extents[frame.WindowId];
+                Assert.True(frame.ReceiptTick <= extent[1], "a selected image follows its job's end");
+                if (frame.ReceiptTick < extent[0])
+                {
+                    SelectedFrame[] members = frames.Where(member => member.WindowId == frame.WindowId).ToArray();
+                    Assert.Same(members[0], frame);
+                    Assert.Single(members.Where(member => member.ReceiptTick < extent[0]));
+                    if (members.Length > 1) Assert.Equal(1L, members[1].Sequence - frame.Sequence);
+                }
             }
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Require the tail to the accepted job end to exceed one resolved cadence.

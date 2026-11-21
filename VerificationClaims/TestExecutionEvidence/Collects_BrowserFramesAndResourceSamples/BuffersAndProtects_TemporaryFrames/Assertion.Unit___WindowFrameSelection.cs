@@ -10,6 +10,102 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     public sealed class WindowFrameSelectionTest
     {
+        //◆ Scope:        A consecutive in-window image admits its held prior only within the same frame bound.
+        [Fact]
+        public void Select_BorrowsTheConsecutivePriorOnlyWhenTheWindowHasRoomForIt()
+        {
+            for (int bound = 1; bound <= 2; bound++)
+            {
+                var arranged = new FramePoolArrangement("as-of-capacity-" + bound);
+                arranged.Run(() =>
+                {
+                    arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                        out IWindowFrames windows, out IFramePoolRetirement retirement);
+                    Assert.Equal(ProtectionStanding.Protected,
+                        protection.Begin(arranged.Activation(4, 160L, bound, 100L), arranged.Cut()).Standing);
+                    Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                    Assert.Equal(ProtectionStanding.Protected,
+                        protection.ProtectBoundary("window", arranged.Window(1500L, 2000L)).Standing);
+                    Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 2000L, 40)));
+                    WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), 2L,
+                        arranged.Cut(), CancellationToken.None);
+                    Assert.Equal(bound == 2 ? new long[] { 1L, 2L } : new long[] { 2L },
+                        selected.Frames.Select(frame => frame.Sequence).ToArray());
+                    if (bound == 2) Assert.Empty(selected.Missing);
+                    else
+                    {
+                        var missing = Assert.Single(selected.Missing);
+                        Assert.Equal(1500L, missing.From.ReceiptTick);
+                        Assert.Equal(1999L, missing.To.ReceiptTick);
+                    }
+                    Assert.Equal(CaptureStanding.Retired,
+                        retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+                });
+            }
+        }
+
+        //◆ Scope:        An evicted admission between the prior and first in-window image prevents that borrow.
+        [Fact]
+        public void Select_LeavesTheLeadUnknown_WhenThePriorAndFirstImageHaveAMissingAdmissionBetweenThem()
+        {
+            var arranged = new FramePoolArrangement("as-of-discontinuity");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Begin(arranged.Activation(3, 120L, 400, 100L), arranged.Cut()).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.ProtectBoundary("first", arranged.Window(1000L, 1000L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 1250L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(3L, 33L, 2000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(4L, 44L, 4000L, 40)));
+                Assert.False(System.IO.File.Exists(arranged.FramePath(2L)));
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.ProtectBoundary("window", arranged.Window(1500L, 2000L)).Standing);
+                WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), 4L,
+                    arranged.Cut(), CancellationToken.None);
+                Assert.Equal(3L, Assert.Single(selected.Frames).Sequence);
+                var missing = Assert.Single(selected.Missing);
+                Assert.Equal(1500L, missing.From.ReceiptTick);
+                Assert.Equal(1999L, missing.To.ReceiptTick);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
+        //◆ Scope:        Extending a failure tail preserves the exact prior image under later eviction pressure.
+        [Fact]
+        public void HoldFailureTail_KeepsItsPriorIdentity_WhenLaterOffersForceEviction()
+        {
+            var arranged = new FramePoolArrangement("as-of-tail-hold");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected, protection.Begin(arranged.Activation(3, 120L, 400, 100L,
+                    4, failureTail: System.TimeSpan.FromTicks(500L)), arranged.Cut()).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                var command = arranged.Command("tail");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(command, arranged.Protection(1500L, 500L)).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.HoldFailureTail(command, arranged.Derived(2500L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 3000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(3L, 33L, 4000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(4L, 44L, 5000L, 40)));
+                Assert.True(System.IO.File.Exists(arranged.FramePath(1L)));
+                //◆ Scope:        Select at the saved pre-pressure mark, not the later stream's complete membership.
+                WindowFrames selected = windows.Select(arranged.Window(1500L, 2500L), 1L,
+                    arranged.Cut(), CancellationToken.None);
+                Assert.Equal(1L, Assert.Single(selected.Frames).Sequence);
+                Assert.Empty(selected.Missing);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
         //◆ Scope:
         //◆   Covers:     A known future image closes a quiet selection tail only under complete standing protection.
         //◆   Excludes:   Whether the browser delivered every source image; source losses have separate disclosures.

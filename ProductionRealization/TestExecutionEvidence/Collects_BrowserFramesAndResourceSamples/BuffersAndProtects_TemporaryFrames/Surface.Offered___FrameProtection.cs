@@ -13,6 +13,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         ProtectionAnswer Begin(ActivationSnapshot activation, MonotonicCut executionCut);
         //◆ Invariant:    One bounded extent per authored command. Its span may not exceed the frozen LeadIn plus active
         //◆               maximum, and MaxWindows bounds outstanding extents.
+        //◆ Invariant:    Hold the newest eligible retained prior image, if any, until the extent ends. Extending the
+        //◆               failure tail keeps that same identity.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
         //◆ Invariant:    Extend only the command's standing same-domain extent by at most the frozen tail beyond
         //◆               its original cap. Leave one pool slot free. A refusal changes no extent.
@@ -61,6 +63,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   LeavesOpen: Browser source loss and unretained images admitted beyond the supplied mark.
         //◆ Invariant:    Unknown or truncated membership stays missing. Invalid input answers Unresolved, as does
         //◆               selection without standing overlap before retirement.
+        //◆ Invariant:    Lead-in loss ends before the first selected image. Interior loss starts on the prior image
+        //◆               and ends before the next; trailing loss starts on the last image and ends with the window.
         //◆ BoundInference:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.

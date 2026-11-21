@@ -272,8 +272,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         }
 
         //◆ Invariant:    Borrow retained frames up to the frozen admission mark in admission order and the window's own
-        //◆               clock domain. Before native custody ends, a frame needs an accepted promise or standing
-        //◆               protection.
+        //◆               clock domain. Before native custody ends, a frame needs standing protection.
         //◆ BoundInference:
         //◆   From:       The selection before retirement.
         //◆   Warrants:   A narrower standing extent yields its available membership and declares uncovered portions

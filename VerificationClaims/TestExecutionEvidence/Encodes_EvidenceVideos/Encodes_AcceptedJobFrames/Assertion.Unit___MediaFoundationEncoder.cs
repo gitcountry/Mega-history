@@ -887,11 +887,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇ CiteReliedOnFact:
         //◇   Source:     FailureWindows.Derived and FrameBuffer's selected lead-in extent.
         //◇   Fact:       The derived window From has SourceKnown false and SourceTick zero. Lead-in Missing reuses that
-        //◇               bound and ends at the first frame's own source-known Represented point.
+        //◇               bound and ends at the derived tick before the first frame's Represented point.
         private static WindowFact LeadInGapWindow(string executionId, long windowTo, FrameReference frame)
         {
             var from = EncodeJobsTestData.DerivedPoint(0L);
-            var missing = ImmutableArray.Create(new MissingExtent(from, frame.Represented,
+            var missing = ImmutableArray.Create(new MissingExtent(from,
+                EncodeJobsTestData.DerivedPoint(frame.Represented.ReceiptTick - 1),
                 "no borrowable frame covers this window's lead-in"));
             return new WindowFact("w1", new CommandReference(executionId, "admission-1", 1),
                 TriggerClass.BlockingFailure,
@@ -936,20 +937,17 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     Assert.True(frame.Represented.SourceKnown, "the arranged frame point is not the "
                         + "established selected point this case exists for");
                     Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
-                    Assert.Equal(frame.Represented.ReceiptTick, window.Missing[0].To.ReceiptTick);
+                    Assert.Equal(frame.Represented.ReceiptTick - 1, window.Missing[0].To.ReceiptTick);
 
                     ImmutableArray<TimelineInterval> represented =
                         EncodeTimeline.Represented(ImmutableArray.Create(window));
-                    Assert.Equal(3, represented.Length);
+                    Assert.Equal(2, represented.Length);
                     Assert.Equal(TimelineSegment.Gap, represented[0].Segment);
                     Assert.Equal(0L, represented[0].Start);
                     Assert.Equal(12000 * Unit, represented[0].End);
                     Assert.Equal(TimelineSegment.Frame, represented[1].Segment);
                     Assert.Equal(12000 * Unit, represented[1].Start);
-                    Assert.Equal(12000 * Unit + 1, represented[1].End);
-                    Assert.Equal(TimelineSegment.Frame, represented[2].Segment);
-                    Assert.Equal(12000 * Unit + 1, represented[2].Start);
-                    Assert.Equal(24000 * Unit, represented[2].End);
+                    Assert.Equal(24000 * Unit, represented[1].End);
 
                     string scratch = roots.ScratchLocator("attempt-leadin.mp4");
                     EncodeJob job = EncodeJobsTestData.Job(roots.SourceRoot, "exec-a", "act-1", "job-1",
@@ -962,34 +960,32 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
                     EncodeSlice written = session.EncodeFor(TimeSpan.FromSeconds(90), Cut(time, 120),
                         CancellationToken.None);
-                    Assert.True(written.AllFramesWritten, "the three-interval lead-in course wrote only "
+                    Assert.True(written.AllFramesWritten, "the two-interval lead-in course wrote only "
                         + written.FramesWritten + " of them, with status " + written.Status + "; a supported "
                         + "accepted shape owes its whole represented timeline");
                     Assert.Equal(represented.Length, written.FramesWritten);
                     Assert.Equal(EncodeStatus.Finalized,
                         session.Finalize(Cut(time, 120), CancellationToken.None).Status);
 
-                    Assert.Equal(2, jpeg.Calls().Length);
+                    Assert.Equal(1, jpeg.Calls().Length);
 
                     DecodeBackOutcome decoded = encoder.DecodeBack(ScratchTarget(roots, "exec-a", scratch),
-                        4, Cut(time, 120), CancellationToken.None);
+                        3, Cut(time, 120), CancellationToken.None);
                     Assert.True(decoded.Status == DecodeBackStatus.Decoded, "the real lead-in output did not "
                         + "read back: " + decoded.Status + "; DecodedFrames=" + decoded.DecodedFrames
                         + "; NativeCall=" + (decoded.NativeCall ?? "(none)"));
-                    Assert.Equal(4, decoded.DecodedFrames);
-                    Assert.Equal(4, decoded.Samples.Length);
+                    Assert.Equal(3, decoded.DecodedFrames);
+                    Assert.Equal(3, decoded.Samples.Length);
                     Assert.Equal(4000L, decoded.TimescaleHz);
 
                     //◆ BoundInference:
                     //◆   From:       The literal lead-in sequence at timescale 4000.
-                    //◆   Warrants:   Three seconds, a one-tick interval quantized to zero duration, then the remainder.
-                    //◆               The zero-duration interval and its successor share presentation.
-                    Assert.Equal(0L, decoded.Samples[1].Duration);
+                    //◆   Warrants:   Three seconds of gap and three of picture, ending in a quarter-second sample.
                     Assert.Equal(12000L, decoded.Samples[0].Duration);
                     Assert.Equal(decoded.Samples[0].Duration, decoded.Samples[1].Presentation);
-                    Assert.Equal(decoded.Samples[1].Presentation, decoded.Samples[2].Presentation);
-                    Assert.Equal(23000L, decoded.Samples[3].Presentation);
-                    Assert.Equal(1000L, decoded.Samples[3].Duration);
+                    Assert.Equal(11000L, decoded.Samples[1].Duration);
+                    Assert.Equal(23000L, decoded.Samples[2].Presentation);
+                    Assert.Equal(1000L, decoded.Samples[2].Duration);
                     Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded, 2500000));
 
                     ImmutableArray<TimelineInterval> following;
