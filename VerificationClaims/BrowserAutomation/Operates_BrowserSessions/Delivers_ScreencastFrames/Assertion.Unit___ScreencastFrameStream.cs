@@ -335,6 +335,26 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")).AdmittedThrough);
         }
 
+        //◆ Scope: An announced arrival keeps retirement owed; its actual stream exit seals and stops delivery.
+        [Fact]
+        public void AnnouncedArrival_KeepsRetirementOwed_AndItsEndSealsWithoutAnotherRetireCall()
+        {
+            Started();
+            _stream.BeginArrival();
+            Assert.True(_stream.ReadAdmission(FrameSamples.Binding()).UnnumberedImageMayRemain);
+            FrameRetireAnswer owed = _stream.RetireFrames(FrameSamples.Retire(1000));
+            Assert.Equal(FrameRetireStatus.Owed, owed.Status);
+            Assert.Equal(FrameOwedStage.Callbacks, owed.Owed);
+            Assert.False(_queue.IsClosed);
+            Assert.Equal(0, _delivery.Stops);
+            _stream.EndArrival();
+            Assert.True(_queue.IsClosed);
+            Assert.Equal(1, _delivery.Stops);
+            Assert.Equal(0, _delivery.StopsBeforeSeal);
+            Assert.False(_stream.ReadAdmission(FrameSamples.Binding()).UnnumberedImageMayRemain);
+            Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+        }
+
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAnIngressCallbackIsHeld_AndThatCallbackStopsDeliveryWhenItLeaves()
         {

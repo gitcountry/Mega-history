@@ -1,7 +1,9 @@
-//◆ Scope: Checks capture's frame-admission propagation and still fallback when the pool reports an open tail.
+//◆ Scope: Checks frame-admission propagation and the pool's known or uncertain coverage at a still ending.
+using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
@@ -47,13 +49,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope:        Pool tail uncertainty requests a screenshot even when the stream has no unnumbered work.
+        //◆ Scope:        Only comparable missing extents clear of the ending permit the stream still.
         [Fact]
-        public void VerificationStill_RequestsAnImageOnlyWhenThePoolsSelectionHasAnOpenTail()
+        public void VerificationStill_UsesThePoolCoverageAtItsEnding_ForTheScreenshotDecision()
         {
-            foreach (bool open in new[] { false, true })
+            foreach ((string kind, bool need) in new[]
             {
-                var owner = new CaptureLifecycleArrangement("still-tail-" + open);
+                ("lead-only", false), ("tail", true), ("default", true), ("foreign", true),
+                ("missing-end", true), ("before-ending", false), ("on-ending", true)
+            })
+            {
+                var owner = new CaptureLifecycleArrangement("still-coverage-" + kind);
                 owner.Run(() =>
                 {
                     ICaptureControl capture = owner.Capture();
@@ -61,9 +67,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     owner.Stream.AnswerAdmitted(2L);
                     var lead = new MissingExtent(owner.Derived(1000L), owner.Derived(1999L),
                         "no image covers the lead-in");
-                    ImmutableArray<MissingExtent> missing = open
-                        ? ImmutableArray.Create(lead, new MissingExtent(owner.Derived(2000L), owner.Derived(3000L),
-                            "a numbered image could not be borrowed")) : ImmutableArray.Create(lead);
+                    var foreign = new ObservationTime("other-clock", false, 0L, 2500L,
+                        Disposition.Unavailable, default, default, TimeShape.Point, TimeSpan.Zero);
+                    ImmutableArray<MissingExtent> missing = kind switch
+                    {
+                        "lead-only" => ImmutableArray.Create(lead),
+                        "tail" => ImmutableArray.Create(lead, new MissingExtent(owner.Derived(2000L),
+                            owner.Derived(3000L), "a numbered image could not be borrowed")),
+                        "default" => default,
+                        "foreign" => ImmutableArray.Create(new MissingExtent(foreign, foreign, "foreign extent")),
+                        "missing-end" => ImmutableArray.Create(new MissingExtent(owner.Derived(2500L), null,
+                            "the extent ending is unknown")),
+                        "before-ending" => ImmutableArray.Create(new MissingExtent(owner.Derived(2000L),
+                            owner.Derived(2999L), "ends before the still")),
+                        _ => ImmutableArray.Create(new MissingExtent(owner.Derived(3000L),
+                            owner.Derived(4000L), "starts at the still"))
+                    };
                     owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
                         ImmutableArray.Create(owner.Frame(1L, 2000L)), missing));
                     var activation = owner.Activation(8,
@@ -75,7 +94,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         owner.Cut(), CancellationToken.None);
                     CaptureAnswer ended = capture.RecordCommandBoundary(row, BoundaryPhase.EndSucceeded, null, true,
                         owner.Sample(3000L), owner.Cut(), CancellationToken.None);
-                    if (open)
+                    if (need)
                     {
                         Assert.NotNull(ended.StillNeed);
                         Assert.Empty(owner.Record.Stills);

@@ -10,6 +10,30 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     public sealed class WindowFrameSelectionTest
     {
+        //◆ Scope: Pending source work cannot replace the stronger explanation that no image could be borrowed.
+        [Fact]
+        public void Select_EmptyPendingWindow_KeepsItsWholeMissingExtentAndNoBorrowedImageReason()
+        {
+            var arranged = new FramePoolArrangement("empty-pending-window");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out _, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                protection.Begin(arranged.Activation(4, 160L, 400, 100L), arranged.Cut());
+                protection.ProtectBoundary("window", arranged.Window(1000L, 2000L));
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 2000L),
+                    new FrameAdmissionSnapshot(0L, true), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(ProtectionStanding.Selected, selected.Standing);
+                Assert.Empty(selected.Frames);
+                var span = Assert.Single(selected.Missing);
+                Assert.Equal(1000L, span.From.ReceiptTick);
+                Assert.Equal(2000L, span.To.ReceiptTick);
+                Assert.Equal("frames in this extent could not be borrowed", span.Reason);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+            });
+        }
+
         //◆ Scope:        Without a receipt-order guarantee, an unnumbered arrival can precede the last known image.
         [Fact]
         public void Select_LeavesTheWindowUncertain_WhenAnUnnumberedArrivalCouldPrecedeTheLastKnownImage()
