@@ -4019,7 +4019,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆               result wording.
                 Assert.Equal(1, settles.Rules.OnExecutionBoundaryCalls);
                 Assert.Equal(1, settles.Journal.Count("pool.select"));
-                Assert.Equal(1, settles.Pool.Marks.Count);
+                Assert.Equal(1, settles.Pool.Admissions.Count);
                 Assert.Equal(42L, settles.Pool.Admissions[0].AdmittedThrough);
                 Assert.Single(settles.Pool.Promised);
                 Assert.Same(originalFrame, Assert.Single(settles.Pool.Promised[0]));
@@ -4039,7 +4039,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal("window-boundary-life-deadline-2-ExecutionTimeout", fresh.WindowId);
                 Assert.Equal(2000L, fresh.From.ReceiptTick);
                 Assert.True(fresh.Clamped);
-                Assert.Equal(99L, settles.Pool.Marks[1]);
+                Assert.Equal(99L, settles.Pool.Admissions[1].AdmittedThrough);
                 Assert.Equal(7L, Assert.Single(fresh.Frames).Sequence);
                 Assert.Equal(2, settles.Pool.Promised.Count);
 
