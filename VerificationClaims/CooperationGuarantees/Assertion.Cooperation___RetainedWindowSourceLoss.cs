@@ -123,13 +123,13 @@ namespace Mega.Tests.CooperationGuarantees
 
                 //◆ BoundInference:
                 //◆   From:       The two recorded local missing spans around the one retained point.
-                //◆   Warrants:   The local spans meet at the retained point.
+                //◆   Warrants:   The lead ends before the retained image; trailing uncertainty starts on it.
                 //◆   LeavesOpen: The effect of varying only the local spans on Review.
                 Assert.Equal(2, window.Missing.Length);
                 Assert.Equal(window.From.ReceiptTick, window.Missing[0].From.ReceiptTick);
                 Assert.Equal(window.To.ReceiptTick, window.Missing[1].To.ReceiptTick);
-                Assert.Equal(window.Missing[0].To.ReceiptTick, window.Missing[1].From.ReceiptTick);
-                Assert.Equal(retained.Represented.ReceiptTick, window.Missing[0].To.ReceiptTick);
+                Assert.Equal(window.Missing[0].To.ReceiptTick + 1, window.Missing[1].From.ReceiptTick);
+                Assert.Equal(retained.Represented.ReceiptTick, window.Missing[1].From.ReceiptTick);
 
                 Assert.Null(loss.Command);
                 Assert.Null(loss.WindowId);
