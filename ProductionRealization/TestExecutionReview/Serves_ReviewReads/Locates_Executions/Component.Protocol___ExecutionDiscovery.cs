@@ -10,21 +10,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     internal sealed class ExecutionDiscovery : ILocateExecutions, IReviewRetirement
     {
-        private readonly StorageRoot readRoot;
         private readonly IExecutionFolders folders;
         private readonly IRecordRead record;
         private readonly IReviewRead review;
         private readonly ReviewReadLimits limits;
 
-        public ExecutionDiscovery(StorageRoot readRoot, IExecutionFolders folders, IRecordRead record, IReviewRead review,
+        public ExecutionDiscovery(IExecutionFolders folders, IRecordRead record, IReviewRead review,
             ReviewReadLimits limits)
         {
-            this.readRoot = readRoot;
             this.folders = folders;
             this.record = record;
             this.review = review;
             this.limits = limits;
-            if (this.readRoot == null) throw new ArgumentNullException("readRoot");
             if (this.folders == null) throw new ArgumentNullException("folders");
             if (this.record == null) throw new ArgumentNullException("record");
             if (this.review == null) throw new ArgumentNullException("review");

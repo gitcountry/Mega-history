@@ -70,7 +70,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             review.Set("exec-c", ready);
 
             ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 2, 4096);
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, limits);
 
             ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
             LocateRequest request = new LocateRequest(Root(), anyAttempt, 10, 65536, null, Cut());
@@ -93,7 +93,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(2, review.OpenReviewCalls);
 
             CountedExecutionFolders untouched = new CountedExecutionFolders();
-            ExecutionDiscovery invalid = new ExecutionDiscovery(Root(), untouched, record, review, limits);
+            ExecutionDiscovery invalid = new ExecutionDiscovery(untouched, record, review, limits);
             LocateAnswer refused = invalid.LocateExecutions(
                 new LocateRequest(Root(), anyAttempt, 0, 65536, null, Cut()), CancellationToken.None);
             Assert.Equal(LocateStatus.Refused, refused.Status);
@@ -125,7 +125,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             review.Set("exec-b", ready);
 
             ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 16, 4096);
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, limits);
             ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
             LocateAnswer firstAnswer = discovery.LocateExecutions(
@@ -183,7 +183,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             review.Set("exec-zz", ready);
 
             ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 16, 4096);
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, limits);
             ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
             LocateAnswer firstAnswer = discovery.LocateExecutions(
@@ -222,7 +222,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
             CannedReadiness review = new CannedReadiness();
             ReviewReadLimits limits = new ReviewReadLimits(2, 16, 64, 65536, 16, 4096);
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, limits);
+            ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, limits);
             ExecutionSelector anyAttempt = new ExecutionSelector(null, new ExternalReferences("run-1", "test-1", null));
 
             LocateAnswer answer = discovery.LocateExecutions(
@@ -249,7 +249,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             CannedReadiness review = new CannedReadiness();
             Readiness ready = Ready();
             review.Set("exec-b", ready);
-            ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
+            ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, Limits());
 
             LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
                 new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
@@ -287,7 +287,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 CannedActivationRecord record = new CannedActivationRecord();
                 record.Set("EXEC-B", targetAnswer);
                 CannedReadiness review = new CannedReadiness();
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), folders, record, review, Limits());
+                ExecutionDiscovery discovery = new ExecutionDiscovery(folders, record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
                     new ExecutionSelector("EXEC-B", null), 10, 65536, null, Cut()), CancellationToken.None);
@@ -313,7 +313,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 CannedActivationRecord record = new CannedActivationRecord();
                 record.Set("bad id", Activated(Activation("bad id", "run-1", "test-1", "attempt-1")));
                 CannedReadiness review = new CannedReadiness();
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                ExecutionDiscovery discovery = new ExecutionDiscovery(new CountedExecutionFolders(),
                     record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
@@ -344,7 +344,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Readiness ready = Ready();
             review.Set("exec-never", ready);
 
-            ExecutionDiscovery never = new ExecutionDiscovery(root, new CountedExecutionFolders(Whole("exec-never")),
+            ExecutionDiscovery never = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-never")),
                 record, review, Limits());
             LocateAnswer found = never.LocateExecutions(new LocateRequest(root,
                 new ExecutionSelector("EXEC-NEVER", null), 10, 65536, null, Cut()), CancellationToken.None);
@@ -360,7 +360,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Null(found.After);
             Assert.Equal(new[] { "EXEC-NEVER" }, record.Asked());
 
-            ExecutionDiscovery absent = new ExecutionDiscovery(root, new CountedExecutionFolders(Whole("exec-a")),
+            ExecutionDiscovery absent = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-a")),
                 record, review, Limits());
             LocateAnswer notFound = absent.LocateExecutions(new LocateRequest(root,
                 new ExecutionSelector("exec-z", null), 10, 65536, null, Cut()), CancellationToken.None);
@@ -387,7 +387,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-1")));
                 record.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
                 CannedReadiness review = new CannedReadiness();
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-c")),
+                ExecutionDiscovery discovery = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-c")),
                     record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
@@ -404,7 +404,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
             CannedActivationRecord later = new CannedActivationRecord();
             later.Set("EXEC-C", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
-            ExecutionDiscovery afterCursor = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-c")),
+            ExecutionDiscovery afterCursor = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-c")),
                 later, new CannedReadiness(), Limits());
             LocateAnswer stillAhead = afterCursor.LocateExecutions(new LocateRequest(Root(),
                 new ExecutionSelector("EXEC-C", null), 10, 65536, new LocateContinuation("exec-b", true), Cut()),
@@ -434,7 +434,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 CannedActivationRecord record = new CannedActivationRecord();
                 record.Set("exec-b", Activated(Activation("exec-b", "run-1", "test-1", "attempt-1")));
                 CannedReadiness review = new CannedReadiness();
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                ExecutionDiscovery discovery = new ExecutionDiscovery(new CountedExecutionFolders(),
                     record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
@@ -473,7 +473,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 string key = pair[1].ToLowerInvariant();
                 record.Set(key, Activated(Activation(key, "run-1", "test-1", "attempt-1")));
                 CannedReadiness review = new CannedReadiness();
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(), new CountedExecutionFolders(),
+                ExecutionDiscovery discovery = new ExecutionDiscovery(new CountedExecutionFolders(),
                     record, review, Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),
@@ -495,7 +495,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             CannedActivationRecord expiring = new CannedActivationRecord();
             expiring.Set("exec-b", new ActivationRead(RecordReadStatus.Expired, RecordFault.None, null, null));
-            ExecutionDiscovery expired = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-b")),
+            ExecutionDiscovery expired = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-b")),
                 expiring, new CannedReadiness(), Limits());
             LocateAnswer ended = expired.LocateExecutions(new LocateRequest(Root(),
                 new ExecutionSelector("exec-b", null), 10, 65536, new LocateContinuation("exec-a", true), Cut()),
@@ -509,7 +509,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
             CannedActivationRecord withdrawing = new CannedActivationRecord();
             withdrawing.Set("exec-b", new ActivationRead(RecordReadStatus.Cancelled, RecordFault.None, null, null));
-            ExecutionDiscovery cancelled = new ExecutionDiscovery(Root(), new CountedExecutionFolders(Whole("exec-b")),
+            ExecutionDiscovery cancelled = new ExecutionDiscovery(new CountedExecutionFolders(Whole("exec-b")),
                 withdrawing, new CannedReadiness(), Limits());
             LocateAnswer withdrawn = cancelled.LocateExecutions(new LocateRequest(Root(),
                 new ExecutionSelector("exec-b", null), 10, 65536, null, Cut()), CancellationToken.None);
@@ -536,7 +536,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 record.Set("exec-a", Activated(Activation("exec-a", "run-1", "test-1", "attempt-1")));
                 record.Set("exec-b", new ActivationRead(RecordReadStatus.Incomplete, RecordFault.IncompleteTail, null, null));
                 record.Set("exec-c", Activated(Activation("exec-c", "run-1", "test-1", "attempt-2")));
-                ExecutionDiscovery discovery = new ExecutionDiscovery(Root(),
+                ExecutionDiscovery discovery = new ExecutionDiscovery(
                     new CountedExecutionFolders(Whole("exec-a", "exec-b", "exec-c")), record, new CannedReadiness(), Limits());
 
                 LocateAnswer answer = discovery.LocateExecutions(new LocateRequest(Root(),

@@ -11,6 +11,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆   From:       Unreadable folders.
         //◆   Warrants:   The traversal discloses Partial.
         //◆ BoundInference:
+        //◆   From:       Partial with a continuation.
+        //◆   Warrants:   A source or output allowance can end a clean traversal; Partial alone proves no source damage.
+        //◆ BoundInference:
         //◆   From:       A valid header with no activation.
         //◆   Warrants:   It matches exact execution selection only and preserves clean traversal.
         LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation);
