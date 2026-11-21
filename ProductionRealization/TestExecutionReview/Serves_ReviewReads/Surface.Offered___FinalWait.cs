@@ -22,10 +22,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆ Invariant:    Mixed selection uses precedence 2, 1, 3, 0. Expiry leaves automation outcome and pending work
         //◆               intact.
         //◆ Duty:
-        //◆   When:       A review is Unavailable with Incomplete because an append is not yet a full frame.
+        //◆   When:       A review's fault is Incomplete, with or without an overview.
         //◆   Actor:      Final wait.
         //◆   Do:         Re-read under the original cut. If it never becomes readable, return unresolved, not a report
-        //◆               failure. This does not retry other failed or partial reviews, including complete-frame damage.
+        //◆               failure. Other failed or partial reviews, including complete-frame damage, remain failures.
+        //◆ Invariant:    Each non-lapsed read replaces the reported readiness. An incomplete read can therefore
+        //◆               replace an earlier Running observation with Unavailable (Incomplete), without ending the wait.
         FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation);
     }
 }

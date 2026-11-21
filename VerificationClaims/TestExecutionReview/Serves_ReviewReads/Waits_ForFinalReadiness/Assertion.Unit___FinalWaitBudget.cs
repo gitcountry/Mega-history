@@ -68,51 +68,72 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         }
 
         //◆ BoundInference:
-        //◆   From:       An unavailable incomplete read followed by a scripted repair or the original deadline.
+        //◆   From:       An incomplete review followed by a scripted repair or the original deadline.
         //◆   Warrants:   Only that read stays pending; every retry keeps the original cut.
         [Fact]
-        public void Wait_RechecksAnIncompleteUnavailableRead_WithoutRestartingItsBudget()
+        public void Wait_RechecksIncompleteReviews_WithoutRestartingItsBudget()
         {
             var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait-incomplete"), "exec-1", "act-1");
             var request = new FinalWaitRequest(ImmutableArray.Create(binding), TimeSpan.FromSeconds(5),
                 TimeSpan.FromSeconds(1));
             var published = new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
-            var incomplete = new ReviewAnswer(ReviewStatus.Unavailable, ReviewFault.Incomplete,
-                "the last frame is incomplete", null, null, null, false);
-            foreach (bool repairs in new[] { false, true })
+            var unavailable = new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.Incomplete, null, null);
+            foreach (bool publishedSnapshot in new[] { false, true })
             {
-                var clock = new UndeliveredTimerClock();
-                var review = new CannedReview(incomplete);
-                long? entry = null;
-                review.OnOpen = (read, cancellation) =>
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Also script Published readiness next to an incomplete review.
+                //◇   Because:    This adversarial snapshot pins the fault's precedence; real incomplete source
+                //◇               readiness is Unavailable (Incomplete), not Published.
+                var incomplete = new ReviewAnswer(ReviewStatus.Partial, ReviewFault.Incomplete,
+                    "the last frame is incomplete", publishedSnapshot ? published : unavailable,
+                    publishedSnapshot ? new ReviewOverview(null, null, null, null, null, null, null) : null,
+                    null, false);
+                foreach (bool repairs in new[] { false, true })
                 {
-                    if (!entry.HasValue) entry = read.Cut.EntryTimestamp;
-                    Assert.Equal(entry.Value, read.Cut.EntryTimestamp);
-                    Assert.Equal(request.Budget, read.Cut.Bound);
-                    return repairs && review.OpenReviewCalls > 1
-                        ? new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, published, null, null, false)
-                        : incomplete;
-                };
-                var pause = new AdvancingPause(clock);
-                var wait = new BoundedFinalWait(review, pause, clock);
-                FinalWaitAnswer answer = wait.Wait(request, CancellationToken.None);
-                Assert.Equal(repairs ? FinalWaitExit.Ready : FinalWaitExit.DeadlineUnresolved, answer.Exit);
-                Assert.Equal(repairs ? 2 : 6, review.OpenReviewCalls);
-                Assert.Equal(repairs ? 1 : 5, pause.PauseCalls);
-                if (repairs) Assert.Same(published, Assert.Single(answer.Readiness));
+                    var clock = new UndeliveredTimerClock();
+                    var review = new CannedReview(incomplete);
+                    long? entry = null;
+                    review.OnOpen = (read, cancellation) =>
+                    {
+                        if (!entry.HasValue) entry = read.Cut.EntryTimestamp;
+                        Assert.Equal(entry.Value, read.Cut.EntryTimestamp);
+                        Assert.Equal(request.Budget, read.Cut.Bound);
+                        return repairs && review.OpenReviewCalls > 1
+                            ? new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, published, null, null, false)
+                            : incomplete;
+                    };
+                    var pause = new AdvancingPause(clock);
+                    var wait = new BoundedFinalWait(review, pause, clock);
+                    FinalWaitAnswer answer = wait.Wait(request, CancellationToken.None);
+                    Assert.Equal(repairs ? FinalWaitExit.Ready : FinalWaitExit.DeadlineUnresolved, answer.Exit);
+                    Assert.Equal(repairs ? 2 : 6, review.OpenReviewCalls);
+                    Assert.Equal(repairs ? 1 : 5, pause.PauseCalls);
+                    Assert.Same(repairs ? published : incomplete.Readiness, Assert.Single(answer.Readiness));
+                }
             }
 
-            foreach (var failure in new[] {
-                new ReviewAnswer(ReviewStatus.Unavailable, ReviewFault.Corrupt, null, null, null, null, false),
-                new ReviewAnswer(ReviewStatus.Partial, ReviewFault.Incomplete, null, published, null, null, false) })
-            {
-                var clock = new UndeliveredTimerClock();
-                var pause = new AdvancingPause(clock);
-                var wait = new BoundedFinalWait(new CannedReview(failure), pause, clock);
-                Assert.Equal(FinalWaitExit.InvalidOrReportFailure, wait.Wait(request, CancellationToken.None).Exit);
-                Assert.Equal(0, pause.PauseCalls);
-            }
+            var latestClock = new UndeliveredTimerClock();
+            var running = new Readiness(ReadinessKind.Running, ImmutableArray<PendingWorkReason>.Empty,
+                ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
+            var latestReview = new CannedReview(new ReviewAnswer(ReviewStatus.Partial, ReviewFault.Incomplete,
+                null, unavailable, null, null, false));
+            latestReview.OnOpen = (read, cancellation) => latestReview.OpenReviewCalls == 1
+                ? new ReviewAnswer(ReviewStatus.Found, ReviewFault.None, null, running, null, null, false)
+                : new ReviewAnswer(ReviewStatus.Partial, ReviewFault.Incomplete, null, unavailable, null, null, false);
+            FinalWaitAnswer latest = new BoundedFinalWait(latestReview, new AdvancingPause(latestClock), latestClock)
+                .Wait(request, CancellationToken.None);
+            Assert.Equal(FinalWaitExit.DeadlineUnresolved, latest.Exit);
+            Assert.Same(unavailable, Assert.Single(latest.Readiness));
+
+            var damagedClock = new UndeliveredTimerClock();
+            var damagedPause = new AdvancingPause(damagedClock);
+            var damaged = new CannedReview(new ReviewAnswer(ReviewStatus.Unavailable, ReviewFault.Corrupt,
+                null, null, null, null, false));
+            Assert.Equal(FinalWaitExit.InvalidOrReportFailure,
+                new BoundedFinalWait(damaged, damagedPause, damagedClock).Wait(request, CancellationToken.None).Exit);
+            Assert.Equal(0, damagedPause.PauseCalls);
         }
 
         [Fact]

@@ -27,6 +27,12 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         [Fact]
+        public void Wait_ReadsTheHealedEvidenceTail_WithoutRestartingTheOriginalCut()
+        {
+            CheckTail(heals: true, corrupt: false, stream: RecordStream.Evidence);
+        }
+
+        [Fact]
         public void Wait_LeavesANeverHealedPhysicalTailUnresolved_AtTheOriginalCut()
         {
             CheckTail(heals: false, corrupt: false);
@@ -38,25 +44,31 @@ namespace Mega.Tests.CooperationGuarantees
             CheckTail(heals: false, corrupt: true);
         }
 
-        private static void CheckTail(bool heals, bool corrupt)
+        private static void CheckTail(bool heals, bool corrupt, RecordStream stream = RecordStream.Commands)
         {
             using (var clock = new ObservedPollClock())
             {
-                new ReadSelectionRecordCourse("wait-tail-" + heals + "-" + corrupt, clock).Run(course =>
+                new ReadSelectionRecordCourse("wait-tail-" + stream + "-" + heals + "-" + corrupt, clock).Run(course =>
                 {
                     ExecutionFactsOffer facts = course.Records();
                     Assert.Equal(RecordOpenStatus.Opened, course.Open(facts).Status);
                     FactWriteAnswer activated = facts.Commands.Activate(course.Activation(), course.Cut(),
                         CancellationToken.None);
                     Assert.Equal(FactWriteStatus.Committed, activated.Status);
+                    if (stream == RecordStream.Evidence)
+                        Assert.Equal(FactWriteStatus.Committed,
+                            facts.Capture.RecordSample(course.Sample(1), course.Cut(), CancellationToken.None).Status);
                     RecordCloseAnswer closed = facts.Control.Close(course.Cut(), CancellationToken.None);
                     Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
                     SourceRead accepted = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
                         CancellationToken.None);
                     Assert.Equal(RecordReadStatus.Read, accepted.Status);
-                    string path = Path.Combine(course.RootPath, course.Binding.ExecutionId, "commands.mrf");
+                    RecordPrefix prefix = stream == RecordStream.Commands ? accepted.Commands : accepted.Evidence;
+                    Assert.NotNull(prefix);
+                    string path = Path.Combine(course.RootPath, course.Binding.ExecutionId,
+                        stream == RecordStream.Commands ? "commands.mrf" : "evidence.mrf");
                     byte[] bytes = File.ReadAllBytes(path);
-                    Assert.Equal(accepted.Commands.End, bytes.LongLength);
+                    Assert.Equal(prefix.End, bytes.LongLength);
                     if (corrupt)
                     {
                         bytes[bytes.Length - 1] ^= 1;
@@ -74,8 +86,9 @@ namespace Mega.Tests.CooperationGuarantees
                     ReviewReadsOffer review = course.Reviews(facts.Read);
                     ReviewAnswer initial = review.Review.OpenReview(new OpenReviewRequest(course.Binding,
                         course.Cut()), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Unavailable, initial.Status);
+                    Assert.Equal(corrupt ? ReviewStatus.Unavailable : ReviewStatus.Partial, initial.Status);
                     Assert.Equal(corrupt ? ReviewFault.Corrupt : ReviewFault.Incomplete, initial.Fault);
+                    if (stream == RecordStream.Evidence) Assert.NotNull(initial.Overview);
                     var request = new FinalWaitRequest(ImmutableArray.Create(course.Binding), Poll + Poll, Poll);
                     using (var withdrawal = new CancellationTokenSource())
                     {
@@ -90,7 +103,7 @@ namespace Mega.Tests.CooperationGuarantees
                                 if (heals)
                                 {
                                     using (var repair = new FileStream(path, FileMode.Open, FileAccess.Write,
-                                        FileShare.ReadWrite)) repair.SetLength(accepted.Commands.End);
+                                        FileShare.ReadWrite)) repair.SetLength(prefix.End);
                                 }
                                 clock.Advance(clock.Due[0]);
                                 ReachedArming(clock.SecondArmed, waiting);
