@@ -363,11 +363,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Empty(arranged.Cleanup.CaptureStopRequests);
 
                 int stopCalls = 0;
+                int captureStopsAtRunnerIntervention = -1;
                 LifecyclePhase phaseAtStop = LifecyclePhase.Starting;
                 LifecycleFact causeAtStop = null;
                 arranged.Cleanup.BeforeInterveneAnswer = () =>
                 {
                     stopCalls++;
+                    captureStopsAtRunnerIntervention = arranged.Cleanup.CaptureStopRequests.Count;
                     phaseAtStop = arranged.Standing.ReadPhase();
                     causeAtStop = arranged.Standing.ReadEndingCause();
                 };
@@ -376,6 +378,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.At(812), true);
                 Assert.Equal(ObservationAnswer.Recorded, arranged.Subject.ObserveBoundary(exited, CancellationToken.None));
                 Assert.Equal(1, stopCalls);
+                Assert.Equal(1, captureStopsAtRunnerIntervention);
                 Assert.Equal(LifecyclePhase.Ending, phaseAtStop);
                 Assert.Equal(LifecycleFactKind.RunnerLost, causeAtStop.Kind);
                 Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
@@ -801,16 +804,24 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         [Fact]
-        public void End_ClosesAdmissionBeforeIntervene_AndProgressWaitsForTheFirstCaptureStopDecision()
+        public void End_StopsSourcesAndDecidesAnyFailureTailBeforeIntervene_WhileItsAttemptKeepsProgressOut()
         {
+            foreach (bool configuredTail in new[] { false, true })
             using (var arranged = new LifecycleUnderTest())
             {
-                ActivateFailureTail(arranged);
+                if (configuredTail) ActivateFailureTail(arranged);
+                else Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
                 int retiredDuringIntervention = -1;
                 int browserStopsDuringIntervention = -1;
+                int sourceStopsAtIntervention = -1;
+                LifecyclePhase phaseAtIntervention = LifecyclePhase.Starting;
+                ObservationTime stopAtIntervention = null;
                 arranged.Cleanup.BeforeInterveneAnswer = () =>
                 {
-                    Assert.Equal(LifecyclePhase.Ending, arranged.Standing.ReadPhase());
+                    phaseAtIntervention = arranged.Standing.ReadPhase();
+                    sourceStopsAtIntervention = arranged.Cleanup.CaptureStopRequests.Count;
+                    if (sourceStopsAtIntervention == 1)
+                        stopAtIntervention = arranged.Cleanup.CaptureStopRequests[0];
                     arranged.Subject.AdvanceLifecycle();
                     retiredDuringIntervention = arranged.Cleanup.CaptureRetireCalls;
                     browserStopsDuringIntervention = arranged.Cleanup.BrowserRetireCalls;
@@ -821,7 +832,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
                 Assert.Equal(0, retiredDuringIntervention);
                 Assert.Equal(0, browserStopsDuringIntervention);
-                Assert.True(Assert.Single(arranged.Cleanup.FailureTailOffers));
+                Assert.Equal(1, sourceStopsAtIntervention);
+                Assert.Equal(LifecyclePhase.Ending, phaseAtIntervention);
+                Assert.NotNull(stopAtIntervention);
+                Assert.Equal(arranged.Standing.ReadAdmissionClosure().ReceiptTick, stopAtIntervention.ReceiptTick);
+                Assert.Equal(configuredTail, Assert.Single(arranged.Cleanup.FailureTailOffers));
                 Assert.Equal(EndStatus.TerminalReported, ended.Status);
                 Assert.Equal(1, arranged.Cleanup.BrowserRetireCalls);
             }
@@ -881,12 +896,38 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ActivateFailureTail(arranged);
                 withdrawal.Cancel();
                 MonotonicCut cut = arranged.CallerCut(expired ? TimeSpan.Zero : CallerBound);
+                int sourceStopsAtIntervention = -1;
+                arranged.Cleanup.BeforeInterveneAnswer = () =>
+                    sourceStopsAtIntervention = arranged.Cleanup.CaptureStopRequests.Count;
                 EndAnswer end = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "end-tail", cut,
                     false), withdrawal.Token);
                 Assert.Equal(expired ? EndStatus.Expired : EndStatus.Cancelled, end.Status);
+                Assert.Equal(1, sourceStopsAtIntervention);
                 Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
                 Assert.DoesNotContain("lifecycle", arranged.Record.Calls);
                 arranged.Subject.AdvanceLifecycle();
+            }
+        }
+
+        [Fact]
+        public void End_RequestsBothStopsAndDisablesItsDeadline_WhenEitherStopCollaboratorThrows()
+        {
+            foreach (bool captureThrows in new[] { false, true })
+            using (var arranged = new LifecycleUnderTest())
+            {
+                Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                arranged.Cleanup.CaptureStopThrows = captureThrows;
+                if (!captureThrows)
+                    arranged.Cleanup.BeforeInterveneAnswer = () =>
+                        throw new InvalidOperationException("deliberate intervention failure");
+                EndAnswer end = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "stop-fault",
+                    arranged.CallerCut(TimeSpan.Zero), false), CancellationToken.None);
+                Assert.Equal(EndStatus.Expired, end.Status);
+                Assert.Single(arranged.Cleanup.CaptureStopRequests);
+                Assert.Equal(1, arranged.Cleanup.InterveneCalls);
+                Assert.False(arranged.Time.TimerAt(0).Fire());
+                Assert.DoesNotContain("lifecycle", arranged.Record.Calls);
+                arranged.Cleanup.CaptureStopThrows = false;
             }
         }
 
@@ -2548,11 +2589,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     LifecycleValues.Proposal(TerminalOutcome.Failed, 0, 1000, BasisKind.Lifecycle, "deadline"));
                 arranged.Cleanup.Intervention = BrowserInterveneStatus.NothingOutstanding;
 
+                int sourceStopsAtIntervention = -1;
+                int runnerNoticesAtIntervention = -1;
+                arranged.Cleanup.BeforeInterveneAnswer = () =>
+                {
+                    sourceStopsAtIntervention = arranged.Cleanup.CaptureStopRequests.Count;
+                    runnerNoticesAtIntervention = arranged.Host.StopRequests.Count;
+                };
+
                 arranged.Time.Advance(ExecutionDuration);
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Deliver only the deadline wake first.
                 //◇   Because:    Observe the notice before the ending can establish a terminal.
                 Assert.True(arranged.Time.TimerAt(0).Fire());
+
+                Assert.Equal(1, sourceStopsAtIntervention);
+                Assert.Equal(0, runnerNoticesAtIntervention);
+                Assert.False(Assert.Single(arranged.Cleanup.FailureTailOffers));
 
                 ScriptStopRequest notified = Assert.Single(arranged.Host.StopRequests);
                 Assert.Equal(arranged.Activation.InvocationId, notified.InvocationId);
