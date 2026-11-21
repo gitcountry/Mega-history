@@ -105,9 +105,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(File.Exists(Path.Combine(missing, "run.lock")));
             creating.Retire(Cut(), CancellationToken.None);
 
-            var relative = _root.Own(new DispatchFiles("relative-locks", TimeProvider.System));
+            string relativeName = _root.UncreatedRelative();
+            var relative = _root.Own(new DispatchFiles(relativeName, TimeProvider.System));
             Assert.Equal(WorkerExclusionStanding.Unavailable, relative.AcquireRun(Cut(), CancellationToken.None));
-            Assert.False(Directory.Exists(Path.Combine(Directory.GetCurrentDirectory(), "relative-locks")));
+            Assert.False(Directory.Exists(Path.Combine(Directory.GetCurrentDirectory(), relativeName)));
         }
 
         [Fact]
