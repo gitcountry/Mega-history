@@ -105,7 +105,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope:        A mark can include an image not yet offered or refused by storage. Neither proves a quiet tail.
+        //◆ Scope:        A missing or refused admitted image cannot prove a quiet tail.
         [Fact]
         public void Select_KeepsAnUnretainedAdmissionUnknown_AndPreservesAnActualStorageRefusal()
         {
