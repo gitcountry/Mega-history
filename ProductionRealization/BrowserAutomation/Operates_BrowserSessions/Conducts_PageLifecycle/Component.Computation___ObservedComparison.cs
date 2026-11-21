@@ -8,7 +8,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ Invariant:    Only this owner compares and applies negation to each genuinely observed paired cell, in detail
     //◆               then cell order. Never invert a whole verdict; unread, missing and unpaired values satisfy neither
-    //◆               polarity.
+        //◆               polarity. An undeclared literal rule establishes neither polarity nor a matcher identity.
     internal static class ObservedComparison
     {
         internal const string Matcher = "ordinal-equals";
@@ -60,6 +60,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static string MatcherOf(MatchRule rule, bool negated)
         {
+            if (!Declared(rule)) return null;
             if (rule == MatchRule.Contains) return negated ? NotContainsMatcher : ContainsMatcher;
             if (rule == MatchRule.StartsWith) return negated ? NotStartsWithMatcher : StartsWithMatcher;
             if (rule == MatchRule.EqualsAsciiIgnoreCase)
@@ -111,7 +112,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     bool held = pattern
                         ? Decided(patternDecisions, paired)
                         : read && Matches(applied, cell.ProtectedObserved, wanted);
-                    bool matched = read && (!pattern || Settled(patternDecisions, paired)) && held != negated;
+                    bool settled = pattern ? Settled(patternDecisions, paired) : Declared(applied);
+                    bool matched = read && settled && held != negated;
                     cells[c] = cell == null ? null : new ComparisonCell(cell.Row, cell.Column, wanted, cell.Observation, cell.ProtectedObserved, pattern ? MatcherOfPattern(negated) : MatcherOf(applied, negated), matched);
                     paired++;
                 }
