@@ -553,7 +553,7 @@ namespace Mega.Tests.ProductGoals
                 //◇ CiteReliedOnFact:
                 //◇   Source:     The copied source header.
                 //◇   Fact:       It names the selected execution with a different activation. That mismatch must refuse
-                //◇               rather than return Found.
+                //◇               the bound read.
                 CommandRun wrongActivation = command.Run(environment, 30000,
                     "--mega-review", "overview", "--execution", seed.Binding.ExecutionId, "--activation",
                     seed.Binding.ActivationId + "-wrong", "--format", "json");
@@ -563,8 +563,7 @@ namespace Mega.Tests.ProductGoals
                 using (JsonDocument document = JsonDocument.Parse(wrongActivation.Output))
                 {
                     string status = document.RootElement.GetProperty("answer").GetProperty("status").GetString();
-                    Assert.NotEqual("Found", status);
-                    Assert.NotEqual("Partial", status);
+                    Assert.Equal("Refused", status);
                 }
 
                 string refusedOut = Path.Combine(command.Root, "wrong-activation.jpg");
@@ -580,7 +579,7 @@ namespace Mega.Tests.ProductGoals
                 using (JsonDocument document = JsonDocument.Parse(refusedEvidence.Output))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
-                    Assert.NotEqual("Read", answer.GetProperty("status").GetString());
+                    Assert.Equal("Refused", answer.GetProperty("status").GetString());
                     Assert.Equal(JsonValueKind.Null, answer.GetProperty("byteCount").ValueKind);
                     Assert.Equal(JsonValueKind.Null, answer.GetProperty("output").GetProperty("writeStatus").ValueKind);
                 }
