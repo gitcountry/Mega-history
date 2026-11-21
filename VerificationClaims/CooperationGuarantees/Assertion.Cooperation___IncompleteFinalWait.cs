@@ -74,7 +74,7 @@ namespace Mega.Tests.CooperationGuarantees
                     ReviewReadsOffer review = course.Reviews(facts.Read);
                     ReviewAnswer initial = review.Review.OpenReview(new OpenReviewRequest(course.Binding,
                         course.Cut()), CancellationToken.None);
-                    Assert.Equal(ReviewStatus.Unavailable, initial.Status);
+                    Assert.Equal(corrupt ? ReviewStatus.Unavailable : ReviewStatus.Partial, initial.Status);
                     Assert.Equal(corrupt ? ReviewFault.Corrupt : ReviewFault.Incomplete, initial.Fault);
                     var request = new FinalWaitRequest(ImmutableArray.Create(course.Binding), Poll + Poll, Poll);
                     using (var withdrawal = new CancellationTokenSource())
