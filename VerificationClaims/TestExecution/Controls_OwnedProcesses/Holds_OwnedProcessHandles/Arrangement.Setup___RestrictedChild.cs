@@ -28,7 +28,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             _root = new ChildRoot("restricted-");
             string security = "D:P(A;;0x" + granted.ToString("x8", CultureInfo.InvariantCulture) + ";;;WD)";
             IntPtr descriptor;
-            if (!ConvertStringSecurityDescriptorToSecurityDescriptor(security, 1, out descriptor, IntPtr.Zero)) throw new InvalidOperationException("the restricted security descriptor was refused (error " + Marshal.GetLastWin32Error() + ")");
+            if (!ConvertStringSecurityDescriptorToSecurityDescriptor(security, 1, out descriptor, IntPtr.Zero))
+                throw FailedStart(new InvalidOperationException("the restricted security descriptor was refused (error "
+                    + Marshal.GetLastWin32Error() + ")"));
             try
             {
                 var attributes = new SecurityAttributes { nLength = Marshal.SizeOf(typeof(SecurityAttributes)), lpSecurityDescriptor = descriptor, bInheritHandle = false };
@@ -38,8 +40,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 if (!CreateProcess(LaunchedChild.Executable, command, ref attributes, IntPtr.Zero, false, 0, IntPtr.Zero, null, ref startup, out created))
                 {
                     int error = Marshal.GetLastWin32Error();
-                    _root.Dispose();
-                    throw new InvalidOperationException("the restricted worker could not be created (error " + error + ")");
+                    throw FailedStart(new InvalidOperationException("the restricted worker could not be created (error "
+                        + error + ")"));
                 }
                 CloseHandle(created.hThread);
                 _process = new SafeWaitHandle(created.hProcess, true);
@@ -50,6 +52,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal int Pid { get; }
         internal string Root { get { return _root.Path; } }
+
+        private Exception FailedStart(Exception primary)
+        {
+            try { _root.Dispose(); }
+            catch (Exception cleanup) { return new AggregateException("restricted-child setup and cleanup failed",
+                primary, cleanup); }
+            return primary;
+        }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Open the same PID with the query-only rights as the control.

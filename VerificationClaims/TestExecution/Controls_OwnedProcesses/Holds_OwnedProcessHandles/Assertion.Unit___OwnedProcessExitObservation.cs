@@ -55,11 +55,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             RegisterResult duringSelf = other.Processes.Register(other.Register(78, ScriptedProcessHost.StartOf, other.Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.Expired, duringPin.Status);
+            Assert.Null(duringPin.Process);
             Assert.Equal(RegisterStatus.Expired, duringSelf.Status);
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(0, o.Host.Count("ObserveExit") + other.Host.Count("ObserveExit"));
             Assert.Equal(1, o.Host.Count("Release", 77));
             Assert.Equal(1, other.Host.Count("Release", 78));
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
             Assert.Equal(0, o.Host.Count("Terminate") + other.Host.Count("Terminate"));
         }
 

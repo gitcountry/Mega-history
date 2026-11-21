@@ -464,7 +464,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var o = _case.Controlled();
             LaunchResult root = o.LaunchContainedNow();
-            int armed = NoStep, unsubmitted = 0, exitHeld = 1;
+            int armed = NoStep, unsubmitted = 0, exitHeld = 1, callerParked = 0;
             Thread lapsingCaller = null;
             o.Host.OnRequestContainmentStop = (job, cut, token) =>
             {
@@ -478,6 +478,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 if (step != LateTrueAnswer) return false;
                 var waited = Stopwatch.StartNew();
                 while (!Waiting(Volatile.Read(ref lapsingCaller)) && waited.Elapsed < Watchdog) Thread.Sleep(1);
+                Volatile.Write(ref callerParked, Waiting(Volatile.Read(ref lapsingCaller)) ? 1 : 0);
                 o.Lapse();
                 return true;
             };
@@ -527,6 +528,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Volatile.Write(ref armed, LateTrueAnswer);
                     retiring.Start();
                     Assert.True(retiring.Join(Watchdog), "the ending Retire whose cut lapsed during the late stop never answered");
+                    Assert.Equal(1, Volatile.Read(ref callerParked));
                     Assert.Null(lapsedFault);
                     Assert.Equal(RetireOwnedStatus.Expired, lapsed.Status);
                     Assert.False(lapsed.StopAccepted, "the caller whose own cut lapsed received the late receipt");
@@ -1029,7 +1031,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             using (var held = new ManualResetEventSlim(false))
             {
-                recorder.BeforeContainmentEnd = () => held.Wait(Watchdog);
+                recorder.BeforeContainmentEnd = () =>
+                {
+                    if (!held.Wait(Watchdog)) throw new TimeoutException("the Job-empty observation hold was not released");
+                };
                 try
                 {
                     RetireOwnedResult early = BoundedCall.Within(() => composed.Processes.Retire(new RetireOwnedRequest(scope, Live(), true), CancellationToken.None), "the ending Retire during the held Job-empty answer", TimeSpan.FromSeconds(10));

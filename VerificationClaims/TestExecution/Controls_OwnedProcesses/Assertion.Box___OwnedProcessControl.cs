@@ -53,6 +53,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
         {
             LaunchResult pipes = _box.Offer.Control.Launch(_box.Launch(StdioInheritance.OwnedPipes), CancellationToken.None);
             LaunchResult launched = _box.Offer.Control.Launch(_box.Launch(StdioInheritance.Disabled), CancellationToken.None);
+            Assert.Equal(LaunchStatus.Launched, launched.Status);
             Process watched = _box.Watch(launched.Process.Pid, launched.Process.StartTime);
 
             Assert.Equal(LaunchStatus.Refused, pipes.Status);

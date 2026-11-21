@@ -189,9 +189,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Owed, owed.Status);
             Assert.True(ControlledOwnedProcesses.Same(member.Process, owed.StillOwned.Single()));
             Assert.Empty(o.Host.Released);
-            using (var shortWait = new CancellationTokenSource(TimeSpan.FromMilliseconds(500)))
+            Assert.True(Until(() => o.Clock.PendingTimers == 1), "the still-owned cleanup never reached its pause");
+            using (var withdrawal = new CancellationTokenSource())
             {
-                Assert.Equal(AcquisitionRetirementStatus.Owed, o.Composed.RetireAcquisitions(o.Cut(), shortWait.Token));
+                withdrawal.Cancel();
+                Assert.Equal(AcquisitionRetirementStatus.Owed, o.Composed.RetireAcquisitions(o.Cut(), withdrawal.Token));
             }
             Assert.Empty(o.Host.Released);
             o.Host.OnAwaitExit = null;
@@ -446,7 +448,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(heldThroughTheStop, "the held Create returned before the known member's stop");
                 Assert.True(joined, "the late launch never answered");
                 Assert.Null(launchFault);
-                Assert.NotEqual(LaunchStatus.Launched, late.Status);
+                Assert.Equal(LaunchStatus.Refused, late.Status);
+                Assert.Equal(OwnedRefusal.RetiredScope, late.Refusal);
             }
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);

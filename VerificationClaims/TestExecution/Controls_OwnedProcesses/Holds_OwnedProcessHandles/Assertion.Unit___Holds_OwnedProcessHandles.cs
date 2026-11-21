@@ -469,7 +469,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the restricted worker published nothing");
             var host = new NativeProcessHost(TimeProvider.System);
 
-            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
+            NativePin refused = host.Pin(worker.Pid, SystemCut(), CancellationToken.None);
+            PinnedProcess pin = refused.Process;
+            Assert.Equal(NativePinStatus.Unavailable, refused.Status);
+            Assert.Equal(5, refused.Win32Error);
 
             if (pin != null) Track(host, pin, SystemCut);
             Assert.Null(pin);

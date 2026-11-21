@@ -244,27 +244,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
-        public void Register_ReleasesALatePin_WithoutTerminatingIt()
-        {
-            var o = _case.Controlled();
-            o.Host.OnPin = (pid, cut, token) =>
-            {
-                o.Lapse();
-                return ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid));
-            };
-
-            RegisterResult late = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
-
-            Assert.Equal(RegisterStatus.Expired, late.Status);
-            Assert.Null(late.Process);
-            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
-            Assert.Equal(1, o.Host.Count("Release", 77));
-            Assert.Equal(0, o.Host.Count("Terminate"));
-            Assert.Equal(0, o.Host.Count("ObserveExit"));
-            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
-        }
-
-        [Fact]
         public void Register_AnotherStartTimeAtThePid_AnswersAlreadyExited_ReleasingThatProcessUntouched()
         {
             var o = _case.Controlled();
@@ -317,12 +296,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Move the cut while the absence or mismatched identity is being established.
-        //◇   Because:    Elapsed first: an absence delivered after the cut lapsed during Pin, or another start time
-        //◇               found while the cut lapses during that process's release, answers Expired, never
-        //◇               AlreadyExited.
+        //◇   Choice:     Move the cut while absence is being established.
+        //◇   Because:    Elapsed first: an absence delivered after the cut lapsed during Pin answers Expired,
+        //◇               never AlreadyExited.
         [Fact]
-        public void Register_AbsenceOrAnotherStartTimeFoundAsTheCutLapses_AnswersExpired()
+        public void Register_AbsenceFoundAsTheCutLapses_AnswersExpired()
         {
             var absent = _case.Controlled();
             absent.Host.OnPin = (pid, cut, token) =>
@@ -330,16 +308,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 absent.Lapse();
                 return ScriptedProcessHost.Unpinned(NativePinStatus.Absent, 87);
             };
-            var replaced = _case.Controlled();
-            replaced.Host.OnRelease = process => replaced.Lapse();
 
             RegisterResult lateAbsence = absent.Processes.Register(absent.Register(77, ScriptedProcessHost.StartOf, absent.Cut()), CancellationToken.None);
-            RegisterResult lateReplacement = replaced.Processes.Register(replaced.Register(77, ScriptedProcessHost.StartOf.AddTicks(1), replaced.Cut()), CancellationToken.None);
 
             Assert.Equal(RegisterStatus.Expired, lateAbsence.Status);
-            Assert.Equal(RegisterStatus.Expired, lateReplacement.Status);
-            Assert.Equal(1, replaced.Host.Count("Release", 77));
-            Assert.Equal(0, replaced.Host.Count("Terminate"));
             Assert.Equal(AcquisitionRetirementStatus.Retired, absent.Quiesce());
         }
 

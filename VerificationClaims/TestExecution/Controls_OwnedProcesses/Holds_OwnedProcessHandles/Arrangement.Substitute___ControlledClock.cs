@@ -168,6 +168,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Monitor.PulseAll(_gate);
                     DateTime deadline = DateTime.UtcNow + Watchdog;
                     while (!_resumed && DateTime.UtcNow < deadline) Monitor.Wait(_gate, deadline - DateTime.UtcNow);
+                    if (!_resumed) throw new TimeoutException("the held clock reading was not resumed");
                 }
                 return _now;
             }
@@ -185,6 +186,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 DateTime deadline = DateTime.UtcNow + Watchdog;
                 while (_holdCreation && DateTime.UtcNow < deadline) Monitor.Wait(_gate, deadline - DateTime.UtcNow);
+                if (_holdCreation) throw new TimeoutException("the held timer creation was not resumed");
                 if (_refuseTimers) throw new InvalidOperationException("the test clock refuses to create a timer");
                 var timer = new HeldTimer(this, callback, state);
                 _timers.Add(timer);

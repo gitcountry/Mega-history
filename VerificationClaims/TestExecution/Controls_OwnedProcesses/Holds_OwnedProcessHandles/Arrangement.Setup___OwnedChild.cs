@@ -1,5 +1,6 @@
 //◆ Scope: Owns a windowless child in the test Job; release ends it with code 23.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
@@ -25,19 +26,34 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal OwnedChildSetup()
         {
             _root = new ChildRoot("owned-child-");
-            string command = ChildRoot.Quote(LaunchedChild.Executable) + " owned-child " + ChildRoot.Quote(_root.Path);
-            string root = _root.Path;
-            _job = Task.Factory.StartNew(() => JobLaunch.Run(command, root, System.IO.Path.Combine(root, "stdout.txt"), System.IO.Path.Combine(root, "stderr.txt"), 60000, IntPtr.Zero), TaskCreationOptions.LongRunning);
-            int pid;
-            if (!_root.WaitPublished(Published, () => _job.IsCompleted, out pid))
+            try
             {
-                string failure = Describe();
-                _root.Release();
-                if (_job.Wait(Ended)) _root.Dispose();
-                throw new InvalidOperationException("the owned child published no pid: " + failure);
+                string command = ChildRoot.Quote(LaunchedChild.Executable) + " owned-child " + ChildRoot.Quote(_root.Path);
+                string root = _root.Path;
+                _job = Task.Factory.StartNew(() => JobLaunch.Run(command, root, System.IO.Path.Combine(root, "stdout.txt"), System.IO.Path.Combine(root, "stderr.txt"), 60000, IntPtr.Zero), TaskCreationOptions.LongRunning);
+                int pid;
+                if (!_root.WaitPublished(Published, () => _job.IsCompleted, out pid))
+                    throw new InvalidOperationException("the owned child published no pid: " + Describe());
+                Pid = pid;
+                using (Process independent = Process.GetProcessById(pid))
+                    IndependentStartTime = new DateTimeOffset(independent.StartTime.ToUniversalTime(), TimeSpan.Zero);
             }
-            Pid = pid;
-            using (Process independent = Process.GetProcessById(pid)) IndependentStartTime = new DateTimeOffset(independent.StartTime.ToUniversalTime(), TimeSpan.Zero);
+            catch (Exception primary)
+            {
+                var failures = new List<Exception> { primary };
+                OwnedProcessCase.CleanupStep(failures, _root.Release);
+                bool joined = _job == null;
+                if (_job != null) OwnedProcessCase.CleanupStep(failures, () =>
+                {
+                    if (!_job.Wait(Ended))
+                        throw new TimeoutException("the failed owned-child setup did not join; retained " + _root.Path);
+                    joined = true;
+                });
+                if (joined) OwnedProcessCase.CleanupStep(failures, _root.Dispose);
+                if (failures.Count > 1)
+                    throw new AggregateException("owned-child setup and cleanup failed; inputs at " + _root.Path, failures);
+                throw;
+            }
         }
 
         internal int Pid { get; }
