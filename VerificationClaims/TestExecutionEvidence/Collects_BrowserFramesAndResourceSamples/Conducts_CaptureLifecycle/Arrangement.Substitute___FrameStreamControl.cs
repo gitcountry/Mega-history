@@ -75,10 +75,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _activityKnown;
         }
 
-        public long ReadAdmitted(ExecutionBinding binding)
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding)
         {
             _journal.Note("stream.admitted");
-            return _admitted;
+            return new FrameAdmissionSnapshot(_admitted, false);
         }
 
         //◆ Invariant:    The one-shot retirement failure retains the requested cutoff before throwing.

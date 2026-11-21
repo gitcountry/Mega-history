@@ -285,13 +285,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Actor:      The caller.
         //◆   Do:         Keep the extent through MarkPromised. Selection only borrows and does not pin; the caller's
         //◆               gap owns the reason for an unresolved selection.
-        public WindowFrames Select(WindowDecision window, long admissionMark, MonotonicCut cut,
+        public WindowFrames Select(WindowDecision window, FrameAdmissionSnapshot admission, MonotonicCut cut,
             CancellationToken cancellation)
         {
             if (window == null || window.Kind != WindowDecisionKind.Window || window.From == null
                 || window.To == null || string.IsNullOrEmpty(window.From.ClockDomain)
                 || window.From.ClockDomain != window.To.ClockDomain) return Unresolved();
-            if (admissionMark < 0 || window.To.ReceiptTick < window.From.ReceiptTick) return Unresolved();
+            if (admission == null || admission.AdmittedThrough < 0
+                || window.To.ReceiptTick < window.From.ReceiptTick) return Unresolved();
             if (cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested)
                 != CutEnd.None) return Unresolved();
             CaptureTerms terms = _state.Terms;
@@ -301,7 +302,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             bool endEstablished;
             ImmutableArray<bool> openBefore;
             ImmutableArray<FrameReference> frames = _state.SelectBorrowed(window.From.ClockDomain,
-                window.From.ReceiptTick, window.To.ReceiptTick, admissionMark, terms.MaxFramesPerWindow,
+                window.From.ReceiptTick, window.To.ReceiptTick, admission.AdmittedThrough, terms.MaxFramesPerWindow,
                 out truncated, out covered, out endEstablished, out openBefore);
             if (!covered) return Unresolved();
             return new WindowFrames(ProtectionStanding.Selected, frames,

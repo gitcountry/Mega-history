@@ -168,7 +168,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Same(repaint.Source, _sink.Offers[1].Source);
             Assert.Equal(2, _sink.Offers[1].Sequence);
             Assert.Empty(_queue.Losses());
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(0, _queue.Discarded);
         }
 

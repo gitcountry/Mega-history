@@ -70,7 +70,7 @@ namespace Mega.Tests.CooperationGuarantees
                     + RestartWatch.TotalSeconds + " s after Load: no restarted cast's first frame got its own point");
                 Thread.Sleep(RepaintHold);
                 Assert.Equal(2, Frames(sink).Length);
-                Assert.Equal(2L, participants.Browser.Frames.ReadAdmitted(participants.Binding));
+                Assert.Equal(2L, participants.Browser.Frames.ReadAdmission(participants.Binding).AdmittedThrough);
                 AssertShows(Frames(sink)[1], PageFill, "the restarted cast's first admitted frame");
             });
             Assert.True(contained.FrameRetirement.Discarded >= RepaintsSuperseded, "only "

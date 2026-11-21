@@ -92,7 +92,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.NotNull(saved);
                 string path = Path.Combine(arrangement.RootPath, arrangement.ExecutionId, saved.RelativePath);
                 Assert.True(File.Exists(path));
-                WindowFrames selected = windows.Select(arrangement.Window(1000L, 3000L), 8L,
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 3000L), new FrameAdmissionSnapshot(8L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, selected.Standing);
                 Assert.Empty(selected.Frames);
@@ -124,7 +124,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 12L, 2000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
 
-                WindowFrames selected = windows.Select(arrangement.Window(1000L, 1000L), 3L,
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 1000L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
                 Assert.Equal(ProtectionStanding.Released,
@@ -154,7 +154,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.ProtectBoundary("boundary", arrangement.Window(1500L, 1500L)).Standing);
-                WindowFrames selected = windows.Select(arrangement.Window(1500L, 1500L), 3L,
+                WindowFrames selected = windows.Select(arrangement.Window(1500L, 1500L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
                 Assert.Empty(selected.Missing);
@@ -188,7 +188,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 12L, 2000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
                 Assert.Equal(SinkAnswer.OverBound, sink.Offer(arrangement.Frame(9L, 19L, 9000L, 40)));
-                WindowFrames first = windows.Select(arrangement.Window(1000L, 2000L), 3L, arrangement.Cut(),
+                WindowFrames first = windows.Select(arrangement.Window(1000L, 2000L), new FrameAdmissionSnapshot(3L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, first.Standing);
                 Assert.Equal(new long[] { 1L, 2L }, Sequences(first.Frames));
@@ -203,7 +203,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         .Standing);
                 Assert.Equal(SinkAnswer.OverBound, sink.Offer(arrangement.Frame(4L, 14L, 4000L, 40)));
                 Assert.False(File.Exists(arrangement.FramePath(4L)));
-                WindowFrames stillHeld = windows.Select(arrangement.Window(1000L, 3500L), 3L,
+                WindowFrames stillHeld = windows.Select(arrangement.Window(1000L, 3500L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L, 3L }, Sequences(stillHeld.Frames));
                 Assert.Equal(ProtectionStanding.Released,
@@ -217,7 +217,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-2"), arrangement.Protection(1000L, 9000L))
                         .Standing);
-                WindowFrames kept = windows.Select(arrangement.Window(1000L, 5000L), 4L, arrangement.Cut(),
+                WindowFrames kept = windows.Select(arrangement.Window(1000L, 5000L), new FrameAdmissionSnapshot(4L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 3L, 4L }, Sequences(kept.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -258,7 +258,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◇   Because:    Each must be excluded even when its numeric sample point is within the window.
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(4L, 14L, 3200L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.ForeignDomain(5L, 2500L, 40)));
-                WindowFrames selected = windows.Select(arrangement.Window(1500L, 3500L), 3L, arrangement.Cut(),
+                WindowFrames selected = windows.Select(arrangement.Window(1500L, 3500L), new FrameAdmissionSnapshot(3L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, selected.Standing);
                 Assert.Equal(new long[] { 2L, 3L }, Sequences(selected.Frames));
@@ -284,7 +284,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆ BoundInference:
                 //◆   From:       A covered extent with no borrowed frame.
                 //◆   Warrants:   A whole-extent gap rather than a healthy empty result.
-                WindowFrames empty = windows.Select(arrangement.Window(6000L, 7000L), 5L, arrangement.Cut(),
+                WindowFrames empty = windows.Select(arrangement.Window(6000L, 7000L), new FrameAdmissionSnapshot(5L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, empty.Standing);
                 Assert.True(empty.Frames.IsEmpty);
@@ -294,19 +294,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆ BoundInference:
                 //◆   From:       An unestablished extent or ended cut.
                 //◆   Warrants:   Missing frames and extents rather than established emptiness.
-                WindowFrames unestablished = windows.Select(arrangement.UnestablishedWindow(), 5L,
+                WindowFrames unestablished = windows.Select(arrangement.UnestablishedWindow(), new FrameAdmissionSnapshot(5L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, unestablished.Standing);
                 Assert.True(unestablished.Frames.IsDefault);
                 Assert.True(unestablished.Missing.IsDefault);
-                WindowFrames lapsed = windows.Select(arrangement.Window(1500L, 3500L), 3L, arrangement.Lapsed(),
+                WindowFrames lapsed = windows.Select(arrangement.Window(1500L, 3500L), new FrameAdmissionSnapshot(3L, false), arrangement.Lapsed(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, lapsed.Standing);
                 Assert.True(lapsed.Frames.IsDefault);
                 //◆ BoundInference:
                 //◆   From:       No covering protection before retirement.
                 //◆   Warrants:   Unresolved even when the pool has retained frames.
-                WindowFrames uncovered = windows.Select(arrangement.Window(20000L, 21000L), 5L,
+                WindowFrames uncovered = windows.Select(arrangement.Window(20000L, 21000L), new FrameAdmissionSnapshot(5L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, uncovered.Standing);
                 Assert.True(uncovered.Frames.IsDefault);
@@ -337,12 +337,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 11L, 1000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 12L, 2000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 13L, 3000L, 40)));
-                WindowFrames wide = windows.Select(arrangement.Window(1000L, 3000L), 3L, arrangement.Cut(),
+                WindowFrames wide = windows.Select(arrangement.Window(1000L, 3000L), new FrameAdmissionSnapshot(3L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L, 3L }, Sequences(wide.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.MarkPromised(wide.Frames).Standing);
-                WindowFrames narrow = windows.Select(arrangement.Window(2000L, 3000L), 3L, arrangement.Cut(),
+                WindowFrames narrow = windows.Select(arrangement.Window(2000L, 3000L), new FrameAdmissionSnapshot(3L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 2L, 3L }, Sequences(narrow.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -358,7 +358,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Refused, refused.Standing);
                 Assert.False(string.IsNullOrEmpty(refused.Reason));
                 Assert.Equal(4, arrangement.FrameFileCount());
-                WindowFrames again = windows.Select(arrangement.Window(1000L, 4000L), 4L, arrangement.Cut(),
+                WindowFrames again = windows.Select(arrangement.Window(1000L, 4000L), new FrameAdmissionSnapshot(4L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L, 3L, 4L }, Sequences(again.Frames));
             });
@@ -402,7 +402,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 WindowDecision extent = arrangement.Window(1000L, 2000L);
                 Assert.Equal(ProtectionStanding.EvictionClosed,
                     protection.ProtectBoundary("boundary", extent).Standing);
-                WindowFrames selected = windows.Select(extent, 2L, arrangement.Cut(), CancellationToken.None);
+                WindowFrames selected = windows.Select(extent, new FrameAdmissionSnapshot(2L, false), arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(selected.Frames));
                 Assert.Equal(ProtectionStanding.Protected, protection.MarkPromised(selected.Frames).Standing);
                 Assert.Null(arrangement.ReleaseHeldWrite());
@@ -430,7 +430,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 2000L, 2000L, 40)));
                 Assert.Equal(ProtectionStanding.Protected, protection.Protect(arrangement.Command("adm-1"),
                     arrangement.Protection(1000L, 5000L)).Standing);
-                WindowFrames selected = windows.Select(arrangement.Window(1000L, 2000L), 2L,
+                WindowFrames selected = windows.Select(arrangement.Window(1000L, 2000L), new FrameAdmissionSnapshot(2L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L }, Sequences(selected.Frames));
                 FrameReference first = selected.Frames[0];
@@ -495,7 +495,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(17000L, 5000L))
                         .Standing);
-                WindowFrames survivors = windows.Select(arrangement.Window(17000L, 20000L), 20L,
+                WindowFrames survivors = windows.Select(arrangement.Window(17000L, 20000L), new FrameAdmissionSnapshot(20L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 17L, 18L, 19L, 20L }, Sequences(survivors.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -504,7 +504,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.False(File.Exists(arrangement.FramePath(21L)));
                 Assert.Equal(new string[] { arrangement.FramePath(17L), arrangement.FramePath(18L),
                     arrangement.FramePath(19L), arrangement.FramePath(20L) }, arrangement.FrameFiles());
-                WindowFrames kept = windows.Select(arrangement.Window(17000L, 21000L), 21L, arrangement.Cut(),
+                WindowFrames kept = windows.Select(arrangement.Window(17000L, 21000L), new FrameAdmissionSnapshot(21L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 17L, 18L, 19L, 20L }, Sequences(kept.Frames));
             });
@@ -536,7 +536,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-0"), arrangement.Protection(1000L, 500L))
                         .Standing);
-                WindowFrames borrowed = windows.Select(arrangement.Window(1000L, 1500L), 4L,
+                WindowFrames borrowed = windows.Select(arrangement.Window(1000L, 1500L), new FrameAdmissionSnapshot(4L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(borrowed.Frames));
                 FrameReference oldestBorrowed = borrowed.Frames[0];
@@ -560,7 +560,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(ProtectionStanding.Protected,
                         protection.Protect(arrangement.Command("adm-late"),
                             arrangement.Protection(1000L, 500L)).Standing);
-                    WindowFrames withoutCandidate = windows.Select(arrangement.Window(1000L, 1500L), 4L,
+                    WindowFrames withoutCandidate = windows.Select(arrangement.Window(1000L, 1500L), new FrameAdmissionSnapshot(4L, false),
                         arrangement.Cut(), CancellationToken.None);
                     Assert.Equal(ProtectionStanding.Selected, withoutCandidate.Standing);
                     Assert.True(withoutCandidate.Frames.IsEmpty);
@@ -582,7 +582,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-2"), arrangement.Protection(2000L, 4000L))
                         .Standing);
-                WindowFrames reclaimed = windows.Select(arrangement.Window(2000L, 5000L), 5L,
+                WindowFrames reclaimed = windows.Select(arrangement.Window(2000L, 5000L), new FrameAdmissionSnapshot(5L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 2L, 3L, 4L, 5L }, Sequences(reclaimed.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -613,7 +613,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CommandReference earlier = arrangement.Command("adm-earlier");
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(earlier, arrangement.Protection(1000L, 500L)).Standing);
-                WindowFrames first = windows.Select(arrangement.Window(1000L, 1000L), 5L, arrangement.Cut(),
+                WindowFrames first = windows.Select(arrangement.Window(1000L, 1000L), new FrameAdmissionSnapshot(5L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, first.Standing);
                 Assert.Equal(1L, Assert.Single(first.Frames).Sequence);
@@ -624,7 +624,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(2000L, 1000L))
                         .Standing);
-                WindowFrames clipped = windows.Select(arrangement.Window(1000L, 5000L), 5L, arrangement.Cut(),
+                WindowFrames clipped = windows.Select(arrangement.Window(1000L, 5000L), new FrameAdmissionSnapshot(5L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, clipped.Standing);
                 Assert.Equal(new long[] { 2L, 3L }, Sequences(clipped.Frames));
@@ -642,13 +642,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 //◆               selection, never of what was received or of the merged video's displayed image.
                 Assert.Contains("no borrowable frame", clipped.Missing[0].Reason);
                 Assert.Equal("this window selected no later image for this span", clipped.Missing[1].Reason);
-                WindowFrames uncovered = windows.Select(arrangement.Window(8000L, 9000L), 5L,
+                WindowFrames uncovered = windows.Select(arrangement.Window(8000L, 9000L), new FrameAdmissionSnapshot(5L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, uncovered.Standing);
                 Assert.True(uncovered.Frames.IsDefault);
                 CaptureAnswer ended = retirement.Finish(arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, ended.Standing);
-                WindowFrames stable = windows.Select(arrangement.Window(1000L, 5000L), 5L, arrangement.Cut(),
+                WindowFrames stable = windows.Select(arrangement.Window(1000L, 5000L), new FrameAdmissionSnapshot(5L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Selected, stable.Standing);
                 Assert.Equal(new long[] { 1L, 2L, 3L, 4L, 5L }, Sequences(stable.Frames));
@@ -692,13 +692,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arrangement.Protection(2000L, 500L));
                 Assert.Equal(ProtectionStanding.Refused, beyond.Standing);
                 Assert.False(string.IsNullOrEmpty(beyond.Reason));
-                WindowFrames firstHold = windows.Select(arrangement.Window(1000L, 1500L), 3L,
+                WindowFrames firstHold = windows.Select(arrangement.Window(1000L, 1500L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(firstHold.Frames));
-                WindowFrames thirdHold = windows.Select(arrangement.Window(3000L, 3500L), 3L,
+                WindowFrames thirdHold = windows.Select(arrangement.Window(3000L, 3500L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 3L }, Sequences(thirdHold.Frames));
-                WindowFrames refusedSpan = windows.Select(arrangement.Window(2000L, 2500L), 3L,
+                WindowFrames refusedSpan = windows.Select(arrangement.Window(2000L, 2500L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(ProtectionStanding.Unresolved, refusedSpan.Standing);
                 Assert.True(refusedSpan.Frames.IsDefault);
@@ -736,7 +736,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(1L, 1000L, 1000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(2L, 11000L, 11000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arrangement.Frame(3L, 11501L, 11501L, 40)));
-                WindowFrames retained = windows.Select(arrangement.Window(1000L, 11501L), 3L,
+                WindowFrames retained = windows.Select(arrangement.Window(1000L, 11501L), new FrameAdmissionSnapshot(3L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L }, Sequences(retained.Frames));
             });
@@ -775,7 +775,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-1"), arrangement.Protection(1000L, 1500L))
                         .Standing);
-                WindowFrames firstTwo = windows.Select(arrangement.Window(1000L, 2500L), 2L,
+                WindowFrames firstTwo = windows.Select(arrangement.Window(1000L, 2500L), new FrameAdmissionSnapshot(2L, false),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 2L }, Sequences(firstTwo.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -784,7 +784,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.Protect(arrangement.Command("adm-2"), arrangement.Protection(6000L, 500L))
                         .Standing);
-                WindowFrames sixth = windows.Select(arrangement.Window(6000L, 6500L), 6L, arrangement.Cut(),
+                WindowFrames sixth = windows.Select(arrangement.Window(6000L, 6500L), new FrameAdmissionSnapshot(6L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 6L }, Sequences(sixth.Frames));
                 Assert.Equal(ProtectionStanding.Protected,
@@ -875,11 +875,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 CaptureAnswer ended = retirement.Finish(arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, ended.Standing);
                 Assert.True(File.Exists(arrangement.FramePath(1L)));
-                WindowFrames stable = windows.Select(arrangement.Window(1000L, 2000L), 1L, arrangement.Cut(),
+                WindowFrames stable = windows.Select(arrangement.Window(1000L, 2000L), new FrameAdmissionSnapshot(1L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(stable.Frames));
                 Assert.True(retirement.ReadLosses().IsEmpty);
-                WindowFrames again = windows.Select(arrangement.Window(1000L, 2000L), 1L, arrangement.Cut(),
+                WindowFrames again = windows.Select(arrangement.Window(1000L, 2000L), new FrameAdmissionSnapshot(1L, false), arrangement.Cut(),
                     CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, Sequences(again.Frames));
                 Assert.True(retirement.ReadLosses().IsEmpty);

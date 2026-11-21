@@ -1,4 +1,4 @@
-//◆ Scope: Carry frame offers and retirement standing across the capture seam.
+//◆ Scope: Carries frame-admission snapshots, offers and retirement standing across the capture seam.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -7,6 +7,14 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
+    public sealed class FrameAdmissionSnapshot
+    {
+        public FrameAdmissionSnapshot(long admittedThrough, bool unnumberedImageMayRemain)
+        { AdmittedThrough = admittedThrough; UnnumberedImageMayRemain = unnumberedImageMayRemain; }
+        public long AdmittedThrough { get; }
+        public bool UnnumberedImageMayRemain { get; }
+    }
+
     public sealed class FrameBounds
     {
         public FrameBounds(long maxBytes, int maxWidth, int maxHeight, TimeSpan cadence, int jpegQuality) { MaxBytes = maxBytes; MaxWidth = maxWidth; MaxHeight = maxHeight; Cadence = cadence; JpegQuality = jpegQuality; }

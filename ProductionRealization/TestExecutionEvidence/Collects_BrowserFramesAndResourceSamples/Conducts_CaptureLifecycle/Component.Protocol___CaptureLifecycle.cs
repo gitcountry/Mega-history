@@ -221,7 +221,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             try
             {
                 WindowFrames selected = selectable
-                    ? _frames.Select(extent, _stream.ReadAdmitted(_state.Activation.Binding), cut, cancellation)
+                    ? _frames.Select(extent, _stream.ReadAdmission(_state.Activation.Binding), cut, cancellation)
                     : null;
                 bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
                     && !selected.Frames.IsDefault;
@@ -425,7 +425,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             CaptureClosure closure = _state.Closure;
             if (closure == null)
             {
-                closure = new CaptureClosure(ClosureIdentity(), AdmissionMark(), _state.SourceCutoff,
+                closure = new CaptureClosure(ClosureIdentity(), ReadFrameAdmission().AdmittedThrough, _state.SourceCutoff,
                     CaptureClosureReason.Ended, _state.WindowIds(), _state.StillIds(), _state.GapIds());
                 _state.RetainClosure(closure);
             }
@@ -630,7 +630,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (!EndExtent(command, key, ProtectionStanding.Released, protection)) return Unended();
                 return Degraded("no protected frame source stands for this command, so none was promised");
             }
-            long mark = _stream.ReadAdmitted(_state.Activation.Binding);
+            FrameAdmissionSnapshot mark = _stream.ReadAdmission(_state.Activation.Binding);
             bool appended = false;
             bool unknown = false;
             string shortfall = null;
@@ -719,7 +719,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                         shortfall = "the execution deadline ended frame capture before the requested failure tail";
                     }
                     PromiseWindow(tail.Command, tail.Trigger, tail.Obligation, tail.Observed, tail.Extent,
-                        AdmissionMark(), cut, cancellation, ref appended, ref unknown, cutoff, shortfall);
+                        ReadFrameAdmission(), cut, cancellation, ref appended, ref unknown, cutoff, shortfall);
                     materialized = true;
                     protectionOwed = unknown || _state.OwesCommand(tail.Command);
                     EndExtent(tail.Command, key, protectionOwed ? ProtectionStanding.Unresolved
@@ -764,7 +764,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Invariant:    Promise the request established at command start. A later selection cannot erase a gap
         //◆               inside that request, even when its first usable frame arrives later.
         private string PromiseWindow(CommandReference command, TriggerClass triggerClass, EvidenceObligation obligation,
-            ObservationTime observed, WindowDecision extent, long mark, MonotonicCut cut,
+            ObservationTime observed, WindowDecision extent, FrameAdmissionSnapshot mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown,
             ObservationTime availableThrough = null, string tailShortfall = null)
         {
@@ -859,7 +859,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   From:       No eligible frame.
         //◆   Warrants:   Capture appends no still and invents no coordinate or separate event.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
-            EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, long mark, MonotonicCut cut,
+            EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, FrameAdmissionSnapshot mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown, out VerificationStillNeed stillNeed)
         {
             stillNeed = null;
@@ -1518,10 +1518,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆ Invariant:    Retirement reads this mark after the frame-delivery join, so the membership it freezes is
         //◆               final. A failure tail that comes due mid-run reads the live mark instead. No started frame
         //◆               source means zero admitted frames.
-        private long AdmissionMark()
+        private FrameAdmissionSnapshot ReadFrameAdmission()
         {
-            if (!_state.FramesStarted) return 0L;
-            return _stream.ReadAdmitted(_state.Activation.Binding);
+            if (!_state.FramesStarted) return new FrameAdmissionSnapshot(0L, false);
+            return _stream.ReadAdmission(_state.Activation.Binding);
         }
 
         //◆ BoundInference:

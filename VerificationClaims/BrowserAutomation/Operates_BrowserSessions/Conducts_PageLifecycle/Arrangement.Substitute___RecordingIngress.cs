@@ -17,6 +17,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _lateEnqueues;
         private int _throwOnFrames;
 
+        public void BeginArrival() { lock (_gate) _order.Add("arrival-begin"); }
+        public void EndArrival() { lock (_gate) _order.Add("arrival-end"); }
+
         private Hold _holdNext;
         private Hold _observedHold;
         private FrameEvent _heldEvent;

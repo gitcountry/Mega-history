@@ -101,12 +101,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             }
         }
 
-        internal long AdmittedFor(ExecutionBinding binding)
+        internal FrameAdmissionSnapshot AdmissionFor(ExecutionBinding binding)
         {
             lock (_gate)
             {
-                if (_binding == null || !Same(_binding, binding)) return 0;
-                return _admitted;
+                if (_binding == null || !Same(_binding, binding)) return new FrameAdmissionSnapshot(0L, false);
+                return new FrameAdmissionSnapshot(_admitted, false);
             }
         }
 

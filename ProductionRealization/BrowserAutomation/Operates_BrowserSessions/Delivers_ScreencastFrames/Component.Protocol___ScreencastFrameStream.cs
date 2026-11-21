@@ -81,9 +81,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return new FrameRetireAnswer(FrameRetireStatus.Retired, stop.Delivered, _queue.Discarded, FrameOwedStage.None, _queue.Losses());
         }
 
-        public long ReadAdmitted(ExecutionBinding binding)
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding)
         {
-            return _queue.AdmittedFor(binding);
+            return _queue.AdmissionFor(binding);
+        }
+
+        public void BeginArrival() { _queue.EnterCallback(); }
+
+        public void EndArrival()
+        {
+            _queue.ExitCallback();
+            Settle();
         }
 
         public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)

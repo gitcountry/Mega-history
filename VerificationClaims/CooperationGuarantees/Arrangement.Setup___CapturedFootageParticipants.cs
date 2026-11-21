@@ -404,7 +404,7 @@ namespace Mega.Tests.CooperationGuarantees
         public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
         { return _real.TryReadFirstFrameActivity(binding, out first); }
 
-        public long ReadAdmitted(ExecutionBinding binding) { return _real.ReadAdmitted(binding); }
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return _real.ReadAdmission(binding); }
 
         internal FrameRetireAnswer Retirement { get; private set; }
 

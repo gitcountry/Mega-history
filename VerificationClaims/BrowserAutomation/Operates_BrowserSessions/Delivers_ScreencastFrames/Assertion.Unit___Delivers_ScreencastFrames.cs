@@ -90,7 +90,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Held(200, 100)));
             Assert.True(_sink.AwaitOffers(2), "the held frame was not delivered");
-            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(2, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
 
             FrameRetireAnswer owed = RetireUntil(1000, a => a.Delivered == 2);
             Assert.True(owed.Status == FrameRetireStatus.Owed && owed.Owed == FrameOwedStage.Callbacks && owed.Delivered == 2,
@@ -106,7 +106,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(again.Status == FrameRetireStatus.Retired && again.Delivered == 2 && again.Losses.IsEmpty, "retry");
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.Equal(new[] { FrameOfferKind.Frame, FrameOfferKind.HeldFrame }, _sink.Offers.Select(o => o.Kind).ToArray());
-            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(2, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(FrameSubscriptionStatus.Retired, _subscription.Read(FrameSamples.Execution).Status);
             Assert.False(_ingress.BeginSubscription());
         }
@@ -127,7 +127,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             {
                 Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(FrameSamples.Frame(3000)));
                 Assert.True(_sink.AwaitOffers(2), "the trailing frame was not offered");
-                Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+                Assert.Equal(2, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
                 EndReservation();
                 Task<FrameRetireAnswer> retiring = Task.Run(() => _control.RetireFrames(FrameSamples.Retire(1000)));
                 Assert.True(retiring.Wait(WaitBound), "RetireFrames waited for a held sink call");
@@ -143,7 +143,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.False(retired.Losses.IsDefault);
             Assert.Empty(retired.Losses);
-            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(2, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -179,7 +179,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 retired.Status + " delivered " + retired.Delivered + " discarded " + retired.Discarded);
             Assert.Equal(new long[] { 1, 2, 3 }, _sink.Offers.Select(o => o.Sequence).ToArray());
             Assert.Equal("Ingress|Ordinary|1|1|True|1|0|1|True|300/300|300/300|300/300|300/300|0;", FrameSamples.Describe(retired.Losses));
-            Assert.Equal(3, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(3, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
 
         //◇ JustifyNonobviousChoice:
@@ -195,7 +195,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             FrameEvent repaint = FrameSamples.Frame(200);
             Assert.Equal(IngressAnswer.Buffered, _ingress.Enqueue(repaint));
             Assert.Equal(1, _sink.Offers.Length);
-            Assert.Equal(1, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(1, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
             EndReservation();
 
             FrameRetireAnswer retired = RetireUntilRetired(1000);
@@ -205,7 +205,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Same(repaint.Source, _sink.Offers[1].Source);
             Assert.Equal(2, _sink.Offers[1].Sequence);
             Assert.Empty(retired.Losses);
-            Assert.Equal(2, _control.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(2, _control.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
     }
 }

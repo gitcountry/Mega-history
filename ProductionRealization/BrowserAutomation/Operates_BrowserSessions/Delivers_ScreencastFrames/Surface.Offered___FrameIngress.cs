@@ -3,6 +3,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 {
     public interface IFrameIngress
     {
+        //◆ Duty:
+        //◆   Actor:      The frame producer.
+        //◆   Do:         Begin an arrival before reading its receipt; end it once after enqueue or loss reporting.
+        void BeginArrival();
+        void EndArrival();
+
         //◆ Precondition:
         //◆   Requires:   Use a subscribed page callback or that provider’s own report of an unconfirmed subscribe. A
         //◆               failed subscribe report has no sample and may have no reservation. Give up access to

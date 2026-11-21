@@ -20,14 +20,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation);
 
         //◆ BoundInference:
-        //◆   From:       ReadAdmitted for the once-bound execution
-        //◆   Warrants:   The current admitted JPEG sequence, immutable after Retired. Never-bound or different binding
-        //◆               answers zero. The mark does not establish coverage, provider quiescence or source time.
+        //◆   From:       ReadAdmission for the once-bound execution.
+        //◆   Warrants:   One atomic snapshot of the admitted sequence and whether an arrival, waiting candidate or
+        //◆               decode can still produce an unnumbered image. After Retired it is immutable and not pending.
+        //◆               Never-bound or different binding answers zero and not pending.
+        //◆   LeavesOpen: Provider quiescence, source loss and an observation in the same clock tick as the window end.
         //◆   LeavesOpen: Whether future frames will be admitted.
         //◆ Duty:
         //◆   Actor:      Capture
         //◆   Do:         Wait for actual retirement before fixing terminal window and still membership.
-        long ReadAdmitted(Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding binding);
+        FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding);
 
         //◆ BoundInference:
         //◆   From:       True for the exact active binding.

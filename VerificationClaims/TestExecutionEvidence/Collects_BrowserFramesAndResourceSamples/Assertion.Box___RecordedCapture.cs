@@ -501,7 +501,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
             { first = null; return false; }
 
-            public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
+            public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return new FrameAdmissionSnapshot(0L, false); }
 
             public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
             {

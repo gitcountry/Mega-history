@@ -262,7 +262,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameSubscriptionStatus.NotConfigured, inactive.Status);
             Assert.Null(inactive.Bounds);
             Assert.Equal(FrameSubscriptionStatus.OtherExecution, _stream.Read("execution-2").Status);
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
             Assert.True(_stream.BeginSubscription(), "a failed delivery start must not close subscription admission");
             _stream.EndSubscription();
 
@@ -274,7 +274,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(retired.Losses.IsDefault);
             Assert.Empty(retired.Losses);
             Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -289,7 +289,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_delivery.Sinks);
             Assert.Equal(FrameSubscriptionStatus.Retired, _stream.Read(FrameSamples.Execution).Status);
             Assert.False(_stream.BeginSubscription());
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -330,9 +330,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameSamples.Describe(retired.Losses), FrameSamples.Describe(again.Losses));
             Assert.Equal(FrameRetireStatus.Retired, again.Status);
             Assert.Equal(0, _delivery.StopsBeforeSeal);
-            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
-            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")));
+            Assert.Equal(1, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
+            Assert.Equal(1, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")).AdmittedThrough);
         }
 
         [Fact]
@@ -364,7 +364,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
             Assert.Equal(1, _delivery.Stops);
             Assert.Equal(0, _delivery.StopsBeforeSeal);
-            Assert.Equal(1, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(1, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -376,10 +376,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.NotStarted, _stream.Enqueue(FrameSamples.Frame(100)));
             _stream.EndSubscription();
             Assert.Equal(0, _delivery.Wakes);
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
             FrameRetireAnswer retired = _stream.RetireFrames(FrameSamples.Retire(1000));
             Assert.True(retired.Status == FrameRetireStatus.Retired && retired.Delivered == 0 && retired.Discarded == 1 && retired.Losses.IsEmpty, retired.Status + " " + retired.Discarded);
-            Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
+            Assert.Equal(0, _stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
 
             var queue = new FrameIngressQueue(_clock);
             using (var delivery = new ScriptedFrameDelivery(queue))
@@ -388,7 +388,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 var stream = new ScreencastFrameStream(queue, delivery, _clock, new FrameClockObservation(_clock));
                 AssertRefused(BrowserRefusal.ActiveSessionExists, stream.StartFrames(FrameSamples.Start(_clock), _sink, CancellationToken.None));
                 Assert.Equal(IngressAnswer.NotStarted, stream.Enqueue(FrameSamples.Frame(100)));
-                Assert.Equal(0, stream.ReadAdmitted(FrameSamples.Binding()));
+                Assert.Equal(0, stream.ReadAdmission(FrameSamples.Binding()).AdmittedThrough);
             }
         }
 

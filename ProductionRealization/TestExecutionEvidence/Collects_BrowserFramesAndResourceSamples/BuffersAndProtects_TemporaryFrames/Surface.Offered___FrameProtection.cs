@@ -68,7 +68,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ BoundInference:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.
-        WindowFrames Select(WindowDecision window, long admissionMark, MonotonicCut cut,
+        WindowFrames Select(WindowDecision window, FrameAdmissionSnapshot admission, MonotonicCut cut,
             CancellationToken cancellation);
     }
     public interface IFramePoolRetirement

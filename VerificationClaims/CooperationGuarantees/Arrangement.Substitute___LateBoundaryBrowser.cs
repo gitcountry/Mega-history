@@ -117,7 +117,7 @@ namespace Mega.Tests.CooperationGuarantees
         public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
         { first = null; return false; }
 
-        public long ReadAdmitted(ExecutionBinding binding) { return 0L; }
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return new FrameAdmissionSnapshot(0L, false); }
 
         //◆ Invariant:    Stop first reports source delivery owed. The later join observation publishes the loss,
         //◆               after Lifecycle's initial boundary read and before Capture can append its closure.

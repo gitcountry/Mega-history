@@ -206,7 +206,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
                 FrameSamples.Binding("other-root", FrameSamples.Execution, FrameSamples.Activation), out _));
 
             Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Ragged(80)));
-            Assert.Equal(0L, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0L, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.True(_queue.TryReadFirstFrameActivity(FrameSamples.Binding(), out ObservationTime invalid));
             Assert.Equal(80L, invalid.ReceiptTick);
 
@@ -233,7 +233,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             Assert.Empty(_queue.Losses());
             Assert.Equal(4, _queue.Discarded);
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.False(_queue.CandidateWaiting);
             QueuedFrame none;
             Assert.False(_queue.TryTake(out none));
@@ -273,7 +273,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 400, 5, 0, 100, 100)));
             Assert.False(_queue.CandidateWaiting, "a refused sample is never buffered");
 
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(3, _queue.Discarded);
             FrameLoss loss = Assert.Single(_queue.Losses());
             Assert.Equal("Ingress|Ordinary|2|3|True|3|0|3|True|200/200|400/400|200/200|400/400|0", FrameSamples.Describe(loss));
@@ -305,7 +305,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(FrameSamples.FrameOfOtherSession(160)));
             Assert.Equal(3, _queue.Discarded);
 
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             FrameLoss loss = Assert.Single(_queue.Losses());
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|120/120|150/150|120/120|150/150|0", FrameSamples.Describe(loss));
         }
@@ -337,7 +337,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             QueuedFrame served = Taken();
             Assert.True(served.Sequence == 2 && ReferenceEquals(served.Frame, newest) && served.Frame.Source.ReceiptTick == 230,
                 "the interval's newest sample serves the overdue point with its own receipt");
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(onePoint, FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
 
@@ -391,7 +391,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(3, Taken().Sequence);
 
             Assert.Equal(2, _queue.Discarded);
-            Assert.Equal(3, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(3, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal("Ingress|Ordinary|1|2|True|2|0|2|True|200/200|400/400|200/200|400/400|0",
                 FrameSamples.Describe(Assert.Single(_queue.Losses())));
         }
@@ -451,7 +451,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             QueuedFrame none;
             Assert.False(_queue.TryTake(out none), "one selected frame at a time");
             Assert.False(_queue.CandidateWaiting, "the candidate left the buffer");
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(2, _queue.Discarded);
             Assert.Empty(_queue.Losses());
         }
@@ -489,7 +489,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Buffered, _queue.TryEnqueue(survivor));
             Assert.Equal(1, _queue.Discarded);
             Assert.Empty(_queue.Losses());
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
 
             Assert.Equal(IngressAnswer.Accepted, Select());
             QueuedFrame first = Taken();
@@ -540,7 +540,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             QueuedFrame repaint = Taken();
             Assert.True(repaint.Sequence == 2 && ReferenceEquals(repaint.Frame, last), "the final repaint");
             Assert.Same(last.Source, repaint.Frame.Source);
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Empty(_queue.Losses());
             Assert.Equal(0, _queue.Discarded);
             Assert.True(_queue.Close());
@@ -555,7 +555,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(_queue.CandidateWaiting, "a trailing candidate is not delivered");
             Assert.Empty(_queue.Losses());
             Assert.Equal(1, _queue.Discarded);
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.True(_queue.Close());
 
             var unordered = new FrameIngressQueue(_clock);
@@ -565,7 +565,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(unordered.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.False(unordered.CandidateWaiting);
             Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1001/1001|1001/1001|1001/1001|1001/1001|0", FrameSamples.Describe(Assert.Single(unordered.Losses())));
-            Assert.Equal(0, unordered.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, unordered.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -582,7 +582,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             QueuedFrame admitted = Taken();
             Assert.True(admitted.Sequence == 1 && admitted.Sample.Image.Length == 64 && admitted.Sample.Width == 640 && admitted.Sample.Height == 480, "the at-bound frame");
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(3, _queue.Discarded);
             Assert.Equal(0, _queue.ClaimsActing);
             FrameLoss loss = Assert.Single(_queue.Losses());
@@ -599,7 +599,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Countless(), 310, "é")));
             Assert.Equal(IngressAnswer.Accepted, _queue.TryEnqueue(FrameSamples.Degradation(null, 320, null)));
 
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(0, _queue.Discarded);
             Assert.True(_queue.CandidateWaiting, "a report never takes the candidate's place");
             Assert.Equal(1, Taken().Sequence);
@@ -630,7 +630,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Null(summary.FirstSource);
             Assert.Null(summary.LastSource);
             Assert.Equal(21, summary.OmittedStageBytes);
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(0, _queue.Discarded);
         }
 
@@ -656,7 +656,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(1001)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, (ObservationTime)null, 16, 100, 100)));
 
-            Assert.Equal(4, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(4, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Equal(4, _queue.Discarded);
             ImmutableArray<FrameLoss> losses = _queue.Losses();
             Assert.Equal(2, losses.Length);
@@ -693,11 +693,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _clock.Advance(FrameSamples.Cadence);
             FrameEvent trailing = FrameSamples.Frame(3000);
             Assert.Equal(IngressAnswer.Accepted, Deliver(trailing));
-            long published = _queue.AdmittedFor(FrameSamples.Binding());
+            long published = _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough;
             Assert.Equal(2, published);
 
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
-            Assert.Equal(published, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(published, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Empty(_queue.Losses());
             QueuedFrame kept = Taken();
             Assert.True(kept.Sequence == 2 && kept.Frame.Source.ReceiptTick == 3000, "the trailing admitted frame still drains");
@@ -707,7 +707,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(5000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(2000)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(1002)));
-            Assert.Equal(3, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(3, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
 
             FrameLoss loss = Assert.Single(_queue.Losses());
             Assert.Equal("Ingress|Cutoff|64|1|True|1|0|1|True|1002/1002|1002/1002|1002/1002|1002/1002|0", FrameSamples.Describe(loss));
@@ -723,7 +723,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, 100, null, 0, 100, 100)));
             Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Ragged(110)));
             Assert.Equal(IngressAnswer.Invalid, _queue.TryEnqueue(FrameSamples.Frame(FrameSamples.Execution, FrameEventKind.Frame, (ObservationTime)null, -1, 100, 100)));
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.False(_queue.CandidateWaiting);
             FrameLoss loss = Assert.Single(_queue.Losses());
             Assert.Equal("Ingress|Ordinary|0|3|True|3|0|2|False|100/100|110/110|100/100|110/110|0", FrameSamples.Describe(loss));
@@ -771,7 +771,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Frame(500)));
             Assert.Equal(IngressAnswer.Closed, _queue.TryEnqueue(FrameSamples.Degradation(FrameSamples.Reported(1, 500, 600), 700, null)));
             Assert.Equal(final, FrameSamples.Describe(_queue.Losses()));
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.False(_queue.BeginSubscription());
             Assert.False(_queue.EndSubscription());
             Assert.False(_queue.ExitCallback());
@@ -782,24 +782,24 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         [Fact]
         public void AdmittedFor_ReadsTheMarkOnlyForTheExactBinding_AndBindHappensOnce()
         {
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(100)));
             Taken();
             _clock.Advance(FrameSamples.Cadence);
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(110)));
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")));
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-2", FrameSamples.Execution, FrameSamples.Activation)));
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation)));
-            Assert.Equal(0, _queue.AdmittedFor(null));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")).AdmittedThrough);
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding("root-2", FrameSamples.Execution, FrameSamples.Activation)).AdmittedThrough);
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding("root-1", "execution-2", FrameSamples.Activation)).AdmittedThrough);
+            Assert.Equal(0, _queue.AdmissionFor(null).AdmittedThrough);
 
             Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2"), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.True(_queue.BeginClosing(FrameSamples.Binding(), FrameSamples.Point(1000)));
             Assert.True(_queue.Close());
             Assert.Equal(BindAnswer.Closed, _queue.Bind(FrameSamples.Binding(), FrameSamples.Bounds(), FrameSamples.Domain));
-            Assert.Equal(2, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(2, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -808,12 +808,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame("EXECUTION-1", 100)));
             Assert.Equal(IngressAnswer.NotStarted, _queue.TryEnqueue(FrameSamples.Frame("execution-10", 110)));
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding("root-1", "Execution-1", FrameSamples.Activation)));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding("root-1", "Execution-1", FrameSamples.Activation)).AdmittedThrough);
             Assert.Equal(BindAnswer.AlreadyBound, _queue.Bind(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.Equal(FrameSubscriptionStatus.Active, _queue.Reading("Execution-1").Status);
 
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("ROOT-1", FrameSamples.Execution, FrameSamples.Activation)));
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1")));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding("ROOT-1", FrameSamples.Execution, FrameSamples.Activation)).AdmittedThrough);
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1")).AdmittedThrough);
             Assert.Equal(BindAnswer.OtherExecution, _queue.Bind(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Bounds(), FrameSamples.Domain));
             Assert.False(_queue.BeginClosing(FrameSamples.Binding("root-1", FrameSamples.Execution, "Activation-1"), FrameSamples.Point(1000)));
             Assert.True(_queue.BeginSubscription(), "a refused latch must leave admission open");
@@ -821,7 +821,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             Assert.True(_queue.BeginClosing(FrameSamples.Binding("root-1", "EXECUTION-1", FrameSamples.Activation), FrameSamples.Point(1000)));
             Assert.False(_queue.BeginSubscription());
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]
@@ -838,7 +838,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             FrameSubscriptionReading foreign = _queue.Reading("execution-2");
             Assert.Equal(FrameSubscriptionStatus.OtherExecution, foreign.Status);
             Assert.Null(foreign.Bounds);
-            Assert.Equal(0, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(0, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
             Assert.Empty(_queue.Losses());
             Assert.Equal(2, _queue.Discarded);
 
@@ -849,7 +849,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameSubscriptionStatus.OtherExecution, _queue.Reading("execution-2").Status);
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(110)));
             Assert.Equal(1, Taken().Sequence);
-            Assert.Equal(1, _queue.AdmittedFor(FrameSamples.Binding()));
+            Assert.Equal(1, _queue.AdmissionFor(FrameSamples.Binding()).AdmittedThrough);
         }
 
         [Fact]

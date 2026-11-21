@@ -27,7 +27,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(ProtectionStanding.Protected,
                         protection.ProtectBoundary("window", arranged.Window(1500L, 2000L)).Standing);
                     Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 2000L, 40)));
-                    WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), 2L,
+                    WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), new FrameAdmissionSnapshot(2L, false),
                         arranged.Cut(), CancellationToken.None);
                     Assert.Equal(bound == 2 ? new long[] { 1L, 2L } : new long[] { 2L },
                         selected.Frames.Select(frame => frame.Sequence).ToArray());
@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.False(System.IO.File.Exists(arranged.FramePath(2L)));
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.ProtectBoundary("window", arranged.Window(1500L, 2000L)).Standing);
-                WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), 4L,
+                WindowFrames selected = windows.Select(arranged.Window(1500L, 2000L), new FrameAdmissionSnapshot(4L, false),
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(3L, Assert.Single(selected.Frames).Sequence);
                 var missing = Assert.Single(selected.Missing);
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(4L, 44L, 5000L, 40)));
                 Assert.True(System.IO.File.Exists(arranged.FramePath(1L)));
                 //◆ Scope:        Select at the saved pre-pressure mark, not the later stream's complete membership.
-                WindowFrames selected = windows.Select(arranged.Window(1500L, 2500L), 1L,
+                WindowFrames selected = windows.Select(arranged.Window(1500L, 2500L), new FrameAdmissionSnapshot(1L, false),
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(1L, Assert.Single(selected.Frames).Sequence);
                 Assert.Empty(selected.Missing);
@@ -126,7 +126,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
                     Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 4000L, 40)));
 
-                    WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), 2L,
+                    WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), new FrameAdmissionSnapshot(2L, false),
                         arranged.Cut(), CancellationToken.None);
                     Assert.Equal(new long[] { 1L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                     if (complete) Assert.Empty(selected.Missing);
@@ -163,7 +163,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(ProtectionStanding.Protected,
                     protection.ProtectBoundary("window", arranged.Window(1000L, 4000L)).Standing);
 
-                WindowFrames selected = windows.Select(arranged.Window(1000L, 4000L), 4L,
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 4000L), new FrameAdmissionSnapshot(4L, false),
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 3L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                 var missing = Assert.Single(selected.Missing);
@@ -190,7 +190,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     protection.ProtectBoundary("window", arranged.Window(1000L, 5000L)).Standing);
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 2000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 3000L, 40)));
-                WindowFrames selected = windows.Select(arranged.Window(1000L, 5000L), 2L,
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 5000L), new FrameAdmissionSnapshot(2L, false),
                     arranged.Cut(), CancellationToken.None);
                 Assert.Single(selected.Frames);
                 Assert.Equal(2, selected.Missing.Length);
@@ -217,7 +217,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
                     if (refused)
                         Assert.Equal(SinkAnswer.OverBound, sink.Offer(arranged.Frame(2L, 22L, 2000L, 200)));
-                    WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), 2L,
+                    WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), new FrameAdmissionSnapshot(2L, false),
                         arranged.Cut(), CancellationToken.None);
                     Assert.Equal(new long[] { 1L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                     var missing = Assert.Single(selected.Missing);
@@ -244,7 +244,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 protection.ProtectBoundary("window", arranged.Window(1000L, 3000L));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
                 Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 4000L, 40)));
-                WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), 1L,
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), new FrameAdmissionSnapshot(1L, false),
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                 Assert.Empty(selected.Missing);

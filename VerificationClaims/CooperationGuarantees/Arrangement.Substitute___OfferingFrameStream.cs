@@ -32,7 +32,7 @@ namespace Mega.Tests.CooperationGuarantees
         public bool TryReadFirstFrameActivity(ExecutionBinding binding, out ObservationTime first)
         { first = null; return false; }
 
-        public long ReadAdmitted(ExecutionBinding binding) { return lastOffered; }
+        public FrameAdmissionSnapshot ReadAdmission(ExecutionBinding binding) { return new FrameAdmissionSnapshot(lastOffered, false); }
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
         {

@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 Assert.Throws<ArgumentException>(() => owned.Frames.RetireFrames(owned.ForeignRetirement));
                 AssertRefused(BrowserRefusal.ActiveSessionExists, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
                 AssertRetired(owned.RetireToEnd());
-                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
+                Assert.Equal(0, owned.Frames.ReadAdmission(owned.Binding).AdmittedThrough);
                 owned.RequireNoOtherNeighboursOrImages();
             });
         }
@@ -50,8 +50,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 //◇   Because:    A late wrong Bind can also answer Refused if delivery stopped. Only the never-bound
                 //◇               path allows a foreign retirement.
                 AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
-                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
-                Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));
+                Assert.Equal(0, owned.Frames.ReadAdmission(owned.Binding).AdmittedThrough);
+                Assert.Equal(0, owned.Frames.ReadAdmission(owned.Other).AdmittedThrough);
                 if (!lapse)
                     AssertRefused(BrowserRefusal.SessionClosed, owned.Frames.StartFrames(owned.StartRequest, owned.Sink, CancellationToken.None));
                 owned.RequireNoOtherNeighboursOrImages();
