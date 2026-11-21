@@ -417,6 +417,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 return new UnissuedSettlement(status, status == UnissuedStatus.Settled ? 0 : 1);
             };
 
+            Exception primary = null, cleanup = null;
             try
             {
                 Assert.Same(fault, Assert.Throws<InvalidOperationException>(() => o.LaunchNow()));
@@ -434,12 +435,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.True(Until(() => o.Composed.Registry.ReadRetirement(o.Scope).Status == RetireOwnedStatus.Retired), "the settled retry never ended the reservation after the one scope cleanup request");
                 Assert.Equal(new[] { "SettleUnissued:Stop", "SettleUnissued:Continue", "SettleUnissued:Continue" }, Courses(o));
             }
+            catch (Exception error) { primary = error; }
             finally
             {
                 Volatile.Write(ref continued, (int)UnissuedStatus.Settled);
                 o.Clock.DeliverEarly();
-                Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                try { Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce()); }
+                catch (Exception error) { cleanup = error; }
             }
+            if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+            if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
         }
 
         //◆ Duty:

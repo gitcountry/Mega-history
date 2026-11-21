@@ -153,6 +153,20 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
+        public void FailedCase_AfterAResultReadyHold_StillResumesAndJoinsTheOriginalCaller()
+        {
+            var o = _case.Controlled();
+            PinnedProcess created = o.Host.NewProcess();
+            var taking = new TakenAfterReady(o.Clock);
+            o.Host.OnCreate = (spec, cut, token) => taking.Before(ScriptedProcessHost.Created(created));
+            var failure = new InvalidOperationException("the case failed while the result reading was held");
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => taking.Take(
+                () => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None), () => { throw failure; })));
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(1, o.Host.Count("Create"));
+        }
+
+        [Fact]
         public void Register_PinReadyBeforeTheCut_TakenAfterIt_AnswersExpired_AndTheSlotReleasesThePin()
         {
             var o = _case.Controlled();
@@ -593,7 +607,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             internal T Hold<T>(T answer)
             {
                 _entered.Set();
-                _released.Wait(Watchdog);
+                if (!_released.Wait(Watchdog))
+                    throw new TimeoutException("the case did not release its held native call");
                 return answer;
             }
 
@@ -679,11 +694,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 var caller = new Caller<T>(call);
                 _caller = caller.Thread;
                 caller.Start();
-                Assert.True(_clock.AwaitHeld(), "the caller's reading after the result was never held");
-                Assert.True(_parked, "the caller was not parked in its handoff wait before the result");
-                beforeResuming();
+                Exception primary = null, cleanup = null;
+                try
+                {
+                    Assert.True(_clock.AwaitHeld(), "the caller's reading after the result was never held");
+                    Assert.True(_parked, "the caller was not parked in its handoff wait before the result");
+                    beforeResuming();
+                }
+                catch (Exception error) { primary = error; }
                 _clock.Resume();
-                return caller.Answer();
+                T answer = null;
+                try { answer = caller.Answer(); }
+                catch (Exception error) { cleanup = error; }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
+                return answer;
             }
         }
     }

@@ -47,13 +47,19 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             int self = host.ObserveSelf().Pid;
 
             NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(contained.Path), SystemCut(), CancellationToken.None);
-            NativeLaunchOutcome uncontained = host.Create(LaunchedChild.TreeWorkerSpec(plain.Path), SystemCut(), CancellationToken.None);
-
+            ContainmentJob job = launch.Containment;
+            PinnedProcess root = launch.Process;
+            if (job != null) TrackJob(job);
+            if (root != null) Track(root);
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
-            ContainmentJob job = TrackJob(launch.Containment);
-            PinnedProcess root = Track(launch.Process);
+            Assert.NotNull(job);
+            Assert.NotNull(root);
+
+            NativeLaunchOutcome uncontained = host.Create(LaunchedChild.TreeWorkerSpec(plain.Path), SystemCut(), CancellationToken.None);
+            PinnedProcess plainRoot = uncontained.Process;
+            if (plainRoot != null) Track(plainRoot);
             Assert.Equal(NativeLaunchStatus.Created, uncontained.Status);
-            PinnedProcess plainRoot = Track(uncontained.Process);
+            Assert.NotNull(plainRoot);
             int[] containedFirst = LaunchedChild.ReadFirstJobPids(contained.Path);
             int[] plainFirst = LaunchedChild.ReadFirstJobPids(plain.Path);
             Assert.NotNull(containedFirst);

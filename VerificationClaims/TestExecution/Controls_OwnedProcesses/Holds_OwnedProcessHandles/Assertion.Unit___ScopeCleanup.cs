@@ -97,6 +97,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     if (!release.Wait(Watchdog)) throw new InvalidOperationException("the cleanup call was never released");
                     return ScriptedProcessHost.Exited();
                 };
+                Exception primary = null, cleanup = null;
                 try
                 {
                     o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
@@ -105,11 +106,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.Equal(AcquisitionRetirementStatus.Owed, o.Composed.Cleanup.Retire(new MonotonicCut(o.Clock.GetTimestamp(), TimeSpan.Zero), CancellationToken.None));
                     Assert.Empty(o.Host.Released);
                 }
+                catch (Exception error) { primary = error; }
                 finally
                 {
                     release.Set();
-                    Assert.Equal(AcquisitionRetirementStatus.Retired, BoundedCall.Within(() => o.Composed.Cleanup.Retire(o.Cut(), CancellationToken.None), "released cleanup retirement"));
+                    try { Assert.Equal(AcquisitionRetirementStatus.Retired, BoundedCall.Within(() => o.Composed.Cleanup.Retire(o.Cut(), CancellationToken.None), "released cleanup retirement")); }
+                    catch (Exception error) { cleanup = error; }
                 }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
             }
             Assert.Equal(member.Process.Pid, o.Host.Released.Single().Pid);
             o.Host.OnAwaitExit = null;
@@ -145,6 +151,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     if (!release.Wait(Watchdog)) throw new InvalidOperationException("the first attempt was never released");
                     return ScriptedProcessHost.StillRunning();
                 };
+                Exception primary = null, cleanup = null;
                 try
                 {
                     long first = o.Composed.Cleanup.Request(o.Scope, o.Composed.Registry.ClaimRetirement(o.Scope));
@@ -157,11 +164,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.Equal(1, o.Host.Count("Release", member.Process.Pid));
                     Assert.Equal(RetireOwnedStatus.Retired, o.Composed.Registry.ReadRetirement(o.Scope).Status);
                 }
+                catch (Exception error) { primary = error; }
                 finally
                 {
                     release.Set();
-                    Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                    try { Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce()); }
+                    catch (Exception error) { cleanup = error; }
                 }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
             }
         }
 
@@ -214,6 +226,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     released.Release();
                     if (fail) throw new InvalidOperationException("the scripted release failed");
                 };
+                Exception primary = null, cleanup = null;
                 try
                 {
                     Assert.Equal(0, o.Clock.PendingTimers);
@@ -231,13 +244,18 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.Equal(1, o.Clock.Deliver());
                     Assert.True(released.Wait(Watchdog), "the delivered pause never led to a retry");
                 }
+                catch (Exception error) { primary = error; }
                 finally
                 {
                     go.Set();
                     Volatile.Write(ref exited, 1);
                     Volatile.Write(ref failing, 0);
-                    Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+                    try { Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce()); }
+                    catch (Exception error) { cleanup = error; }
                 }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
             }
             Assert.Equal(3, o.Host.Count("Release", member.Process.Pid));
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);

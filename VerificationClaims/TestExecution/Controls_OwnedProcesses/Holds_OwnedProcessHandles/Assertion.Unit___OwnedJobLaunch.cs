@@ -488,7 +488,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             using (var release = new ManualResetEventSlim(false))
             {
                 Thread observing = null;
-                Exception observeFault = null;
+                Thread retiring = null;
+                Exception observeFault = null, lapsedFault = null;
+                var failures = new List<Exception>();
                 if (lent)
                 {
                     o.Host.OnObserveMembers = (job, held, cut, token) =>
@@ -503,10 +505,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                         catch (Exception failure) { observeFault = failure; }
                     }) { IsBackground = true };
                     observing.Start();
-                    Assert.True(entered.Wait(Watchdog), "the round never started");
                 }
                 try
                 {
+                    if (lent) Assert.True(entered.Wait(Watchdog), "the round never started");
                     Volatile.Write(ref armed, EndBeforeSubmission);
                     RetireOwnedResult beforeSubmission = BoundedCall.Within(() => o.Processes.Retire(new RetireOwnedRequest(o.Scope, o.Cut(), true), CancellationToken.None), "the ending Retire whose attempt cut ended before submission");
                     Assert.Equal(RetireOwnedStatus.Owed, beforeSubmission.Status);
@@ -516,16 +518,15 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
                     MonotonicCut lapsing = o.Cut();
                     RetireOwnedResult lapsed = null;
-                    Exception lapsedFault = null;
-                    var caller = new Thread(() =>
+                    retiring = new Thread(() =>
                     {
                         try { lapsed = o.Unbounded.Retire(new RetireOwnedRequest(o.Scope, lapsing, true), CancellationToken.None); }
                         catch (Exception failure) { lapsedFault = failure; }
                     }) { IsBackground = true };
-                    Volatile.Write(ref lapsingCaller, caller);
+                    Volatile.Write(ref lapsingCaller, retiring);
                     Volatile.Write(ref armed, LateTrueAnswer);
-                    caller.Start();
-                    Assert.True(caller.Join(Watchdog), "the ending Retire whose cut lapsed during the late stop never answered");
+                    retiring.Start();
+                    Assert.True(retiring.Join(Watchdog), "the ending Retire whose cut lapsed during the late stop never answered");
                     Assert.Null(lapsedFault);
                     Assert.Equal(RetireOwnedStatus.Expired, lapsed.Status);
                     Assert.False(lapsed.StopAccepted, "the caller whose own cut lapsed received the late receipt");
@@ -542,15 +543,31 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     Assert.Empty(o.Host.ReleasedJobs);
                     Assert.Empty(o.Host.Released);
                 }
+                catch (Exception error) { failures.Add(error); }
                 finally
                 {
                     release.Set();
-                    if (observing != null) Assert.True(observing.Join(Watchdog), "the round never answered");
+                    Volatile.Write(ref exitHeld, 0);
+                    o.Host.OnRequestContainmentStop = null;
+                    try
+                    {
+                        if (observing != null)
+                            Assert.True(observing.Join(Watchdog), "the round never answered");
+                        if (observeFault != null) failures.Add(observeFault);
+                    }
+                    catch (Exception error) { failures.Add(error); }
+                    try
+                    {
+                        if (retiring != null)
+                            Assert.True(retiring.Join(Watchdog), "the retiring caller did not join");
+                        if (lapsedFault != null) failures.Add(lapsedFault);
+                    }
+                    catch (Exception error) { failures.Add(error); }
                 }
-                Assert.Null(observeFault);
+                if (failures.Count == 1)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
+                if (failures.Count > 1) throw new AggregateException(failures);
             }
-            Volatile.Write(ref exitHeld, 0);
-            o.Host.OnRequestContainmentStop = null;
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Single(o.Host.ReleasedJobs);
             Assert.Equal(root.Process.Pid, o.Host.Released.Single().Pid);
