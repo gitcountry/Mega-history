@@ -12,6 +12,8 @@ param(
   [string]$EvidencePath = ''
 )
 $ErrorActionPreference = 'Stop'
+# Build the marker by code point so Windows PowerShell 5 cannot misdecode a literal in this BOM-less script.
+$mark = [string][char]0x25C6
 if (Test-Path -LiteralPath $Workspace) { throw "fresh control workspace required: $Workspace" }
 if (-not (Test-Path -LiteralPath $Guard -PathType Leaf)) { throw "no guard assembly at $Guard" }
 New-Item -ItemType Directory -Path $Workspace | Out-Null
@@ -119,7 +121,7 @@ for ($index = 0; $index -lt $cases.Count; $index++) {
     [IO.File]::WriteAllText((Join-Path $directory $entryCsproj), '<Project />')
   }
   $file = Join-Path $directory ($marker + '___' + $type + '.cs')
-  $header = '//◆ Scope: Names this package''s own deployed location.' + "`n"
+  $header = '//' + $mark + ' Scope: Names this package''s own deployed location.' + "`n"
   $extra = if ($case.Extra) { ' ' + $case.Extra } else { '' }
   $code = $header + $(if ($case.Fake) { 'extern alias fake;' + "`n" } else { '' }) +
     'namespace ' + $siteNamespace + ' { internal sealed class ' + $type + ' {' + $extra +
