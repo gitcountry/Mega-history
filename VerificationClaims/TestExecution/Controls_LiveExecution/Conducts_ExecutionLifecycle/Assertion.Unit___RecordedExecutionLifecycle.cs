@@ -810,7 +810,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             using (var arranged = new LifecycleUnderTest())
             {
                 if (configuredTail) ActivateFailureTail(arranged);
-                else Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                else
+                {
+                    Assert.Equal(RunActivationStatus.Activated, arranged.Activate(null).Status);
+                    arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                        LifecycleValues.Summary(0, false, 0),
+                        LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 800, BasisKind.Lifecycle, "end"));
+                }
                 int retiredDuringIntervention = -1;
                 int browserStopsDuringIntervention = -1;
                 int sourceStopsAtIntervention = -1;
