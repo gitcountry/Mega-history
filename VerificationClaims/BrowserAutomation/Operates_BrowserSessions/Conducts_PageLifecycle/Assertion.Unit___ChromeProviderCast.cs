@@ -593,6 +593,54 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        //◆ Scope:        A real frame callback announces its arrival before receipt and keeps it through enqueue.
+        [Fact]
+        public void ChromeProvider_AnnouncesAnArrivalBeforeItsReceipt_AndEndsItAfterEnqueue()
+        {
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var observation = new ScriptedHostObservation(TimeProvider.System);
+                var ingress = new RecordingIngress();
+                var provider = new ChromeProvider(launcher, observation, ingress, TimeProvider.System);
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderStatus.Done,
+                        page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    ingress.AwaitFrame();
+                    var receipt = new Hold();
+                    int armed = 0;
+                    bool announced = false;
+                    observation.Unreadable = reading =>
+                    {
+                        if (Interlocked.CompareExchange(ref armed, 1, 0) == 0)
+                        {
+                            announced = ingress.ArrivalOnThisThread;
+                            receipt.Enter(CancellationToken.None, false);
+                        }
+                        return false;
+                    };
+                    try
+                    {
+                        receipt.AwaitEntered(ingress.Describe);
+                        Assert.True(announced, "this callback reached its receipt read without an arrival reservation");
+                    }
+                    finally
+                    {
+                        observation.Unreadable = null;
+                        receipt.Release();
+                    }
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.True(ingress.ArrivalsEnded, ingress.Describe());
+                    FrameEvent[] frames = ingress.Events().Where(each => each.Kind == FrameEventKind.Frame).ToArray();
+                    Assert.NotEmpty(frames);
+                    Assert.All(frames, frame => Assert.True(ingress.EnqueuedInsideArrival(frame)));
+                });
+            }
+        }
+
         //◆ Invariant:    Enable throwing clock reads only while awaiting animated frame callbacks.
         [Fact]
         public void ChromeProvider_ReportsAFrameItCouldNotProcess_AsAProviderLoss_WhenTheClockThrowsInTheCallback()
@@ -630,6 +678,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(0, report.Loss.UnknownCountReports);
                     Assert.Equal(0, ingress.LateEnqueues);
                     RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.True(ingress.EnqueuedInsideArrival(report));
+                    Assert.True(ingress.ArrivalsEnded, ingress.Describe());
                     Assert.Equal(0, ingress.LateEnqueues);
                 });
             }
@@ -659,6 +709,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.Equal(1, report.Loss.Reports);
                     Assert.Equal(1, report.Loss.UnknownCountReports);
                     RetiredWithAccountedCleanup(provider, launcher);
+                    Assert.True(ingress.EnqueuedInsideArrival(report));
+                    Assert.True(ingress.ArrivalsEnded, ingress.Describe());
                     Assert.Equal(0, ingress.LateEnqueues);
                 });
             }

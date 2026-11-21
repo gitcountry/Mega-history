@@ -25,7 +25,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             OnObserve = request => new ObserveProcessesResult(ReadingStatus.Found, ImmutableArray<ProcessStanding>.Empty);
         }
 
-        internal Func<int, bool> Unreadable { get; set; }
+        private Func<int, bool> _unreadable;
+        internal Func<int, bool> Unreadable
+        {
+            get { return Volatile.Read(ref _unreadable); }
+            set { Volatile.Write(ref _unreadable, value); }
+        }
 
         //◆ Duty:
         //◆   Actor:      Test

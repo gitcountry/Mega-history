@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 TriggerClass.ExecutionTimeout);
             Agrees("chrome-loss", new[] { Life(1, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
                 false) }, false, TriggerClass.InterruptionOrBoundaryLoss);
-            //◆ BoundInference: The resource gap supplies the degradation; owned close and worker exit add none.
+            //◆ Invariant:    The resource gap supplies the degradation; owned close and worker exit add none.
             Agrees("owned-close-and-worker-exit", new[]
             {
                 Life(1, LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome, true),

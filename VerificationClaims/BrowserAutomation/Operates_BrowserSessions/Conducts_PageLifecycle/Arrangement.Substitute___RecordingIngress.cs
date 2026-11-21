@@ -17,8 +17,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _lateEnqueues;
         private int _throwOnFrames;
 
-        public void BeginArrival() { lock (_gate) _order.Add("arrival-begin"); }
-        public void EndArrival() { lock (_gate) _order.Add("arrival-end"); }
+        private readonly List<int> _arrivals = new List<int>();
+        private readonly HashSet<FrameEvent> _arrivalEvents = new HashSet<FrameEvent>();
+        private int _unmatchedArrivalEnds;
+
+        public void BeginArrival()
+        {
+            lock (_gate)
+            {
+                _arrivals.Add(Thread.CurrentThread.ManagedThreadId);
+                _order.Add("arrival-begin");
+            }
+        }
+
+        public void EndArrival()
+        {
+            lock (_gate)
+            {
+                if (!_arrivals.Remove(Thread.CurrentThread.ManagedThreadId)) _unmatchedArrivalEnds++;
+                _order.Add("arrival-end");
+            }
+        }
+
+        internal bool ArrivalOnThisThread
+        { get { lock (_gate) return _arrivals.Contains(Thread.CurrentThread.ManagedThreadId); } }
+
+        internal bool ArrivalsEnded
+        { get { lock (_gate) return _arrivals.Count == 0 && _unmatchedArrivalEnds == 0; } }
+
+        internal bool EnqueuedInsideArrival(FrameEvent frame)
+        { lock (_gate) return _arrivalEvents.Contains(frame); }
 
         private Hold _holdNext;
         private Hold _observedHold;
@@ -120,6 +148,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 if (_ends > 0) _lateEnqueues++;
                 _events.Add(frame);
+                if (_arrivals.Contains(Thread.CurrentThread.ManagedThreadId)) _arrivalEvents.Add(frame);
                 _order.Add("enqueue");
                 entryIndex = _order.Count - 1;
                 hold = _events.Count == 1 ? HoldFirst : null;
