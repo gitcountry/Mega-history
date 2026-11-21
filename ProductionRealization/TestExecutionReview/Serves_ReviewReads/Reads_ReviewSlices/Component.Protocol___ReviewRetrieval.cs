@@ -1867,7 +1867,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             public void NoteActivation(ActivationSnapshot fact) { if (fact != null) this.activation = fact; }
             //◆ Invariant:    The first terminal latch survives later rows carrying its own later revision.
-            public void NoteTerminal(TerminalSnapshot fact) { if (fact != null) this.terminal = fact; }
+            public void NoteTerminal(TerminalSnapshot fact) { if (fact != null && this.terminal == null) this.terminal = fact; }
             public void NoteHandoff(HandoffFact fact)
             {
                 if (fact == null) return;
