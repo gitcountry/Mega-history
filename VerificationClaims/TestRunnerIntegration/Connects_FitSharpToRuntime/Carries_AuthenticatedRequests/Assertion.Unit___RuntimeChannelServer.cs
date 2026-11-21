@@ -851,44 +851,44 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var requests = new OutstandingRequests();
             var run = new ScriptedRunControl();
             var server = new RuntimeChannelServer(run, new ScriptedObservation(), host, requests, new RunnerConnection(host, requests, 100, clock), new PayloadCodec(100), 100, "endpoint-1", ExchangeBudget, clock);
-            Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Use the literal timeout-free Execute to reach the reply side.
-            //◇   Because:    85 payload bytes and a 13-byte envelope total 98, below the 100-byte cap. The 93-byte
-            //◇               timeout-bearing payload would fail at 106 before transport.
-            Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
-            Assert.True(85 + (9 + 2 * 2) <= 100);
-            //◇ CiteReliedOnFact:
-            //◇   Source:     Literal reply-size arithmetic.
-            //◇   Fact:       23 payload bytes plus 13 for the envelope and 64 for 32 UTF-16 units total 100. One more
-            //◇               unit exceeds the bound by two.
-            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout)).ToArray());
-            Assert.True(host.AwaitWrites(1));
-            run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout)).ToArray());
-            Assert.True(host.AwaitWrites(2));
-            Assert.Equal(2, run.Lines.Count);
-            Assert.Equal(100, host.Written[0].Length);
-            Assert.Equal(UndeliveredR2, host.Written[1]);
-            var fixture = new ScriptedTransport();
-            var client = new RuntimeChannelClient(fixture, 100);
-            Assert.Equal(ChannelConnectAnswer.Connected, client.Connect(new ChannelBinding(new LaunchBootstrap("endpoint-1", "credential-1", "digest-1"), Peer), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None));
-            fixture.QueueRead(TransportStatus.Done, host.Written[0]);
-            fixture.QueueRead(TransportStatus.Done, host.Written[1]);
-            ChannelReply answered = client.Send(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
-            Assert.Equal(ChannelReplyStatus.Answered, answered.Status);
-            Assert.Equal(LineStatus.Unestablished, new PayloadCodec(100).DecodeLineAnswer(answered.Payload).Status);
-            ChannelReply undelivered = client.Send(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
-            Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Status);
-            Assert.Equal("r2", undelivered.RequestId);
-            Assert.True(undelivered.Payload.IsDefault);
-            host.QueueRead(TransportStatus.Disconnected, null);
-            Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
-            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+            RunRealConnectionCase(server, host, requests, run, () =>
             {
-                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
-            }
+                Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Use the literal timeout-free Execute to reach the reply side.
+                //◇   Because:    85 payload bytes and a 13-byte envelope total 98, below the 100-byte cap. The 93-byte
+                //◇               timeout-bearing payload would fail at 106 before transport.
+                Assert.Equal(85, PayloadVectors.ExecuteNoTimeout.Length);
+                Assert.True(85 + (9 + 2 * 2) <= 100);
+                //◇ CiteReliedOnFact:
+                //◇   Source:     Literal reply-size arithmetic.
+                //◇   Fact:       23 payload bytes plus 13 for the envelope and 64 for 32 UTF-16 units total 100.
+                //◇               One more unit exceeds the bound by two.
+                run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 32), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+                host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout)).ToArray());
+                Assert.True(host.AwaitWrites(1));
+                run.LineAnswer = new LineAnswer(LineStatus.Unestablished, new string('m', 33), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
+                host.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout)).ToArray());
+                Assert.True(host.AwaitWrites(2));
+                Assert.Equal(2, run.Lines.Count);
+                Assert.Equal(100, host.Written[0].Length);
+                Assert.Equal(UndeliveredR2, host.Written[1]);
+                var fixture = new ScriptedTransport();
+                var client = new RuntimeChannelClient(fixture, 100);
+                Assert.Equal(ChannelConnectAnswer.Connected, client.Connect(new ChannelBinding(new LaunchBootstrap("endpoint-1", "credential-1", "digest-1"), Peer), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None));
+                fixture.QueueRead(TransportStatus.Done, host.Written[0]);
+                fixture.QueueRead(TransportStatus.Done, host.Written[1]);
+                ChannelReply answered = client.Send(Frame(ChannelFrameKind.Execute, "r1", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+                Assert.Equal(ChannelReplyStatus.Answered, answered.Status);
+                Assert.Equal(LineStatus.Unestablished, new PayloadCodec(100).DecodeLineAnswer(answered.Payload).Status);
+                ChannelReply undelivered = client.Send(Frame(ChannelFrameKind.Execute, "r2", PayloadVectors.ExecuteNoTimeout), new MonotonicCut(clock.GetTimestamp(), ExchangeBudget), CancellationToken.None);
+                Assert.Equal(ChannelReplyStatus.Undelivered, undelivered.Status);
+                Assert.Equal("r2", undelivered.RequestId);
+                Assert.True(undelivered.Payload.IsDefault);
+                host.QueueRead(TransportStatus.Disconnected, null);
+                Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
+                Assert.True(SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog));
+            });
         }
 
         [Fact]
@@ -902,24 +902,30 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var observation = new ScriptedObservation();
             var connection = new RunnerConnection(transport, requests, 4096, clock);
             var server = new RuntimeChannelServer(run, observation, transport, requests, connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
-            Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
-            Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
-            Assert.Empty(run.Retires);
-            Assert.Equal(0, transport.CloseCalls);
-            Assert.False(requests.IsClosed);
-            transport.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged)).ToArray());
-            Assert.True(transport.AwaitWrites(1));
-            ChannelReply written = ChannelEnvelope.DecodeReply(transport.Written[0]);
-            Assert.Equal(ChannelReplyStatus.Answered, written.Status);
-            Assert.Equal("r1", written.RequestId);
-            Assert.Equal(PayloadVectors.ActivationPolicyAbsent, written.Payload.ToArray());
-            transport.QueueRead(TransportStatus.Disconnected, null);
-            Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
-            Assert.Equal("i", run.Boundaries.Single().InvocationId);
-            using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+            RunRealConnectionCase(server, transport, requests, run, () =>
             {
-                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
-            }
+                run.BoundaryGate.Reset();
+                Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"), CancellationToken.None));
+                Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+                Assert.Empty(run.Retires);
+                Assert.Equal(0, transport.CloseCalls);
+                Assert.False(requests.IsClosed);
+                transport.QueueRead(TransportStatus.Done, ChannelEnvelope.EncodeRequest(Frame(ChannelFrameKind.Activate, "r1", PayloadVectors.ActivateAcknowledged)).ToArray());
+                Assert.True(transport.AwaitWrites(1));
+                ChannelReply written = ChannelEnvelope.DecodeReply(transport.Written[0]);
+                Assert.Equal(ChannelReplyStatus.Answered, written.Status);
+                Assert.Equal("r1", written.RequestId);
+                Assert.Equal(PayloadVectors.ActivationPolicyAbsent, written.Payload.ToArray());
+                transport.QueueRead(TransportStatus.Disconnected, null);
+                Assert.True(run.BoundaryReported.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal("i", run.Boundaries.Single().InvocationId);
+                Assert.False(requests.IsClosed);
+                Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
+                    CancellationToken.None));
+                Assert.Empty(run.Retires);
+                Assert.Equal(ServeRetireAnswer.Retired, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
+                    CancellationToken.None));
+            });
         }
 
         [Fact]
@@ -933,7 +939,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var server = new RuntimeChannelServer(run, new ScriptedObservation(), transport, requests,
                 connection, new PayloadCodec(4096), 4096, "endpoint-1", ExchangeBudget, clock);
             run.ExecuteGate.Reset();
-            try
+            RunRealConnectionCase(server, transport, requests, run, () =>
             {
                 Assert.Equal(ServeAnswer.Serving, server.StartServing(new ServeRequest(Peer, "digest-1"),
                     CancellationToken.None));
@@ -947,19 +953,56 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(ServeRetireAnswer.Owed, server.Retire(new ServeRetireRequest(TimeSpan.Zero),
                     CancellationToken.None));
                 Assert.Empty(run.Retires);
-            }
-            finally
-            {
-                run.ExecuteGate.Set();
-                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
-                {
-                    Assert.True(SpinWait.SpinUntil(() => !requests.DispatchActing, ScriptedTransport.Watchdog));
-                    Assert.Equal(ServeRetireAnswer.Retired,
-                        server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)), watchdog.Token));
-                }
-            }
+            });
             Assert.Single(run.Boundaries);
             Assert.Single(run.Retires);
+        }
+
+        //◇ Scope: Owns the reader, writer and dispatch started by the three real-connection cases.
+        private static void RunRealConnectionCase(RuntimeChannelServer server, ScriptedTransport transport,
+            OutstandingRequests requests, ScriptedRunControl run, Action check)
+        {
+            var failures = new List<Exception>();
+            try { check(); }
+            catch (Exception error) { failures.Add(error); }
+            run.ExecuteGate.Set();
+            run.ActivateGate.Set();
+            run.EndGate.Set();
+            run.ReleaseGate.Set();
+            run.BoundaryGate.Set();
+            if (!requests.IsClosed) transport.QueueRead(TransportStatus.Disconnected, null);
+            if (!SpinWait.SpinUntil(() => requests.IsClosed, ScriptedTransport.Watchdog))
+                failures.Add(new TimeoutException("the real connection did not close admission after loss"));
+            if (!SpinWait.SpinUntil(() => !requests.DispatchActing, ScriptedTransport.Watchdog))
+                failures.Add(new TimeoutException("the real connection dispatch did not finish after release"));
+            bool retired = false;
+            try
+            {
+                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                {
+                    ServeRetireAnswer answer = server.Retire(new ServeRetireRequest(TimeSpan.FromHours(1)),
+                        watchdog.Token);
+                    retired = answer == ServeRetireAnswer.Retired;
+                    Assert.Equal(ServeRetireAnswer.Retired, answer);
+                }
+            }
+            catch (Exception error) { failures.Add(error); }
+            if (retired)
+            {
+                if (run.HoldFailure != null) failures.Add(run.HoldFailure);
+                if (transport.HoldFailure != null) failures.Add(transport.HoldFailure);
+                foreach (ManualResetEventSlim signal in new[] { run.ExecuteGate, run.ExecuteEntered,
+                    run.ActivateGate, run.ActivateEntered, run.EndGate, run.EndEntered, run.ReleaseGate,
+                    run.ReleaseEntered, run.BoundaryGate, run.BoundaryReported, transport.WriteGate,
+                    transport.AcceptGate, transport.AcceptEntered, transport.WriteEntered, transport.CloseGate,
+                    transport.CloseEntered, transport.CancellationNotified })
+                {
+                    try { signal.Dispose(); }
+                    catch (Exception error) { failures.Add(error); }
+                }
+            }
+            if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            if (failures.Count > 1) throw new AggregateException(failures);
         }
 
         private static void RunHeldDispatch(Harness harness, ManualResetEventSlim gate, Action dispatch,
@@ -1105,6 +1148,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly ManualResetEventSlim EndEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim ReleaseGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim ReleaseEntered = new ManualResetEventSlim(false);
+            internal readonly ManualResetEventSlim BoundaryGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim BoundaryReported = new ManualResetEventSlim(false);
             internal readonly List<RunActivationRequest> Activations = new List<RunActivationRequest>();
             internal readonly List<IScriptStop> Stops = new List<IScriptStop>();
@@ -1149,6 +1193,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                     Boundaries.Add(request);
                 }
                 BoundaryReported.Set();
+                AwaitHold(BoundaryGate, "ObserveBoundary");
                 if (ThrowOnBoundary) throw new InvalidOperationException("scripted report failure");
                 return ObservationAnswer.Recorded;
             }
