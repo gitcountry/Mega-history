@@ -1352,9 +1352,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆ Duty:
             //◆   Actor:      Cast callback
             //◆   Do:         Attempt one frame-unprocessed report with known count one and unknown source/receipt if it
-            //◆               cannot make a sample or submit ack. A throwing enqueue instead warrants enqueue-failed
-            //◆               with unknown count, since admission may already have happened. Never reread the clock for
-            //◆               a loss report or throw into the SDK.
+            //◆               cannot make a sample or submit ack. A throwing enqueue or arrival release instead warrants
+            //◆               enqueue-failed with unknown count, since admission may already have happened. Attempt at
+            //◆               most one report per callback; never reread the clock or throw into the SDK.
             //◆ BoundInference:
             //◆   From:       Late frame after admission closed
             //◆   Warrants:   Trailing, without loss. A refused report cannot be delivered; absent sessionId can prevent
@@ -1385,6 +1385,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 bool handedToIngress = false;
                 bool arrival = false;
+                bool reported = false;
                 try
                 {
                     if (!open) return;
@@ -1407,12 +1408,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 catch (Exception)
                 {
+                    reported = true;
                     ReportUnprocessedFrame(session, handedToIngress);
                 }
                 finally
                 {
                     try { if (arrival) _owner._ingress.EndArrival(); }
-                    catch (Exception) { ReportUnprocessedFrame(session, true); }
+                    catch (Exception) { if (!reported) ReportUnprocessedFrame(session, true); }
                     finally
                     {
                         lock (_owner._gate) _castCallbacks--;
