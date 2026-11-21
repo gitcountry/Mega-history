@@ -341,7 +341,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Connect_AnswersExpired_WhenNoHostExists()
+        public void Connect_AnswersExpired_WhenTheLiveExpectedPeerHasNoEndpoint()
         {
             var transport = new NamedPipeTransport(Clock);
             RunSystemTransports(() =>
@@ -349,6 +349,31 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Equal(TransportStatus.Expired, transport.Connect(Endpoint(), Self(), Credential, Cut(0.3), CancellationToken.None).Status);
                 Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
             }, transport);
+        }
+
+        [Fact]
+        public void Connect_AnswersDisconnected_WhenTheAbsentEndpointsExpectedPeerHasExitedOrHasAnotherBirth()
+        {
+            foreach (bool exited in new[] { true, false })
+            {
+                string endpoint = Endpoint();
+                RunChild(new PipePeerRun("host", endpoint, Credential, "delayhost"), child =>
+                {
+                    var transport = new NamedPipeTransport(Clock);
+                    child.Release = () =>
+                    {
+                        TransportCloseStatus closed = transport.Close(Cut(10), CancellationToken.None);
+                        if (!exited) child.Kill();
+                        return closed;
+                    };
+                    Assert.False(PipePeerChild.Listening(endpoint));
+                    if (exited) child.Kill();
+                    Assert.Equal(TransportStatus.Disconnected, transport.Connect(endpoint,
+                        Identity(child, exited ? 0 : 1), Credential, Cut(0.3), CancellationToken.None).Status);
+                    Assert.Equal(TransportCloseStatus.Closed, transport.Close(Cut(10), CancellationToken.None));
+                    child.Complete();
+                });
+            }
         }
 
         [Fact]
