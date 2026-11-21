@@ -69,20 +69,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         "no image covers the lead-in");
                     var foreign = new ObservationTime("other-clock", false, 0L, 2500L,
                         Disposition.Unavailable, default, default, TimeShape.Point, TimeSpan.Zero);
-                    ImmutableArray<MissingExtent> missing = kind switch
+                    ImmutableArray<MissingExtent> missing;
+                    switch (kind)
                     {
-                        "lead-only" => ImmutableArray.Create(lead),
-                        "tail" => ImmutableArray.Create(lead, new MissingExtent(owner.Derived(2000L),
-                            owner.Derived(3000L), "a numbered image could not be borrowed")),
-                        "default" => default,
-                        "foreign" => ImmutableArray.Create(new MissingExtent(foreign, foreign, "foreign extent")),
-                        "missing-end" => ImmutableArray.Create(new MissingExtent(owner.Derived(2500L), null,
-                            "the extent ending is unknown")),
-                        "before-ending" => ImmutableArray.Create(new MissingExtent(owner.Derived(2000L),
-                            owner.Derived(2999L), "ends before the still")),
-                        _ => ImmutableArray.Create(new MissingExtent(owner.Derived(3000L),
-                            owner.Derived(4000L), "starts at the still"))
-                    };
+                        case "lead-only": missing = ImmutableArray.Create(lead); break;
+                        case "tail": missing = ImmutableArray.Create(lead, new MissingExtent(owner.Derived(2000L),
+                            owner.Derived(3000L), "a numbered image could not be borrowed")); break;
+                        case "default": missing = default; break;
+                        case "foreign": missing = ImmutableArray.Create(new MissingExtent(foreign, foreign,
+                            "foreign extent")); break;
+                        case "missing-end": missing = ImmutableArray.Create(new MissingExtent(owner.Derived(2500L),
+                            null, "the extent ending is unknown")); break;
+                        case "before-ending": missing = ImmutableArray.Create(new MissingExtent(owner.Derived(2000L),
+                            owner.Derived(2999L), "ends before the still")); break;
+                        default: missing = ImmutableArray.Create(new MissingExtent(owner.Derived(3000L),
+                            owner.Derived(4000L), "starts at the still")); break;
+                    }
                     owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
                         ImmutableArray.Create(owner.Frame(1L, 2000L)), missing));
                     var activation = owner.Activation(8,

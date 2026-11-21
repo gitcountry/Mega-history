@@ -16,6 +16,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _ends;
         private int _lateEnqueues;
         private int _throwOnFrames;
+        private int _throwOnArrivalEnd;
 
         private readonly List<int> _arrivals = new List<int>();
         private readonly HashSet<FrameEvent> _arrivalEvents = new HashSet<FrameEvent>();
@@ -37,6 +38,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (!_arrivals.Remove(Thread.CurrentThread.ManagedThreadId)) _unmatchedArrivalEnds++;
                 _order.Add("arrival-end");
             }
+            if (ThrowOnArrivalEnd) throw new InvalidOperationException("scripted arrival release failure");
         }
 
         internal bool ArrivalOnThisThread
@@ -120,6 +122,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             get { return Volatile.Read(ref _throwOnFrames) != 0; }
             set { Volatile.Write(ref _throwOnFrames, value ? 1 : 0); }
+        }
+
+        internal bool ThrowOnArrivalEnd
+        {
+            get { return Volatile.Read(ref _throwOnArrivalEnd) != 0; }
+            set { Volatile.Write(ref _throwOnArrivalEnd, value ? 1 : 0); }
         }
 
         internal string Describe()

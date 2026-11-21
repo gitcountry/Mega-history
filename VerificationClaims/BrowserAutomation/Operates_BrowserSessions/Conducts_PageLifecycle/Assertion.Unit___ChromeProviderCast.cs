@@ -715,5 +715,41 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 });
             }
         }
+
+        //◆ Scope: A throwing arrival end preserves one loss report per callback, including an enqueue fault.
+        [Fact]
+        public void ChromeProvider_ReportsOncePerCallback_AndRetiresWhenArrivalEndThrows()
+        {
+            foreach (bool failEnqueue in new[] { false, true })
+            using (var launcher = new JobLaunchedChrome())
+            {
+                var ingress = new RecordingIngress { ThrowOnFrames = failEnqueue, ThrowOnArrivalEnd = true };
+                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System), ingress,
+                    TimeProvider.System);
+                WithProviderFailureCleanup(provider, launcher, TimeProvider.System, () =>
+                {
+                    IProviderPage page = Opened(provider, launcher);
+                    Assert.Equal(ProviderStatus.Done,
+                        page.Subscribe(Bounds, Session, Cut(Budget), CancellationToken.None).Status);
+                    Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.Navigate,
+                        AnimatedPage(), null, Cut(Budget), CancellationToken.None).Status);
+                    ingress.AwaitDegradation();
+                    RetiredWithAccountedCleanup(provider, launcher);
+                    int callbacks = ingress.Order().Count(step => step == "arrival-end");
+                    FrameEvent[] reports = ingress.Events().Where(frame => frame.Kind == FrameEventKind.Degradation
+                        && frame.DegradationStage == "enqueue-failed").ToArray();
+                    Assert.True(callbacks > 0, "no callback reached the throwing arrival end");
+                    Assert.Equal(callbacks, reports.Length);
+                    Assert.All(reports, report =>
+                    {
+                        Assert.False(report.Loss.CountComplete);
+                        Assert.Equal(0L, report.Loss.KnownCount);
+                        Assert.Equal(1L, report.Loss.UnknownCountReports);
+                    });
+                    Assert.True(ingress.ArrivalsEnded, ingress.Describe());
+                    Assert.Equal(0, ingress.LateEnqueues);
+                });
+            }
+        }
     }
 }
