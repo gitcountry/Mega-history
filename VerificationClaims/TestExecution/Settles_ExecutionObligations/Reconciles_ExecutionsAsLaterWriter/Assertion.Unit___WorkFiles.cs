@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var cleanup = new List<Exception>();
             try { held?.Dispose(); }
             catch (Exception error) { cleanup.Add(error); }
-            try { owned?.Dispose(); }
+            try { owned?.End(); }
             catch (Exception error) { cleanup.Add(error); }
             if (cleanup.Count != 0)
             {
@@ -80,7 +80,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void PublishNoReplace_PublishesTheVerifiedScratchUnderItsExecutionJobAndAttempt()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(4096);
                 string scratch = root.WriteScratch("scratch-01.mp4", bytes);
@@ -97,13 +97,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Same(accepted, answer.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
                 Assert.False(File.Exists(scratch));
-            }
+            });
         }
 
         [Fact]
         public void PublishNoReplace_AnswersAlreadyPresentWithoutReplacingOrConsumingTheScratch()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] existing = Pattern(64);
                 byte[] fresh = Pattern(4096);
@@ -122,13 +122,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Null(answer.Content);
                 Assert.Equal(existing, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
                 Assert.Equal(fresh, File.ReadAllBytes(scratch));
-            }
+            });
         }
 
         [Fact]
         public void PublishNoReplace_AnswersAlreadyPresent_WhenAnExactRetryFindsItsScratchAlreadyPublished()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(512);
                 string scratch = root.WriteScratch("scratch-01.mp4", bytes);
@@ -143,13 +143,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Relative("job-7", "attempt-3"), retry.RelativePath);
                 Assert.Null(retry.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
-            }
+            });
         }
 
         [Fact]
         public void PublishNoReplace_RefusesForeignOrUncontainedRequests_AndThenPublishesAHealthyOne()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(256);
                 string scratch = root.WriteScratch("scratch-01.mp4", bytes);
@@ -178,13 +178,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(bytes, File.ReadAllBytes(outside));
                 Assert.Equal(OutputPublicationStanding.Published, files.PublishNoReplace(root.Activation,
                     Job("job-7"), "attempt-3", candidate, Healthy(), CancellationToken.None).Standing);
-            }
+            });
         }
 
         [Fact]
         public void PublishNoReplace_SubmitsNothing_WhenTheCutHasAlreadyEnded()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(256);
                 string scratch = root.WriteScratch("scratch-01.mp4", bytes);
@@ -203,7 +203,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(bytes, File.ReadAllBytes(scratch));
                 Assert.Equal(OutputPublicationStanding.Published, files.PublishNoReplace(root.Activation,
                     Job("job-7"), "attempt-3", candidate, Healthy(), CancellationToken.None).Standing);
-            }
+            });
         }
 
         //◆ Scope:        Observe the exact contained scratch locator and the publication that accepts it. The
@@ -211,7 +211,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void VideoScratch_NamesAContainedAttemptScratchItsOwnPublicationThenAccepts()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 string locator = files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
@@ -232,7 +232,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Published, answer.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), answer.RelativePath);
                 Assert.Equal(encoded, File.ReadAllBytes(root.Published(Leaf("job-7", "attempt-3"))));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -241,7 +241,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void VideoScratch_NamesADifferentFileForEachJob_WhenTwoJobsShareOneAttemptId()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 string first = files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
@@ -269,7 +269,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Published, eight.Standing);
                 Assert.Equal(Relative("job-7", "attempt-3"), seven.RelativePath);
                 Assert.Equal(Relative("job-8", "attempt-3"), eight.RelativePath);
-            }
+            });
         }
 
         //◆ Scope:
@@ -283,7 +283,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void VideoScratch_EstablishesNothing_WhenTheOwnedRootComposesPastThePlatformsPathLimit()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string deep = root.CreateRootOfLength(180);
                 ActivationSnapshot activation = root.ActivationFor(deep);
@@ -311,7 +311,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(Directory.Exists(Path.GetDirectoryName(served)),
                     "the parent of a served locator must stand");
                 Assert.False(File.Exists(served));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -321,7 +321,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void PublishNoReplace_ServesARootWhoseTextIsLongerThanThePathItNames()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string plain = root.CreateRootOfLength(174);
                 string noisy = Path.Combine(plain, ".", ".");
@@ -346,7 +346,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     CancellationToken.None));
                 Assert.False(File.Exists(Path.Combine(Path.GetFullPath(noisy), "exec-01", ".video",
                     Leaf("job-8", "attempt-9"))));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -357,7 +357,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void VideoScratch_RepeatsTheSameLocator_WithoutTouchingARetainedAttemptsBytes()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 string first = files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
@@ -370,13 +370,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(partial, File.ReadAllBytes(again));
                 Assert.NotEqual(first, files.VideoScratch(root.Activation, Job("job-7"), "attempt-4", Healthy(),
                     CancellationToken.None));
-            }
+            });
         }
 
         [Fact]
         public void VideoScratch_EstablishesNothing_ForForeignRootsUncontainedNamesOrAnEndedCut()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 Assert.Null(files.VideoScratch(root.Foreign, Job("job-7"), "attempt-3", Healthy(),
@@ -400,25 +400,25 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.NotNull(files.VideoScratch(root.Activation, Job("job-7"), "attempt-3", Healthy(),
                     CancellationToken.None));
                 Assert.True(Directory.Exists(root.ScratchFolder));
-            }
+            });
         }
 
         [Fact]
         public void VideoScratch_RefusesAnOwnedRootThatIsNotThere_AndCreatesNothingBeneathIt()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 Assert.False(Directory.Exists(root.MissingPath));
                 Assert.Null(new WorkFiles(root.MissingRoot, TimeProvider.System).VideoScratch(
                     root.MissingActivation, Job("job-7"), "attempt-3", Healthy(), CancellationToken.None));
                 Assert.False(Directory.Exists(root.MissingPath));
-            }
+            });
         }
 
         [Fact]
         public void RemoveCompletedInput_RemovesOnlyThatOneInputFile_LeavingSiblingsAndItsFolder()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string reclaimed = root.WriteInput("frames/frame-000000000001.jpg", Pattern(32));
                 string sibling = root.WriteInput("frames/frame-000000000002.jpg", Pattern(48));
@@ -436,7 +436,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(File.Exists(sibling));
                 Assert.True(File.Exists(still));
                 Assert.True(Directory.Exists(root.InputFolder));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -445,7 +445,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void RemoveCompletedInput_KeepsTheInput_WhenNoCompletedJobWithAQualifiedOutputStandsInForIt()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string input = root.WriteInput("frames/frame-000000000001.jpg", Pattern(32));
                 FrameReference frame = Frame("frame-1", "frames/frame-000000000001.jpg");
@@ -466,13 +466,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Disposition.Absent, files.RemoveCompletedInput(root.Activation, frame,
                     Completed("job-7"), Healthy(), CancellationToken.None).Absence);
                 Assert.False(File.Exists(input));
-            }
+            });
         }
 
         [Fact]
         public void RemoveCompletedInput_RefusesEscapingForeignOrFolderPaths_AndThenRemovesAHealthyInput()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string input = root.WriteInput("frames/frame-000000000001.jpg", Pattern(32));
                 string outside = root.WriteBeside("outside.jpg", Pattern(8));
@@ -497,13 +497,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Frame("frame-1", "frames/frame-000000000001.jpg"), Completed("job-7"), Healthy(),
                     CancellationToken.None).Absence);
                 Assert.False(File.Exists(input));
-            }
+            });
         }
 
         [Fact]
         public void RemoveCompletedInput_LeavesTheInputAndTheAbsenceUnestablished_WhenTheCutHasAlreadyEnded()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string input = root.WriteInput("frames/frame-000000000001.jpg", Pattern(32));
                 FrameReference frame = Frame("frame-1", "frames/frame-000000000001.jpg");
@@ -519,7 +519,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(File.Exists(input));
                 Assert.Equal(Disposition.Absent, files.RemoveCompletedInput(root.Activation, frame,
                     Completed("job-7"), Healthy(), CancellationToken.None).Absence);
-            }
+            });
         }
 
         //◆ BoundInference:
@@ -528,7 +528,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void RemoveCompletedInput_EstablishesAbsence_WhenTheEligibleInputIsAlreadyGone()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.WriteInput("frames/frame-000000000002.jpg", Pattern(16));
                 InputAbsence absence = new WorkFiles(root.Root, TimeProvider.System).RemoveCompletedInput(
@@ -536,13 +536,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Healthy(), CancellationToken.None);
                 Assert.Equal(Disposition.Absent, absence.Absence);
                 Assert.Equal("frames/frame-000000000001.jpg", absence.RelativePath);
-            }
+            });
         }
 
         [Fact]
         public void CandidateLocator_NamesTheExactFrameBeneathTheSameExecution_AndObservesNothing()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 string written = root.WriteInput("frames/frame-1.jpg", Pattern(64));
@@ -557,13 +557,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Disposition.Absent, files.RemoveCompletedInput(root.Activation, Frame("frame-1",
                     "frames/frame-1.jpg"), Completed("job-7"), Healthy(), CancellationToken.None).Absence);
                 Assert.False(File.Exists(written));
-            }
+            });
         }
 
         [Fact]
         public void CandidateLocator_NamesNothing_ForForeignRootsEscapingOrIncompleteReferences()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 var files = new WorkFiles(root.Root, TimeProvider.System);
                 Assert.Null(files.CandidateLocator(root.Foreign, Frame("frame-1", "frames/frame-1.jpg")));
@@ -576,7 +576,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Null(files.CandidateLocator(root.Activation, null));
                 Assert.Null(files.CandidateLocator(null, Frame("frame-1", "frames/frame-1.jpg")));
                 Assert.NotNull(files.CandidateLocator(root.Activation, Frame("frame-1", "frames/frame-1.jpg")));
-            }
+            });
         }
 
         [Fact]
@@ -593,7 +593,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void CopyRetainedArtifact_CopiesTheExactQualifiedBytesIntoTheStage_AndBindsTheAcceptedContent()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(200 * 1024);
                 string source = root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
@@ -608,7 +608,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Same(accepted, answer.Content);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Staged("videos/job-7-attempt-3.mp4")));
                 Assert.Equal(bytes, File.ReadAllBytes(source));
-            }
+            });
         }
 
         //◆ Scope:        Check the configured destination's finite path profile and pre-effect refusal of an overlong
@@ -620,7 +620,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void CopyRetainedArtifact_RefusesAnOverLongDestination_BeforeAnyEffect_AndServesAShortOne()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(2048);
                 string source = root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
@@ -642,7 +642,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     payload, root.StageRoot, Healthy(), CancellationToken.None).Standing);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Staged("videos/job-7-attempt-3.mp4")));
-            }
+            });
         }
 
         //◆ Scope:
@@ -658,7 +658,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void WorkFiles_CreatesTheShippingVideoPaths_AtRootsOf118And44_AndNothingOneCharacterBeyond()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 string data = AtLength(root.CreateRootOfLength(118), 118);
                 string beyond = AtLength(root.CreateRootOfLength(119), 119);
@@ -707,7 +707,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Refused, refused.Standing);
                 Assert.False(Directory.Exists(farStage.Identity), "a 45-character destination established a stage");
                 Assert.Equal(bytes, File.ReadAllBytes(local));
-            }
+            });
         }
 
         //◆ Invariant:    The decisive root length is asserted on the canonical text, not taken from the arrangement.
@@ -723,7 +723,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void CopyRetainedArtifact_RefusesAChangedPayload_LeavesNoPartialStageFile_AndThenCopiesIt()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(100 * 1024);
                 root.WriteInput("stills/still-1.jpg", bytes);
@@ -750,7 +750,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     Payload("stills/still-1.jpg", accepted, RepresentationRules.JpegV1RuleId), root.StageRoot,
                     Healthy(), CancellationToken.None).Standing);
                 Assert.Equal(bytes, File.ReadAllBytes(root.Staged("stills/still-1.jpg")));
-            }
+            });
         }
 
         //◆ Scope:
@@ -768,7 +768,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             Assert.Equal("jpeg-decoded-facts-v1", RepresentationRules.JpegV1RuleId);
             Assert.Equal("mp4-mega-encoder-layout-v2", VideoRules.Mp4V2RuleId);
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(512);
                 string source = root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
@@ -802,13 +802,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     Payload(relative, accepted, VideoRules.Mp4V2RuleId), root.StageRoot, Healthy(),
                     CancellationToken.None).Standing);
-            }
+            });
         }
 
         [Fact]
         public void CopyRetainedArtifact_SubmitsNothing_WhenTheCutHasAlreadyEnded()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(512);
                 root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
@@ -827,7 +827,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Empty(Directory.GetFileSystemEntries(root.StagePath));
                 Assert.Equal(OutputPublicationStanding.Published, files.CopyRetainedArtifact(root.Activation,
                     payload, root.StageRoot, Healthy(), CancellationToken.None).Standing);
-            }
+            });
         }
 
         //◆ Scope:        Check one execution-directory rename makes the staged payloads visible together. Releasing the
@@ -835,7 +835,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void PublishStagedNamespace_MakesTheWholeFilledStageVisibleAtOnce()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.CreateStage();
                 root.WriteStaged("videos/job-7-attempt-3.mp4", Pattern(128));
@@ -858,7 +858,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                         CancellationToken.None));
                 Assert.False(Directory.Exists(root.StagePath));
                 Assert.Equal(Pattern(64), File.ReadAllBytes(Path.Combine(root.NamespacePath, "commands.mrf")));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -867,7 +867,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void CopyRetainedArtifact_ConvergesOnItsOwnAlreadyStagedPayload_AndRefusesADifferentOne()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(4096);
                 root.WriteInput("videos/job-7-attempt-3.mp4", bytes);
@@ -892,7 +892,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(OutputPublicationStanding.Refused, refused.Standing);
                 Assert.Null(refused.Content);
                 Assert.Equal(foreign, File.ReadAllBytes(root.Staged("stills/still-1.jpg")));
-            }
+            });
         }
 
         //◆ Scope:        Clean up the partial stage, then copy all payloads into a fresh stage and publish without
@@ -900,7 +900,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void RemovePublicationStage_ClearsItsOwnPartialStage_SoAFreshCopyCompletesAndPublishes()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] video = Pattern(2048);
                 byte[] still = Pattern(512);
@@ -935,7 +935,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Disposition.Absent, files.RemovePublicationStage(root.Activation, root.StageRoot,
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.True(Directory.Exists(root.NamespacePath));
-            }
+            });
         }
 
         //◆ Scope:        Check read-only observation of exact published bytes. Missing paths, different binding or
@@ -943,7 +943,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void VerifyPublishedPayload_ObservesTheExactBytes_AndEstablishesNothingItCannotRead()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 byte[] bytes = Pattern(8192);
                 var accepted = new ContentBinding(bytes.Length, Sha256(bytes));
@@ -964,7 +964,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     "job-7-attempt-3.mp4")));
                 Assert.Equal(Disposition.Unavailable, files.VerifyPublishedPayload(root.Activation, payload,
                     root.Destination, Lapsed, CancellationToken.None));
-            }
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -973,7 +973,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         [Fact]
         public void PublishStagedNamespace_AnswersAlreadyPresent_AndKeepsBothTheNamespaceAndTheStage()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.CreateStage();
                 root.WriteStaged("videos/job-7-attempt-3.mp4", Pattern(128));
@@ -986,13 +986,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(Pattern(16), File.ReadAllBytes(Path.Combine(root.NamespacePath, "already-there.txt")));
                 Assert.False(File.Exists(Path.Combine(root.NamespacePath, "videos", "job-7-attempt-3.mp4")));
                 Assert.True(File.Exists(root.Staged("videos/job-7-attempt-3.mp4")));
-            }
+            });
         }
 
         [Fact]
         public void PublishStagedNamespace_RefusesAnyStageThatIsNotThisExecutionsSiblingUnderTheDestination()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.CreateStage();
                 root.WriteStaged("videos/job-7-attempt-3.mp4", Pattern(128));
@@ -1015,13 +1015,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.False(Directory.Exists(root.NamespacePath));
                 Assert.Equal(OutputPublicationStanding.Published, files.PublishStagedNamespace(root.Activation,
                     root.StageRoot, root.Destination, Healthy(), CancellationToken.None).Standing);
-            }
+            });
         }
 
         [Fact]
         public void RemovePublicationStage_RemovesOnlyItsOwnStage_KeepingEverySibling()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.CreateStage();
                 root.WriteStaged("videos/job-7-attempt-3.mp4", Pattern(128));
@@ -1035,13 +1035,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 //◆               namespace.
                 Assert.True(File.Exists(otherStage));
                 Assert.True(File.Exists(published));
-            }
+            });
         }
 
         [Fact]
         public void RemovePublicationStage_RefusesForeignOrUncontainedFolders_AndConvergesOnItsOwnAbsentStage()
         {
-            using (var root = new OwnedWorkRoot())
+            OwnedWorkRoot.Run(root =>
             {
                 root.CreateStage();
                 root.WriteStaged("videos/job-7-attempt-3.mp4", Pattern(128));
@@ -1068,7 +1068,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                     root.Destination, Healthy(), CancellationToken.None));
                 Assert.Equal(Disposition.Absent, files.RemovePublicationStage(root.Activation, root.StageRoot,
                     root.Destination, Healthy(), CancellationToken.None));
-            }
+            });
         }
 
         private static QualifiedArtifact Payload(string relativePath, ContentBinding content,
@@ -1136,13 +1136,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ Scope:
-        //◆   Covers:     Own one isolated TEMP tree and its named sibling. Report incomplete removal against that case.
+        //◆   Covers:     Own one isolated TEMP tree and its named siblings. Keep primary and independent cleanup faults.
         //◆   Excludes:   Writing to the build output.
-        private sealed class OwnedWorkRoot : IDisposable
+        private sealed class OwnedWorkRoot
         {
             internal static void Run(Action<OwnedWorkRoot> body)
             {
-                using (var root = new OwnedWorkRoot()) body(root);
+                var root = new OwnedWorkRoot();
+                Exception primary = null;
+                try { body(root); }
+                catch (Exception error) { primary = error; }
+                try { root.End(); }
+                catch (Exception cleanup)
+                {
+                    if (primary != null) throw new AggregateException(primary, cleanup);
+                    throw;
+                }
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
             }
 
             private const string Prefix = "workfiles-";
@@ -1155,18 +1165,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             internal OwnedWorkRoot()
             {
                 _output = IsolatedOutput();
-                Path = System.IO.Path.Combine(_output, Prefix + Guid.NewGuid().ToString("N").Substring(0, 12));
-                if (Directory.Exists(Path) || File.Exists(Path))
-                    throw new InvalidOperationException("owned work root already exists: " + Path);
-                Directory.CreateDirectory(Path);
+                string identity = Guid.NewGuid().ToString("N").Substring(0, 12);
+                Path = System.IO.Path.Combine(_output, Prefix + identity);
                 Root = new StorageRoot(Path);
                 Activation = Snapshot(Root);
-                ForeignPath = System.IO.Path.Combine(_output, Prefix + "foreign");
+                ForeignPath = System.IO.Path.Combine(_output, Prefix + "foreign-" + identity);
                 Foreign = Snapshot(new StorageRoot(ForeignPath));
-                MissingPath = System.IO.Path.Combine(_output,
-                    Prefix + "absent-" + Guid.NewGuid().ToString("N").Substring(0, 12));
+                MissingPath = System.IO.Path.Combine(_output, Prefix + "absent-" + identity);
                 MissingRoot = new StorageRoot(MissingPath);
                 MissingActivation = Snapshot(MissingRoot);
+                foreach (string path in new[] { Path, Sibling, ForeignPath, MissingPath })
+                    if (Directory.Exists(path) || File.Exists(path))
+                        throw new InvalidOperationException("owned work path already exists: " + path);
+                Directory.CreateDirectory(Path);
             }
 
             internal string Path { get; }
@@ -1286,8 +1297,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 string destination = System.IO.Path.Combine(temp, DestinationPrefix + leaf);
                 if (Directory.Exists(destination) || File.Exists(destination))
                     throw new InvalidOperationException("the fresh destination already exists: " + destination);
-                Directory.CreateDirectory(destination);
                 _destinations.Add(destination);
+                Directory.CreateDirectory(destination);
                 return destination;
             }
 
@@ -1313,20 +1324,22 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             //◇   Choice:     Retry removal of the owned paths before marking disposal complete.
             //◇   Because:    A transient refusal can leave the directory present. Report it if it remains after the
             //◇               cleanup bound.
-            public void Dispose()
+            internal void End()
             {
                 if (_disposed) return;
+                var failures = new List<Exception>();
                 foreach (string destination in _destinations)
-                    Remove(destination, TempParent(), DestinationPrefix);
-                Remove(Sibling);
-                Remove(MissingPath);
-                Remove(Path);
+                    TryRemove(destination, TempParent(), DestinationPrefix, failures);
+                foreach (string path in new[] { Sibling, ForeignPath, MissingPath, Path })
+                    TryRemove(path, _output, Prefix, failures);
+                if (failures.Count != 0) throw new AggregateException("owned work cleanup remains incomplete", failures);
                 _disposed = true;
             }
 
-            private void Remove(string directory)
+            private static void TryRemove(string directory, string parent, string prefix, List<Exception> failures)
             {
-                Remove(directory, _output, Prefix);
+                try { Remove(directory, parent, prefix); }
+                catch (Exception error) { failures.Add(error); }
             }
 
             private static void Remove(string directory, string parent, string prefix)
