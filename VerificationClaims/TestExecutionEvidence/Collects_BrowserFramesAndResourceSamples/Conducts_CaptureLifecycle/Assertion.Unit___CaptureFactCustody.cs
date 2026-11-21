@@ -48,6 +48,29 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Scope:        A video as-of image outside the still's lead-in cannot replace the requested screenshot.
+        [Fact]
+        public void VerificationStill_RequestsAnImage_WhenOnlyAVideoAsOfFramePrecedesItsLeadIn()
+        {
+            var owner = new CaptureLifecycleArrangement("verification-as-of");
+            owner.Run(() =>
+            {
+                ICaptureControl capture = owner.Capture();
+                owner.Rules.AnswerOnStart(owner.Protection(1000L, 9000L));
+                owner.Pool.AnswerSelect(new WindowFrames(ProtectionStanding.Selected,
+                    ImmutableArray.Create(owner.Frame(1L, 500L)), ImmutableArray<MissingExtent>.Empty));
+                var activation = owner.Activation(8, CaptureLifecycleArrangement.Stills(EvidenceRequirement.Optional));
+                Assert.Equal(CaptureStanding.Started,
+                    capture.StartCapture(activation, owner.Cut(), owner.Cut(), CancellationToken.None).Standing);
+                CommandReference row = owner.Command("row-1", 1L);
+                Boundary(capture, owner, row, BoundaryPhase.Start, null, true, 1500L);
+                CaptureAnswer answer = Boundary(capture, owner, row, BoundaryPhase.EndSucceeded, null, true, 3000L);
+                Assert.NotNull(answer.StillNeed);
+                Assert.Same(row, answer.StillNeed.Command);
+                Assert.Empty(owner.Record.Stills);
+            });
+        }
+
         [Fact]
         public void VerificationStill_ReturnsItsImageAndDisclosesAGapWhenItsOptionalClaimIsRefused()
         {

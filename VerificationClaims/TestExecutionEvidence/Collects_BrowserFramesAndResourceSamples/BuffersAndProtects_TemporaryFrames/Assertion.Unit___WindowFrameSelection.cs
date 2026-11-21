@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     else
                     {
                         var missing = Assert.Single(selected.Missing);
-                        Assert.Equal(1001L, missing.From.ReceiptTick);
+                        Assert.Equal(1000L, missing.From.ReceiptTick);
                         Assert.Equal(3000L, missing.To.ReceiptTick);
                     }
                 });
@@ -71,7 +71,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     arranged.Cut(), CancellationToken.None);
                 Assert.Equal(new long[] { 1L, 3L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
                 var missing = Assert.Single(selected.Missing);
-                Assert.Equal(1001L, missing.From.ReceiptTick);
+                Assert.Equal(1000L, missing.From.ReceiptTick);
                 Assert.Equal(2999L, missing.To.ReceiptTick);
                 Assert.Contains("admitted", missing.Reason);
                 Assert.Equal(CaptureStanding.Retired,
@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
-        public void Select_LeavesKnownSelectedPointsOutsideGenuineLeadAndTruncationExtents()
+        public void Select_AlignsLeadAndTruncationExtentsWithRepresentedDisplayIntervals()
         {
             var arranged = new FramePoolArrangement("selected-points");
             arranged.Run(() =>
@@ -100,8 +100,58 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(2, selected.Missing.Length);
                 Assert.Equal(1000L, selected.Missing[0].From.ReceiptTick);
                 Assert.Equal(1999L, selected.Missing[0].To.ReceiptTick);
-                Assert.Equal(2001L, selected.Missing[1].From.ReceiptTick);
+                Assert.Equal(2000L, selected.Missing[1].From.ReceiptTick);
                 Assert.Equal(5000L, selected.Missing[1].To.ReceiptTick);
+            });
+        }
+
+        //◆ Scope:        A mark can include an image not yet offered or refused by storage. Neither proves a quiet tail.
+        [Fact]
+        public void Select_KeepsAnUnretainedAdmissionUnknown_AndPreservesAnActualStorageRefusal()
+        {
+            foreach (bool refused in new[] { false, true })
+            {
+                var arranged = new FramePoolArrangement("unretained-tail-" + refused);
+                arranged.Run(() =>
+                {
+                    arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                        out IWindowFrames windows, out IFramePoolRetirement retirement);
+                    protection.Begin(arranged.Activation(8, 120L, 400, 100L), arranged.Cut());
+                    protection.ProtectBoundary("window", arranged.Window(1000L, 3000L));
+                    Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                    if (refused)
+                        Assert.Equal(SinkAnswer.OverBound, sink.Offer(arranged.Frame(2L, 22L, 2000L, 200)));
+                    WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), 2L,
+                        arranged.Cut(), CancellationToken.None);
+                    Assert.Equal(new long[] { 1L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
+                    var missing = Assert.Single(selected.Missing);
+                    Assert.Equal(1000L, missing.From.ReceiptTick);
+                    Assert.Equal(3000L, missing.To.ReceiptTick);
+                    Assert.Equal(CaptureStanding.Retired,
+                        retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+                    if (refused)
+                        Assert.Equal(FrameLossReason.OverBound, Assert.Single(retirement.ReadLosses()).Reasons);
+                    else Assert.Empty(retirement.ReadLosses());
+                });
+            }
+        }
+
+        [Fact]
+        public void Select_AllowsAKnownFutureImageBeyondTheMark_WithoutInventingTailLoss()
+        {
+            var arranged = new FramePoolArrangement("future-beyond-mark");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                protection.Begin(arranged.Activation(8, 120L, 400, 100L), arranged.Cut());
+                protection.ProtectBoundary("window", arranged.Window(1000L, 3000L));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 4000L, 40)));
+                WindowFrames selected = windows.Select(arranged.Window(1000L, 3000L), 1L,
+                    arranged.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 1L }, selected.Frames.Select(frame => frame.Sequence).ToArray());
+                Assert.Empty(selected.Missing);
             });
         }
     }
