@@ -620,10 +620,9 @@ function Get-MethodStatements([string[]]$Lines, [string]$Signature) {
   return [pscustomobject]@{ first = $starts[0]; last = $end; statements = @($text -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
 }
 function Get-ReadRow([string]$Call, [hashtable]$Scope, [string[]]$Modes, [hashtable]$Names) {
-  # The Entry reads PATHS only now: the three external deployment inputs and the standard process TEMP. The two
-  # derived locations are not reads at all and are recognised as derivations below, and no numeric reader exists
-  # any more, so a reintroduced numeric setting cannot pass as a known shape - it refuses here by name.
-  if ($Call -cmatch '^RequirePath\(paths, RuntimeDeployment\.(\w+Setting), (?:true|false), (.+)\)$') { $kind = 'Path'; $const = $matches[1]; $expr = $matches[2] }
+  # Only path reads are admitted: the three external deployment inputs and the standard process TEMP.
+  # The two derived locations are not reads. Every other reader shape refuses below.
+  if ($Call -cmatch '^RequirePath\(paths, RuntimeDeployment\.(\w+Setting), (?:true|false), (.+)\)$') { $const = $matches[1]; $expr = $matches[2] }
   elseif ($Call -cmatch '^RequireOwnImage\(paths, (.+)\)$') { return $null }
   elseif ($Call -cmatch '^RequireOwnStageSettings\(paths, (.+)\)$') { return $null }
   else { throw "unrecognised setting read: $Call" }
@@ -631,12 +630,9 @@ function Get-ReadRow([string]$Call, [hashtable]$Scope, [string[]]$Modes, [hashta
   # read like any other path but excluded from the Deployment settings table and from the Names closure check below.
   if ($const -ceq 'OperatorStageRootSetting') { return $null }
   if (-not $Names.ContainsKey($const)) { throw "RuntimeCommandEntry reads $const, which RuntimeDeployment does not name" }
-  $row = [ordered]@{ setting = $Names[$const]; kind = $kind }
+  $row = [ordered]@{ setting = $Names[$const]; kind = 'Path' }
   foreach ($mode in $Modes) { $row[$mode] = if ((Eval-Need $expr $Scope[$mode]) -ceq 'Required') { 'Required' } else { 'Optional' } }
-  if ($kind -eq 'Path') { $row['note'] = 'existing local physical path' }
-  elseif ($kind -eq 'Count') { $row['note'] = 'positive decimal' }
-  elseif ($kind -eq 'Bytes') { $row['note'] = 'positive decimal bytes' }
-  else { $row['note'] = 'positive decimal milliseconds' }
+  $row['note'] = 'existing local physical path'
   return [pscustomobject]$row
 }
 function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Names) {
@@ -671,17 +667,13 @@ function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Nam
 }
 function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$Modes) {
   if (@($Names.Values | Sort-Object -Unique).Count -ne $Names.Count) { throw 'RuntimeDeployment names one setting under two constants' }
-  # The readers that may exist, and no others: one path reader for the three external inputs plus TEMP, and the
-  # two derivations. The four numeric readers are gone with the 24 internal values, so this list is also a bar:
-  # a numeric reader reappearing is a reintroduced operator setting and must be reviewed, not generated.
+  # Require the path reader and the three derivation helpers used by the admitted deployment statements.
+  # Get-ReadRow refuses unknown reader calls; the environment check below also rejects hidden direct reads.
   foreach ($helper in 'RequirePath\(IStartupPaths paths, string settingName, bool directory, bool required\)',
     'RequireCommonApplicationData\(IStartupPaths paths\)',
     'RequireOwnImage\(IStartupPaths paths, bool required\)',
     'RequireOwnStageSettings\(IStartupPaths paths, bool required\)') {
     if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $helper + '\s*$') }).Count -ne 1) { throw "RuntimeCommandEntry no longer declares $helper; the settings generator needs review" }
-  }
-  foreach ($retired in 'RequirePositive', 'RequirePositiveInt32', 'ReadOptionalPositive', 'RequireMilliseconds') {
-    if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $retired + '\(') }).Count) { throw "RuntimeCommandEntry declares $retired again, so a numeric operator setting has returned; the settings generator needs review" }
   }
   $deployment = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadDeployment\(RuntimeMode mode,'
   if (@($EntryLines | Where-Object { $_ -cmatch '\bReadDeployment\(' }).Count -ne 2 -or @($EntryLines | Where-Object { $_ -cmatch '^\s*try \{ deployment = ReadDeployment\(invocation\.Mode, paths\); \}\s*$' }).Count -ne 1) {

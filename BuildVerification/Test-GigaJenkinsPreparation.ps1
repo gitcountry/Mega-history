@@ -350,7 +350,7 @@ $record = [ordered]@{
   control      = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   archivePath  = $ArchivePath; archiveSha256 = $archiveHashActual
   powershell   = $PSVersionTable.PSVersion.ToString(); executed = $results.Count; failed = $failed.Count; results = $results
-  scope        = 'Actual local parser function ASTs (Sha/Fetch/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers) and the real $allowedHosts assignment from Initialize-GigaJenkinsDemo.ps1, exercised in-process against synthetic repos/env and one pre-verified real archive copied into this control''s own owned Workspace. No -PrepareDependencies full script run, no browser execution, no Jenkins/controller/native/media, no change to any existing NuGet/USERPROFILE cache or C:\MegaTools\ms-playwright.'
+  scope        = 'Actual local parser function ASTs (Sha/Fetch/Install-PinnedSdk/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers) and the real $allowedHosts assignment from Initialize-GigaJenkinsDemo.ps1, exercised in-process against synthetic repos/env and one pre-verified real archive copied into this control''s own owned Workspace. No -PrepareDependencies full script run, no browser execution, no Jenkins/controller/native/media, no change to any existing NuGet/USERPROFILE cache or C:\MegaTools\ms-playwright.'
 }
 if ($EvidencePath) {
   if (Test-Path -LiteralPath $EvidencePath) { throw 'control evidence already exists' }

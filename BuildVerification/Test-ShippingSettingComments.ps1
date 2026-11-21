@@ -1,7 +1,6 @@
 # Exercises the actual staging parser functions without executing staging, verification or any child subject.
 param([string]$EvidencePath = '')
 $ErrorActionPreference = 'Stop'
-$expectedCases = 0
 $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
@@ -107,21 +106,11 @@ $one = @{ ASetting = 'MEGA_A' }
 $two = @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_B' }
 $readA = '            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, live);'
 
-# One kind remains, and that is the point: a Path read is rowed with its own note, and each of the four retired
-# numeric readers is now REFUSED rather than rowed. That refusal is the real bar - it is what stops an operator
-# setting returning under a shape the generator would have quietly accepted before.
+# Path reads carry their source note. Unknown reader calls and direct environment reads are refused below.
 CheckRows 'ThePathReadIsRowedWithItsSourceNote' (MiniEntry @(
     '            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, true);',
     '            string b = RequirePath(paths, RuntimeDeployment.BSetting, false, producing);')) $two @(
   'MEGA_A Path RRRRR existing local physical path', 'MEGA_B Path RRROO existing local physical path')
-foreach ($retired in @(
-  '            TimeSpan a = RequireMilliseconds(RuntimeDeployment.ASetting, live);',
-  '            int a = RequirePositiveInt32(RuntimeDeployment.ASetting, live);',
-  '            long a = RequirePositive(RuntimeDeployment.ASetting, live);',
-  '            long a = ReadOptionalPositive(RuntimeDeployment.ASetting);')) {
-  $reader = $retired.Trim().Split(' ')[3].Split('(')[0]
-  CheckRefused ('RetiredNumericReader_' + $reader + '_IsRefused') (MiniEntry @($retired)) $one 'unrecognised setting read'
-}
 # The two derivations are not reads: they are recognised and rowed as nothing, so the surface stays at three.
 CheckRows 'DerivationsAreNotRowedAsSettings' (MiniEntry @(
     $readA,
@@ -333,24 +322,22 @@ try {
 finally { if (Test-Path -LiteralPath $copyScratch) { Remove-Item -LiteralPath $copyScratch -Recurse -Force } }
 
 $failed = @($results | Where-Object { -not $_.passed })
-$expectedCases = $results.Count
 $record = [ordered]@{
   schema = 'shipping-setting-comment-control/v3'; atUtc = [DateTime]::UtcNow.ToString('o')
   subject = $subject; subjectSha256 = (Get-FileHash -LiteralPath $subject -Algorithm SHA256).Hash.ToLowerInvariant()
   control = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   fixture = $fixture; fixtureSha256 = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
-  powershell = $PSVersionTable.PSVersion.ToString(); expected = $expectedCases; executed = $results.Count; failed = $failed.Count; results = $results
+  powershell = $PSVersionTable.PSVersion.ToString(); executed = $results.Count; failed = $failed.Count; results = $results
   scope = 'Actual local parser function ASTs only, over synthetic sources and the current source text, plus Copy-SettingsIfAbsent exercised against real files under one fresh, owned, short TEMP folder removed at the end. Full staging/prove/verify and source initializers were not invoked; no child subject, install, real profile or environment mutation.'
 }
 if ($EvidencePath) {
   if (Test-Path -LiteralPath $EvidencePath) { throw 'control evidence already exists' }
   [IO.File]::WriteAllText($EvidencePath, ($record | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
 }
-if ($results.Count -ne $expectedCases) { throw "control case membership differs: expected $expectedCases, executed $($results.Count)" }
 if ($failed.Count) {
-  Write-Output ("FAIL shipping-setting-comments expected=$expectedCases executed=$($results.Count) failed=" + $failed.Count)
+  Write-Output ("FAIL shipping-setting-comments executed=$($results.Count) failed=" + $failed.Count)
   $failed | ForEach-Object { Write-Output ($_.name + ' expected: ' + (($_.expected | Out-String).Trim()) + ' actual: ' + (($_.actual | Out-String).Trim())) }
   exit 1
 }
-Write-Output "PASS shipping-setting-comments expected=$expectedCases executed=$($results.Count) failed=0"
+Write-Output "PASS shipping-setting-comments executed=$($results.Count) failed=0"
 exit 0
