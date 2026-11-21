@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 7;
+        private const byte Version = 8;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -403,6 +403,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     WriteEnum(s, w, (int)answer.Status, (int)ReleaseStatus.Cancelled);
                     WriteBlockers(s, w, answer.Blockers);
                     WriteFault(s, w, answer.LastFault);
+                    WriteTerminal(s, w, answer.Terminal);
                     return ImmutableArray.Create(s.ToArray());
                 }
             }
@@ -422,8 +423,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     var status = (ReleaseStatus)ReadEnum(r, (int)ReleaseStatus.Cancelled);
                     ImmutableArray<ReleaseBlocker> blockers = ReadBlockers(s, r);
                     LifecycleFaultObservation fault = ReadFault(s, r);
+                    TerminalSnapshot terminal = ReadTerminal(s, r);
                     if (s.Position != s.Length) return null;
-                    return new ReleaseAnswer(status, blockers, fault);
+                    return new ReleaseAnswer(status, blockers, fault, terminal);
                 }
             }
             catch (EndOfStreamException) { return null; }

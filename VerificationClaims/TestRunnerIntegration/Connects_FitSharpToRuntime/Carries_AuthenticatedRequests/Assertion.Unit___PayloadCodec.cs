@@ -678,7 +678,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x07, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x08, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);
@@ -742,10 +742,33 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(PayloadVectors.EndOwedTerminalOwed, Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null)).ToArray());
             ReleaseAnswer released = Codec.DecodeReleaseAnswer(Of(PayloadVectors.ReleasedEmpty));
             Assert.Equal(ReleaseStatus.Released, released.Status);
+            Assert.Null(released.Terminal);
             Assert.False(released.Blockers.IsDefault);
             Assert.Empty(released.Blockers);
             Assert.True(Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, default(ImmutableArray<ReleaseBlocker>), null))).Blockers.IsDefault);
             Assert.Null(Codec.DecodeEndAnswer(Changed(PayloadVectors.EndOwedTerminalOwed, 12, 0x0A)));
+        }
+
+        [Fact]
+        public void ReleaseAnswer_RoundTripsTheAcceptedTerminal_AndRefusesThePreviousWireVersion()
+        {
+            var terminal = new TerminalSnapshot("release-terminal", TerminalOutcome.Interrupted, 6, 7, null,
+                new TerminalBasis(BasisKind.Lifecycle, "release-basis"));
+            ImmutableArray<byte> payload = Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Released,
+                ImmutableArray<ReleaseBlocker>.Empty, null, terminal));
+            ReleaseAnswer released = Codec.DecodeReleaseAnswer(payload);
+            Assert.NotNull(released);
+            Assert.NotNull(released.Terminal);
+            Assert.Equal(terminal.Identity, released.Terminal.Identity);
+            Assert.Equal(terminal.Outcome, released.Terminal.Outcome);
+            Assert.Equal(terminal.Revision, released.Terminal.Revision);
+            Assert.Equal(terminal.AdmittedThroughSequence, released.Terminal.AdmittedThroughSequence);
+            Assert.Equal(terminal.Basis.Kind, released.Terminal.Basis.Kind);
+            Assert.Equal(terminal.Basis.FactId, released.Terminal.Basis.FactId);
+            Assert.Null(Codec.DecodeReleaseAnswer(Changed(payload.ToArray(), 0, 7)));
+            ReleaseAnswer owed = Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(
+                new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, null)));
+            Assert.Null(owed.Terminal);
         }
 
         [Fact]

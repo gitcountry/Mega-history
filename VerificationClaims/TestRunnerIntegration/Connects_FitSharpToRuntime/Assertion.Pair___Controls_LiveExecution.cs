@@ -97,6 +97,89 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             finally { DisposeHosts(hosts, primary); }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Real End while the deadline's own ending pass holds its Record write, then known release.
+        //◆   Excludes:   Stock-runner or browser behavior. The shortest real execution deadline costs 20 seconds.
+        [Fact]
+        public void EndExecution_UsesTheAcceptedReleaseOutcome_WhenTheDeadlinePassHoldsItsRecordWrite()
+        {
+            using (var entered = new ManualResetEventSlim(false))
+            using (var forward = new ManualResetEventSlim(false))
+            {
+                var hosts = new List<LivePairHost>();
+                Exception primary = null;
+                try
+                {
+                    ChannelPairings.With(pairings =>
+                    {
+                        const string invocation = "release-after-held-deadline";
+                        var host = new LivePairHost("release-held-deadline", ChannelPairing.SelfIdentity(),
+                            TimeProvider.System, beforeLifecycleWrite: fact =>
+                            {
+                                if (fact.Kind != LifecycleFactKind.Deadline) return;
+                                entered.Set();
+                                if (!forward.Wait(DeadlineAllowance))
+                                    throw new TimeoutException("the held deadline write was not released");
+                            });
+                        hosts.Add(host);
+                        host.Served.ObserveRelease = true;
+                        ChannelPairing pair = pairings.Create(FitSharpToRuntimeBox.CreateRunnerScope(), host.Served);
+                        Assert.Equal(StartRuntimeStatus.Started, pair.Start().Status);
+                        AssertTheRuntimeActivated(pair.Fixture.Activate(Activation(invocation,
+                            ShortestDurationOverride), CancellationToken.None), host, invocation);
+                        Task<ScriptEndAnswer> ending = null;
+                        Exception observationFailure = null;
+                        Exception joinFailure = null;
+                        try
+                        {
+                            Assert.True(entered.Wait(DeadlineAllowance), "the deadline never reached its Record write");
+                            ending = Task.Run(() => pair.Fixture.EndExecution(new ScriptEndRequest(Budget),
+                                CancellationToken.None));
+                            Assert.True(SpinWait.SpinUntil(() => host.Served.ObservedEndAnswer != null
+                                && host.Served.ObservedReleaseAnswer != null, Budget),
+                                "the fixture never observed the held ending and release answers");
+                            Assert.Equal(EndStatus.Owed, host.Served.ObservedEndAnswer.Status);
+                            Assert.Null(host.Served.ObservedEndAnswer.Terminal);
+                            Assert.Equal(ReleaseStatus.Owed, host.Served.ObservedReleaseAnswer.Status);
+                        }
+                        catch (Exception error) { observationFailure = error; }
+                        finally
+                        {
+                            forward.Set();
+                            if (ending != null)
+                                try
+                                {
+                                    if (!ending.Wait(Budget)) throw new TimeoutException("fixture End did not join");
+                                }
+                                catch (Exception error) { joinFailure = error; }
+                        }
+                        if (observationFailure != null && joinFailure != null)
+                            throw new AggregateException(observationFailure, joinFailure);
+                        if (observationFailure != null) ExceptionDispatchInfo.Capture(observationFailure).Throw();
+                        if (joinFailure != null) ExceptionDispatchInfo.Capture(joinFailure).Throw();
+                        ScriptEndAnswer ended = ending.GetAwaiter().GetResult();
+                        TerminalSnapshot terminal = host.ReadCommandFacts(invocation)
+                            .First(fact => fact.Terminal != null).Terminal;
+                        Assert.Equal(ScriptEndStatus.Released, ended.Status);
+                        Assert.True(ended.OutcomeKnown);
+                        Assert.Equal(terminal.Outcome, ended.Outcome);
+                        Assert.Equal(ReleaseStatus.Released, host.Served.ObservedReleaseAnswer.Status);
+                        Assert.NotNull(host.Served.ObservedReleaseAnswer.Terminal);
+                        Assert.Equal(terminal.Identity, host.Served.ObservedReleaseAnswer.Terminal.Identity);
+                        Assert.Single(host.Served.Ends);
+                        Assert.Single(host.ReadCommandFacts(invocation)
+                            .Where(fact => fact.Lifecycle?.Kind == LifecycleFactKind.Deadline));
+                    });
+                }
+                catch (Exception error) { primary = error; }
+                finally
+                {
+                    forward.Set();
+                    DisposeHosts(hosts, primary);
+                }
+            }
+        }
+
         [Fact]
         public void ReadCommandFacts_RefusesAnUnavailableCommandsSource()
         {

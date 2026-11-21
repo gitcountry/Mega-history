@@ -368,6 +368,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         internal List<AwaitReleaseRequest> Releases { get; } = new List<AwaitReleaseRequest>();
         internal bool ObserveRelease { get; set; }
         internal bool ReleaseObserved { get { lock (_gate) return _releaseObserved; } }
+        internal EndAnswer ObservedEndAnswer { get { lock (_gate) return _endAnswer; } }
+        internal ReleaseAnswer ObservedReleaseAnswer { get { lock (_gate) return _lastReleaseAnswer; } }
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Record every authored line that reaches run control.
         //◇   Because:    Count dispatch even when completion is unestablished, including detection of replay.

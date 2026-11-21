@@ -52,6 +52,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.None, healthy.Gate.Read().Standing);
         }
 
+        [Fact]
+        public void EndExecution_UsesTheReleaseTerminal_WhenEndNamedNone_AndKeepsMissingOutcomeUnknown()
+        {
+            foreach (bool supplied in new[] { false, true })
+            {
+                var c = new Case();
+                c.Activated();
+                TerminalSnapshot terminal = Terminal();
+                c.Answer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
+                c.Answer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null,
+                    supplied ? terminal : null));
+                ScriptEndAnswer answer = c.Subject.EndExecution(new ScriptEndRequest(Budget), CancellationToken.None);
+                Assert.Equal(ScriptEndStatus.Released, answer.Status);
+                Assert.Equal(supplied, answer.OutcomeKnown);
+                if (supplied) Assert.Equal(terminal.Outcome, answer.Outcome);
+                Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.End));
+                Assert.Single(c.Channel.Sent.Where(frame => frame.Kind == ChannelFrameKind.AwaitRelease));
+                Assert.Equal(PredecessorStanding.None, c.Gate.Read().Standing);
+            }
+        }
+
         private sealed class Case
         {
             internal readonly FakeTimeProvider Clock;

@@ -338,13 +338,19 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         public ReleaseAnswer(ReleaseStatus status,
             ImmutableArray<ReleaseBlocker> blockers,
-            LifecycleFaultObservation lastFault) { Status = status;
+            LifecycleFaultObservation lastFault,
+            TerminalSnapshot terminal = null) { Status = status;
             Blockers = blockers;
             LastFault = lastFault;
+            Terminal = terminal;
             }
         public ReleaseStatus Status { get; }
         public ImmutableArray<ReleaseBlocker> Blockers { get; }
         public LifecycleFaultObservation LastFault { get; }
+        //◆ BoundInference:
+        //◆   From:       A terminal carried by Released.
+        //◆   Warrants:   The responder names the execution's accepted terminal; null establishes no outcome.
+        public TerminalSnapshot Terminal { get; }
     }
 
     //◆ Invariant:    The invocation and binding name the owning operation, never a channel frame ID. The channel

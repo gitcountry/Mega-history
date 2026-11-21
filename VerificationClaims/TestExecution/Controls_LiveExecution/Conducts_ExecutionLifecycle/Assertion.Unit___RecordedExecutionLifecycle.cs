@@ -2341,6 +2341,37 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        [Fact]
+        public void AwaitRelease_CarriesTheAcceptedTerminal_WhenEndCouldNotTakeTheAttemptSlot()
+        {
+            using (LifecycleUnderTest arranged = new LifecycleUnderTest())
+            {
+                arranged.SeedActivation(ExecutionDuration, 4);
+                arranged.Outcomes.StandingDecision = LifecycleValues.Decision(ContinuationKind.Stop,
+                    LifecycleValues.Summary(0, false, 0),
+                    LifecycleValues.Proposal(TerminalOutcome.Succeeded, 0, 600, BasisKind.Lifecycle, "end"));
+                Assert.True(arranged.Standing.TryBeginAttempt());
+                try
+                {
+                    EndAnswer ended = arranged.Subject.End(new EndRequest(arranged.Activation.Binding, "held-end",
+                        arranged.CallerCut(CallerBound), false), CancellationToken.None);
+                    Assert.Equal(EndStatus.Owed, ended.Status);
+                    Assert.Null(ended.Terminal);
+                }
+                finally { arranged.Standing.EndAttempt(); }
+
+                var request = new AwaitReleaseRequest(arranged.Activation.Binding, null,
+                    arranged.CallerCut(CallerBound));
+                ReleaseAnswer released = arranged.Subject.AwaitRelease(request, CancellationToken.None);
+                Assert.Equal(ReleaseStatus.Released, released.Status);
+                TerminalSnapshot accepted = arranged.Standing.ReadAcceptedTerminal();
+                Assert.NotNull(accepted);
+                Assert.Equal(TerminalOutcome.Succeeded, accepted.Outcome);
+                Assert.Same(accepted, released.Terminal);
+                Assert.Same(accepted, arranged.Subject.AwaitRelease(request, CancellationToken.None).Terminal);
+            }
+        }
+
         //◆ BoundInference:
         //◆   From:       Controlled ending passes and observed timer re-arms.
         //◆   Warrants:   The caller's pass runs before requesting more progress. Occupied callers name no unobserved
