@@ -1,4 +1,4 @@
-//◆ Scope: Proves close retains custody during a pending native data read and releases it afterward.
+//◆ Scope: Checks pending-read close custody and preservation of reader, observer and cleanup failures.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -18,6 +18,24 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         public RecordReaderRetirementTest(ITestOutputHelper output)
         {
             _output = output;
+        }
+
+        [Fact]
+        public void ReaderObservation_KeepsTheObserverAndOwnedReaderFailures_AfterTheThreadJoins()
+        {
+            var primary = new InvalidOperationException("the reader observation failed");
+            var readerFailure = new ApplicationException("the owned reader failed");
+            Exception observed = Xunit.Record.Exception(() => RecordReadThread.Observe(
+                () => { throw readerFailure; }, (pending, complete) =>
+                {
+                    var bound = Stopwatch.StartNew();
+                    while (!complete() && bound.Elapsed < TimeSpan.FromSeconds(5)) Thread.Sleep(1);
+                    Assert.True(complete(), "the arranged reader did not finish");
+                    throw primary;
+                }));
+            AggregateException failures = Assert.IsType<AggregateException>(observed);
+            Assert.Same(primary, failures.InnerExceptions[0]);
+            Assert.Contains(readerFailure, failures.Flatten().InnerExceptions);
         }
 
         //◆ Scope:
