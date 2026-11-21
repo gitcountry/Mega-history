@@ -217,8 +217,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, differing.Status);
 
-                //◆ Invariant:    The closure seals new windows and stills but leaves resource samples and generic gaps
-                //◆               writable.
+                //◆ Invariant:    The closure seals new windows and stills but leaves generic gaps writable.
                 FactWriteAnswer sealedWindow = offer.Capture.RecordWindow(Window(arrangement, "win-after"),
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Refused, sealedWindow.Status);

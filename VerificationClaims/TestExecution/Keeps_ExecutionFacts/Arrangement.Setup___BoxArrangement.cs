@@ -201,6 +201,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             CommandPage page = reader.ReadNext(ReadBackFacts, MaximumRowBytes * ReadBackRowFactor, Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(sources.Commands.LastSequence + 1L, page.NextSequence);
             Assert.Equal(ReaderCloseStatus.Retired, reader.Close(Cut(), CancellationToken.None).Status);
             return page.Facts;
         }
@@ -216,6 +217,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             EvidencePage page = reader.ReadNext(ReadBackFacts, MaximumRowBytes * ReadBackRowFactor, Cut(),
                 CancellationToken.None);
             Assert.Equal(RecordReadStatus.Read, page.Status);
+            Assert.Equal(sources.Evidence.LastSequence + 1L, page.NextSequence);
             Assert.Equal(ReaderCloseStatus.Retired, reader.Close(Cut(), CancellationToken.None).Status);
             return page.Facts;
         }
@@ -556,7 +558,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                             + (_nativeHeldPath == null ? "nothing held" : _nativeHeldPath));
                 }
                 catch (AggregateException failure)
-                { failures.Add("the owned activity failed: " + failure.Message); }
+                { failures.Add("the owned activity failed: " + failure.ToString()); }
             }
             if (_holderLauncher != null)
             {
@@ -571,28 +573,37 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
                 else if (!_holderResult.NormalCompletion || _holderResult.ExitCode != HolderReleasedExitCode)
                     failures.Add("holder child did not end normally: " + HolderDiagnosis());
             }
-            foreach (ICommandFactReader reader in _commandReaders)
+            for (int index = _commandReaders.Count - 1; index >= 0; index--)
             {
-                ReaderCloseAnswer answer = reader.Close(cut, CancellationToken.None);
-                if (answer.Status != ReaderCloseStatus.Retired)
-                    failures.Add("command reader close " + answer.Status + "/" + answer.Fault);
+                try
+                {
+                    ReaderCloseAnswer answer = _commandReaders[index].Close(cut, CancellationToken.None);
+                    if (answer.Status == ReaderCloseStatus.Retired) _commandReaders.RemoveAt(index);
+                    else failures.Add("command reader close " + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("command reader close failed: " + failure.ToString()); }
             }
-            foreach (IEvidenceFactReader reader in _evidenceReaders)
+            for (int index = _evidenceReaders.Count - 1; index >= 0; index--)
             {
-                ReaderCloseAnswer answer = reader.Close(cut, CancellationToken.None);
-                if (answer.Status != ReaderCloseStatus.Retired)
-                    failures.Add("evidence reader close " + answer.Status + "/" + answer.Fault);
+                try
+                {
+                    ReaderCloseAnswer answer = _evidenceReaders[index].Close(cut, CancellationToken.None);
+                    if (answer.Status == ReaderCloseStatus.Retired) _evidenceReaders.RemoveAt(index);
+                    else failures.Add("evidence reader close " + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("evidence reader close failed: " + failure.ToString()); }
             }
-            foreach (IRecordControl course in _courses)
+            for (int index = _courses.Count - 1; index >= 0; index--)
             {
-                RecordCloseAnswer answer = course.Close(cut, CancellationToken.None);
-                if (!answer.CommandsClosed || !answer.EvidenceClosed)
-                    failures.Add("course close did not succeed, CommandsClosed=" + answer.CommandsClosed
-                        + " EvidenceClosed=" + answer.EvidenceClosed + " fault=" + answer.Fault);
+                try
+                {
+                    RecordCloseAnswer answer = _courses[index].Close(cut, CancellationToken.None);
+                    if (answer.CommandsClosed && answer.EvidenceClosed) _courses.RemoveAt(index);
+                    else failures.Add("course close commands=" + answer.CommandsClosed + " evidence="
+                        + answer.EvidenceClosed + " fault=" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("course close failed: " + failure.ToString()); }
             }
-            _commandReaders.Clear();
-            _evidenceReaders.Clear();
-            _courses.Clear();
             //◆ Invariant:    Remove the owned root only after successful confirmed cleanup. Preserve the path for
             //◆               diagnostics otherwise.
             if (failures.Count == 0 && !_retainOwnedInputs)

@@ -36,7 +36,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
         }
 
         [Fact]
-        public void ProjectAccepted_TakesAnUncertainFactsOwnRetainedObservations()
+        public void ProjectAccepted_TakesAnIssuedFactsOwnRetainedObservations()
         {
             ObservedSession session = new ObservedSession("session-2", 1);
             CommandFact fact = Accepted(CommandStage.Issued, EffectiveClassification.Blocking,
@@ -150,6 +150,51 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
         {
             return new TerminalSnapshot("exec-1", outcome, admittedThroughSequence, 1, At(tick),
                 new TerminalBasis(BasisKind.Lifecycle, factId));
+        }
+
+        [Fact]
+        public void Propose_StopsForBlockingFailureWithTheAcceptedFrontierAndFailingFactTime()
+        {
+            foreach (ObjectiveResultKind result in new[] { ObjectiveResultKind.Failed, ObjectiveResultKind.Unobservable })
+            {
+                OutcomeCommand pending = MakeCommand("blocking-failure", EffectiveClassification.Blocking,
+                    CommandStage.Completed, result, sequence: 3, tick: 77);
+                ExecutionDecision decision = _subject.Propose(MakeFacts(MakeSummary()), pending, null);
+                Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+                Assert.True(decision.NextCommands.SupportedFailure);
+                Assert.Equal(0, decision.NextCommands.SoftFailureCount);
+                Assert.Equal(TerminalOutcome.Failed, decision.Terminal.Outcome);
+                Assert.Equal(10L, decision.Terminal.AdmittedThroughSequence);
+                Assert.Equal(77L, decision.Terminal.Observed.SourceTick);
+                Assert.Equal(77L, decision.Terminal.Observed.ReceiptTick);
+                Assert.Equal(BasisKind.Command, decision.Terminal.Basis.Kind);
+                Assert.Equal("blocking-failure", decision.Terminal.Basis.FactId);
+            }
+        }
+
+        [Fact]
+        public void Propose_ContinuesAfterAnOrdinaryBoundaryObservation()
+        {
+            ExecutionDecision decision = _subject.Propose(MakeFacts(MakeSummary()), null,
+                MakeLifecycle("boundary-only", LifecycleFactKind.BoundaryObservation));
+            Assert.Equal(ContinuationKind.Continue, decision.Continuation);
+            Assert.Null(decision.Terminal);
+        }
+
+        [Fact]
+        public void Propose_PreservesFailureBeforeProviderLossAtNormalEnd()
+        {
+            OutcomeCommand providerLost = MakeCommand("lost", EffectiveClassification.ContinuationPermitted,
+                CommandStage.Uncertain, null, UncertaintyKind.ProviderLost);
+            foreach (bool supported in new[] { true, false })
+            {
+                CommandOutcomeSummary summary = MakeSummary(supportedFailure: supported,
+                    unresolvedWithoutProviderLossCount: supported ? 0 : 1);
+                ExecutionDecision decision = _subject.Propose(MakeFacts(summary, priorCommand: providerLost), null,
+                    MakeLifecycle("end-precedence", LifecycleFactKind.NormalEnd));
+                Assert.Equal(ContinuationKind.Stop, decision.Continuation);
+                Assert.Equal(TerminalOutcome.Failed, decision.Terminal.Outcome);
+            }
         }
 
         //◇ CiteReliedOnFact:

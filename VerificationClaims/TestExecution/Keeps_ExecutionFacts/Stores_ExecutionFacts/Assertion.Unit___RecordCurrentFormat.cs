@@ -284,8 +284,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◆ Scope:
-        //◆   Covers:     Refuse an authenticated head naming any other version of this family, for live and for
-        //◆               recovery, without changing its bytes, and keep an unrelated healthy course progressing.
+        //◆   Covers:     Refuse an unsupported head and its damaged-authentication twin without changing their
+        //◆               bytes. Only the authenticated head is named unsupported; a healthy course progresses.
         //◆   Excludes:   Migrating, re-encoding or reading a single row of such a stream.
         [Fact]
         public void Open_RefusesAStreamHeadNamingAnyOtherVersionAndKeepsHealthyProgress()
@@ -331,33 +331,36 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     ImmutableArray.Create(other));
                 var onDisk = new byte[framed.Bytes.Length];
                 framed.Bytes.CopyTo(onDisk);
-                File.WriteAllBytes(arrangement.CommandsPath, onDisk);
-
-                //◆ Invariant:    Recovery holds the writer exclusion and may repair a torn tail, so it is the purpose
-                //◆               that could mutate these bytes. It refuses them instead.
-                foreach (RecordOpenPurpose purpose in
-                    new[] { RecordOpenPurpose.Live, RecordOpenPurpose.Recovery })
+                foreach (bool authenticated in new[] { true, false })
                 {
-                    arrangement.Course(out IRecordControl stale, out _, out _);
-                    RecordOpenAnswer refused = stale.Open(arrangement.Binding, purpose, arrangement.Cut(),
-                        CancellationToken.None);
-                    Assert.Equal(RecordOpenStatus.Refused, refused.Status);
-                    Assert.Equal(RecordFault.Corrupt, refused.Fault);
-                    Assert.Null(refused.Commands);
-                    Assert.Null(refused.Activation);
-                    Assert.True(refused.UnsupportedFormat);
-                    Assert.True(stale.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                    if (!authenticated) onDisk[onDisk.Length - 1] ^= 1;
+                    File.WriteAllBytes(arrangement.CommandsPath, onDisk);
+
+                    //◆ Invariant:    Recovery could repair a torn tail; it refuses these heads unchanged instead.
+                    foreach (RecordOpenPurpose purpose in
+                        new[] { RecordOpenPurpose.Live, RecordOpenPurpose.Recovery })
+                    {
+                        arrangement.Course(out IRecordControl stale, out _, out _);
+                        RecordOpenAnswer refused = stale.Open(arrangement.Binding, purpose, arrangement.Cut(),
+                            CancellationToken.None);
+                        Assert.Equal(RecordOpenStatus.Refused, refused.Status);
+                        Assert.Equal(RecordFault.Corrupt, refused.Fault);
+                        Assert.Null(refused.Commands);
+                        Assert.Null(refused.Activation);
+                        Assert.Equal(authenticated, refused.UnsupportedFormat);
+                        Assert.True(stale.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                        Assert.Equal(onDisk, File.ReadAllBytes(arrangement.CommandsPath));
+                    }
+
+                    arrangement.Course(out _, out _, out IRecordRead olderRead);
+                    ActivationRead unread = olderRead.ReadActivation(arrangement.Root, arrangement.Binding,
+                        arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(RecordReadStatus.Unavailable, unread.Status);
+                    Assert.Equal(RecordFault.Corrupt, unread.Fault);
+                    Assert.Equal(authenticated, unread.UnsupportedFormat);
+                    Assert.Null(unread.Activation);
                     Assert.Equal(onDisk, File.ReadAllBytes(arrangement.CommandsPath));
                 }
-
-                arrangement.Course(out _, out _, out IRecordRead olderRead);
-                ActivationRead unread = olderRead.ReadActivation(arrangement.Root, arrangement.Binding,
-                    arrangement.Cut(), CancellationToken.None);
-                Assert.Equal(RecordReadStatus.Unavailable, unread.Status);
-                Assert.Equal(RecordFault.Corrupt, unread.Fault);
-                Assert.True(unread.UnsupportedFormat);
-                Assert.Null(unread.Activation);
-                Assert.Equal(onDisk, File.ReadAllBytes(arrangement.CommandsPath));
 
                 ExecutionBinding fresh = arrangement.SiblingBinding();
                 arrangement.Course(out IRecordControl healthy, out IRecordCommands healthyCommands,

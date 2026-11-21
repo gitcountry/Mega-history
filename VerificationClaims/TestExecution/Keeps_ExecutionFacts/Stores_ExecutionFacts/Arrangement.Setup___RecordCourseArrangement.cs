@@ -603,28 +603,37 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         {
             MonotonicCut cut = Cut();
             var failures = new List<string>();
-            foreach (ICommandFactReader reader in _commandReaders)
+            for (int index = _commandReaders.Count - 1; index >= 0; index--)
             {
-                ReaderCloseAnswer answer = reader.Close(cut, CancellationToken.None);
-                if (answer.Status != ReaderCloseStatus.Retired)
-                    failures.Add("command reader close " + answer.Status + "/" + answer.Fault);
+                try
+                {
+                    ReaderCloseAnswer answer = _commandReaders[index].Close(cut, CancellationToken.None);
+                    if (answer.Status == ReaderCloseStatus.Retired) _commandReaders.RemoveAt(index);
+                    else failures.Add("command reader close " + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("command reader close failed: " + failure.ToString()); }
             }
-            foreach (IEvidenceFactReader reader in _evidenceReaders)
+            for (int index = _evidenceReaders.Count - 1; index >= 0; index--)
             {
-                ReaderCloseAnswer answer = reader.Close(cut, CancellationToken.None);
-                if (answer.Status != ReaderCloseStatus.Retired)
-                    failures.Add("evidence reader close " + answer.Status + "/" + answer.Fault);
+                try
+                {
+                    ReaderCloseAnswer answer = _evidenceReaders[index].Close(cut, CancellationToken.None);
+                    if (answer.Status == ReaderCloseStatus.Retired) _evidenceReaders.RemoveAt(index);
+                    else failures.Add("evidence reader close " + answer.Status + "/" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("evidence reader close failed: " + failure.ToString()); }
             }
-            foreach (IRecordControl course in _courses)
+            for (int index = _courses.Count - 1; index >= 0; index--)
             {
-                RecordCloseAnswer answer = course.Close(cut, CancellationToken.None);
-                if (!answer.CommandsClosed || !answer.EvidenceClosed)
-                    failures.Add("course close commands=" + answer.CommandsClosed + " evidence="
+                try
+                {
+                    RecordCloseAnswer answer = _courses[index].Close(cut, CancellationToken.None);
+                    if (answer.CommandsClosed && answer.EvidenceClosed) _courses.RemoveAt(index);
+                    else failures.Add("course close commands=" + answer.CommandsClosed + " evidence="
                         + answer.EvidenceClosed + " fault=" + answer.Fault);
+                }
+                catch (Exception failure) { failures.Add("course close failed: " + failure.ToString()); }
             }
-            _commandReaders.Clear();
-            _evidenceReaders.Clear();
-            _courses.Clear();
             //◆ Invariant:    Remove the owned root only after confirmed cleanup with no retention request. A failed
             //◆               case keeps the exact Record bytes its framing or durability failure needs.
             if (failures.Count == 0 && !_retainOwnedInputs)

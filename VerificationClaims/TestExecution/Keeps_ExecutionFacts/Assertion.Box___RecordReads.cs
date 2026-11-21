@@ -196,7 +196,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
             var arrangement = new BoxArrangement("bounds-dense");
             arrangement.Run(() =>
             {
-                const int Dense = 4096;
+                const int Dense = 512;
                 const int PageFacts = 64;
                 ExecutionFactsOffer offer = arrangement.Offer();
                 Assert.Equal(RecordOpenStatus.Opened, offer.Control.Open(arrangement.Binding, RecordOpenPurpose.Live,

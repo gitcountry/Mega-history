@@ -73,6 +73,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                     FileShare share = excludeWriters ? FileShare.Read : FileShare.ReadWrite;
                     long metadataSamples = 0;
                     long metadataPending = 0;
+                    long metadataOperations = 0;
+                    int metadataStop = 0;
                     using (var metadata = new FileStream(path, FileMode.Open, FileAccess.Read, share))
                     {
                         RecordReadThread.Observe(() =>
@@ -82,15 +84,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                             {
                                 if (metadata.Length != size) throw new IOException("Wrong fixture length");
                                 metadata.Position = 0;
-                            } while (elapsed.ElapsedMilliseconds < 2000);
+                                Interlocked.Increment(ref metadataOperations);
+                            } while (Volatile.Read(ref metadataStop) == 0 && elapsed.ElapsedMilliseconds < 5000);
                         }, (pending, complete) =>
                         {
-                            var bound = Stopwatch.StartNew();
-                            while (!complete() && bound.ElapsedMilliseconds < 5000)
+                            try
                             {
-                                metadataSamples++;
-                                if (pending()) metadataPending++;
+                                var bound = Stopwatch.StartNew();
+                                while (Interlocked.Read(ref metadataOperations) == 0 && !complete()
+                                    && bound.ElapsedMilliseconds < 5000) Thread.Yield();
+                                Assert.True(Interlocked.Read(ref metadataOperations) > 0,
+                                    "The metadata-only operation did not start");
+                                while (metadataSamples <= 1000 && !complete()
+                                    && bound.ElapsedMilliseconds < 5000)
+                                {
+                                    metadataSamples++;
+                                    if (pending()) metadataPending++;
+                                }
                             }
+                            finally { Volatile.Write(ref metadataStop, 1); }
                         });
                     }
                     Assert.True(metadataSamples > 1000, "The metadata-only control did not sample the reader");

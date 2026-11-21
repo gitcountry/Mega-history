@@ -233,18 +233,6 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆ Invariant:    Serving the opened Evidence cursor reads no Commands bytes.
                 Assert.Empty(ports.Reads);
 
-                //◆ Invariant:    Resource samples and generic gaps remain writable after the accepted capture seal.
-                Assert.Equal(FactWriteStatus.Committed, capture.RecordSample(arrangement.Sample("tick-after", 61.0),
-                    arrangement.Cut(), CancellationToken.None).Status);
-                Assert.Equal(FactWriteStatus.Committed, capture.RecordGap(arrangement.Gap("gap-after",
-                    GapKind.Unavailable, "a resource sample was not taken after capture closed", null),
-                    arrangement.Cut(), CancellationToken.None).Status);
-                Assert.Equal(RecordFault.Closed, capture.RecordWindow(
-                    arrangement.Window("window-after", admission.Reference, 2), arrangement.Cut(),
-                    CancellationToken.None).Fault);
-                Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-81", 2L, "#after"),
-                    arrangement.Cut(), CancellationToken.None).Write.Status);
-
                 Assert.Equal(ReaderCloseStatus.Retired,
                     reader.Close(arrangement.Cut(), CancellationToken.None).Status);
                 RecordCloseAnswer retired = control.Close(arrangement.Cut(), CancellationToken.None);

@@ -623,7 +623,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts
 
                 DateTimeOffset secondBirth = arrangement.Moment(9);
                 FactWriteAnswer conflicting = offer.Commands.RecordLifecycle(
-                    BoundaryFact("boundary-1", 9931, secondBirth, "runtime-host", arrangement.Observed(81100001L)),
+                    BoundaryFact("boundary-1", 9931, secondBirth, "runtime-host", arrangement.Observed(81100000L)),
                     null, arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Conflict, conflicting.Status);
                 Assert.Equal(afterRecorded, new FileInfo(SoleFileOfLength(arrangement.RootPath, afterRecorded))
