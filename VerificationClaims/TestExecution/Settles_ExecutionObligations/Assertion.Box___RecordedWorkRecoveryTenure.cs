@@ -198,6 +198,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 .ConvertAll(row => row.Gap);
         }
 
+        //◆ Precondition:
+        //◆   Requires:   The configured publication plus its execution stage fits the platform path limit.
+        //◆   By:         The managed acceptance profile's fresh short TEMP.
         private static WorkerObligationsOffer StillWorker(StorageRoot root, string owned, string destination,
             ExecutionFactsOffer record, IRecordCourseFactory courses, IRepresentationQualification media,
             IHostObservation host = null)
