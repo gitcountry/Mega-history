@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -562,6 +563,36 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
+        //◆   Covers:     An unchanged authenticated unsupported head beside actual publication, handoff and release
+        //◆               of healthy work, followed by normal single-process exit 1 at zero idle.
+        //◆   Excludes:   Treating other corruption or transient I/O as decisive, and loaded execution timing.
+        [Fact]
+        public void SharedWorker_PublishesHealthyWorkAndExitsUnavailable_WhenAnotherHeadHasAnUnsupportedVersion()
+        {
+            ShippingRuntimeCommand.WithRoots("unsupported-worker-head", command =>
+            {
+                SourceRead before;
+                RecordedExecutionSeed seed = StageCrashState(command.DataRoot, out before);
+                const string unsupportedId = "mega-unsupported-census";
+                string path = CensusCommands(seed.Root, unsupportedId);
+                byte[] unsupported = UnsupportedHead(path);
+                AssertUnsupportedHead(seed.Root, unsupportedId);
+
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Give this zero-idle worker its own finite watchdog instead of the crash helper's.
+                //◇   Because:    Its required exit is unavailable, after healthy work settles, never an idle deadline.
+                CommandRun run = command.Run(command.CompleteEnvironment(), 15000,
+                    "--mega-shared-worker", command.DataRoot, seed.Binding.ExecutionId,
+                    seed.Binding.ActivationId, "0");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(1, run.Launch.ExitCode);
+                AssertCrashStatePublished(seed, before, command.PublicationRoot);
+                Assert.Equal(unsupported, File.ReadAllBytes(path));
+                AssertUnsupportedHead(seed.Root, unsupportedId);
+            });
+        }
+
+        //◆ Scope:
         //◆   Covers:     Normal single-process exit 0 from the shipping worker on an empty root at zero idle.
         //◆   Excludes:   Counting censuses, directly checking Run/Waiter cleanup or reaching an actual execution.
         [Fact]
@@ -675,6 +706,38 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
+        //◆ Scope:        Change only a head's version digit and authenticate the declared genesis-frame envelope.
+        private static byte[] UnsupportedHead(string path)
+        {
+            byte[] frame = File.ReadAllBytes(path);
+            Assert.Equal(0x3146524D, BitConverter.ToInt32(frame, 0));
+            int payloadBytes = BitConverter.ToInt32(frame, 4);
+            Assert.Equal(0L, BitConverter.ToInt64(frame, 8));
+            Assert.Equal(16 + payloadBytes + 32, frame.Length);
+            int characters = BitConverter.ToInt32(frame, 21);
+            Assert.InRange(characters, 1, (payloadBytes - 9) / 2);
+            int digit = 16 + 9 + (characters - 1) * 2;
+            Assert.InRange(frame[digit], (byte)'0', (byte)'9');
+            Assert.Equal((byte)0, frame[digit + 1]);
+            frame[digit] = frame[digit] == (byte)'9' ? (byte)'8' : (byte)'9';
+            byte[] chained = new byte[32 + 16 + payloadBytes];
+            Buffer.BlockCopy(frame, 0, chained, 32, 16 + payloadBytes);
+            using (SHA256 digest = SHA256.Create())
+                Buffer.BlockCopy(digest.ComputeHash(chained), 0, frame, 16 + payloadBytes, 32);
+            File.WriteAllBytes(path, frame);
+            return frame;
+        }
+
+        private static void AssertUnsupportedHead(StorageRoot root, string executionId)
+        {
+            var clock = TimeProvider.System;
+            ExecutionFactsOffer facts = ExecutionFactsBox.Create(clock, 1048576L);
+            ActivationRead read = facts.Read.DiscoverActivation(root, executionId,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10)), CancellationToken.None);
+            Assert.Equal(RecordReadStatus.Unavailable, read.Status);
+            Assert.True(read.UnsupportedFormat);
+        }
+
         private static bool CensusOpenPrecedesExit(FileOpenOplock marker, Task<CommandRun> worker)
         {
             Stopwatch watchdog = Stopwatch.StartNew();
@@ -741,6 +804,23 @@ namespace Mega.Tests.ProductGoals
         private static ExecutionBinding PublishAndDischargeStagedCrashState(ShippingRuntimeCommand command,
             string dataRoot, string publicationRoot)
         {
+            SourceRead before;
+            RecordedExecutionSeed seed = StageCrashState(dataRoot, out before);
+            //◇ JustifyNonobviousChoice:
+            //◇   Choice:     Freeze IDLE_MS at zero for this launch.
+            //◇   Because:    The worker can retire on a matching census without an additional idle wait.
+            CommandRun run = command.Run(Roots(command, dataRoot, publicationRoot), 120000,
+                "--mega-shared-worker", dataRoot, seed.Binding.ExecutionId,
+                seed.Binding.ActivationId, "0");
+            Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+            AssertCrashStatePublished(seed, before, publicationRoot);
+            Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
+                + " publication, handoff and writer release: " + run.Describe());
+            return seed.Binding;
+        }
+
+        private static RecordedExecutionSeed StageCrashState(string dataRoot, out SourceRead before)
+        {
             var seed = new RecordedExecutionSeed(dataRoot,
                 "invocation-crash-" + Guid.NewGuid().ToString("N"));
             Assert.Equal(RecordOpenStatus.Opened, seed.Open().Status);
@@ -766,21 +846,18 @@ namespace Mega.Tests.ProductGoals
 
             //◆ Invariant:    The staged state is finalized with its own bound Evidence extent and holds
             //◆               no publication and no handoff.
-            SourceRead before = seed.ReadSources();
+            before = seed.ReadSources();
             Assert.NotNull(before.Finalized);
             Assert.NotNull(before.Finalized.Evidence);
             Assert.NotNull(before.FinalizedCommands);
             Assert.Empty(RowsOf(seed, CommandFactKind.Publication));
             Assert.Empty(RowsOf(seed, CommandFactKind.Handoff));
+            return seed;
+        }
 
-            //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Freeze IDLE_MS at zero for this launch.
-            //◇   Because:    The worker can retire on a matching census without an additional idle wait.
-            CommandRun run = command.Run(Roots(command, dataRoot, publicationRoot), 120000,
-                "--mega-shared-worker", dataRoot, seed.Binding.ExecutionId,
-                seed.Binding.ActivationId, "0");
-            Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
-
+        private static void AssertCrashStatePublished(RecordedExecutionSeed seed, SourceRead before,
+            string publicationRoot)
+        {
             //◆ Invariant:    Each of the two published rows names the finalized row's own two extents,
             //◆               read back through the record's own file and reader.
             RecordedCommand[] published = RowsOf(seed, CommandFactKind.Publication);
@@ -831,9 +908,6 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(SettlementStatus.Settled, settled.Status);
             Assert.Equal(SettlementBasis.Discharged, settled.Basis);
             Assert.Empty(settled.Blockers);
-            Assert.True(run.Launch.ExitCode == 0, "the shared worker did not report a clean exit after"
-                + " publication, handoff and writer release: " + run.Describe());
-            return seed.Binding;
         }
 
         //◆ Invariant:    Establishes a real Evidence stream and closes no capture. Only the readings a
