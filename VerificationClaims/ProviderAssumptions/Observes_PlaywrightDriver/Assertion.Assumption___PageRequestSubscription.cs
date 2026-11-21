@@ -26,26 +26,29 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         public void PageRequestSubscription_SeesEachOfItsPagesFetchesOnce_AndTheServerServesEachOne()
         {
             SettlementRun run = DriverSettlementChild.Run(DriverSettlementChild.RequestSubscriptionArm);
-            _output.WriteLine(run.Describe());
-            Assert.NotNull(run.Job);
-            Assert.True(run.Job.NormalCompletion, "the arm's own child did not complete normally: " + run.Describe());
-            Assert.False(run.Job.ForcedCleanup);
-            Assert.True(run.Job.CleanupConfirmed);
-            Assert.Equal(0, run.Job.LiveMembers);
-            Assert.NotNull(run.Record);
-            Assert.Null(run.Record.Read("premise"));
-            Assert.Null(run.Record.Read("childFault"));
-            Assert.Equal(0, run.Job.ExitCode);
-            Assert.Equal(DriverSettlementChild.RequestSubscriptionArm, run.Record.Read("arm"));
-            Assert.Equal(PinnedProof.ChromeSha256, run.Record.Read("chromeSha256"));
-            Assert.Equal("1", run.Record.Read("driverCandidates"));
-            Assert.Equal("exited", run.Record.Read("chromeKilled"));
-            Assert.Equal("self-only", run.Record.Read("jobJoin"));
+            run.Check(() =>
+            {
+                _output.WriteLine(run.Describe());
+                Assert.NotNull(run.Job);
+                Assert.True(run.Job.NormalCompletion, "the arm's own child did not complete normally: " + run.Describe());
+                Assert.False(run.Job.ForcedCleanup);
+                Assert.True(run.Job.CleanupConfirmed);
+                Assert.Equal(0, run.Job.LiveMembers);
+                Assert.NotNull(run.Record);
+                Assert.Null(run.Record.Read("premise"));
+                Assert.Null(run.Record.Read("childFault"));
+                Assert.Equal(0, run.Job.ExitCode);
+                Assert.Equal(DriverSettlementChild.RequestSubscriptionArm, run.Record.Read("arm"));
+                Assert.Equal(PinnedProof.ChromeSha256, run.Record.Read("chromeSha256"));
+                Assert.Equal("1", run.Record.Read("driverCandidates"));
+                Assert.Equal("exited", run.Record.Read("chromeKilled"));
+                Assert.Equal("self-only", run.Record.Read("jobJoin"));
 
-            string each = PageRequestSubscription.Fetches.ToString(CultureInfo.InvariantCulture);
-            Assert.Equal(each, run.Record.Read("subscriptionRequests"));
-            Assert.Equal(each, run.Record.Read("subscriptionResponses"));
-            Assert.Equal(each, run.Record.Read("subscriptionServedPings"));
+                string each = PageRequestSubscription.Fetches.ToString(CultureInfo.InvariantCulture);
+                Assert.Equal(each, run.Record.Read("subscriptionRequests"));
+                Assert.Equal(each, run.Record.Read("subscriptionResponses"));
+                Assert.Equal(each, run.Record.Read("subscriptionServedPings"));
+            });
         }
     }
 }

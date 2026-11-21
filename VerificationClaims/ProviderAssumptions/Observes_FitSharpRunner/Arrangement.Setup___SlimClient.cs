@@ -1,4 +1,4 @@
-//◆ Scope: Own a stock Slim child and the deployment used to observe its environment.
+//◆ Scope: Own a stock Slim child and deployment, removing healthy inputs and retaining failures for diagnosis.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -127,7 +127,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             var cleanup = new List<Exception>();
             try
             {
-                output("U05 retained root: " + client._root);
+                output("U05 owned root: " + client._root);
                 client.Prepare(requestPrivateRoot);
                 client.Observe();
                 assertion(client);
@@ -140,6 +140,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                 throw new AggregateException("U05 primary/cleanup facts; evidence: " + client._root, cleanup);
             }
             if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            Directory.Delete(client._root, true);
         }
 
         private void Prepare(bool requested)

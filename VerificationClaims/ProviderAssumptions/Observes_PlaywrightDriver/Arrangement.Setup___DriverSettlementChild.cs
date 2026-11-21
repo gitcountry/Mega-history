@@ -97,6 +97,18 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal SettlementRecord Record { get; }
         internal string EvidenceRoot { get; }
 
+        //◆ Duty:
+        //◆   Actor:      The case.
+        //◆   Do:         Retain failed inputs; after its assertions and confirmed Job cleanup remove the owned root.
+        internal void Check(Action body)
+        {
+            body();
+            if (Job == null || !Job.NormalCompletion || Job.ForcedCleanup || !Job.CleanupConfirmed
+                || Job.LiveMembers != 0)
+                throw new InvalidOperationException("settlement cleanup unconfirmed; retained at " + EvidenceRoot);
+            Directory.Delete(EvidenceRoot, true);
+        }
+
         internal string Describe()
         {
             return "job[" + (Job == null ? "none" : Job.Describe()) + "] record[" + (Record == null ? "none" : Record.Describe())

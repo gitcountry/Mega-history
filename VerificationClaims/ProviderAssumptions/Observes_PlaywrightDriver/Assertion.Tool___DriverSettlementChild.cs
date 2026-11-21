@@ -27,24 +27,27 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         public void Run_NamesAHeldMemberOfItsOwnJob_RefusesSuccess_AndReadsItsJobSelfOnlyAfterThatMembersRelease()
         {
             SettlementRun run = DriverSettlementChild.Run(DriverSettlementChild.JoinRefusalArm);
-            _output.WriteLine(run.Describe());
-            Assert.NotNull(run.Job);
-            Assert.NotNull(run.Record);
-            Assert.Null(run.Record.Read("premise"));
-            Assert.Null(run.Record.Read("childFault"));
-            Assert.True(run.Job.NormalCompletion, "the arm's own child did not complete normally inside its Job: " + run.Describe());
-            Assert.False(run.Job.ForcedCleanup);
-            Assert.True(run.Job.CleanupConfirmed);
-            Assert.Equal(0, run.Job.LiveMembers);
+            run.Check(() =>
+            {
+                _output.WriteLine(run.Describe());
+                Assert.NotNull(run.Job);
+                Assert.NotNull(run.Record);
+                Assert.Null(run.Record.Read("premise"));
+                Assert.Null(run.Record.Read("childFault"));
+                Assert.True(run.Job.NormalCompletion, "the arm's own child did not complete normally inside its Job: " + run.Describe());
+                Assert.False(run.Job.ForcedCleanup);
+                Assert.True(run.Job.CleanupConfirmed);
+                Assert.Equal(0, run.Job.LiveMembers);
 
-            Assert.Equal(DriverSettlementChild.LingeringMemberExit, run.Job.ExitCode);
-            Assert.Equal("true", run.Record.Read("memberAlive"));
-            Assert.Equal("others-remain", run.Record.Read("heldJobJoin"));
-            Assert.Equal(run.Record.Read("memberPid"), run.Record.Read("heldJobOthers"));
-            Assert.Equal("true", run.Record.Read("memberExitObserved"));
-            Assert.Equal("0", run.Record.Read("memberExitCode"));
-            Assert.Equal("self-only", run.Record.Read("jobJoin"));
-            Assert.Equal("1", run.Record.Read("jobMembers"));
+                Assert.Equal(DriverSettlementChild.LingeringMemberExit, run.Job.ExitCode);
+                Assert.Equal("true", run.Record.Read("memberAlive"));
+                Assert.Equal("others-remain", run.Record.Read("heldJobJoin"));
+                Assert.Equal(run.Record.Read("memberPid"), run.Record.Read("heldJobOthers"));
+                Assert.Equal("true", run.Record.Read("memberExitObserved"));
+                Assert.Equal("0", run.Record.Read("memberExitCode"));
+                Assert.Equal("self-only", run.Record.Read("jobJoin"));
+                Assert.Equal("1", run.Record.Read("jobMembers"));
+            });
         }
     }
 }

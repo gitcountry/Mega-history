@@ -25,15 +25,18 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         public void PendingPageRequest_SettlesAfterItsOwnerDisposedTheDriver_WhenChromeAndThatDriverWereBothStillAlive()
         {
             SettlementRun run = Completed(DriverSettlementChild.DisposeAliveArm);
-            Assert.Equal("true", run.Record.Read("rootAliveBeforeDispose"));
-            Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
-            Assert.Equal("true", run.Record.Read("requestPendingBeforeDispose"));
-            Assert.Equal("true", run.Record.Read("disposeReturned"));
-            Assert.Equal("true", run.Record.Read("driverExitObserved"));
-            Assert.True(run.Record.Flag("completed"),
-                "the request was still unsettled " + run.Record.Read("completionBoundMs")
-                + " ms after its owner's own disposal returned and that exact driver's exit was observed, which is this control's own bound and not a claim that it never settles: "
-                + run.Describe());
+            run.Check(() =>
+            {
+                Assert.Equal("true", run.Record.Read("rootAliveBeforeDispose"));
+                Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
+                Assert.Equal("true", run.Record.Read("requestPendingBeforeDispose"));
+                Assert.Equal("true", run.Record.Read("disposeReturned"));
+                Assert.Equal("true", run.Record.Read("driverExitObserved"));
+                Assert.True(run.Record.Flag("completed"),
+                    "the request was still unsettled " + run.Record.Read("completionBoundMs")
+                    + " ms after its owner's own disposal returned and that exact driver's exit was observed, which is this control's own bound and not a claim that it never settles: "
+                    + run.Describe());
+            });
         }
 
         //◇ JustifyNonobviousChoice:
@@ -43,35 +46,44 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         public void PendingPageRequest_FaultsOnBrowserRootLoss_BeforeItsOwnerDisposedAnything()
         {
             SettlementRun run = Completed(DriverSettlementChild.RootLossArm);
-            Assert.Equal("true", run.Record.Read("requestPendingBeforeRootLoss"));
-            Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
-            Assert.Equal("true", run.Record.Read("settledBeforeDispose"));
-            Assert.Equal("Faulted", run.Record.Read("statusFinal"));
-            Assert.NotEqual("none", run.Record.Read("faultType"));
-            Assert.Equal("true", run.Record.Read("disposeReturned"));
-            Assert.Equal("true", run.Record.Read("driverExitObserved"));
+            run.Check(() =>
+            {
+                Assert.Equal("true", run.Record.Read("requestPendingBeforeRootLoss"));
+                Assert.Equal("true", run.Record.Read("driverAliveBeforeDispose"));
+                Assert.Equal("true", run.Record.Read("settledBeforeDispose"));
+                Assert.Equal("Faulted", run.Record.Read("statusFinal"));
+                Assert.NotEqual("none", run.Record.Read("faultType"));
+                Assert.Equal("true", run.Record.Read("disposeReturned"));
+                Assert.Equal("true", run.Record.Read("driverExitObserved"));
+            });
         }
 
         [Fact]
         public void PendingPageRequest_FaultsOnDriverLoss_WhenTheTransportClosedBeforeItsOwnerDisposedAnything()
         {
             SettlementRun run = Completed(DriverSettlementChild.DriverLossArm);
-            Assert.Equal("false", run.Record.Read("driverAliveBeforeDispose"));
-            Assert.Equal("true", run.Record.Read("driverExitObserved"));
-            Assert.True(run.Record.Flag("completed"), "the request never settled after the driver's transport closed: " + run.Describe());
-            Assert.Equal("Faulted", run.Record.Read("statusFinal"));
-            Assert.NotEqual("none", run.Record.Read("faultType"));
+            run.Check(() =>
+            {
+                Assert.Equal("false", run.Record.Read("driverAliveBeforeDispose"));
+                Assert.Equal("true", run.Record.Read("driverExitObserved"));
+                Assert.True(run.Record.Flag("completed"), "the request never settled after the driver's transport closed: " + run.Describe());
+                Assert.Equal("Faulted", run.Record.Read("statusFinal"));
+                Assert.NotEqual("none", run.Record.Read("faultType"));
+            });
         }
 
         [Fact]
         public void PendingPageRequest_CompletesWithThePagesOwnValue_WhenItsPromiseResolves()
         {
             SettlementRun run = Completed(DriverSettlementChild.HealthyArm);
-            Assert.Equal("RanToCompletion", run.Record.Read("statusFinal"));
-            Assert.Equal("settled-by-the-page", run.Record.Read("value"));
-            Assert.Equal("none", run.Record.Read("faultType"));
-            Assert.Equal("true", run.Record.Read("disposeReturned"));
-            Assert.Equal("true", run.Record.Read("driverExitObserved"));
+            run.Check(() =>
+            {
+                Assert.Equal("RanToCompletion", run.Record.Read("statusFinal"));
+                Assert.Equal("settled-by-the-page", run.Record.Read("value"));
+                Assert.Equal("none", run.Record.Read("faultType"));
+                Assert.Equal("true", run.Record.Read("disposeReturned"));
+                Assert.Equal("true", run.Record.Read("driverExitObserved"));
+            });
         }
 
         //◆ Precondition: Establish the pinned executable, exact driver and browser request admission plus ordinary Job
