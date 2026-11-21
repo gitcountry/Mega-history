@@ -12,9 +12,14 @@ Its values are `"mega.offline-review"`, `2`, one view below, the original typed
 selection, this command's exit and its typed answer. `answer:null` is missing,
 never empty success. Unknown/unsupported schema versions refuse visibly.
 
-Entry exit0 means an established usable requested result;1 a completed non-success;
-2 invalid input, startup or report/output failure. This is not automation outcome
-or the FitSharp/Jenkins verdict. Final-wait exits follow Contract.Interface___RuntimeCommandLine.md instead.
+Entry exit 0 means the requested view was established: Found or Partial for
+overview, rows, series and failures; Page or Partial for locate; Read for evidence,
+with the output file written when one was asked. Exit 2 means it was not: any other
+answer, invalid input, a refused startup, or a report or output failure. These
+views never exit 1. Exit 0 does not mean complete: a Partial answer exits 0, so read
+status, fault and after. A complete document's entryExit is the same number. This
+is not automation outcome or the FitSharp/Jenkins verdict. Final-wait exits follow
+Contract.Interface___RuntimeCommandLine.md instead.
 
 Before stdout is attempted, one direct render admits each stage growth against
 the output bound, closes the stage, reads it back and verifies its complete length
