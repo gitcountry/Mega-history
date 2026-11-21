@@ -3384,7 +3384,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             var blockedVideo = new ScriptedVideo();
             var blockedFiles = new ScriptedWorkFiles();
             blocked.ScriptWrite(new FactWriteAnswer(FactWriteStatus.Refused, RecordFault.Closed, null));
-            Settling(blockedRead);
+            SettlingWith(blockedRead, ClosureRow(3, "closure-of-its-own-producer"),
+                HandoffRow(4, "handoff-of-its-own-producer", new TerminalBasis(BasisKind.Lifecycle, "cause-1"),
+                    new ParticipantIdentity(777, HostBirth, "runtime-host")));
             ReconcileAnswer refused = Recovery(blocked, new RecoveryCustody(), blockedRead, Union(), new ScriptedOutcomePolicy(),
                     Assessed(), blockedVideo, blockedFiles, new ScriptedQualifier(), new ScriptedProcessRead(),
                     new ScriptedHostObservation())
