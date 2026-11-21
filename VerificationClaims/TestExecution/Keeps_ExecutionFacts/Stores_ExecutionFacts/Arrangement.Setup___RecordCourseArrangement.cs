@@ -1,4 +1,4 @@
-//◆ Scope: Own one isolated Record root, its courses and readers, and confirmed cleanup.
+//◆ Scope: Own one isolated Record root, its courses, readers and raw files through confirmed cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
