@@ -235,6 +235,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     ArtifactRole role = ParseArtifactRole(value);
                     if (view == ReviewView.Evidence)
                     {
+                        if (sawArtifactRole) ThrowDuplicate(flag);
                         if (role != ArtifactRole.AdmittedStill && role != ArtifactRole.VideoOutput)
                             throw new ArgumentException("evidence --role accepts only AdmittedStill or VideoOutput");
                         artifactRole = role;

@@ -104,6 +104,7 @@ message directs the operator to a fresh data root.
 Evidence additionally requires `--artifact`, `--role AdmittedStill|VideoOutput`,
 `--representation`, `--rule`, `--length`, `--sha256`, `--offset`,
 `--max-bytes` and `--out-file ABS`.
+Evidence's `--role` is singleton; only rows use it as a repeated filter.
 The selected reference must match an accepted binding, representation and rule;
 raw VideoInput bytes never become a fallback. Output uses CreateNew, preserves
 existing files and is advertised only after actual Written and retirement.
