@@ -59,7 +59,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IHostObservation _observation;
         private readonly IFrameIngress _ingress;
         private readonly TimeProvider _time;
-        private readonly Func<string> _witnessAsset;
         private readonly object _gate = new object();
         //◆ Invariant:    Keep one ledger entry per Own, even for the same task. Each settlement removes one entry.
         //◆               Caller member name is diagnostic only.
@@ -116,8 +115,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private OwnedScope _scope;
         private Task _observing;
 
-        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, TimeProvider time,
-            Func<string> witnessAsset = null)
+        internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress,
+            TimeProvider time)
         {
             if (processes == null) throw new ArgumentNullException(nameof(processes));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
@@ -127,7 +126,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _observation = observation;
             _ingress = ingress;
             _time = time;
-            _witnessAsset = witnessAsset ?? WitnessAsset;
         }
 
         public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
@@ -339,7 +337,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             providerCode = null;
             Ended admitted = Admitted(cut, cancellation);
             if (admitted != Ended.Completed) return Unsettled(admitted, "launch-not-admitted", ref providerCode);
-            string asset = _witnessAsset();
+            string asset = WitnessAsset();
             if (asset == null)
             {
                 providerCode = "witness-asset-absent";

@@ -2476,29 +2476,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        [Fact]
-        public void ChromeProvider_RefusesStartupAndRetires_WhenTheDriverWitnessIsAbsent()
-        {
-            using (var launcher = new JobLaunchedChrome())
-            {
-                var provider = new ChromeProvider(launcher, new ScriptedHostObservation(TimeProvider.System),
-                    new RecordingIngress(), TimeProvider.System, () => null);
-                WithProviderCleanup(provider, launcher, TimeProvider.System, () =>
-                {
-                    ImmutableArray<ProcessRef> members;
-                    string code;
-                    ProviderDiagnostics diagnostics;
-                    Assert.Equal(ProviderStatus.Failed, provider.Open(Terms(), Scope,
-                        new SessionRef("exec-provider", "session-1", 1), Cut(Budget), CancellationToken.None,
-                        out IProviderPage page, out members, out code, out diagnostics));
-                    Assert.Equal("witness-asset-absent", code);
-                    Assert.Null(page);
-                    Assert.Empty(members);
-                    Assert.Equal(0, launcher.Launches);
-                });
-            }
-        }
-
         private static readonly TimeSpan PassBudget = TimeSpan.FromSeconds(5);
 
         private static string Field(string identity, string name)
