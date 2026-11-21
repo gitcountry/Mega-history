@@ -300,7 +300,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             bool truncated;
             bool covered;
             bool endEstablished;
-            bool[] openBefore;
+            ImmutableArray<bool> openBefore;
             ImmutableArray<FrameReference> frames = _state.SelectBorrowed(window.From.ClockDomain,
                 window.From.ReceiptTick, window.To.ReceiptTick, admissionMark, terms.MaxFramesPerWindow,
                 out truncated, out covered, out endEstablished, out openBefore);
@@ -377,7 +377,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
         //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.
         private static ImmutableArray<MissingExtent> Missing(WindowDecision window,
-            ImmutableArray<FrameReference> frames, bool truncated, bool endEstablished, bool[] openBefore)
+            ImmutableArray<FrameReference> frames, bool truncated, bool endEstablished, ImmutableArray<bool> openBefore)
         {
             if (frames.IsDefaultOrEmpty)
                 return ImmutableArray.Create(new MissingExtent(window.From, window.To,

@@ -403,7 +403,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   Warrants:   The window's own frame bound stopped borrowing before the requested extent ended.
         internal ImmutableArray<FrameReference> SelectBorrowed(string clockDomain, long fromTick, long toTick,
             long admissionMark, int maxFrames, out bool truncated, out bool covered, out bool endEstablished,
-            out bool[] openBefore)
+            out ImmutableArray<bool> openBefore)
         {
             bool bound = false;
             lock (_gate)
@@ -429,21 +429,27 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     chosen.Add(frame);
                 }
                 FrameReference prior = covered ? Prior(clockDomain, fromTick, admissionMark, !stable) : null;
+                bool includePrior = false;
                 if (prior != null && chosen.Count < maxFrames && !bound)
                 {
                     bool continuous = chosen.Count > 0
                         ? chosen[0].Represented.ReceiptTick > fromTick && chosen[0].Sequence > prior.Sequence
                             && chosen[0].Sequence - prior.Sequence == 1
                         : EndEstablished(prior, clockDomain, fromTick, toTick, admissionMark, stable);
-                    if (continuous) chosen.Insert(0, prior);
+                    includePrior = continuous;
                 }
                 truncated = bound;
-                openBefore = new bool[chosen.Count];
-                for (int i = 1; i < chosen.Count; i++)
-                    openBefore[i] = OpenBetween(chosen[i - 1], chosen[i], clockDomain, fromTick, toTick);
-                endEstablished = !bound && chosen.Count > 0 && EndEstablished(chosen[chosen.Count - 1],
+                int offset = includePrior ? 1 : 0;
+                var borrowed = new FrameReference[chosen.Count + offset];
+                if (includePrior) borrowed[0] = prior;
+                for (int i = 0; i < chosen.Count; i++) borrowed[i + offset] = chosen[i];
+                var holes = new bool[borrowed.Length];
+                for (int i = 1; i < borrowed.Length; i++)
+                    holes[i] = OpenBetween(borrowed[i - 1], borrowed[i], clockDomain, fromTick, toTick);
+                openBefore = ImmutableArray.Create(holes);
+                endEstablished = !bound && borrowed.Length > 0 && EndEstablished(borrowed[borrowed.Length - 1],
                     clockDomain, fromTick, toTick, admissionMark, stable);
-                return ImmutableArray.Create(chosen.ToArray());
+                return ImmutableArray.Create(borrowed);
             }
         }
 

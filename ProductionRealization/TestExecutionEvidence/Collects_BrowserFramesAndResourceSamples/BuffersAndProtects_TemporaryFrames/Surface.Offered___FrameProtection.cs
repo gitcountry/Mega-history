@@ -59,8 +59,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆   From:       A positive-length trailing span with no missing extent.
         //◆   Warrants:   The marked admissions and retained images establish a quiet protected or stable suffix.
         //◆   LeavesOpen: Browser source loss and unretained images admitted beyond the supplied mark.
-        //◆ Invariant:    Unknown or truncated membership stays missing; no standing overlap or invalid input answers
-        //◆               Unresolved.
+        //◆ Invariant:    Unknown or truncated membership stays missing. Invalid input answers Unresolved, as does
+        //◆               selection without standing overlap before retirement.
         //◆ BoundInference:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.
