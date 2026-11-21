@@ -72,6 +72,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     + answer.Status);
             _ended = true;
             _port.Dispose();
+            if (_port.HoldExpired)
+                throw new TimeoutException("the scripted launch hold expired before release");
         }
 
         private Exception EndQuietly()

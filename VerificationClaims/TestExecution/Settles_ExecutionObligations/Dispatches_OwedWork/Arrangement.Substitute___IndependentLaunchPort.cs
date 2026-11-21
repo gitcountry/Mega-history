@@ -17,10 +17,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly object _gate = new object();
         private int _calls;
         private bool _returned;
+        private bool _holdExpired;
         private IndependentLaunchRequest _received;
 
         internal IndependentLaunchResult Result { get; set; }
         internal bool Throws { get; set; }
+        internal bool HoldExpired { get { lock (_gate) return _holdExpired; } }
         internal int Calls { get { lock (_gate) return _calls; } }
         internal IndependentLaunchRequest Received { get { lock (_gate) return _received; } }
 
@@ -39,7 +41,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _entered.Set();
             try
             {
-                _release.Wait(HoldBound);
+                if (!_release.Wait(HoldBound))
+                    lock (_gate) _holdExpired = true;
                 if (Throws) throw new InvalidOperationException("scripted independent-launch port failure");
                 return Result;
             }

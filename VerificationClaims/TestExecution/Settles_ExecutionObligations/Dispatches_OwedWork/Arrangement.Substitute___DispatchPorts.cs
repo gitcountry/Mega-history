@@ -96,6 +96,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             new Dictionary<string, Queue<ReconcileAnswer>>(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _asked = new List<string>();
         private readonly List<ReconcileRequest> _requests = new List<ReconcileRequest>();
+        private int _holdExpired;
+
+        internal bool HoldExpired { get { return Volatile.Read(ref _holdExpired) != 0; } }
 
         internal IReadOnlyList<string> Asked { get { lock (_gate) return _asked.ToArray(); } }
 
@@ -181,7 +184,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 else answer = queued.Count == 1 ? queued.Peek() : queued.Dequeue();
             }
             _entered.Set();
-            _release.Wait(HoldBound);
+            if (!_release.Wait(HoldBound)) Volatile.Write(ref _holdExpired, 1);
             return answer;
         }
 

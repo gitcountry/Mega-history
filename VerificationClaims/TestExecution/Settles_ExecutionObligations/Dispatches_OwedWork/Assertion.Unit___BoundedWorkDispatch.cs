@@ -610,7 +610,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 _unjoinedPass = pass;
                 failures.Add(new TimeoutException("the dispatch pass did not join; its thread may still act"));
             }
-            else if (_passFailure != null) failures.Add(_passFailure);
+            else
+            {
+                if (_passFailure != null) failures.Add(_passFailure);
+                if (recovery.HoldExpired)
+                    failures.Add(new TimeoutException("the scripted reconcile hold expired before release"));
+            }
             return failures.Count == 0 ? null : new AggregateException("the dispatch pass did not end cleanly", failures);
         }
 

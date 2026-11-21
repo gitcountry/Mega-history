@@ -579,6 +579,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Discharged(observer, Settlement(binding, terminal));
                 media.Release();
                 Assert.True(pass.Wait(JoinBound), "the second pass did not return after its media call ended");
+                Assert.False(media.HoldExpired, "the scripted media hold expired before release");
                 ReconcileAnswer second = pass.Result;
                 Assert.Equal(ReconcileStatus.Pending, second.Status);
                 Assert.Contains(ReconcilePending.JobsPending, second.Pending);
@@ -609,6 +610,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 media.Release();
                 var errors = new List<Exception> { primary };
                 List<string> owed = Cleanup(null, new Task[] { pass }, recovery, producers);
+                if (media.HoldExpired)
+                    errors.Add(new TimeoutException("the scripted media hold expired before release"));
                 if (owed.Count > 0) errors.Add(new InvalidOperationException(string.Join("; ", owed)));
                 throw new AggregateException("the case failed; its owned inputs are retained at " + owned, errors);
             }
@@ -2044,8 +2047,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             private readonly List<ProcessVideoRequest> _asked = new List<ProcessVideoRequest>();
             private readonly ManualResetEventSlim _released = new ManualResetEventSlim(true);
             private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
+            private int _holdExpired;
 
             internal IList<ProcessVideoRequest> Asked { get { return _asked; } }
+            internal bool HoldExpired { get { return Volatile.Read(ref _holdExpired) != 0; } }
 
             internal void HoldNext()
             {
@@ -2061,7 +2066,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             {
                 _asked.Add(request);
                 _entered.Set();
-                _released.Wait(JoinBound);
+                if (!_released.Wait(JoinBound)) Volatile.Write(ref _holdExpired, 1);
                 return new VideoProcessingAnswer(VideoProcessingStatus.Pending, null, VideoPendingReason.NativeTail,
                     null, CleanupOutcome.Remaining);
             }
