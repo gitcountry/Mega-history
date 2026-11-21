@@ -44,8 +44,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //◆               from its own receipt; a window can lack the newest sample inside one cadence of its end.
         //◆ Invariant:    At cutoff, disclose one final selection lost from a wait whose earliest sample was eligible
         //◆               but whose head was not represented in time. Its envelope ends at the cutoff, a bound rather
-        //◆               than a sampled point. An incomparable wait reports cutoff uncertainty. Two comparable
-        //◆               admissions beyond an earlier cutoff also report uncertainty; no older history is retained.
+        //◆               than a sampled point. A wait dropped or refused at cutoff reports uncertainty when its start
+        //◆               or head is incomparable. Two comparable admissions beyond an earlier cutoff also report
+        //◆               uncertainty; no older history is retained.
         //◆ Invariant:    Comparable admissions never decrease in receipt tick within the bound domain, or the first
         //◆               admitted known domain when unbound. A later-arriving sample behind that frontier gives one
         //◆               Full loss at its own point. Unknown or other-domain samples do not reset the frontier.

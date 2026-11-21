@@ -763,7 +763,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         }
 
         [Fact]
-        public void BeginClosing_KeepsEveryAdmittedFrameAndTheMark_AndJudgesOnlyLaterArrivals()
+        public void BeginClosing_KeepsEveryAdmittedFrameAndTheMark_AndDisclosesUncertaintyAcrossEarlierAdmissions()
         {
             Bind();
             Assert.Equal(IngressAnswer.Accepted, Deliver(FrameSamples.Frame(1001)));

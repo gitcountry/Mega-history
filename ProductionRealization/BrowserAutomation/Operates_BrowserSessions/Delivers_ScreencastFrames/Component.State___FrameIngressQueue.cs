@@ -153,8 +153,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal int SubscriptionsActing { get { lock (_gate) return _subscriptions; } }
 
-        //◆ Invariant:    Foreign bound closure changes nothing. First cutoff judges both later arrivals and the waiting
-        //◆               candidate; it cannot lower the admitted mark.
+        //◆ Invariant:    Foreign bound closure changes nothing. First cutoff judges later arrivals, waiting work and
+        //◆               the last comparable admissions; it cannot lower the admitted mark.
         internal bool BeginClosing(ExecutionBinding binding, ObservationTime cutoff)
         {
             if (binding == null) throw new ArgumentNullException(nameof(binding));
@@ -462,10 +462,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             if (start == head || (start != null && head != null && start.ClockDomain == head.ClockDomain
                 && start.ReceiptTick == head.ReceiptTick)) return;
             OccurrenceOrder order = Order(start, _cutoff);
-            if (order == OccurrenceOrder.Before)
-                _ingress.AddSample(FrameLossReason.Full, start, Represented(_cutoff));
-            else if (order == OccurrenceOrder.Unordered)
+            if (order == OccurrenceOrder.Unordered || Order(head, _cutoff) == OccurrenceOrder.Unordered)
                 _cutoffLoss.AddSample(FrameLossReason.UnorderedCutoff, start);
+            else if (order == OccurrenceOrder.Before)
+                _ingress.AddSample(FrameLossReason.Full, start, Represented(_cutoff));
         }
 
         //◆ Invariant:    Charge a same-session cadence point the pending claim cannot serve once, at the waiting
