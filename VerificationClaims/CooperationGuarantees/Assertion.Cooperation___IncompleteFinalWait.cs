@@ -55,14 +55,18 @@ namespace Mega.Tests.CooperationGuarantees
                     FactWriteAnswer activated = facts.Commands.Activate(course.Activation(), course.Cut(),
                         CancellationToken.None);
                     Assert.Equal(FactWriteStatus.Committed, activated.Status);
-                    if (stream == RecordStream.Evidence)
-                        Assert.Equal(FactWriteStatus.Committed,
-                            facts.Capture.RecordSample(course.Sample(1), course.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        facts.Capture.RecordSample(course.Sample(1), course.Cut(), CancellationToken.None).Status);
                     RecordCloseAnswer closed = facts.Control.Close(course.Cut(), CancellationToken.None);
                     Assert.True(closed.CommandsClosed && closed.EvidenceClosed);
                     SourceRead accepted = facts.Read.ReadSources(course.Root, course.Binding, course.Cut(),
                         CancellationToken.None);
                     Assert.Equal(RecordReadStatus.Read, accepted.Status);
+                    ReviewReadsOffer review = course.Reviews(facts.Read);
+                    ReviewAnswer healthy = review.Review.OpenReview(new OpenReviewRequest(course.Binding,
+                        course.Cut()), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Found, healthy.Status);
+                    Assert.Equal(ReadinessKind.Running, healthy.Readiness.Kind);
                     RecordPrefix prefix = stream == RecordStream.Commands ? accepted.Commands : accepted.Evidence;
                     Assert.NotNull(prefix);
                     string path = Path.Combine(course.RootPath, course.Binding.ExecutionId,
@@ -83,7 +87,6 @@ namespace Mega.Tests.CooperationGuarantees
                         }
                     }
 
-                    ReviewReadsOffer review = course.Reviews(facts.Read);
                     ReviewAnswer initial = review.Review.OpenReview(new OpenReviewRequest(course.Binding,
                         course.Cut()), CancellationToken.None);
                     Assert.Equal(corrupt ? ReviewStatus.Unavailable : ReviewStatus.Partial, initial.Status);
