@@ -339,10 +339,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, live, withdrawal.Token).Status);
 
                 PinnedProcess healthy = host.Pin(child.Pid, fresh(), CancellationToken.None).Process;
-                Assert.NotNull(healthy);
-                Assert.Equal(child.IndependentStartTime, healthy.StartTime);
-                host.Release(healthy);
-                Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+                try
+                {
+                    Assert.NotNull(healthy);
+                    Assert.Equal(child.IndependentStartTime, healthy.StartTime);
+                    host.Release(healthy);
+                    Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
+                }
+                finally { if (healthy != null && !healthy.Handle.IsClosed) host.Release(healthy); }
             }
         }
 
@@ -352,8 +356,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             var child = new OwnedChildSetup();
             _children.Add(child);
             var host = new NativeProcessHost(TimeProvider.System);
-            PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
-            Assert.NotNull(pin);
+            PinnedProcess pin = Track(host, host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process, SystemCut);
             Assert.Equal(child.IndependentStartTime, pin.StartTime);
 
             NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, SystemCut(), CancellationToken.None);
@@ -383,6 +386,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
 
+            if (pin != null) Track(host, pin, SystemCut);
             Assert.Null(pin);
             Assert.True(worker.OpensWithoutTerminate(), "the restricted worker could not be opened even for query");
             Assert.True(worker.Running(), "the refused pin ended the worker");
@@ -401,9 +405,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ChildRoot.ReadPublished(worker.Root, Watchdog, out published, out publishedStart), "the control-only worker published nothing");
             var host = new NativeProcessHost(TimeProvider.System);
 
-            PinnedProcess pin = host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process;
-
-            Assert.NotNull(pin);
+            PinnedProcess pin = Track(host, host.Pin(worker.Pid, SystemCut(), CancellationToken.None).Process, SystemCut);
             Assert.Equal(publishedStart, pin.StartTime);
             NativeExitOutcome killed = host.Terminate(pin, InterventionKind.Kill, SystemCut(), CancellationToken.None);
             Assert.Equal(NativeExitStatus.Exited, killed.Status);

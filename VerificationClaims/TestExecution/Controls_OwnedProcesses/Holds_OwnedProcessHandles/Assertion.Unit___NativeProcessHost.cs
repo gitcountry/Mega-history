@@ -25,18 +25,21 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 var host = new NativeProcessHost(TimeProvider.System);
 
                 PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
+                try
+                {
+                    Assert.NotNull(pin);
+                    Assert.Equal(child.Pid, pin.Pid);
+                    Assert.Equal(child.IndependentStartTime, pin.StartTime);
+                    Assert.False(pin.Handle.IsInvalid);
+                    Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, SystemCut(), CancellationToken.None).Status);
+                    host.Release(pin);
+                    Assert.True(pin.Handle.IsClosed);
 
-                Assert.NotNull(pin);
-                Assert.Equal(child.Pid, pin.Pid);
-                Assert.Equal(child.IndependentStartTime, pin.StartTime);
-                Assert.False(pin.Handle.IsInvalid);
-                Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, SystemCut(), CancellationToken.None).Status);
-                host.Release(pin);
-                Assert.True(pin.Handle.IsClosed);
-
-                JobLaunchResult finished = child.Finish();
-                Assert.Equal(OwnedChildSetup.ExitCode, finished.ExitCode);
-                Assert.Equal(child.IndependentStartTime.UtcDateTime, finished.ChildCreatedUtc);
+                    JobLaunchResult finished = child.Finish();
+                    Assert.Equal(OwnedChildSetup.ExitCode, finished.ExitCode);
+                    Assert.Equal(child.IndependentStartTime.UtcDateTime, finished.ChildCreatedUtc);
+                }
+                finally { if (pin != null && !pin.Handle.IsClosed) host.Release(pin); }
             }
         }
 
@@ -51,21 +54,30 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 var host = new NativeProcessHost(TimeProvider.System);
                 PinnedProcess pin = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
-                Assert.NotNull(pin);
-                child.Finish();
+                PinnedProcess again = null;
+                try
+                {
+                    Assert.NotNull(pin);
+                    child.Finish();
 
-                NativeExitOutcome exited = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
-                PinnedProcess again = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
+                    NativeExitOutcome exited = host.ObserveExit(pin, SystemCut(), CancellationToken.None);
+                    again = host.Pin(child.Pid, SystemCut(), CancellationToken.None).Process;
 
-                Assert.Equal(NativeExitStatus.Exited, exited.Status);
-                Assert.Equal(OwnedChildSetup.ExitCode, exited.ExitCode);
-                Assert.NotNull(again);
-                Assert.Equal(pin.StartTime, again.StartTime);
-                NativeExitOutcome againExited = host.ObserveExit(again, SystemCut(), CancellationToken.None);
-                Assert.Equal(NativeExitStatus.Exited, againExited.Status);
-                Assert.Equal(OwnedChildSetup.ExitCode, againExited.ExitCode);
-                host.Release(again);
-                host.Release(pin);
+                    Assert.Equal(NativeExitStatus.Exited, exited.Status);
+                    Assert.Equal(OwnedChildSetup.ExitCode, exited.ExitCode);
+                    Assert.NotNull(again);
+                    Assert.Equal(pin.StartTime, again.StartTime);
+                    NativeExitOutcome againExited = host.ObserveExit(again, SystemCut(), CancellationToken.None);
+                    Assert.Equal(NativeExitStatus.Exited, againExited.Status);
+                    Assert.Equal(OwnedChildSetup.ExitCode, againExited.ExitCode);
+                    host.Release(again);
+                    host.Release(pin);
+                }
+                finally
+                {
+                    if (again != null && !again.Handle.IsClosed) host.Release(again);
+                    if (pin != null && !pin.Handle.IsClosed) host.Release(pin);
+                }
             }
         }
 
@@ -80,22 +92,26 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 var host = new NativeProcessHost(clock);
                 withdrawal.Cancel();
                 PinnedProcess pin = host.Pin(child.Pid, LiveCut(clock), CancellationToken.None).Process;
-                Assert.NotNull(pin);
-                var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
-                clock.Advance(TimeSpan.FromSeconds(2));
+                try
+                {
+                    Assert.NotNull(pin);
+                    var lapsed = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                    clock.Advance(TimeSpan.FromSeconds(2));
 
-                Assert.Equal(NativePinStatus.Expired, host.Pin(child.Pid, lapsed, CancellationToken.None).Status);
-                Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, LiveCut(clock), withdrawal.Token).Status);
-                Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, CancellationToken.None).Status);
-                Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, LiveCut(clock), withdrawal.Token).Status);
-                Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, LiveCut(clock), CancellationToken.None).Status);
-                child.Finish();
+                    Assert.Equal(NativePinStatus.Expired, host.Pin(child.Pid, lapsed, CancellationToken.None).Status);
+                    Assert.Equal(NativePinStatus.Cancelled, host.Pin(child.Pid, LiveCut(clock), withdrawal.Token).Status);
+                    Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, CancellationToken.None).Status);
+                    Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, LiveCut(clock), withdrawal.Token).Status);
+                    Assert.Equal(NativeExitStatus.StillRunning, host.ObserveExit(pin, LiveCut(clock), CancellationToken.None).Status);
+                    child.Finish();
 
-                Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, CancellationToken.None).Status);
-                Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, LiveCut(clock), withdrawal.Token).Status);
-                Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, withdrawal.Token).Status);
-                Assert.Equal(NativeExitStatus.Exited, host.ObserveExit(pin, LiveCut(clock), CancellationToken.None).Status);
-                host.Release(pin);
+                    Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, CancellationToken.None).Status);
+                    Assert.Equal(NativeExitStatus.Cancelled, host.ObserveExit(pin, LiveCut(clock), withdrawal.Token).Status);
+                    Assert.Equal(NativeExitStatus.Expired, host.ObserveExit(pin, lapsed, withdrawal.Token).Status);
+                    Assert.Equal(NativeExitStatus.Exited, host.ObserveExit(pin, LiveCut(clock), CancellationToken.None).Status);
+                    host.Release(pin);
+                }
+                finally { if (pin != null && !pin.Handle.IsClosed) host.Release(pin); }
             }
         }
 
@@ -208,19 +224,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             OwnedChildSetup child = Child();
             var host = new NativeProcessHost(TimeProvider.System);
             PinnedProcess keeper = host.Pin(child.Pid, Cut(), CancellationToken.None).Process;
-            Assert.NotNull(keeper);
-            child.Finish();
-            var recorder = new RecordingProcessHost(host, null);
+            try
+            {
+                Assert.NotNull(keeper);
+                child.Finish();
+                var recorder = new RecordingProcessHost(host, null);
 
-            RegisterResult exited = _case.Compose(recorder, TimeProvider.System).Processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
+                RegisterResult exited = _case.Compose(recorder, TimeProvider.System).Processes.Register(new RegisterRequest(_scope, child.Pid, child.IndependentStartTime, Cut()), CancellationToken.None);
 
-            Assert.Equal(RegisterStatus.AlreadyExited, exited.Status);
-            PinnedProcess registration = recorder.Released.Single();
-            Assert.NotSame(keeper, registration);
-            Assert.True(registration.Handle.IsClosed);
-            Assert.Equal(0, recorder.Terminations);
-            Assert.Equal(NativeExitStatus.Exited, host.ObserveExit(keeper, Cut(), CancellationToken.None).Status);
-            host.Release(keeper);
+                Assert.Equal(RegisterStatus.AlreadyExited, exited.Status);
+                PinnedProcess registration = recorder.Released.Single();
+                Assert.NotSame(keeper, registration);
+                Assert.True(registration.Handle.IsClosed);
+                Assert.Equal(0, recorder.Terminations);
+                Assert.Equal(NativeExitStatus.Exited, host.ObserveExit(keeper, Cut(), CancellationToken.None).Status);
+                host.Release(keeper);
+            }
+            finally { if (keeper != null && !keeper.Handle.IsClosed) host.Release(keeper); }
         }
 
         //◇ JustifyNonobviousChoice:
