@@ -1,4 +1,5 @@
 //◆ Scope: Checks live box admission, recorded observations, foreground release and prevention of uncertain replay.
+using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Xunit;
@@ -316,41 +317,44 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             {
                 world.Kick.Standing = KickStatus.Busy;
                 world.Processes.OweRetirementUntilReleased();
+                try
+                {
+                    RunActivationAnswer activated = world.RunControl.Activate(
+                        world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
+                        world.ScriptStop, CancellationToken.None);
+                    Assert.Equal(RunActivationStatus.Activated, activated.Status);
 
-                RunActivationAnswer activated = world.RunControl.Activate(
-                    world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
-                    world.ScriptStop, CancellationToken.None);
-                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                    EndAnswer ended = world.RunControl.End(world.EndRun("end-1"), CancellationToken.None);
+                    Assert.Equal(EndStatus.TerminalReported, ended.Status);
+                    Assert.NotNull(ended.Terminal);
+                    Assert.True(ended.ReleaseOwed);
+                    Assert.True(ended.Blockers.Contains(ReleaseBlocker.CleanupNotObserved));
+                    Assert.True(ended.Blockers.Contains(ReleaseBlocker.RecordCloseOwed));
+                    Assert.True(world.Processes.RetireCalls > 0);
 
-                EndAnswer ended = world.RunControl.End(world.EndRun("end-1"), CancellationToken.None);
-                Assert.Equal(EndStatus.TerminalReported, ended.Status);
-                Assert.NotNull(ended.Terminal);
-                Assert.True(ended.ReleaseOwed);
-                Assert.True(ended.Blockers.Contains(ReleaseBlocker.CleanupNotObserved));
-                Assert.True(ended.Blockers.Contains(ReleaseBlocker.RecordCloseOwed));
-                Assert.True(world.Processes.RetireCalls > 0);
+                    ReleaseAnswer owed = world.RunControl.AwaitRelease(
+                        new AwaitReleaseRequest(world.Binding, ended.Terminal.Identity, world.Cut()),
+                        CancellationToken.None);
+                    Assert.NotEqual(ReleaseStatus.Released, owed.Status);
+                    Assert.True(owed.Blockers.Contains(ReleaseBlocker.CleanupNotObserved));
+                    Assert.Equal(0, world.Commands.BoundHandoffCount);
 
-                ReleaseAnswer owed = world.RunControl.AwaitRelease(
-                    new AwaitReleaseRequest(world.Binding, ended.Terminal.Identity, world.Cut()),
-                    CancellationToken.None);
-                Assert.NotEqual(ReleaseStatus.Released, owed.Status);
-                Assert.True(owed.Blockers.Contains(ReleaseBlocker.CleanupNotObserved));
-                Assert.Equal(0, world.Commands.BoundHandoffCount);
+                    world.Processes.ReleaseRetirement();
 
-                world.Processes.ReleaseRetirement();
+                    ReleaseAnswer released = world.RunControl.AwaitRelease(
+                        new AwaitReleaseRequest(world.Binding, ended.Terminal.Identity, world.Cut()),
+                        CancellationToken.None);
 
-                ReleaseAnswer released = world.RunControl.AwaitRelease(
-                    new AwaitReleaseRequest(world.Binding, ended.Terminal.Identity, world.Cut()),
-                    CancellationToken.None);
-
-                Assert.Equal(ReleaseStatus.Released, released.Status);
-                Assert.Empty(released.Blockers);
-                //◆ BoundInference:
-                //◆   From:       One accepted handoff response and a Busy kick.
-                //◆   Warrants:   The case observed a real Record response and no admitted dispatch.
-                Assert.Equal(KickStatus.Busy, world.Kick.Standing);
-                Assert.True(world.Kick.Calls > 0);
-                Assert.Equal(1, world.Commands.BoundHandoffCount);
+                    Assert.Equal(ReleaseStatus.Released, released.Status);
+                    Assert.Empty(released.Blockers);
+                    //◆ BoundInference:
+                    //◆   From:       One accepted handoff response and a Busy kick.
+                    //◆   Warrants:   The case observed a real Record response and no admitted dispatch.
+                    Assert.Equal(KickStatus.Busy, world.Kick.Standing);
+                    Assert.True(world.Kick.Calls > 0);
+                    Assert.Equal(1, world.Commands.BoundHandoffCount);
+                }
+                finally { world.Processes.ReleaseRetirement(); }
             });
         }
 
@@ -524,7 +528,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 //◇   Because:    The ending pass it enables can reach the held append.
                 var lapsing = System.Threading.Tasks.Task.Run(
                     () => clock.Advance(System.TimeSpan.FromMinutes(20)));
-
+                Exception primary = null, cleanup = null;
                 try
                 {
                     //◆ BoundInference:
@@ -542,11 +546,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     Assert.Equal(TerminalPersistence.Unconfirmed, notice.Notice.Persistence);
                     Assert.Null(notice.Notice.Terminal);
                 }
+                catch (Exception error) { primary = error; }
                 finally
                 {
                     world.Commands.Held.Set();
-                    Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)));
+                    try { Assert.True(lapsing.Wait(System.TimeSpan.FromSeconds(30)), "the lapse caller did not join"); }
+                    catch (Exception error) { cleanup = error; }
                 }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
 
                 //◆ BoundInference:
                 //◆   From:       One recorded port call after later ending passes.

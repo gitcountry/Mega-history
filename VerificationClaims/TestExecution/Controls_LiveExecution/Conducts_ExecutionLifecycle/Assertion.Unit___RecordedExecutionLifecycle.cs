@@ -1,5 +1,6 @@
 //◆ Scope: Checks activation, commits, deadlines, loss attribution and release over scripted collaborators.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Xunit;
@@ -3887,6 +3888,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 System.Threading.Tasks.Task<bool> pass = System.Threading.Tasks.Task.Run(
                     () => arranged.Time.TimerAt(1).Fire());
                 System.Threading.Tasks.Task<EndAnswer> ending = null;
+                var failures = new List<Exception>();
                 try
                 {
                     Assert.True(arranged.Cleanup.ReadEntered.Wait(TimeSpan.FromSeconds(5)),
@@ -3901,12 +3903,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         "End sealed the recording while the owned diagnostics drain was unfinished");
                     Assert.Equal(0, arranged.Record.CloseCalls);
                 }
+                catch (Exception error) { failures.Add(error); }
                 finally
                 {
                     arranged.Cleanup.ReadHeld.Set();
-                    Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
-                    if (ending != null) Assert.True(ending.Wait(TimeSpan.FromSeconds(5)));
+                    try { Assert.True(pass.Wait(TimeSpan.FromSeconds(5)), "the released diagnostics read did not end"); }
+                    catch (Exception error) { failures.Add(error); }
+                    try
+                    {
+                        if (ending != null)
+                            Assert.True(ending.Wait(TimeSpan.FromSeconds(5)), "the ending caller did not join");
+                    }
+                    catch (Exception error) { failures.Add(error); }
                 }
+                if (failures.Count == 1)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failures[0]).Throw();
+                if (failures.Count > 1) throw new AggregateException(failures);
 
                 int carried = 0;
                 foreach (UnassignedDiagnostics row in arranged.Evidence.Accepted)
@@ -3936,6 +3948,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 ControlledTime.ControlledTimer timer = arranged.Time.TimerAt(1);
                 arranged.Evidence.Held.Reset();
                 System.Threading.Tasks.Task<bool> pass = System.Threading.Tasks.Task.Run(() => timer.Fire());
+                Exception primary = null, cleanup = null;
                 try
                 {
                     Assert.True(arranged.Evidence.Entered.Wait(TimeSpan.FromSeconds(5)));
@@ -3952,11 +3965,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                         arranged.Progress.Retire(arranged.CallerCut(bound), withdrawal.Token).Status);
                     Assert.Equal(RunRetireStatus.Owed, direct.Status);
                 }
+                catch (Exception error) { primary = error; }
                 finally
                 {
                     arranged.Evidence.Held.Set();
-                    Assert.True(pass.Wait(TimeSpan.FromSeconds(5)));
+                    try { Assert.True(pass.Wait(TimeSpan.FromSeconds(5)), "the released append did not end"); }
+                    catch (Exception error) { cleanup = error; }
                 }
+                if (primary != null && cleanup != null) throw new AggregateException(primary, cleanup);
+                if (primary != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(primary).Throw();
+                if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
 
                 Assert.True(pass.Result);
                 Assert.Single(arranged.Evidence.Accepted);

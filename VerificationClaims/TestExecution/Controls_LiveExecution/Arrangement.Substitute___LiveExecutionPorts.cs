@@ -196,7 +196,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             CancellationToken cancellation)
         {
             Entered.Set();
-            Held.Wait();
+            if (!Held.Wait(TimeSpan.FromSeconds(30)))
+                throw new TimeoutException("the case did not release its lifecycle append hold");
             FactWriteAnswer real = _real.RecordLifecycle(fact, terminal, cut, cancellation);
             bool lose;
             lock (_gate)

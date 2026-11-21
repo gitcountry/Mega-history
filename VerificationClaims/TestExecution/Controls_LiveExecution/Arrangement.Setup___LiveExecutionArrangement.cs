@@ -260,15 +260,19 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 DisposeRealClock();
                 return;
             }
-            var failures = new List<string>();
+            var failures = new List<Exception>();
             MonotonicCut readerCut = Cut();
             //◆ Invariant:    Close every retained reader first and observe each answer.
             foreach (ICommandFactReader reader in _readers.ToArray())
             {
-                ReaderCloseAnswer closed = reader.Close(readerCut, CancellationToken.None);
-                if (closed.Status != ReaderCloseStatus.Retired)
-                    failures.Add("abandoned reader close " + closed.Status + "/" + closed.Fault);
-                else _readers.Remove(reader);
+                try
+                {
+                    ReaderCloseAnswer closed = reader.Close(readerCut, CancellationToken.None);
+                    if (closed.Status != ReaderCloseStatus.Retired)
+                        throw new InvalidOperationException("abandoned reader close " + closed.Status + "/" + closed.Fault);
+                    _readers.Remove(reader);
+                }
+                catch (Exception failure) { failures.Add(failure); }
             }
             bool retired = false;
             try
@@ -284,20 +288,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                     answer = RunControl.Retire(new RunRetireRequest(Cut()), CancellationToken.None);
                 }
                 retired = answer.Status == RunRetireStatus.Retired;
-                if (!retired) failures.Add("run retire status " + answer.Status + ending);
+                if (!retired) failures.Add(new InvalidOperationException("run retire status " + answer.Status + ending));
             }
-            catch (NotImplementedException) { failures.Add("run retire owed"); }
+            catch (Exception failure) { failures.Add(failure); }
 
             if (retired && _readers.Count == 0 && !RetainRecordsForDiagnosis)
             {
                 try { Directory.Delete(_base, true); }
-                catch (IOException failure) { failures.Add("owned root removal failed: " + failure.Message); }
-                catch (UnauthorizedAccessException failure)
-                { failures.Add("owned root removal failed: " + failure.Message); }
+                catch (IOException failure) { failures.Add(failure); }
+                catch (UnauthorizedAccessException failure) { failures.Add(failure); }
             }
             if (failures.Count > 0)
-                throw new InvalidOperationException("Live execution cleanup was not confirmed: "
-                    + string.Join("; ", failures));
+                throw new AggregateException("Live execution cleanup was not confirmed; retained " + _base, failures);
         }
 
         private void DisposeRealClock()
