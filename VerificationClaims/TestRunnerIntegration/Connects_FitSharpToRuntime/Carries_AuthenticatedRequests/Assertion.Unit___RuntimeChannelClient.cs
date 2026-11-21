@@ -4,6 +4,8 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
@@ -250,6 +252,28 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             transport.QueueRead(TransportStatus.Done, AnsweredR1);
             Assert.Equal(ChannelReplyStatus.Answered, client.Send(ExecuteR1(), Cut, CancellationToken.None).Status);
             Assert.Equal(2, transport.Written.Length);
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source:     The activation payload layout and the f1 whole-frame envelope.
+        //◇   Fact:       32,715 UTF-16 units plus 95 payload bytes fit. The 13 envelope bytes exceed 65,536 by two.
+        [Fact]
+        public void Send_RefusesTheWholeActivationFrameWithoutWriting_WhenItsCodecPayloadStillFits()
+        {
+            const int bound = 65536;
+            var codec = new PayloadCodec(bound);
+            var request = new RunActivationRequest("near-bound",
+                new ExternalReferences(new string('x', 32715), "t", "a"), false, TimeSpan.Zero, false, 0, Host,
+                new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), Cut);
+            ImmutableArray<byte> payload = codec.EncodeActivate(request);
+            Assert.False(payload.IsDefault);
+            Assert.Equal(65525, payload.Length);
+            var transport = new ScriptedTransport();
+            RuntimeChannelClient client = Connected(transport, bound);
+            Assert.Equal(ChannelReplyStatus.OverBound, client.Send(
+                new ChannelFrame(ChannelFrameKind.Activate, "f1", payload), Cut, CancellationToken.None).Status);
+            Assert.Empty(transport.Written);
+            Assert.Equal(0, transport.ReadCalls);
         }
 
         [Fact]

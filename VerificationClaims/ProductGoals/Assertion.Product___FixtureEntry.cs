@@ -43,7 +43,7 @@ namespace Mega.Tests.ProductGoals
             var steps = new List<string> { StockRunnerCase.Step("make") };
             if (reused)
             {
-                steps.Add(StockRunnerCase.Step("call", "BeginExecution", "seed", "old-invocation", "run", "test"));
+                steps.Add(StockRunnerCase.Step("call", "BeginExecution", "refused", "old-invocation", "run", "test"));
                 steps.Add(StockRunnerCase.Step("call", "EndExecution"));
                 steps.Add(StockRunnerCase.Step("call", "Dispose"));
                 steps.Add(StockRunnerCase.Step("make"));
