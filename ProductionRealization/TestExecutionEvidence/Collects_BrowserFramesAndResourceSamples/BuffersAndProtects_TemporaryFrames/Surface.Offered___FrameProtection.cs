@@ -52,9 +52,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     }
     public interface IWindowFrames
     {
-        //◆ Invariant:    Before actual retirement, borrow only frames covered by a standing protection in the window's
-        //◆               clock domain. Declare uncovered portions missing and answer Unresolved if no extent covers the
-        //◆               window.
+        //◆ Invariant:    Before retirement, borrow protected in-window images and at most one actual prior image held
+        //◆               by an exact-start protection, under the same frame bound. Its next selected admission must
+        //◆               be consecutive, or the complete protected suffix must establish the hold.
+        //◆ BoundInference:
+        //◆   From:       A positive-length trailing span with no missing extent.
+        //◆   Warrants:   The marked admissions and retained images establish a quiet protected or stable suffix.
+        //◆   LeavesOpen: Browser source loss and unretained images admitted beyond the supplied mark.
+        //◆ Invariant:    Unknown or truncated membership stays missing; no standing overlap or invalid input answers
+        //◆               Unresolved.
         //◆ BoundInference:
         //◆   From:       Actual pool retirement.
         //◆   Warrants:   Selection is stable and can name no command or extent, including a global or still selection.

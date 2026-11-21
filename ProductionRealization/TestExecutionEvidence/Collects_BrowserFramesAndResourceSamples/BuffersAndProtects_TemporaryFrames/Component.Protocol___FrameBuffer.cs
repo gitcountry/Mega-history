@@ -299,11 +299,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (terms == null) return Unresolved();
             bool truncated;
             bool covered;
+            bool endEstablished;
+            bool[] openBefore;
             ImmutableArray<FrameReference> frames = _state.SelectBorrowed(window.From.ClockDomain,
                 window.From.ReceiptTick, window.To.ReceiptTick, admissionMark, terms.MaxFramesPerWindow,
-                out truncated, out covered);
+                out truncated, out covered, out endEstablished, out openBefore);
             if (!covered) return Unresolved();
-            return new WindowFrames(ProtectionStanding.Selected, frames, Missing(window, frames, truncated));
+            return new WindowFrames(ProtectionStanding.Selected, frames,
+                Missing(window, frames, truncated, endEstablished, openBefore));
         }
 
         //◆ Duty:
@@ -366,27 +369,36 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 
         //◆ BoundInference:
         //◆   From:       The declared missing extents.
-        //◆   Warrants:   Empty selection marks the whole request missing. Otherwise report uncovered ends, including
-        //◆               a suffix omitted by the frame limit.
-        //◆   LeavesOpen: Whether any unborrowable frame was admitted or remains on disk.
+        //◆   Warrants:   Empty selection marks the request missing. Otherwise disclose uncovered ends and each
+        //◆               unestablished admitted interval; whole-protection knowledge may establish a quiet tail.
+        //◆   LeavesOpen: Browser source loss, which has its own disclosure, and admissions beyond the supplied mark
+        //◆               whose images are no longer retained.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exclude retained frames that the selection cannot safely borrow.
         //◇   Because:    An unprotected unpromised frame can be reclaimed before Record accepts it.
         private static ImmutableArray<MissingExtent> Missing(WindowDecision window,
-            ImmutableArray<FrameReference> frames, bool truncated)
+            ImmutableArray<FrameReference> frames, bool truncated, bool endEstablished, bool[] openBefore)
         {
             if (frames.IsDefaultOrEmpty)
                 return ImmutableArray.Create(new MissingExtent(window.From, window.To,
                     "frames in this extent could not be borrowed"));
-            var missing = new MissingExtent[2];
+            var missing = new MissingExtent[frames.Length + 2];
             int count = 0;
             ObservationTime first = frames[0].Represented;
             ObservationTime last = frames[frames.Length - 1].Represented;
             if (first != null && first.ReceiptTick > window.From.ReceiptTick)
             {
-                missing[count] = new MissingExtent(window.From, first,
+                missing[count] = new MissingExtent(window.From, Before(first),
                     "no borrowable frame covers this window's lead-in");
                 count++;
+            }
+            for (int i = 1; i < frames.Length; i++)
+            {
+                ObservationTime left = frames[i - 1].Represented;
+                ObservationTime right = frames[i].Represented;
+                if (!openBefore[i] || right.ReceiptTick <= left.ReceiptTick) continue;
+                missing[count++] = new MissingExtent(left, Before(right),
+                    "an admitted image between these retained images could not be borrowed");
             }
             if (last != null && truncated)
             {
@@ -394,7 +406,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     "this window's frame bound ended its coverage");
                 count++;
             }
-            else if (last != null && last.ReceiptTick < window.To.ReceiptTick)
+            else if (last != null && !endEstablished && last.ReceiptTick < window.To.ReceiptTick)
             {
                 //◆ BoundInference:
                 //◆   From:       The trailing extent's reason.
@@ -409,6 +421,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             var exact = new MissingExtent[count];
             for (int i = 0; i < count; i++) exact[i] = missing[i];
             return ImmutableArray.Create(exact);
+        }
+
+        //◆ Scope:        Derive the inclusive end before an image without inventing a source occurrence or UTC time.
+        private static ObservationTime Before(ObservationTime point)
+        {
+            return new ObservationTime(point.ClockDomain, false, 0L, point.ReceiptTick - 1,
+                Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point,
+                point.Precision);
         }
 
         //◆ Invariant:    Derive the represented point from receipt time in the same domain and precision, with UTC

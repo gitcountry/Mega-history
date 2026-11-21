@@ -30,13 +30,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Compare an extent only in its own clock domain.
         private readonly struct ProtectedExtent
         {
-            internal ProtectedExtent(string key, string domain, long from, long baseTo, long? tailTo = null)
-            { Key = key; Domain = domain; From = from; BaseTo = baseTo; To = tailTo ?? baseTo; }
+            internal ProtectedExtent(string key, string domain, long from, long baseTo, long? tailTo = null,
+                string asOf = null)
+            { Key = key; Domain = domain; From = from; BaseTo = baseTo; To = tailTo ?? baseTo; AsOf = asOf; }
             internal string Key { get; }
             internal string Domain { get; }
             internal long From { get; }
             internal long BaseTo { get; }
             internal long To { get; }
+            internal string AsOf { get; }
         }
         private readonly List<ProtectedExtent> _protections = new List<ProtectedExtent>();
         private readonly struct Reservation
@@ -46,7 +48,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal long Bytes { get; }
         }
         private readonly List<Reservation> _reservations = new List<Reservation>();
-        //◆ Invariant:    One fixed loss tally per observed refusal cause. Work never refused has no entry.
+        //◆ Invariant:    One fixed storage-group tally combines observed refusal causes. Unrefused work adds nothing.
         private readonly Tally _storageLosses = new Tally();
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Track active offers apart from reservations.
@@ -343,7 +345,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (toTick < fromTick) return false;
                 if (_protections.Count >= maxExtents) return false;
                 if (IndexOfProtection(key) >= 0) return false;
-                _protections.Add(new ProtectedExtent(key, clockDomain, fromTick, toTick));
+                FrameReference prior = Prior(clockDomain, fromTick, long.MaxValue, false);
+                _protections.Add(new ProtectedExtent(key, clockDomain, fromTick, toTick, null, prior?.Identity));
                 return true;
             }
         }
@@ -359,7 +362,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 if (requestedEnd.ClockDomain != extent.Domain || to < extent.From) return false;
                 if (to > extent.BaseTo && (ulong)to - (ulong)extent.BaseTo > (ulong)maximumTail) return false;
                 if (to > extent.To)
-                    _protections[at] = new ProtectedExtent(extent.Key, extent.Domain, extent.From, extent.BaseTo, to);
+                    _protections[at] = new ProtectedExtent(extent.Key, extent.Domain, extent.From, extent.BaseTo, to,
+                        extent.AsOf);
                 return true;
             }
         }
@@ -392,13 +396,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        //◆ Invariant:    Before retirement each borrowed frame needs standing same-domain protection. A promise
-        //◆               keeps the frame retained without extending its protection. Retirement ends this filter.
+        //◆ Invariant:    Before retirement each in-window frame needs same-domain protection. An exact-start extent
+        //◆               also pins one actual prior image. Retirement permits the final stable prior membership.
         //◆ BoundInference:
         //◆   From:       Truncated selection.
         //◆   Warrants:   The window's own frame bound stopped borrowing before the requested extent ended.
         internal ImmutableArray<FrameReference> SelectBorrowed(string clockDomain, long fromTick, long toTick,
-            long admissionMark, int maxFrames, out bool truncated, out bool covered)
+            long admissionMark, int maxFrames, out bool truncated, out bool covered, out bool endEstablished,
+            out bool[] openBefore)
         {
             bool bound = false;
             lock (_gate)
@@ -423,9 +428,97 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                     }
                     chosen.Add(frame);
                 }
+                FrameReference prior = covered ? Prior(clockDomain, fromTick, admissionMark, !stable) : null;
+                if (prior != null && chosen.Count < maxFrames && !bound)
+                {
+                    bool continuous = chosen.Count > 0
+                        ? chosen[0].Represented.ReceiptTick > fromTick && chosen[0].Sequence > prior.Sequence
+                            && chosen[0].Sequence - prior.Sequence == 1
+                        : EndEstablished(prior, clockDomain, fromTick, toTick, admissionMark, stable);
+                    if (continuous) chosen.Insert(0, prior);
+                }
                 truncated = bound;
+                openBefore = new bool[chosen.Count];
+                for (int i = 1; i < chosen.Count; i++)
+                    openBefore[i] = OpenBetween(chosen[i - 1], chosen[i], clockDomain, fromTick, toTick);
+                endEstablished = !bound && chosen.Count > 0 && EndEstablished(chosen[chosen.Count - 1],
+                    clockDomain, fromTick, toTick, admissionMark, stable);
                 return ImmutableArray.Create(chosen.ToArray());
             }
+        }
+
+        //◆ Invariant:    Only the exact-start extent can supply its held prior image while eviction is open.
+        private FrameReference Prior(string domain, long from, long mark, bool protectedOnly)
+        {
+            FrameReference prior = null;
+            for (int i = 0; i < _retained.Count; i++)
+            {
+                FrameReference frame = _retained[i];
+                if (frame.Sequence < 0 || frame.Sequence > mark || frame.Represented == null
+                    || frame.Represented.ClockDomain != domain || frame.Represented.ReceiptTick >= from
+                    || _pendingRemovals.Contains(frame.Identity)) continue;
+                if (protectedOnly)
+                {
+                    bool held = false;
+                    for (int p = 0; p < _protections.Count; p++)
+                        if (_protections[p].Domain == domain && _protections[p].From == from
+                            && _protections[p].AsOf == frame.Identity) held = true;
+                    if (!held) continue;
+                }
+                if (prior == null || frame.Represented.ReceiptTick > prior.Represented.ReceiptTick
+                    || (frame.Represented.ReceiptTick == prior.Represented.ReceiptTick
+                        && frame.Sequence > prior.Sequence)) prior = frame;
+            }
+            return prior;
+        }
+
+        //◆ Invariant:    Count retained numbers, never walk the numeric gap. An unaccounted admission stays open.
+        private bool OpenBetween(FrameReference left, FrameReference right, string domain, long from, long to)
+        {
+            if (right.Sequence <= left.Sequence) return true;
+            long needed = right.Sequence - left.Sequence - 1;
+            if (needed == 0) return false;
+            long outside = 0;
+            for (int i = 0; i < _retained.Count; i++)
+            {
+                FrameReference frame = _retained[i];
+                if (frame.Sequence <= left.Sequence || frame.Sequence >= right.Sequence) continue;
+                ObservationTime point = frame.Represented;
+                if (point == null || point.ClockDomain != domain
+                    || (point.ReceiptTick >= from && point.ReceiptTick <= to)) return true;
+                outside++;
+            }
+            return outside != needed;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Established end.
+        //◆   Warrants:   Every later admission through the mark is retained outside the window, no retained image
+        //◆               contradicts the trailing span, and that requested span remains protected or stable.
+        private bool EndEstablished(FrameReference last, string domain, long from, long to, long mark, bool stable)
+        {
+            if (last.Sequence > mark) return false;
+            long begins = Math.Max(from, last.Represented.ReceiptTick);
+            bool held = stable;
+            for (int i = 0; !held && i < _protections.Count; i++)
+                held = _protections[i].Domain == domain && _protections[i].From <= begins
+                    && _protections[i].To >= to;
+            if (!held) return false;
+            long future = 0;
+            for (int i = 0; i < _retained.Count; i++)
+            {
+                FrameReference frame = _retained[i];
+                if (frame.Sequence < 0) continue;
+                ObservationTime point = frame.Represented;
+                if (point == null || point.ClockDomain != domain)
+                {
+                    if (frame.Sequence > last.Sequence) return false;
+                    continue;
+                }
+                if (point.ReceiptTick > last.Represented.ReceiptTick && point.ReceiptTick <= to) return false;
+                if (frame.Sequence > last.Sequence && frame.Sequence <= mark && point.ReceiptTick > to) future++;
+            }
+            return future == mark - last.Sequence;
         }
 
         //◆ Invariant:    Count only observed storage refusals, with represented sample points and receipt coordinates.
@@ -487,6 +580,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         {
             if (frame.Sequence < 0 || Pinned(frame)) return false;
             if (_pendingRemovals.Contains(frame.Identity)) return false;
+            for (int i = 0; i < _protections.Count; i++)
+                if (_protections[i].AsOf == frame.Identity) return false;
             return !WithinProtection(frame);
         }
 

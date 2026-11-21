@@ -872,8 +872,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (selected.Frames.Length > 0)
             {
                 FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
-                return RecordPendingStill(new StillFact(StillId(command), command, obligation, nearest),
-                    phase, cut, cancellation, ref appended, ref unknown);
+                if (nearest.Represented != null && nearest.Represented.ReceiptTick >= protection.From.ReceiptTick)
+                    return RecordPendingStill(new StillFact(StillId(command), command, obligation, nearest),
+                        phase, cut, cancellation, ref appended, ref unknown);
             }
             if (OptionalSuccessYields(phase, obligation))
                 return "an undecided execution-boundary window has priority over this optional success still";
