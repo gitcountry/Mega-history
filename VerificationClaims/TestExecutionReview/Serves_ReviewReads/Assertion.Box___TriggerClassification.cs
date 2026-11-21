@@ -107,7 +107,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                     Assert.Equal((long)expected.Count(kind => kind == item.TriggerClass), item.Expected);
                 CoverageItem resources = Assert.Single(overview.Overview.Completeness.Items,
                     item => item.Source == EvidenceSourceKind.ResourceSeries);
-                Assert.Equal(resourceMissing ? CoverageStanding.Missing : CoverageStanding.Unknown,
+                Assert.Equal(resourceMissing ? CoverageStanding.Missing : CoverageStanding.Pending,
                     resources.Standing);
             });
         }
