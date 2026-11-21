@@ -50,6 +50,8 @@ foreach ($entry in [Environment]::GetEnvironmentVariables().GetEnumerator()) {
 }
 $childEnv['TEMP'] = $OwnedRoot; $childEnv['TMP'] = $OwnedRoot
 $childEnv['PATH'] = (Split-Path $git) + ';' + (Split-Path $node) + ';' + $childEnv['PATH']
+# A native Job launch does not adapt a PowerShell 7 parent's module path for its Windows PowerShell 5 child.
+$childEnv['PSModulePath'] = (Join-Path (Split-Path $ps -Parent) 'Modules') + ';' + $childEnv['PSModulePath']
 $rows = @()
 try {
   foreach ($state in 'clean', 'dirty', 'broken-index') {
