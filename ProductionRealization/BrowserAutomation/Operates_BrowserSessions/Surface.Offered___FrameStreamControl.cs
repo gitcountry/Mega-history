@@ -22,10 +22,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ BoundInference:
         //◆   From:       ReadAdmission for the once-bound execution.
         //◆   Warrants:   One atomic snapshot of the admitted sequence and whether an arrival, waiting candidate or
-        //◆               decode can still produce an unnumbered image. After Retired it is immutable and not pending.
+        //◆               decode remains unsettled before numbering. After Retired it is immutable and not pending.
         //◆               Never-bound or different binding answers zero and not pending.
-        //◆   LeavesOpen: Provider quiescence, source loss and an observation in the same clock tick as the window end.
-        //◆   LeavesOpen: Whether future frames will be admitted.
+        //◆   LeavesOpen: Provider quiescence, source loss, future admissions and a same-tick ending observation.
         //◆ Duty:
         //◆   Actor:      Capture
         //◆   Do:         Read at or after each observed ending in the same clock domain. Re-read after actual

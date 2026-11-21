@@ -242,7 +242,7 @@ namespace Mega.Tests.CooperationGuarantees
         //◆ Scope:
         //◆   Covers:     A real unnumbered candidate at an observed failure, its immutable window warning, native
         //◆               encoding, later-writer publication and the public description on the same Record.
-        //◆   Excludes:   Default-cadence incidence, decoded video pixels and measured encoding capacity.
+        //◆   Excludes:   Coverage standing, default-cadence incidence, decoded pixels and encoding capacity.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Freeze a thirty-second cadence for this course.
         //◇   Because:    A repaint can remain pending while the failure is recorded, without sleeping for a cadence.

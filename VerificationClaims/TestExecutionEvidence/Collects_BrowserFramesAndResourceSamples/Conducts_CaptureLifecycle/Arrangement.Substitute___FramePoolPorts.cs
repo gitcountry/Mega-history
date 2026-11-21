@@ -192,11 +192,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new ProtectionAnswer(standing, null);
         }
 
-        public WindowFrames Select(WindowDecision window, FrameAdmissionSnapshot admissionMark, MonotonicCut cut,
+        public WindowFrames Select(WindowDecision window, FrameAdmissionSnapshot admission, MonotonicCut cut,
             CancellationToken cancellation)
         {
             Selections.Add(window);
-            Admissions.Add(admissionMark);
+            Admissions.Add(admission);
             _journal.Note("pool.select");
             if (_interleave != null && Selections.Count == _interleaveAt)
             {

@@ -113,7 +113,7 @@ namespace Mega.Tests.CooperationGuarantees
                     .Where(item => item.Source == EvidenceSourceKind.FailureVideo));
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
                 if (pending) Assert.Contains("an arrived image had no number", video.Reason);
-                else Assert.DoesNotContain("an arrived image had no number", video.Reason);
+                else Assert.Null(video.Reason);
                 Assert.Equal(VideoRetirementStatus.Retired, media.Retire(c.Cut()));
             }));
         }

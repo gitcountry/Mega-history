@@ -64,9 +64,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ Scope:        Pending unnumbered work keeps the tail open even beside a later retained number.
+        //◆ Scope:        A saved pending snapshot keeps its warning; only a fresh settled snapshot clears it.
         [Fact]
-        public void Select_KeepsAnOpenLiveTailWhileAdmissionIsPending_ThenClosesItAfterRetirement()
+        public void Select_UsesTheGivenSnapshotForAWholeWindowWarning_EvenAfterRetirement()
         {
             foreach (bool pending in new[] { false, true })
             foreach (bool future in new[] { false, true })
