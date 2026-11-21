@@ -729,7 +729,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
-        public void Create_ExpiredOrCancelledBeforeSubmission_StartsNoProcess_InTheOwnedJob()
+        public void Create_LapsedOrWithdrawnSetupStartsNoProcess_WithAndWithoutContainment_InTheOwnedJob()
         {
             ChildRoot launcher = Root("launcher-"), worker = Root("worker-");
 
@@ -744,6 +744,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("Cancelled NotCreated", report["independentWithdrawn"]);
             Assert.Equal("Expired process=none", report["readLapsed"]);
             Assert.Equal("Cancelled process=none", report["readWithdrawn"]);
+            foreach (int reading in new[] { 3, 4 })
+            {
+                Assert.Equal("Expired process=none job=none", report["containedLapsed" + reading]);
+                Assert.Equal("Cancelled process=none job=none", report["containedWithdrawn" + reading]);
+            }
             Assert.False(File.Exists(Path.Combine(worker.Path, "pid.txt")));
         }
 

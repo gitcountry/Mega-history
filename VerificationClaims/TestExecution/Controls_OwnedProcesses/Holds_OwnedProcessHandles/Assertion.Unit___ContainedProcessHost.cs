@@ -164,7 +164,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             ChildRoot tree = Root("tree-");
             var host = new NativeProcessHost(TimeProvider.System);
-            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path), SystemCut(), CancellationToken.None);
+            NativeContainedLaunch launch = host.CreateContained(LaunchedChild.TreeWorkerSpec(tree.Path, joinMilliseconds: 200), SystemCut(), CancellationToken.None);
             Assert.Equal(NativeLaunchStatus.Created, launch.Status);
             ContainmentJob job = TrackJob(launch.Containment);
             PinnedProcess root = Track(launch.Process);
@@ -417,10 +417,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Exercise both cut boundaries around Job creation and submission.
         //◇   Because:    Readings 3/4 are after Job creation/before limits and after Job-list setup/before
-        //◇               CreateProcess respectively. Lapse/withdrawal must free setup without a capability or first
-        //◇               child act; 300 repetitions expose handle growth.
+        //◇               CreateProcess respectively. Lapse/withdrawal must free setup without a capability;
+        //◇               300 repetitions expose per-attempt handle growth.
         [Fact]
-        public void CreateContained_LapseOrWithdrawalAfterTheJobExists_IssuesNothing_ClosesTheJob_AndRunsNothing()
+        public void CreateContained_StopsAfterJobCreationWithoutCapabilities_AndBoundsRepeatedSetupHandleGrowth()
         {
             var roots = new List<ChildRoot>();
             var clock = new SteppingClock();
@@ -455,8 +455,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
             int after = HandleCount();
             Assert.True(after - before < 300, "lapsed setups left handles open: " + before + " before, " + after + " after");
-            Thread.Sleep(TimeSpan.FromSeconds(5));
-            foreach (ChildRoot root in roots) Assert.False(LaunchedChild.FirstJobRecorded(root.Path), "a lapsed setup ran its child: " + root.Path);
         }
 
         //◆ Invariant:    Shows only refusal without a capability: unsupported stdio and a malformed environment answer

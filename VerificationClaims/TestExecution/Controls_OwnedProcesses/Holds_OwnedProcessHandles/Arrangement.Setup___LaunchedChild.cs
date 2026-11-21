@@ -39,7 +39,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal static int Run(string[] args)
         {
             if (args.Length == 2 && args[0] == "worker") return ChildRoot.PublishThenAwaitRelease(args[1], WorkerExitCode);
-            if (args.Length == 2 && args[0] == "tree-worker") return TreeWorker(args[1]);
+            if (args.Length == 2 && args[0] == "tree-worker") return TreeWorker(args[1], (int)Joined.TotalMilliseconds);
+            if (args.Length == 3 && args[0] == "tree-worker"
+                && int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out int joinMs) && joinMs > 0)
+                return TreeWorker(args[1], joinMs);
             if (args.Length == 3 && args[0] == "inherit-probe") return Probe(args[1], args[2]);
             if (args.Length >= 3 && args[0] == "env-probe") return EnvironmentProbe(args);
             if (args.Length >= 2 && args[0] == "args-probe") return ArgumentProbe(args);
@@ -54,9 +57,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         //◆ Precondition: The tree worker's root must exist; its grandchild folder is created by the tree worker itself.
-        internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot)
+        internal static NativeLaunchSpec TreeWorkerSpec(string treeRoot, int? joinMilliseconds = null)
         {
-            return new NativeLaunchSpec(Executable, ImmutableArray.Create("tree-worker", treeRoot), ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
+            var arguments = ImmutableArray.Create("tree-worker", treeRoot);
+            if (joinMilliseconds.HasValue) arguments = arguments.Add(joinMilliseconds.Value.ToString(CultureInfo.InvariantCulture));
+            return new NativeLaunchSpec(Executable, arguments, ImmutableArray<EnvironmentEntry>.Empty,
+                StdioInheritance.Disabled, ConsoleAttachment.Ordinary);
         }
 
         internal static string GrandchildOf(string treeRoot)
@@ -77,11 +83,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (!record.StartsWith("pids ", StringComparison.Ordinal)) return new int[0];
             string listed = record.Substring(5);
             return listed.Length == 0 ? new int[0] : listed.Split(',').Select(pid => int.Parse(pid, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
-        }
-
-        internal static bool FirstJobRecorded(string treeRoot)
-        {
-            return File.Exists(Path.Combine(treeRoot, FirstJobFile));
         }
 
         internal static void ReleaseGrandchild(string treeRoot)
@@ -129,10 +130,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆ Duty:
         //◆   Actor:      The tree worker
         //◆   Do:         Keep the process it started through its own course, release that child after its own release
-        //◆               arrives, then establish the child's own exit within Joined and require the worker code. A
+        //◆               arrives, then establish its finite join and require the worker code. A
         //◆               child whose end it did not establish, or that ended with another code, answers
         //◆               UnjoinedChildExitCode: this worker never reports its own 29 for a descendant still running.
-        private static int TreeWorker(string root)
+        private static int TreeWorker(string root, int joinMilliseconds)
         {
             string staged = Path.Combine(root, FirstJobFile + ".tmp");
             File.WriteAllText(staged, ImmediateJobPids());
@@ -143,7 +144,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 int code = ChildRoot.PublishThenAwaitRelease(root, WorkerExitCode);
                 ReleaseGrandchild(root);
-                if (!child.WaitForExit((int)Joined.TotalMilliseconds) || child.ExitCode != WorkerExitCode) return UnjoinedChildExitCode;
+                if (!child.WaitForExit(joinMilliseconds) || child.ExitCode != WorkerExitCode) return UnjoinedChildExitCode;
                 return code;
             }
         }
@@ -297,6 +298,28 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                     stepping.WithdrawAt(stepping.Reads + 2, readWithdrawal);
                     NativeLaunchOutcome readWithdrawn = steppingHost.Create(overlay, liveRead, readWithdrawal.Token);
                     lines.Add("readWithdrawn=" + readWithdrawn.Status + " process=" + (readWithdrawn.Process == null ? "none" : "present"));
+                }
+                foreach (int reading in new[] { 3, 4 })
+                {
+                    var containedClock = new SteppingClock();
+                    var containedHost = new NativeProcessHost(containedClock);
+                    var containedCut = new MonotonicCut(containedClock.GetTimestamp(), TimeSpan.FromHours(1));
+                    containedClock.LapseAt(containedClock.Reads + reading);
+                    NativeContainedLaunch containedLapsed = containedHost.CreateContained(TreeWorkerSpec(workerRoot),
+                        containedCut, CancellationToken.None);
+                    lines.Add("containedLapsed" + reading + "=" + containedLapsed.Status
+                        + " process=" + (containedLapsed.Process == null ? "none" : "present")
+                        + " job=" + (containedLapsed.Containment == null ? "none" : "present"));
+                    using (var containedWithdrawal = new CancellationTokenSource())
+                    {
+                        var containedLive = new MonotonicCut(containedClock.GetTimestamp(), TimeSpan.FromHours(1));
+                        containedClock.WithdrawAt(containedClock.Reads + reading, containedWithdrawal);
+                        NativeContainedLaunch containedCancelled = containedHost.CreateContained(TreeWorkerSpec(workerRoot),
+                            containedLive, containedWithdrawal.Token);
+                        lines.Add("containedWithdrawn" + reading + "=" + containedCancelled.Status
+                            + " process=" + (containedCancelled.Process == null ? "none" : "present")
+                            + " job=" + (containedCancelled.Containment == null ? "none" : "present"));
+                    }
                 }
             }
             else if (action == "hidden")
