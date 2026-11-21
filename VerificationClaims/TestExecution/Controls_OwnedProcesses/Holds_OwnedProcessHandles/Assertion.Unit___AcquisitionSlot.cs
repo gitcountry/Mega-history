@@ -1,5 +1,6 @@
 //◆ Scope: Checks held acquisition, late handoff, busy/closed refusal and independent box progress.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -13,10 +14,99 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     public sealed class AcquisitionSlotUnitTest : System.IDisposable
     {
         private readonly OwnedProcessCase _case = new OwnedProcessCase();
-        public void Dispose() { _case.Dispose(); }
+        private readonly List<HeldCall> _holds = new List<HeldCall>();
+        private readonly List<ControlledClock> _clocks = new List<ControlledClock>();
+        private readonly List<Thread> _callers = new List<Thread>();
+        public void Dispose() { _case.EndCase(ReleaseHeldWork); }
+
+        private ControlledOwnedProcesses Controlled(string independentImage = null)
+        {
+            ControlledOwnedProcesses owned = _case.Controlled(independentImage);
+            _clocks.Add(owned.Clock);
+            return owned;
+        }
+
+        private HeldCall Held()
+        {
+            var held = new HeldCall();
+            _holds.Add(held);
+            return held;
+        }
+
+        private Caller<T> NewCaller<T>(Func<T> call) where T : class
+        {
+            var caller = new Caller<T>(call);
+            _callers.Add(caller.Thread);
+            return caller;
+        }
+
+        private TakenAfterReady Taking(ControlledClock clock) { return new TakenAfterReady(clock, _callers); }
+
+        //◇ Scope: Releases only this case's injected holds and joins its exact callers before composition retirement.
+        private void ReleaseHeldWork()
+        {
+            foreach (ControlledClock clock in _clocks)
+            {
+                clock.RefuseTimers(false);
+                clock.RefuseArming(false);
+                clock.RefuseDisposal(false);
+                clock.HoldTimerCreation(false);
+                clock.Resume();
+            }
+            foreach (HeldCall held in _holds) held.Release();
+            var failures = new List<Exception>();
+            foreach (Thread caller in _callers)
+            {
+                try
+                {
+                    if (!caller.Join(Watchdog))
+                        throw new TimeoutException("an acquisition caller did not join after its case released holds");
+                }
+                catch (Exception error) { failures.Add(error); }
+            }
+            if (failures.Count > 0) throw new AggregateException(failures);
+        }
 
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(300);
+
+        [Fact]
+        public void FailedCase_ReleasesBothHeldAcquisitions_AndJoinsTheirCallersBeforeBothOwnersRetire()
+        {
+            var owned = new AcquisitionSlotUnitTest();
+            ControlledOwnedProcesses first = owned.Controlled(), second = owned.Controlled();
+            HeldCall firstHold = owned.Held(), secondHold = owned.Held();
+            first.Host.OnCreate = (spec, cut, token) => firstHold.Hold(
+                ScriptedProcessHost.Created(first.Host.NewProcess()));
+            second.Host.OnCreate = (spec, cut, token) => secondHold.Hold(
+                ScriptedProcessHost.Created(second.Host.NewProcess()));
+            Caller<LaunchResult> firstCaller = owned.NewCaller(() => first.Unbounded.Launch(
+                first.Launch(first.Cut()), CancellationToken.None));
+            Caller<LaunchResult> secondCaller = owned.NewCaller(() => second.Unbounded.Launch(
+                second.Launch(second.Cut()), CancellationToken.None));
+            var failure = new InvalidOperationException("the case assertion failed with both native substitutes held");
+            Exception primary = null, cleanup = null;
+            try
+            {
+                firstCaller.Start();
+                secondCaller.Start();
+                Assert.True(firstHold.AwaitEntered());
+                Assert.True(secondHold.AwaitEntered());
+                throw failure;
+            }
+            catch (Exception error) { primary = error; }
+            finally
+            {
+                try { owned.Dispose(); }
+                catch (Exception error) { cleanup = error; }
+            }
+            Assert.Same(failure, primary);
+            Assert.Null(cleanup);
+            Assert.True(firstCaller.Thread.Join(0));
+            Assert.True(secondCaller.Thread.Join(0));
+            Assert.Empty(first.Processes.ReadMembers(first.Scope).Members);
+            Assert.Empty(second.Processes.ReadMembers(second.Scope).Members);
+        }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold Create and withhold the caller timer until the cut has lapsed.
@@ -25,12 +115,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_HeldCreate_WaitsWhileTheTimerIsHeld_ThenTheDeliveredTimerAnswersExpiredWhileCreateStillActs()
         {
-            var o = _case.Controlled();
-            var create = new HeldCall();
+            var o = Controlled();
+            var create = Held();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
             MonotonicCut requested = o.Cut();
-            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(requested), CancellationToken.None));
+            var caller = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(requested), CancellationToken.None));
             caller.Start();
 
             Assert.True(create.AwaitEntered());
@@ -69,13 +159,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_HeldCreate_TheCallersWithdrawalAnswersCancelledWhileCreateStillActs()
         {
-            var o = _case.Controlled();
-            var create = new HeldCall();
+            var o = Controlled();
+            var create = Held();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
             using (var withdrawal = new CancellationTokenSource())
             {
-                var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), withdrawal.Token));
+                var caller = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), withdrawal.Token));
                 caller.Start();
                 Assert.True(create.AwaitEntered());
                 Assert.False(caller.Finished(Pause));
@@ -97,10 +187,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_HeldPin_TheDeliveredTimerAnswersExpired_AndTheLatePinIsReleasedNeverTerminated()
         {
-            var o = _case.Controlled();
-            var pin = new HeldCall();
+            var o = Controlled();
+            var pin = Held();
             o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
-            var caller = new Caller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
+            var caller = NewCaller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
             caller.Start();
 
             Assert.True(pin.AwaitEntered());
@@ -127,13 +217,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_ResultReadyBeforeTheCut_TakenAfterIt_AnswersExpired_WhileTheSameCourseTakenInTimeLaunches()
         {
-            var late = _case.Controlled();
+            var late = Controlled();
             PinnedProcess lateProcess = late.Host.NewProcess();
-            var lateTaking = new TakenAfterReady(late.Clock);
+            var lateTaking = Taking(late.Clock);
             late.Host.OnCreate = (spec, cut, token) => lateTaking.Before(ScriptedProcessHost.Created(lateProcess));
-            var timely = _case.Controlled();
+            var timely = Controlled();
             PinnedProcess timelyProcess = timely.Host.NewProcess();
-            var timelyTaking = new TakenAfterReady(timely.Clock);
+            var timelyTaking = Taking(timely.Clock);
             timely.Host.OnCreate = (spec, cut, token) => timelyTaking.Before(ScriptedProcessHost.Created(timelyProcess));
 
             LaunchResult expired = lateTaking.Take(() => late.Unbounded.Launch(late.Launch(late.Cut()), CancellationToken.None), late.Lapse);
@@ -155,9 +245,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void FailedCase_AfterAResultReadyHold_StillResumesAndJoinsTheOriginalCaller()
         {
-            var o = _case.Controlled();
+            var o = Controlled();
             PinnedProcess created = o.Host.NewProcess();
-            var taking = new TakenAfterReady(o.Clock);
+            var taking = Taking(o.Clock);
             o.Host.OnCreate = (spec, cut, token) => taking.Before(ScriptedProcessHost.Created(created));
             var failure = new InvalidOperationException("the case failed while the result reading was held");
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => taking.Take(
@@ -169,8 +259,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Register_PinReadyBeforeTheCut_TakenAfterIt_AnswersExpired_AndTheSlotReleasesThePin()
         {
-            var o = _case.Controlled();
-            var taking = new TakenAfterReady(o.Clock);
+            var o = Controlled();
+            var taking = Taking(o.Clock);
             o.Host.OnPin = (pid, cut, token) => taking.Before(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
 
             RegisterResult expired = taking.Take(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None), o.Lapse);
@@ -187,9 +277,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void LaunchIndependent_CreationReadyBeforeTheCut_TakenAfterIt_AnswersASnapshot_AndTheSlotReleasesOnlyThePin()
         {
-            var o = _case.Controlled(ControlledOwnedProcesses.Image);
+            var o = Controlled(ControlledOwnedProcesses.Image);
             PinnedProcess created = o.Host.NewProcess();
-            var taking = new TakenAfterReady(o.Clock);
+            var taking = Taking(o.Clock);
             o.Host.OnCreate = (spec, cut, token) => taking.Before(ScriptedProcessHost.Created(created));
 
             IndependentLaunchResult expired = taking.Take(() => o.Unbounded.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, o.Cut()), CancellationToken.None), o.Lapse);
@@ -205,17 +295,17 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Acquisitions_WhileOneActs_AreRefusedBusyRepeatedly_SubmittingNothing_WhileASecondBoxLaunches()
         {
-            var o = _case.Controlled(ControlledOwnedProcesses.Image);
-            var create = new HeldCall();
+            var o = Controlled(ControlledOwnedProcesses.Image);
+            var create = Held();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(o.Host.NewProcess()));
-            var held = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            var held = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
             held.Start();
             Assert.True(create.AwaitEntered());
 
             LaunchResult first = o.LaunchNow(), again = o.LaunchNow();
             RegisterResult register = o.Processes.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None);
             IndependentLaunchResult independent = o.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, o.Cut()), CancellationToken.None);
-            var second = _case.Controlled();
+            var second = Controlled();
             LaunchResult elsewhere = second.LaunchNow();
 
             Assert.Equal(OwnedRefusal.AcquisitionBusy, first.Refusal);
@@ -241,11 +331,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RootRetirement_DuringAHeldCreate_AnswersTheCallerUnknown_RefusesNewAcquisitions_AndIsOwedUntilTheJoin()
         {
-            var o = _case.Controlled();
-            var create = new HeldCall();
+            var o = Controlled();
+            var create = Held();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
-            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            var caller = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
             caller.Start();
             Assert.True(create.AwaitEntered());
             Assert.False(caller.Finished(Pause));
@@ -279,10 +369,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RootRetirement_DuringAHeldPin_AnswersTheRegistrationUnavailable_AndTheLatePinIsReleasedOnce()
         {
-            var o = _case.Controlled();
-            var pin = new HeldCall();
+            var o = Controlled();
+            var pin = Held();
             o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
-            var caller = new Caller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
+            var caller = NewCaller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
             caller.Start();
             Assert.True(pin.AwaitEntered());
 
@@ -308,8 +398,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RootRetirement_BeforeTheActivitySubmitsAnAdmittedCourse_SubmitsNothing_WhileTheSameCourseUnretiredLaunches()
         {
-            var closed = _case.Controlled();
-            var open = _case.Controlled();
+            var closed = Controlled();
+            var open = Controlled();
 
             AcquisitionRetirementStatus whileHeld = AcquisitionRetirementStatus.Retired;
             LaunchResult unknown = LaunchWithHeldSubmission(closed, () => whileHeld = RetireWithdrawn(closed));
@@ -335,23 +425,23 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void RootRetirement_AfterTheCutLapsedOrTheCallerWithdrew_WhileCreateOrPinIsHeld_AnswersExpiredOrCancelledFirst()
         {
-            var launch = _case.Controlled();
-            var create = new HeldCall();
+            var launch = Controlled();
+            var create = Held();
             launch.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(launch.Host.NewProcess()));
             LaunchResult launchExpired = LapsedThenRetired(launch, create, () => launch.Unbounded.Launch(launch.Launch(launch.Cut()), CancellationToken.None));
 
-            var register = _case.Controlled();
-            var pin = new HeldCall();
+            var register = Controlled();
+            var pin = Held();
             register.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
             RegisterResult registerExpired = LapsedThenRetired(register, pin, () => register.Unbounded.Register(register.Register(77, ScriptedProcessHost.StartOf, register.Cut()), CancellationToken.None));
 
-            var independent = _case.Controlled(ControlledOwnedProcesses.Image);
-            var independentCreate = new HeldCall();
+            var independent = Controlled(ControlledOwnedProcesses.Image);
+            var independentCreate = Held();
             independent.Host.OnCreate = (spec, cut, token) => independentCreate.Hold(ScriptedProcessHost.Created(independent.Host.NewProcess()));
             IndependentLaunchResult independentExpired = LapsedThenRetired(independent, independentCreate, () => independent.Unbounded.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, independent.Cut()), CancellationToken.None));
 
-            var withdrawn = _case.Controlled();
-            var withdrawnCreate = new HeldCall();
+            var withdrawn = Controlled();
+            var withdrawnCreate = Held();
             withdrawn.Host.OnCreate = (spec, cut, token) => withdrawnCreate.Hold(ScriptedProcessHost.Created(withdrawn.Host.NewProcess()));
             LaunchResult cancelled;
             using (var withdrawal = new CancellationTokenSource())
@@ -395,12 +485,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_HeldCreate_ReArmingTheWaitFails_ThrowsToTheCaller_AndTheSlotSettlesTheLateProcessOnceAndJoins()
         {
-            var o = _case.Controlled();
-            var create = new HeldCall();
+            var o = Controlled();
+            var create = Held();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
-            var twin = _case.Controlled();
-            var twinCreate = new HeldCall();
+            var twin = Controlled();
+            var twinCreate = Held();
             twin.Host.OnCreate = (spec, cut, token) => twinCreate.Hold(ScriptedProcessHost.Created(twin.Host.NewProcess()));
 
             Caller<LaunchResult> caller = Parked(o, create, () => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
@@ -443,7 +533,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_ReleasingTheWaitFailsBeforeDelivery_ThrowsToTheCaller_AndTheSlotStillOwnsAndSettlesTheProcess()
         {
-            var o = _case.Controlled();
+            var o = Controlled();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
             o.Clock.RefuseDisposal(true);
@@ -499,20 +589,20 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         [Fact]
         public void Launch_WaitSetupFailure_ThrowsToTheCaller_AndTheSlotKeepsAndSettlesTheAcquisition()
         {
-            var o = _case.Controlled();
-            var create = new HeldCall();
+            var o = Controlled();
+            var create = Held();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
             o.Clock.RefuseTimers(true);
             o.Clock.HoldTimerCreation(true);
-            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            var caller = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
             caller.Start();
             Assert.True(create.AwaitEntered());
             o.Clock.HoldTimerCreation(false);
             Exception failure = caller.Failure();
             o.Clock.RefuseTimers(false);
             create.Release();
-            var early = _case.Controlled();
+            var early = Controlled();
             Assert.Equal(LaunchStatus.Launched, early.LaunchNow().Status);
             early.Clock.HoldNextReadingOf(early.Host.Calls.Single(call => call.Name == "Create").Thread);
             early.Clock.RefuseTimers(true);
@@ -553,11 +643,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆ Invariant:    A first launch starts the activity and names its thread; the activity's next clock reading is
         //◆               then its last check before submitting the second course, held while the case acts and resumed
         //◆               after.
-        private static LaunchResult LaunchWithHeldSubmission(ControlledOwnedProcesses o, Action whileHeld)
+        private LaunchResult LaunchWithHeldSubmission(ControlledOwnedProcesses o, Action whileHeld)
         {
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
             o.Clock.HoldNextReadingOf(o.Host.Calls.Single(call => call.Name == "Create").Thread);
-            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            var caller = NewCaller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
             caller.Start();
             Assert.True(o.Clock.AwaitHeld(), "the activity's check before submission was never held");
             whileHeld();
@@ -569,16 +659,16 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         //◆   Actor:      The test arrangement
         //◆   Do:         Starts the call on its own thread and returns once its native call is held and the caller is
         //◆               parked in its handoff wait with its timer armed.
-        private static Caller<T> Parked<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
+        private Caller<T> Parked<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
         {
-            var caller = new Caller<T>(call);
+            var caller = NewCaller<T>(call);
             caller.Start();
             Assert.True(held.AwaitEntered());
             Assert.True(Eventually(() => o.Clock.PendingTimers == 1 && (caller.Thread.ThreadState & ThreadState.WaitSleepJoin) != 0), "the caller never parked");
             return caller;
         }
 
-        private static T LapsedThenRetired<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
+        private T LapsedThenRetired<T>(ControlledOwnedProcesses o, HeldCall held, Func<T> call) where T : class
         {
             Caller<T> caller = Parked(o, held, call);
             o.Lapse();
@@ -674,12 +764,14 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private sealed class TakenAfterReady
         {
             private readonly ControlledClock _clock;
+            private readonly List<Thread> _callers;
             private Thread _caller;
             private bool _parked;
 
-            internal TakenAfterReady(ControlledClock clock)
+            internal TakenAfterReady(ControlledClock clock, List<Thread> callers)
             {
                 _clock = clock;
+                _callers = callers;
             }
 
             internal TResult Before<TResult>(TResult result)
@@ -693,6 +785,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             {
                 var caller = new Caller<T>(call);
                 _caller = caller.Thread;
+                _callers.Add(_caller);
                 caller.Start();
                 Exception primary = null, cleanup = null;
                 try
