@@ -115,7 +115,8 @@ namespace Mega.Tests.ProductGoals
                     Assert.NotNull(load);
                     IntPtr pin = load.Handle;
                     File.WriteAllText(Path.Combine(output, "load-identity.txt"), load.Id + " "
-                        + load.StartTime.ToUniversalTime().ToFileTimeUtc() + " handle " + pin);
+                        + load.StartTime.ToUniversalTime().ToFileTimeUtc() + " handle " + pin
+                        + " sha256 " + Hash(Required("Q21_LOADGEN")));
                     TimeSpan before = load.TotalProcessorTime;
                     var warm = Stopwatch.StartNew();
                     Thread.Sleep(1000);
@@ -142,7 +143,7 @@ namespace Mega.Tests.ProductGoals
                 foreach (string[] test in tests)
                 {
                     string locate = Command(output, runner.RuntimeImage, environment, ref command,
-                        "locate-" + test[0], "--mega-review", "locate", "--run", runId,
+                        "locate-" + test[0], false, "--mega-review", "locate", "--run", runId,
                         "--test", test[2], "--attempt", test[3], "--format", "json");
                     using (JsonDocument document = JsonDocument.Parse(locate))
                     {
@@ -162,7 +163,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     string report = Path.Combine(output, "final-wait-" + binding[0] + ".txt");
                     Command(output, runner.RuntimeImage, environment, ref command, "final-wait-" + binding[0],
-                        "--mega-final-wait", "--report-file", report, "--execution", binding[2], binding[3],
+                        false, "--mega-final-wait", "--report-file", report, "--execution", binding[2], binding[3],
                         "--timeout-seconds", "45", "--poll-ms", "250");
                     Read(output, "final", runner.RuntimeImage, environment, binding, ref command);
                 }
@@ -193,6 +194,7 @@ namespace Mega.Tests.ProductGoals
             if (failures.Count > 1) throw new AggregateException("witness and owned exits failed", failures);
             Assert.NotNull(run);
             Assert.True(run.Launch.NormalCompletion && run.Launch.CleanupConfirmed && !run.Launch.ForcedCleanup
+                && run.Launch.ExitCode == FixtureEntryChild.Completed && run.Transport == null
                 && run.Drained && run.RunnerExit == "0", run.Describe());
             Assert.Equal(expected.Count, run.Answers.Length);
             for (int i = 0; i < expected.Count; i++)
@@ -234,27 +236,39 @@ namespace Mega.Tests.ProductGoals
         }
 
         private static string Command(string output, string image, Dictionary<string, string> environment,
-            ref int count, string label, params string[] arguments)
+            ref int count, string label, bool observing, params string[] arguments)
         {
             string prefix = Path.Combine(output, (++count).ToString(CultureInfo.InvariantCulture) + "-" + label);
             string line = JobLaunch.Quote(image) + " " + string.Join(" ", arguments.Select(JobLaunch.Quote));
+            File.WriteAllText(prefix + ".time.txt", "start " + DateTime.UtcNow.ToString("o") + "\n");
             JobLaunchResult result = JobLaunch.RunWithEnvironment(line, output, environment,
                 prefix + ".json", prefix + ".err", 60000);
+            File.AppendAllText(prefix + ".time.txt", "end " + DateTime.UtcNow.ToString("o") + "\n");
             File.WriteAllText(prefix + ".job.txt", result.Describe());
             Assert.True(result.NormalCompletion && result.CleanupConfirmed && !result.ForcedCleanup
-                && result.ExitCode == 0, result.Describe());
+                && (result.ExitCode == 0 || (observing && result.ExitCode == 1)), result.Describe());
             return File.ReadAllText(prefix + ".json");
         }
 
         private static void Read(string output, string phase, string image, Dictionary<string, string> environment,
             string[] binding, ref int count)
         {
+            bool initial = phase == "initial";
             string overview = Command(output, image, environment, ref count, phase + "-overview-" + binding[0],
-                "--mega-review", "overview", "--execution", binding[2], "--activation", binding[3], "--format", "json");
+                initial, "--mega-review", "overview", "--execution", binding[2], "--activation", binding[3], "--format", "json");
             using (JsonDocument document = JsonDocument.Parse(overview))
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
+                if (initial && (answer.GetProperty("status").GetString() != "Found"
+                    || answer.GetProperty("fault").GetString() != "None"))
+                {
+                    File.AppendAllText(Path.Combine(output, "initial-incomplete.txt"), binding[0]
+                        + " overview " + answer.GetProperty("status").GetString() + "/"
+                        + answer.GetProperty("fault").GetString() + "\n");
+                    return;
+                }
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
+                Assert.Equal("None", answer.GetProperty("fault").GetString());
                 JsonElement body = answer.GetProperty("overview");
                 JsonElement policy = body.GetProperty("activation").GetProperty("policy");
                 Assert.Equal("Resolved", policy.GetProperty("kind").GetString());
@@ -280,6 +294,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             string after = null;
+            int videos = 0;
             for (int page = 1; ; page++)
             {
                 Assert.InRange(page, 1, 16);
@@ -287,26 +302,36 @@ namespace Mega.Tests.ProductGoals
                     "--activation", binding[3], "--max-items", "1000", "--max-bytes", "8388608", "--format", "json" };
                 if (after != null) arguments.AddRange(new[] { "--after", after });
                 string rows = Command(output, image, environment, ref count,
-                    phase + "-rows-" + binding[0] + "-" + page, arguments.ToArray());
+                    phase + "-rows-" + binding[0] + "-" + page, initial, arguments.ToArray());
                 using (JsonDocument document = JsonDocument.Parse(rows))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
                     string status = answer.GetProperty("status").GetString();
-                    Assert.True(status == "Found" || status == "Partial", rows);
+                    string fault = answer.GetProperty("fault").GetString();
+                    JsonElement next = answer.GetProperty("after");
+                    after = next.ValueKind == JsonValueKind.Null ? null : next.GetString();
+                    bool wholePage = fault == "None" && (status == "Found" || (status == "Partial" && after != null));
+                    if (initial && !wholePage)
+                    {
+                        File.AppendAllText(Path.Combine(output, "initial-incomplete.txt"), binding[0]
+                            + " rows " + status + "/" + fault + "\n");
+                        return;
+                    }
+                    Assert.True(wholePage, rows);
                     if (phase == "final")
                     foreach (JsonElement item in answer.GetProperty("index").EnumerateArray())
                     {
                         if (item.GetProperty("role").GetString() != "VideoOutput") continue;
+                        videos++;
                         JsonElement artifact = item.GetProperty("artifact");
                         string path = Path.Combine(environment["MEGA_DATA_ROOT"], binding[2].ToLowerInvariant(),
                             artifact.GetProperty("relativePath").GetString());
                         Assert.Equal(artifact.GetProperty("content").GetProperty("sha256").GetString(), Hash(path));
                     }
-                    JsonElement next = answer.GetProperty("after");
-                    after = next.ValueKind == JsonValueKind.Null ? null : next.GetString();
                 }
-                if (after == null) return;
+                if (after == null) break;
             }
+            if (!initial && binding[1] != "P") Assert.True(videos > 0, "no video output for test " + binding[0]);
         }
 
         private static void SampleLoad(Process load, string output, string phase)
