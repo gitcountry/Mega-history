@@ -136,6 +136,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     int error = Marshal.GetLastWin32Error();
                     opened.Dispose();
                     if (error != ErrorFileNotFound && error != ErrorPipeBusy) return Outcome(TransportStatus.Disconnected);
+                    if (error == ErrorFileNotFound && ExpectedLifetimeEnded(expectedPeer))
+                    {
+                        admitted = Admit(cut, cancellation);
+                        return Outcome(admitted == TransportStatus.Done ? TransportStatus.Disconnected : admitted);
+                    }
                     CutEnd paused = Pause(cut, cancellation);
                     if (paused == CutEnd.Expired) return Outcome(TransportStatus.Expired);
                     if (paused == CutEnd.Withdrawn) return Outcome(TransportStatus.Disconnected);
@@ -510,6 +515,25 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         //◆ BoundInference:
+        //◆   From:       True for an absent endpoint's expected lifetime.
+        //◆   Warrants:   Its positive PID is absent, its creation differs, or the same lifetime signals exit.
+        //◆   LeavesOpen: Native observation failures, which leave ordinary bounded connection retry in force.
+        private static bool ExpectedLifetimeEnded(ProcessRef expected)
+        {
+            if (expected.Pid <= 0) return false;
+            IntPtr process = OpenProcess(ProcessQueryLimitedInformation | Synchronize, false, expected.Pid);
+            if (process == IntPtr.Zero) return Marshal.GetLastWin32Error() == ErrorInvalidParameter;
+            try
+            {
+                long created, exited, kernel, user;
+                if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) return false;
+                if (DateTime.FromFileTimeUtc(created).Ticks != expected.StartTime.UtcTicks) return true;
+                return WaitForSingleObject(process, 0) == 0;
+            }
+            finally { CloseHandle(process); }
+        }
+
+        //◆ BoundInference:
         //◆   From:       Peer identity lookup returning Unknown.
         //◆   Warrants:   PID or creation time was unreadable, leaving the match unproven.
         private Identity Peer(bool host, ProcessRef expectedPeer, out int pid, out IntPtr exitHandle)
@@ -625,6 +649,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private const uint ProcessQueryLimitedInformation = 0x1000;
         private const uint Synchronize = 0x00100000;
         private const int ErrorFileNotFound = 2;
+        private const int ErrorInvalidParameter = 87;
         private const int ErrorPipeBusy = 231;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

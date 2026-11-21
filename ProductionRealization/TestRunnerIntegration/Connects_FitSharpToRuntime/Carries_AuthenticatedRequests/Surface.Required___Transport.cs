@@ -16,8 +16,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //◆               owned until Close.
         //◆ BoundInference:
         //◆   From:       Done from Accept or Connect.
-        //◆   Warrants:   The exact peer identity and credential digest matched. An observed mismatch yields Refused.
-        //◆               Unproven identity or credential cannot yield Done.
+        //◆   Warrants:   The exact peer identity and credential digest matched. An observed identity or credential
+        //◆               mismatch of the connected peer yields Refused. Unproven identity or credential cannot
+        //◆               yield Done.
         TransportOutcome Accept(string endpoint, ProcessRef expectedPeer, string authenticationDigest, MonotonicCut cut, CancellationToken cancellation);
         TransportOutcome Connect(string endpoint, ProcessRef expectedPeer, string credential, MonotonicCut cut, CancellationToken cancellation);
         //◆ Precondition: A Done connection and at most one caller per direction.
