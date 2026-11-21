@@ -38,6 +38,15 @@ namespace Mega.Tests.ProductGoals
                     + cohort.Runner(i).SettingsFile);
             for (int i = 0; i < Runners; i++)
                 File.WriteAllText(cohort.Runner(i).SettingsFile, Edited(), new UTF8Encoding(false));
+            string[] stages = new string[Runners];
+            for (int i = 0; i < Runners; i++)
+                stages[i] = Path.GetDirectoryName(cohort.Runner(i).Deployment);
+            cohort.RemovePrivateStages();
+            foreach (string stage in stages)
+            {
+                Assert.False(Directory.Exists(stage));
+                Assert.False(File.Exists(StockRunnerCase.SettingsFileFor(stage)));
+            }
             Assert.Equal(published, File.ReadAllBytes(shared.SettingsFile));
         }
 
@@ -60,10 +69,12 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void SharedStage_RefusesTheNextCase_WhenItsPublishedPolicyBytesChanged()
         {
-            string image = PrivateSharedImage();
+            StockRunnerCase parent = PrivateStageParent();
+            string image = parent.RuntimeImage;
             var first = new StockRunnerCase(PinnedStockRunner.Folder, Entry(), image);
             File.WriteAllText(first.SettingsFile, Edited(), new UTF8Encoding(false));
             AssertRefused(image);
+            parent.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -72,12 +83,33 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void SharedStage_RefusesTheNextCase_WhenAStageFixtureSettingsFileAppears()
         {
-            string image = PrivateSharedImage();
+            StockRunnerCase parent = PrivateStageParent();
+            string image = parent.RuntimeImage;
             var first = new StockRunnerCase(PinnedStockRunner.Folder, Entry(), image);
             string fixtureSettings = Path.GetDirectoryName(first.Deployment) + ".fixture.settings";
             Assert.False(File.Exists(fixtureSettings), fixtureSettings);
             File.WriteAllText(fixtureSettings, "MEGA-FIXTURE-SETTINGS-V1\nend\n", new UTF8Encoding(false));
             AssertRefused(image);
+            parent.RemovePrivateStage();
+        }
+
+        //◆ Scope:        Refuse removal of a shared package or a no-image case root without changing either.
+        [Fact]
+        public void PrivateStageRemoval_RefusesSharedStagesAndCaseRoots_AndPreservesTheirBytes()
+        {
+            var shared = new StockRunnerCase();
+            byte[] image = File.ReadAllBytes(shared.RuntimeImage);
+            byte[] policy = File.ReadAllBytes(shared.SettingsFile);
+            Assert.Throws<InvalidOperationException>(shared.RemovePrivateStage);
+            Assert.Equal(image, File.ReadAllBytes(shared.RuntimeImage));
+            Assert.Equal(policy, File.ReadAllBytes(shared.SettingsFile));
+
+            StockRunnerCase absent = StockRunnerCase.WithoutHostPackage();
+            string root = Path.GetDirectoryName(absent.Deployment);
+            byte[] ownPolicy = File.ReadAllBytes(absent.SettingsFile);
+            Assert.Throws<InvalidOperationException>(absent.RemovePrivateStage);
+            Assert.True(Directory.Exists(root));
+            Assert.Equal(ownPolicy, File.ReadAllBytes(absent.SettingsFile));
         }
 
         private static void AssertRefused(string image)
@@ -90,9 +122,9 @@ namespace Mega.Tests.ProductGoals
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Key the stage under test by an image no other case names.
         //◇   Because:    Rewriting the default shared stage would change every other case in this process.
-        private static string PrivateSharedImage()
+        private static StockRunnerCase PrivateStageParent()
         {
-            return StockRunnerCase.OwnStage().RuntimeImage;
+            return StockRunnerCase.OwnStage();
         }
 
         private static string Entry()

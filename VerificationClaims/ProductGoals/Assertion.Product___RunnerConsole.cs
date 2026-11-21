@@ -105,6 +105,7 @@ namespace Mega.Tests.ProductGoals
             }
 
             AssertWorkerWindowless(run);
+            runnerCase.RemovePrivateStage();
         }
 
         private static void AssertLauncherConsole(int codePage, string consoleReport, SlimRun run, ConsoleStanding runner)

@@ -72,6 +72,8 @@ namespace Mega.Tests.ProductGoals
             AssertNoVideoArm(none);
 
             WriteCostSummary(video, none);
+            video.Case.RemovePrivateStage();
+            none.Case.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -92,6 +94,7 @@ namespace Mega.Tests.ProductGoals
                 using (CommonRead common = ReadCommon(arm))
                     measured.Add(MeasureSelection(label, 1, framesOn, arm.Case.DataRoot, arm.Execution,
                         common, arm.ElapsedMs, arm.SettingsDigest));
+                arm.Case.RemovePrivateStage();
             }
             WriteCadenceSummary(summaryPath, measured,
                 "one runner per arm, each arm a fresh case run to completion before the next; this course"
@@ -148,6 +151,7 @@ namespace Mega.Tests.ProductGoals
                         measured.Add(MeasureSelection(arm.Label, ConcurrentRunners, framesOn,
                             campaign.SharedDataRoot, execution, common, arm.ElapsedMs, digests[index]));
                 }
+                campaign.RemovePrivateStages();
             }
             WriteCadenceSummary(summaryPath, measured,
                 "four runners of one campaign were started together on dedicated threads and all four were"
@@ -372,6 +376,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -655,6 +660,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             }
+            runnerCase.RemovePrivateStage();
         }
 
         private static JsonElement ReadHeldNavigationReview(StockRunnerCase runnerCase,

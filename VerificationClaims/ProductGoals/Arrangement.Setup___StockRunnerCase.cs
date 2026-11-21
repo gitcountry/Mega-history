@@ -1,4 +1,4 @@
-//◆ Scope: Stages a verified stock runner and actual fixture closure with isolated process inputs.
+//◆ Scope: Stages isolated stock-runner packages and removes private copies after their last use.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -91,6 +91,9 @@ namespace Mega.Tests.ProductGoals
         private static readonly Dictionary<string, string> StagedHostPackages =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly HashSet<string> PrivateHostPackages =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         //◆ Invariant:    A shared stage keeps the exact policy bytes it published and has no stage fixture settings
         //◆               file. Every later case on that stage checks both before it starts.
         private static readonly Dictionary<string, byte[]> PublishedPolicies =
@@ -145,7 +148,28 @@ namespace Mega.Tests.ProductGoals
 
         private static string OwnDeploymentRootFor(string hostImage)
         {
-            return StageHostPackage(Path.GetDirectoryName(Path.GetFullPath(hostImage)), hostImage);
+            string stage = StageHostPackage(Path.GetDirectoryName(Path.GetFullPath(hostImage)), hostImage);
+            lock (PrivateHostPackages) { PrivateHostPackages.Add(stage); }
+            return stage;
+        }
+
+        //◆ Precondition: The caller has joined every invocation and observer and finished every read of this stage.
+        //◆ Invariant:    Remove only a private stage made by this factory, once. Preserve case and publication roots.
+        internal static void RemoveOwnHostPackage(string stage)
+        {
+            lock (PrivateHostPackages)
+            {
+                if (!PrivateHostPackages.Remove(stage))
+                    throw new InvalidOperationException("no unused private stage is owned here: " + stage);
+            }
+            Directory.Delete(stage, true);
+            File.Delete(SettingsFileFor(stage));
+            File.Delete(stage + ".fixture.settings");
+        }
+
+        internal void RemovePrivateStage()
+        {
+            RemoveOwnHostPackage(_stage);
         }
 
         private static string StageHostPackage(string source, string hostImage)

@@ -24,6 +24,8 @@ namespace Mega.Tests.ProductGoals
             Exception enabledFailure = Xunit.Record.Exception(() => ProveTail(enabled, enabled: true));
             Assert.True(omittedFailure == null && enabledFailure == null,
                 "Omitted arm: " + omittedFailure + "\nEnabled arm: " + enabledFailure);
+            omitted.Runner.RemovePrivateStage();
+            enabled.Runner.RemovePrivateStage();
         }
 
         private static (StockRunnerCase Runner, Dictionary<string, string> Environment, SlimRun Run) RunArm(bool enabled)

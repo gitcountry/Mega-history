@@ -138,6 +138,7 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            runnerCase.RemovePrivateStage();
         }
 
         //◇ JustifyNonobviousChoice:

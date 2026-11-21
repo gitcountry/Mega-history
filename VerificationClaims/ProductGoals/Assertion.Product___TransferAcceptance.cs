@@ -296,6 +296,7 @@ namespace Mega.Tests.ProductGoals
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray(),
                 (Directory.Exists(folder) ? Directory.GetFiles(folder, "frame-*.jpg") : new string[0])
                     .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray());
+            runnerCase.RemovePrivateStage();
         }
 
         private const string CoursePage = "FailureFootageClosedWindowUnion";

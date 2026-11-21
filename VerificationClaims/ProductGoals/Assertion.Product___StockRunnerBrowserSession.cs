@@ -312,6 +312,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(expected, diagnostics.GetProperty("present").GetString());
             Assert.Equal("Complete", diagnostics.GetProperty("standing").GetString());
             Assert.Equal(JsonValueKind.Null, diagnostics.GetProperty("missing").ValueKind);
+            runnerCase.RemovePrivateStage();
         }
 
 
@@ -490,6 +491,7 @@ namespace Mega.Tests.ProductGoals
             }
             Assert.Contains("witness-asset-absent", codes);
             Assert.Equal<byte>(originalBytes, File.ReadAllBytes(original));
+            runnerCase.RemovePrivateStage();
         }
 
         private static CommandRun RunReviewTool(IDictionary<string, string> environment, params string[] arguments)

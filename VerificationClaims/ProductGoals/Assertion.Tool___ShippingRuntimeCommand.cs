@@ -7,6 +7,39 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class ShippingRuntimeCommandSetupTest
     {
+        //◆ Scope:        Remove a successful private package; preserve a failed one's original package and locator.
+        [Fact]
+        public void WithRoots_RemovesOnlyTheSuccessfulPrivateStage_AndRetainsTheFailedStageForDiagnosis()
+        {
+            string successPolicy = null;
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                command.StagePrivateRuntimePackage();
+                successPolicy = command.DerivedSettingsFile;
+                Assert.True(File.Exists(successPolicy));
+            });
+            string successStage = successPolicy.Substring(0, successPolicy.Length - ".evidence.settings".Length);
+            Assert.False(Directory.Exists(successStage));
+            Assert.False(File.Exists(successPolicy));
+
+            ShippingRuntimeCommand failed = null;
+            var primary = new InvalidOperationException("induced private-stage body failure");
+            Assert.Same(primary, Assert.Throws<InvalidOperationException>(() =>
+                ShippingRuntimeCommand.WithRoots("data", command =>
+                {
+                    failed = command;
+                    command.StagePrivateRuntimePackage();
+                    throw primary;
+                })));
+            string failedPolicy = failed.DerivedSettingsFile;
+            string failedStage = failedPolicy.Substring(0, failedPolicy.Length - ".evidence.settings".Length);
+            Assert.True(Directory.Exists(failedStage));
+            Assert.True(File.Exists(failedPolicy));
+            string[] roots = File.ReadAllLines(Path.Combine(failed.FailureEvidenceRoot, "roots.txt"));
+            Assert.Contains(failedStage, roots);
+            Assert.Contains(failedPolicy, roots);
+        }
+
         [Fact]
         public void WithRoots_PreservesTheAssertionAndAllEvidence_WhenPublicationCleanupAlsoFails()
         {

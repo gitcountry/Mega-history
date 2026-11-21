@@ -228,6 +228,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("pass", SlimTableCarriage.Verdict(next[0][0]));
             Assert.StartsWith("report:Released:", next[1][0]);
             Assert.Contains("release timeout 12000 ms (settings)", next[1][0], StringComparison.Ordinal);
+            fixture.RemovePrivateStage();
         }
         [Fact]
         public void FixtureEntryBegin_RefusesAnEmptyInvocationBeforeLaunch()

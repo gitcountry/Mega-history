@@ -324,6 +324,13 @@ namespace Mega.Tests.ProductGoals
                 catch (DirectoryNotFoundException) { }
                 catch (Exception failure) { failures.Add(new IOException("case cleanup failed: " + _root, failure)); }
             }
+            if (_ownStage != null && FailureEvidenceRoot == null && failures.Count == 0)
+            {
+                string stage = _ownStage;
+                _ownStage = null;
+                try { StockRunnerCase.RemoveOwnHostPackage(stage); }
+                catch (Exception failure) { failures.Add(new IOException("private stage cleanup failed: " + stage, failure)); }
+            }
             if (failures.Count != 0) throw new AggregateException("owned shipping-command cleanup failed", failures);
         }
 

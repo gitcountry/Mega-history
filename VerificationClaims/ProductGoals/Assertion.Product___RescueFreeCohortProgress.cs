@@ -61,6 +61,7 @@ namespace Mega.Tests.ProductGoals
             Assert.StartsWith("Passed: ", sixth.Answers[4]);
             Assert.Equal("Released: Succeeded", sixth.Answers[6]);
             AssertDurableOutcomeAndRequiredVideo(cohort, count, sixth.Answers[2], expectVideo: false);
+            cohort.RemovePrivateStages();
         }
 
         private static string[] Steps(StockRunnerCase runner, int index, bool fail,

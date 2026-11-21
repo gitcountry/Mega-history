@@ -461,6 +461,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(recordedLength, content.GetProperty("length").GetString());
                 Assert.Equal(recordedSha256, content.GetProperty("sha256").GetString());
             }
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ BoundInference:

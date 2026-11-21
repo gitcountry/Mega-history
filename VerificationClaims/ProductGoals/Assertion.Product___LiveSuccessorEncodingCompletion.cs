@@ -412,6 +412,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "*.jpg") : new string[0]);
                 Assert.False(File.Exists(course.HeldFrame), course.HeldFrame);
             });
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -622,6 +623,7 @@ namespace Mega.Tests.ProductGoals
                         settledPath))),
                     "the retained video is not the exact file this case already read: " + settledPath);
             });
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -774,6 +776,7 @@ namespace Mega.Tests.ProductGoals
                 failure = failure == null ? removal : new AggregateException(
                     "this case failed and its own admission lock was not confirmed removed", failure, removal);
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -910,6 +913,7 @@ namespace Mega.Tests.ProductGoals
                         + run.Describe());
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
             });
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Duty:

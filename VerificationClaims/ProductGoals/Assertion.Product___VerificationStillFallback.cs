@@ -22,6 +22,7 @@ namespace Mega.Tests.ProductGoals
             const string runId = "sf-run";
             const string scriptId = "sf-script";
             var runner = StockRunnerCase.OwnStage();
+            string retainedStill = null;
             var settings = new List<string>(StockRunnerCase.EvidenceSettings);
             settings.Insert(settings.Count - 1, "obligation=VerificationStills,Optional,run");
             File.WriteAllLines(runner.SettingsFile, settings, new UTF8Encoding(false));
@@ -100,6 +101,7 @@ namespace Mega.Tests.ProductGoals
                         && item.GetProperty("artifact").GetProperty("relativePath").GetString() == relative));
                     string path = Path.Combine(runner.DataRoot, execution.ToLowerInvariant(),
                         accepted.GetProperty("artifact").GetProperty("relativePath").GetString());
+                    retainedStill = path;
                     using (var image = new Bitmap(path))
                     {
                         Color center = image.GetPixel(image.Width / 2, image.Height / 2);
@@ -107,6 +109,21 @@ namespace Mega.Tests.ProductGoals
                     }
                 }
             }
+            string stage = Path.GetDirectoryName(runner.Deployment);
+            string fixtureSettings = stage + ".fixture.settings";
+            File.WriteAllText(fixtureSettings, "last-use cleanup sentinel");
+            string report = runner.NewFile("kept-after-stage-removal.txt");
+            File.WriteAllText(report, "case evidence stays");
+            string published = Directory.GetFiles(runner.PublicationRoot, "*", SearchOption.AllDirectories).First();
+            runner.RemovePrivateStage();
+            Assert.False(Directory.Exists(stage));
+            Assert.False(File.Exists(runner.SettingsFile));
+            Assert.False(File.Exists(fixtureSettings));
+            Assert.Equal("case evidence stays", File.ReadAllText(report));
+            Assert.True(Directory.Exists(runner.DataRoot));
+            Assert.True(Directory.Exists(runner.PublicationRoot));
+            Assert.True(File.Exists(retainedStill));
+            Assert.True(File.Exists(published));
         }
 
         private static long ReceiptTick(JsonElement observation)

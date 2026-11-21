@@ -48,6 +48,8 @@ namespace Mega.Tests.ProductGoals
             Exception peerFailure = Xunit.Record.Exception(() => ProveUntouchedPeer(peer, loss.Peer));
             Assert.True(lossFailure == null && peerFailure == null,
                 "Driver loss: " + lossFailure + "\nHealthy peer: " + peerFailure);
+            lost.RemovePrivateStage();
+            peer.RemovePrivateStage();
         }
 
         [Fact]
@@ -56,6 +58,7 @@ namespace Mega.Tests.ProductGoals
             StockRunnerCase lost = Arranged();
             LossRun loss = RunLoss(lost, "kill-observed-browser", PinnedBrowserImage.Image, null);
             ProveLossVideo(lost, loss, PinnedBrowserImage.Image);
+            lost.RemovePrivateStage();
         }
 
         //◆ Scope:
@@ -100,6 +103,7 @@ namespace Mega.Tests.ProductGoals
             JsonElement[] footage = Footage(published.Overview);
             Assert.DoesNotContain(footage, item => item.GetProperty("triggerClass").GetString() == LossClass
                 && Count(item, "expected") != 0);
+            runner.RemovePrivateStage();
         }
 
         //◆ Invariant:    The case keeps the stock course's admission profile and adds exactly the shipped default's

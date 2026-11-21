@@ -223,6 +223,7 @@ namespace Mega.Tests.ProductGoals
             Assert.True(cpuObserved && memoryObserved, "the published series must contain observed CPU and memory");
             Assert.True(browserMeasuredBeforeExit, "no pre-exit sample measured the exact killed browser");
             Assert.True(hostMeasuredAfterExit, "no post-exit sample measured the exact surviving host");
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:        Complete resource paging over the fixed source with advancing cursors.

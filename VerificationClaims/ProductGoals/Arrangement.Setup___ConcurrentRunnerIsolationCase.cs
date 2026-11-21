@@ -1,4 +1,4 @@
-//◆ Scope: Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
+//◆ Scope: Owns isolated real runners, explicitly shared roots, concurrent joins and private-stage last use.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -82,6 +82,12 @@ namespace Mega.Tests.ProductGoals
         internal StockRunnerCase Runner(int index)
         {
             return _runners[index];
+        }
+
+        //◆ Precondition: Every runner and observer has joined and the last per-runner review read has finished.
+        internal void RemovePrivateStages()
+        {
+            foreach (StockRunnerCase runner in _runners) runner.RemovePrivateStage();
         }
 
         //◆ Invariant:    Copy each selected child environment and replace only the explicitly shared roots. Each call

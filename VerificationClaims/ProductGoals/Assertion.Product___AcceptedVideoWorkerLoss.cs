@@ -342,6 +342,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Empty(Directory.Exists(frames)
                 ? Directory.GetFiles(frames, "frame-*.jpg") : new string[0]);
 
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:        Loss of the exact activated host after passing authored rows and before normal end. Ordinary
@@ -618,6 +619,7 @@ namespace Mega.Tests.ProductGoals
                 //◆   Warrants:   Only the authored failure requests footage.
                 Assert.Equal("1", body.GetProperty("counts").GetProperty("triggers").GetString());
             }
+            runnerCase.RemovePrivateStage();
         }
 
         //◆ Scope:        Each authored row's durable admission and latest recorded result, read in authored order.
