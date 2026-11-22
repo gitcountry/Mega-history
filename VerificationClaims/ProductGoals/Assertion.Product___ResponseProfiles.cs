@@ -24,7 +24,7 @@ namespace Mega.Tests.ProductGoals
         //◆               on the same stock runner; exact callback entry is observed in the provider's native cases.
         //◆   Excludes:   A cleanup deadline under continuous CPU saturation.
         [Fact]
-        public void PendingFakeReply_IsCancelledAtEnd_WithoutHoldingTheSameRunnerSuccessorForItsDelay()
+        public void PendingFakeReply_DoesNotHoldEndOrTheSameRunnerSuccessorForItsDelay()
         {
             using (var server = new LoopbackHttpServer())
             {
