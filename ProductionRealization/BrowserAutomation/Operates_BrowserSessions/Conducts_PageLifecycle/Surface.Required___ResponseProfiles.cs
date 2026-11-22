@@ -1,0 +1,30 @@
+//◆ Scope: Require bounded frozen profile reads and retirement of their exact native work before browser launch.
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+
+namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
+{
+    internal interface IResponseProfiles
+    {
+        //◆ Duty:
+        //◆   Actor:      Profile reader.
+        //◆   Do:         Read the named JSON and every body under the admitted real directory, with fixed bounds.
+        //◆               Freeze bytes and digests; never read a body later from a route handler. Refuse an invalid
+        //◆               name, unsupported shape or escaped opened handle. A failed or late read starts no browser.
+        //◆ BoundInference:
+        //◆   From:       Frozen.
+        //◆   Warrants:   All bytes returned and handles closed before the original cut and cancellation check.
+        //◆   LeavesOpen: Whether a file changed after its bytes were captured; this is not a global file snapshot.
+        ProfileReadAnswer Read(string directory, string name, MonotonicCut cut, CancellationToken cancellation);
+
+        //◆ Duty:
+        //◆   Actor:      Profile reader.
+        //◆   Do:         Close admission even for a lapsed caller. Retain actual in-flight native calls and failed
+        //◆               closes until settled; no exact-driver-death or SDK-inert escape applies to file work.
+        //◆ BoundInference:
+        //◆   From:       True.
+        //◆   Warrants:   No native call or unclosed handle remains. False discloses owed work, never absence.
+        //◆   LeavesOpen: A synchronous native read can block; the cut cannot manufacture its return or closure.
+        bool Retire(MonotonicCut cut, CancellationToken cancellation);
+    }
+}
