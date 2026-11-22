@@ -665,7 +665,8 @@ namespace Mega.Tests.ProductGoals
                 ["view"] = "series",
                 ["request"] = new JsonObject
                 {
-                    ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId },
+                    ["binding"] = new JsonObject { ["root"] = new JsonObject { ["identity"] = "root-constructed" },
+                        ["executionId"] = executionId, ["activationId"] = activationId },
                     ["source"] = SeriesSourcePin(pinTag, executionId, activationId),
                     ["maximumItems"] = 500,
                     ["maximumBytes"] = "1048576",
@@ -1825,6 +1826,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     ["binding"] = new JsonObject
                     {
+                        ["root"] = new JsonObject { ["identity"] = "root-constructed" },
                         ["executionId"] = wrongBindingExecutionId ?? executionId,
                         ["activationId"] = activationId
                     }
@@ -1860,7 +1862,8 @@ namespace Mega.Tests.ProductGoals
                 ["view"] = "rows",
                 ["request"] = new JsonObject
                 {
-                    ["binding"] = new JsonObject { ["executionId"] = executionId, ["activationId"] = activationId }
+                    ["binding"] = new JsonObject { ["root"] = new JsonObject { ["identity"] = "root-constructed" },
+                        ["executionId"] = executionId, ["activationId"] = activationId }
                 },
                 ["entryExit"] = 0,
                 ["answer"] = new JsonObject { ["timeline"] = timeline, ["gaps"] = null }

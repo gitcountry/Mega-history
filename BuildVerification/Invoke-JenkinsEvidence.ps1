@@ -357,7 +357,7 @@ function Check-Binding($Value,$Occurrence) {
  Check-Object $Value
  if(-not $Value.ContainsKey('executionId') -or -not $Value.ContainsKey('activationId') -or -not (Same-Text $Value['executionId'] $Occurrence['executionId']) -or -not (Same-Text $Value['activationId'] $Occurrence['activationId'])){Fail 'execution-binding-mismatch'}
 }
-function Check-Envelope($Value,$Occurrence,$Completion) {
+function Check-Envelope($Value,$Occurrence,$Completion,[ref]$OriginalRoot) {
  Keys $Value @('schema','schemaVersion','view','request','entryExit','answer') @('output','error')
  if(-not (Is-Token $Value['schema'] 'mega.offline-review') -or (Number $Value['schemaVersion']) -ne 2 -or -not (In-Tokens $Value['view'] @('locate','overview','rows','series','evidence'))){Fail 'unsupported-public-export'}
  [void](Number $Value['entryExit'] 0 2)
@@ -368,7 +368,18 @@ function Check-Envelope($Value,$Occurrence,$Completion) {
   Check-Binding $Value['request']['artifact']['binding'] $Occurrence
  }elseif($Value['view'] -cne 'locate'){Check-Binding $Value['request']['binding'] $Occurrence}
  elseif($null -ne $Value['request']['selector']['externalReferences']){Check-References $Value['request']['selector']['externalReferences'] $Occurrence}
- return (Completion-Ready $Completion) -and $Value['entryExit'] -eq 0
+ $qualified=(Completion-Ready $Completion) -and $Value['entryExit'] -eq 0
+ # Successful reads name the Record's original logical root. Unresolved copied-root reads may instead
+ # name their physical lookup location; keep their own refusal without joining their unavailable content.
+ if($qualified -and $Value['view'] -cne 'locate'){
+  $binding=if($Value['view'] -ceq 'evidence'){$Value['request']['artifact']['binding']}else{$Value['request']['binding']}
+  if(-not $binding.ContainsKey('root') -or $null -eq $binding['root']){Fail 'execution-root-unknown'}
+  Keys $binding['root'] @('identity');$identity=Text $binding['root']['identity'] -Nullable
+  if([string]::IsNullOrEmpty($identity)){Fail 'execution-root-unknown'}
+  if($null -ne $OriginalRoot.Value -and -not [string]::Equals($OriginalRoot.Value,$identity,[StringComparison]::Ordinal)){Fail 'execution-root-mismatch'}
+  $OriginalRoot.Value=$identity
+ }
+ return $qualified
 }
 function Get-WholeIndexedArtifact($Read,$Reads,$Role) {
  $envelope=$Read['envelope']
@@ -796,13 +807,13 @@ function Report([switch]$InspectOnly) {
   if($nameOriginals.ContainsKey($nameKey)){if(-not [string]::Equals($nameOriginals[$nameKey],$original,[StringComparison]::Ordinal)){Fail 'name-key-collision'}}else{$nameOriginals.Add($nameKey,$original)}
   $relative='occurrences/'+$occurrence['occurrenceId'];$caseRoot=Relative-Path $runRoot $relative
   if(-not $InspectOnly){[void][IO.Directory]::CreateDirectory($caseRoot);[void][IO.Directory]::CreateDirectory((Join-Path $caseRoot 'sources'));[void][IO.Directory]::CreateDirectory((Join-Path $caseRoot 'media'))}
-  $reads=[Collections.Generic.List[object]]::new();$readNumber=0
+  $reads=[Collections.Generic.List[object]]::new();$readNumber=0;$originalRoot=$null
   foreach($read in $occurrence['reads']){
    $readNumber++;Keys $read @('path','sha256','completion');Check-Hash $read['sha256'];Check-Completion $read['completion']
    $source=Relative-Path $inputRoot $read['path'];$totalSourceBytes+=(Get-Item -LiteralPath $source).Length
    if($totalSourceBytes -gt $MaxJsonBytes){Fail 'aggregate-public-exports-too-large'}
    if((Sha $source) -cne $read['sha256']){Fail 'public-export-hash-mismatch'}
-   $envelope=Read-Json $source;$qualified=Check-Envelope $envelope $occurrence $read['completion']
+   $envelope=Read-Json $source;$qualified=Check-Envelope $envelope $occurrence $read['completion'] ([ref]$originalRoot)
    $exportRelative=$relative+'/sources/read-'+$readNumber.ToString('000')+'.json';$url=$null
    if($InspectOnly){$exportRelative=$read['path']}else{$copy=Relative-Path $runRoot $exportRelative;Copy-Checked $source $copy $read['sha256'];$url=Artifact-Url $input['context']['buildUrl'] ($runRelative+'/'+$exportRelative)}
    $reads.Add([ordered]@{path=$exportRelative;url=$url;sha256=$read['sha256'];completion=$read['completion'];qualified=$qualified;envelope=$envelope})
@@ -1135,10 +1146,11 @@ function Check-Model($Model) {
   if($comparison -cne $item['comparisonKey']){Fail 'archived-comparison-key-mismatch'}
   $relative='occurrences/'+$item['occurrenceId']+'/index.html'
   if($item['dossierPath'] -cne $relative -or $item['dossierUrl'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$relative))){Fail 'foreign-dossier-link'}
+  $originalRoot=$null
   foreach($read in (Array-Value $item['reads'])){
    Keys $read @('path','url','sha256','completion','qualified','envelope');Check-Hash $read['sha256'];Check-Completion $read['completion']
    if($read['path'] -cnotmatch ('^occurrences/'+[Regex]::Escape($item['occurrenceId'])+'/sources/read-[0-9]+\.json$') -or $read['url'] -cne (Artifact-Url $Model['context']['buildUrl'] ('run/'+$Model['context']['runId']+'/'+$read['path']))){Fail 'foreign-source-link'}
-   if((Check-Envelope $read['envelope'] $item $read['completion']) -ne $read['qualified']){Fail 'archived-read-qualification-mismatch'}
+   if((Check-Envelope $read['envelope'] $item $read['completion'] ([ref]$originalRoot)) -ne $read['qualified']){Fail 'archived-read-qualification-mismatch'}
   }
   $overview=Overview-Projection $item['reads'] $item
   if((Json-Text $overview) -cne (Json-Text $item['overview'])){Fail 'archived-overview-projection-mismatch'}
