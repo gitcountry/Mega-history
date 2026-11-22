@@ -20,3 +20,11 @@ The source span can locate authored metadata. Missing Scope or Source remains mi
 `LINK001` supplies one `contribution=definition` compiler fact per method. The build keeps these facts out of the existing symbol-link aggregates, whose meaning is unchanged. The verified-build provenance binds the XML's exact bytes alongside the inventory, links, edges and owed facts. Source changes during a verified build refuse that build. An unverified copied XML file is declared input, not authenticated execution evidence.
 
 Consumers must retain the assembly and full type/member identities, distinguish definitions from results and refuse an incomplete catalogue rather than treating a truncated definitions file as complete. Runtime catalogue reads do not need Roslyn or the large symbol-link file.
+
+## Actual native results
+
+`Invoke-Acceptance.ps1` also writes `runs/<run>/test-results.xml` from that invocation's own fresh TRX. It joins `UnitTestResult.testId` to `TestDefinitions/UnitTest/TestMethod`, then to this build's assembly/type/member declaration. It does not split a display name or infer a method from an exception. An unknown or duplicate identity refuses the export and fails acceptance; no missing result is manufactured.
+
+The result root has `format=mega-native-results-v1`, `scope=selected-executions`, the run name, source version, supplied finish time and SHA-256 values for the original TRX, build definitions and build provenance. Cases retain source positions and hashes from the definitions, plus the runner's raw outcome, test ID, supplied times and error message. `Passed`, `Failed` and `NotExecuted` are outer-runner words, separate from an inner MEGA execution's `Succeeded`, `Failed` and `Interrupted`.
+
+The acceptance receipt's `nativeResults` binds the result export's exact bytes and records its lineage. Exporting results does not change a failed acceptance into a pass. All existing failure, expected-membership, source-binding and owned-process cleanup checks still decide that receipt. Hashes provide an integrity comparison; a copied XML file alone is not authenticated Record evidence or a whole-release certificate.

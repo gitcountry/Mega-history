@@ -1,4 +1,5 @@
 //◆ Scope: Carry decoded report identities, original outcome elements and explicitly supported attempt facts.
+using System;
 using System.Collections.Immutable;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
@@ -32,12 +33,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     internal sealed class CatalogueParsedReport
     {
         internal CatalogueParsedReport(ImmutableArray<CatalogueReportedCase> cases, string version,
-            string scope, string reason)
-        { Cases = cases; Version = version; Scope = scope; Reason = reason; }
+            string scope, string reason, string run = null, DateTimeOffset? observedAt = null)
+        { Cases = cases; Version = version; Scope = scope; Reason = reason; Run = run; ObservedAt = observedAt; }
         internal ImmutableArray<CatalogueReportedCase> Cases { get; }
         internal string Version { get; }
         internal string Scope { get; }
         internal string Reason { get; }
+        internal string Run { get; }
+        internal DateTimeOffset? ObservedAt { get; }
     }
 
     internal sealed class CatalogueProjection

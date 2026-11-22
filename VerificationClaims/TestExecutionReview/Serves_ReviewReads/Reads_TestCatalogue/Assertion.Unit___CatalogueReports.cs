@@ -114,6 +114,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             Assert.Equal(4096, test.Message.Length);
         }
 
+        [Fact]
+        public void ReportProvenance_KeepsRunAndVersion_AndDoesNotGuessAClockZone()
+        {
+            CatalogueParsedReport report = CatalogueFiles.DecodeReport(
+                "<testsuites run='selected-run' sourceVersion='commit-1' scope='selected-executions'"
+                + " observedAt='2026-11-22T05:00:00Z'><testsuite name='assembly'><testcase name='Save' outcome='Passed'/>"
+                + "</testsuite></testsuites>", CatalogueReportKind.Mega, true, 10);
+            Assert.Null(report.Reason);
+            Assert.Equal("selected-run", report.Run);
+            Assert.Equal("commit-1", report.Version);
+            Assert.Equal("selected-executions", report.Scope);
+            Assert.Equal(0, report.ObservedAt.Value.Offset.TotalMinutes);
+            report = CatalogueFiles.DecodeReport("<testsuite observedAt='2026-11-22T05:00:00'><testcase name='Save'/></testsuite>",
+                CatalogueReportKind.JUnit, true, 10);
+            Assert.Null(report.ObservedAt);
+        }
+
         private static CatalogueProjection Project(string child)
         { return ReportedOutcomes.Project(Case("<testcase name='Save'>" + child + "</testcase>", true), CatalogueReportKind.JUnit); }
 

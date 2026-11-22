@@ -27,7 +27,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 var cases = ImmutableArray.CreateBuilder<CatalogueReportedCase>();
                 ReadSuite(root, kind, results, maximumTests, 0, cases);
                 return new CatalogueParsedReport(cases.ToImmutable(), Attribute(root, "sourceVersion"),
-                    Attribute(root, "scope"), null);
+                    Attribute(root, "scope"), null, Attribute(root, "run"), ReportTime(Attribute(root, "observedAt")));
             }
             catch (XmlException) { return BadReport("the report is malformed XML or uses a prohibited declaration"); }
             catch (FormatException failure) { return BadReport(failure.Message); }
@@ -119,6 +119,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         private static string Attribute(XmlElement element, string name)
         { return element.HasAttribute(name) ? element.GetAttribute(name) : null; }
+
+        private static DateTimeOffset? ReportTime(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return null;
+            bool zone = value.EndsWith("Z", StringComparison.Ordinal) || value.Length >= 6
+                && (value[value.Length - 6] == '+' || value[value.Length - 6] == '-')
+                && value[value.Length - 3] == ':';
+            DateTimeOffset parsed;
+            return zone && DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out parsed) ? parsed : (DateTimeOffset?)null;
+        }
 
         private static int Line(XmlElement element, string name)
         {

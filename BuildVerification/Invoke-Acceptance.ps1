@@ -47,6 +47,7 @@ foreach ($case in $Cases) {
 }
 . (Join-Path $PSScriptRoot 'Build-Provenance.ps1')
 . (Join-Path $PSScriptRoot 'Compare-CaseIdentity.ps1')
+. (Join-Path $PSScriptRoot 'Native-TestReports.ps1')
 function CheckBuildBinding([Collections.Generic.Dictionary[string,string]]$Hashes) {
   $issues=New-Object System.Collections.Generic.List[string]
   $path=Join-Path $out 'provenance.json'
@@ -208,7 +209,7 @@ if (-not $failures.Count) {
 }
 
 # 4. The result: exactly the expected identities, all Passed, from this run's own fresh file.
-$executed = @(); $notPassed = @()
+$executed = @(); $notPassed = @(); $doc = $null
 if ($launch -and -not $launch.TimedOut) {
   if (-not (Test-Path $trx)) { $failures.Add('no result file from this run') }
   elseif ((Get-Item $trx).LastWriteTimeUtc -lt $started) { $failures.Add('result file older than this run') }
@@ -243,6 +244,13 @@ $after = Inputs $afterHashes
 foreach ($k in @($before.Keys)) { if ($after[$k] -ne $before[$k]) { $failures.Add("input changed during the run: $k") } }
 foreach($issue in @(CheckBuildBinding $afterHashes)){$failures.Add($issue)}
 
+# The export uses only this run's fresh TRX; its hash is bound by the receipt below.
+$nativeResults = $null
+if ($doc) {
+  try {
+    $nativeResults = Write-MegaNativeTestReport $doc $out $trx (Join-Path $run 'test-results.xml') $RunName $assemblyPath
+  } catch { $failures.Add('native result export failed: ' + $_.Exception.Message) }
+}
 $finished = (Get-Date).ToUniversalTime()
 $verdict = if ($failures.Count) { 'FAIL' } else { 'PASS' }
 $receipt = [ordered]@{
@@ -255,6 +263,7 @@ $receipt = [ordered]@{
   listingHosts = @($listingHosts.ToArray())
   inputs = $before
   parallel = [bool]$Parallel
+  nativeResults = $nativeResults
   windows = if ($windows) { @($windows.Keys | Sort-Object | ForEach-Object { [ordered]@{ assembly = $_; start = $windows[$_][0].ToString('o'); end = $windows[$_][1].ToString('o') } }) } else { @() }
 }
 ($receipt | ConvertTo-Json -Depth 7) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')
