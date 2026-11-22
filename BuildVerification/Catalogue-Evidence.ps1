@@ -100,7 +100,11 @@ function Catalogue-TestPage($Test) {
  foreach($key in @('scope','source')){
   $v=$m[$key];$body+='<h2>'+$(if($key -ceq 'scope'){'Scope'}else{'Source'})+'</h2><p>'+(Html $v['standing'])+' &middot; '+(Html $v['origin'])+'</p>'
   if($null -ne $v['value']){$body+='<p>'+(Catalogue-Html $v['value'])+'</p>'}
-  if($null -ne $v['file']){$body+='<p class="catalogue-location">'+(Catalogue-Html $v['file'])+':'+$v['firstLine']+'&ndash;'+$v['lastLine']+'</p>'}
+  if($null -ne $v['file']){
+   $body+='<p class="catalogue-location">'+(Catalogue-Html $v['file'])
+   if($v['firstLine'] -gt 0){$body+=':'+$v['firstLine']+'&ndash;'+$v['lastLine']}else{$body+=' (marker line not recorded)'}
+   $body+='</p>'
+  }
  }
  if($null -ne $m['costReason']){$body+='<p>Cost reason: '+(Catalogue-Html $m['costReason'])+'</p>'}
  $body+='<details><summary>Technical details</summary><pre class="catalogue-message">'+(Html (Json-Text $Test))+'</pre></details>'

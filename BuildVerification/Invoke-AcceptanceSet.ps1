@@ -48,17 +48,17 @@ $Rows = @(
   @{ Set = 'browser'; Tag = 'playwright'; Assembly = 'Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver'; Timeout = 900; Console = '437' }
   # ProductGoals through the shipping entries: one invocation per group, quiet host, own TEMP and timeout, console 437.
   @{ Set = 'product'; Tag = 'P3-sharedstage'; Assembly = $PG; Timeout = 1200; Console = '437'
-     Classes = @('FixtureEntryProductTest', 'FixtureRunnerRootProductTest', 'FixtureTableProductTest', 'NextTestReleaseProductTest', 'RescueFreeCohortProgressProductTest', 'RunnerStageIsolationToolTest') }
+     Classes = @('FixtureEntryProductTest', 'FixtureRunnerRootProductTest', 'FixtureTableProductTest', 'FixtureEndPresentationProductTest', 'NextTestReleaseProductTest', 'RescueFreeCohortProgressProductTest', 'RunnerStageIsolationToolTest') }
   @{ Set = 'product'; Tag = 'P1-startup'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('RuntimeCommandStartupProductTest') }
   @{ Set = 'product'; Tag = 'P2-offline'; Assembly = $PG; Timeout = 900; Console = '437'
-     Classes = @('ReviewTimelineProductTest', 'ShippingRuntimeCommandSetupTest', 'StockRunnerProgressToolTest', 'RecoveryProcessAccountingToolTest', 'JenkinsEvidenceToolProductTest') }
+     Classes = @('ReviewTimelineProductTest', 'CatalogueEntryProductTest', 'ShippingRuntimeCommandSetupTest', 'StockRunnerProgressToolTest', 'RecoveryProcessAccountingToolTest', 'JenkinsEvidenceToolProductTest') }
   @{ Set = 'product'; Tag = 'P4a-browser'; Assembly = $PG; Timeout = 1500; Console = '437'
-     Classes = @('StockRunnerBrowserSessionProductTest', 'BrowserReadSelectionProductTest', 'ExpectedRequestProductTest', 'HttpStatusCheckProductTest', 'VerificationStillFallbackProductTest') }
+     Classes = @('StockRunnerBrowserSessionProductTest', 'BrowserReadSelectionProductTest', 'ExpectedRequestProductTest', 'HttpStatusCheckProductTest', 'ResponseProfileProductTest', 'VerificationStillFallbackProductTest') }
   @{ Set = 'product'; Tag = 'P4b-tools'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('DriverClockObservationToolTest', 'LiveSuccessorMarkerBarrierToolTest', 'ConcurrentBrowserReadinessToolTest', 'GigaLocateResultToolTest', 'GigaCourseTranscriptToolTest') }
   @{ Set = 'product'; Tag = 'P5a-video'; Assembly = $PG; Timeout = 1200; Console = '437'
      Classes = @('AcceptedVideoWorkerLossProductTest', 'BrowserLossVideoProductTest', 'BoundaryProcessIdentityProductTest', 'FailureVideoTailProductTest', 'TransferAcceptanceTest') }
   @{ Set = 'product'; Tag = 'P6-recover'; Assembly = $PG; Timeout = 1800; Console = '437'; Classes = @('RecoverAcceptedEvidenceProductTest') }
-  @{ Set = 'product'; Tag = 'P7-concurrent'; Assembly = $PG; Timeout = 1800; Console = '437'; Classes = @('ConcurrentRunnerIsolationProductTest') }
+  @{ Set = 'product'; Tag = 'P7-concurrent'; Assembly = $PG; Timeout = 1800; Console = '437'; Classes = @('ConcurrentRunnerIsolationProductTest', 'ResponseProfileIsolationProductTest') }
   @{ Set = 'product'; Tag = 'P8-runnerconsole'; Assembly = $PG; Timeout = 1200; Console = '437'; Classes = @('RunnerConsoleProductTest') }
   # Timing evidence: real encodes beside a successor (P5b); the four-runner Fact apart for its longer estate budget (Q3); the
   # rest of EvidenceCostComparisonProductTest in one invocation (the estate's Q1, Q2 and the Q4 deadline pair; each of those

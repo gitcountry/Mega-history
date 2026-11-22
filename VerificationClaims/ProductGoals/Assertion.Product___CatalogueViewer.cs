@@ -65,6 +65,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("Unmapped", File.ReadAllText(Path.Combine(root, "test-00002.html")));
                 Assert.Contains("Reported attempts", File.ReadAllText(Path.Combine(root, "test-00003.html")));
                 Assert.Contains("Missing", File.ReadAllText(Path.Combine(root, "test-00004.html")));
+                string missing = File.ReadAllText(Path.Combine(root, "test-00004.html"));
+                Assert.Contains("checks.txt (marker line not recorded)", missing);
+                Assert.DoesNotContain(":0&ndash;0", missing);
+                Assert.Contains("checks.txt:1&ndash;2", failed);
                 Assert.Contains("Declared skeleton", File.ReadAllText(Path.Combine(root, "test-00005.html")));
             });
         }
@@ -150,6 +154,7 @@ namespace Mega.Tests.ProductGoals
 
         private static JsonObject CatalogueViewerText(string text)
         { return new JsonObject { ["value"] = text, ["origin"] = text == null ? "None" : "Test",
-            ["standing"] = text == null ? "Missing" : "Present", ["file"] = "checks.txt", ["firstLine"] = 1, ["lastLine"] = 2 }; }
+            ["standing"] = text == null ? "Missing" : "Present", ["file"] = "checks.txt",
+            ["firstLine"] = text == null ? 0 : 1, ["lastLine"] = text == null ? 0 : 2 }; }
     }
 }

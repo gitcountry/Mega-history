@@ -1,4 +1,4 @@
-//◆ Scope: Prove profiled runner isolation and real held-response cleanup before the same runner's successor.
+//◆ Scope: Prove profile isolation, held-response release, same-runner progress and later owned cleanup.
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
