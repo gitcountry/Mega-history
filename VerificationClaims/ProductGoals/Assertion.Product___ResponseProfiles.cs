@@ -19,6 +19,70 @@ namespace Mega.Tests.ProductGoals
     //◆   Excludes:   Concurrent runner isolation, receiving load, Java page rendering and decoded video pixels.
     public sealed class ResponseProfileProductTest
     {
+        //◆ Scope:
+        //◆   Covers:     End with a browser request still awaiting its configured fake reply, then a live successor
+        //◆               on the same stock runner; exact callback entry is observed in the provider's native cases.
+        //◆   Excludes:   A cleanup deadline under continuous CPU saturation.
+        [Fact]
+        public void PendingFakeReply_IsCancelledAtEnd_WithoutHoldingTheSameRunnerSuccessorForItsDelay()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                const int delay = 60000;
+                server.Answer("/delayed", new LoopbackHttpAnswer(200, Page("real successor"), "text/html"));
+                server.Answer("/page", new LoopbackHttpAnswer(200,
+                    "<!doctype html><link rel='icon' href='data:,'><p id='value'>ready</p>"
+                        + "<button id='go' onclick=\"document.getElementById('value').textContent='pending';"
+                        + "fetch('/delayed').then(r=>r.text()).then(()=>{document.getElementById('value')"
+                        + ".textContent='answered'}).catch(()=>{document.getElementById('value')"
+                        + ".textContent='rejected'})\">go</button>", "text/html"));
+                var runner = StockRunnerCase.OwnStage();
+                string profiles = ProfilesAt(runner);
+                File.WriteAllText(Path.Combine(profiles, "portable.json"), JsonSerializer.Serialize(new
+                {
+                    version = 1, liveHosts = new[] { "127.0.0.1" },
+                    rules = new[] { new { id = "delayed", method = "GET", url = server.Origin + "/delayed",
+                        status = 200, body = "fake reply", delayMs = delay } }
+                }), new UTF8Encoding(false));
+                var environment = runner.CompleteEnvironment();
+                SlimRun run = runner.Run(environment,
+                    StockRunnerCase.Step("make-as", "first"),
+                    StockRunnerCase.Step("call-as", "first", "BeginExecution", "pending-fake-attempt",
+                        "pending-fake-invocation", "pending-fake-run", "Profiles.Delay.End"),
+                    Row("first", "1", "EstablishSession", server.Origin + "/page\tportable"),
+                    Row("first", "2", "VerifyProperty", "#value\ttext\tready"),
+                    StockRunnerCase.Step("observe-clock", "fake-trigger"),
+                    Row("first", "3", "ActivateTarget", "#go"),
+                    Row("first", "4", "VerifyProperty", "#value\ttext\tpending"),
+                    StockRunnerCase.Step("call-as", "first", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "first", "Dispose"),
+                    StockRunnerCase.Step("make-as", "second"),
+                    StockRunnerCase.Step("call-as", "second", "BeginExecution", "pending-fake-successor",
+                        "pending-fake-successor-invocation", "pending-fake-run", "Profiles.Delay.Successor"),
+                    Row("second", "1", "EstablishSession", server.Origin + "/delayed"),
+                    Row("second", "2", "VerifyProperty", "#value\ttext\treal successor"),
+                    StockRunnerCase.Step("observe-clock", "successor-checked"),
+                    StockRunnerCase.Step("call-as", "second", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "second", "Dispose"));
+                Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+                Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+                Assert.Equal("0", run.RunnerExit);
+                Assert.Equal(14, run.Answers.Length);
+                foreach (int at in new[] { 2, 3, 4, 5, 10, 11 }) Assert.StartsWith("Passed: ", run.Answers[at]);
+                Assert.Equal("Released: Succeeded", run.Answers[6]);
+                Assert.Equal("Released: Succeeded", run.Answers[12]);
+                double progress = DriverClockObservation.MillisecondsBetween(
+                    DriverClockObservation.Read(run.Report, "fake-trigger"),
+                    DriverClockObservation.Read(run.Report, "successor-checked"));
+                Assert.True(progress < delay / 2, "successor waited into the configured fake delay: " + progress);
+                Assert.Single(server.Requests(), request => request.Path == "/delayed");
+                StockRunnerReview.Locate(runner, environment, "pending-fake-run", "Profiles.Delay.End",
+                    "pending-fake-attempt", out string execution, out string activation);
+                StockRunnerReview.FinalWait(runner, environment, "pending-fake", execution, activation);
+                Assert.Equal("Succeeded", StockRunnerReview.PublishedOutcome(runner, environment, execution, activation));
+            }
+        }
+
         [Fact]
         public void FrozenSelection_KeepsBodyBytesAcrossSessions_AndRefreshesThemForTheNextExecutionOnTheSameRunner()
         {
