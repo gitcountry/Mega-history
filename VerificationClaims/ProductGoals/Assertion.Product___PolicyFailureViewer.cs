@@ -29,7 +29,7 @@ namespace Mega.Tests.ProductGoals
                         {
                             ["command"] = null, ["lifecycleIdentity"] = "end-policy",
                             ["kind"] = "response-policy-fault",
-                            ["reason"] = "A response-profile request was denied in session session-policy (occurrence 1).",
+                            ["reason"] = "A response-profile request was denied in session session-policy.",
                             ["observed"] = null
                         }) : new JsonArray()
                     };

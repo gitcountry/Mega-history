@@ -1,6 +1,5 @@
 //◆ Scope: Project bounded views from one selected fact-prefix pair.
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -1102,8 +1101,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 if (LifecycleFact.IsFailedResponsePolicyEnd(fact.Lifecycle))
                 {
                     ObservedSession session = fact.Lifecycle.Session;
-                    string context = session == null ? "" : " in session " + session.SessionId + " (occurrence "
-                        + session.Occurrence.ToString(CultureInfo.InvariantCulture) + ")";
+                    string context = session == null ? "" : " in session " + session.SessionId;
                     fold.NoteFailure(CommandsStream, fact.Sequence, new FailureItem(null, fact.Lifecycle.Identity,
                         "response-policy-fault", "A response-profile request was denied" + context + ".",
                         fact.Lifecycle.Observed));
