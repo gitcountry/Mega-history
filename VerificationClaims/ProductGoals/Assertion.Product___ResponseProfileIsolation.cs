@@ -108,6 +108,12 @@ namespace Mega.Tests.ProductGoals
                     }
                     try { results = running.GetAwaiter().GetResult(); }
                     catch (Exception caught) { failure = Combine(failure, caught); }
+                    if (results != null)
+                    {
+                        try { File.WriteAllText(first.NewFile("held-profile-cohort-results.txt"),
+                            string.Join(Environment.NewLine, results.Select(result => result.Describe())), new UTF8Encoding(false)); }
+                        catch (Exception caught) { failure = Combine(failure, caught); }
+                    }
                 }
                 if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                 Assert.True(hold.Elapsed < holdLimit, "the responder's own backstop would make this a vacuous hold");
@@ -204,6 +210,7 @@ namespace Mega.Tests.ProductGoals
                 steps.Add(StockRunnerCase.Step("call-as", "next", "EndExecution"));
                 steps.Add(StockRunnerCase.Step("call-as", "next", "Dispose"));
             }
+            steps.Add(StockRunnerCase.Step("observe"));
             return steps.ToArray();
         }
 

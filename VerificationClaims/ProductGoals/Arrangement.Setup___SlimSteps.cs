@@ -366,6 +366,7 @@ namespace Mega.Tests.ProductGoals
             {
                 int left = Drain();
                 report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
+                if (left != 1) ObserveMembers(report, "drain-member ");
             }
             catch (Exception cleanup) { failures.Add(cleanup); }
             try { report.Dispose(); }
@@ -545,30 +546,37 @@ namespace Mega.Tests.ProductGoals
 
         private static List<SlimMember> Observe(IntPtr runner, ReportLines report)
         {
-            var observed = new List<SlimMember>();
             report.Add("observe");
+            List<SlimMember> observed = ObserveMembers(report, "member ");
+            foreach (string mapped in MappedFiles(runner)) report.Add("mapped " + ChildText.Encode(mapped));
+            report.Add("observed");
+            return observed;
+        }
+
+        //◆ Scope: Snapshot only this driver's own Job membership, releasing every temporary process handle.
+        private static List<SlimMember> ObserveMembers(ReportLines report, string prefix)
+        {
+            var observed = new List<SlimMember>();
             foreach (int pid in Members())
             {
                 IntPtr process = OpenProcess(QueryLimited, false, pid);
                 if (process == IntPtr.Zero)
                 {
                     observed.Add(new SlimMember(pid, -1, null, null));
-                    report.Add("member " + Number(pid) + " -1 ~ ~");
+                    report.Add(prefix + Number(pid) + " -1 ~ ~");
                     continue;
                 }
                 try
                 {
                     var member = new SlimMember(pid, CreatedTicks(process), Image(process), CommandLine(process));
                     observed.Add(member);
-                    report.Add("member " + Number(pid) + " " + Number(member.CreatedTicks) + " " + ChildText.Encode(member.Image) + " " + ChildText.Encode(member.CommandLine));
+                    report.Add(prefix + Number(pid) + " " + Number(member.CreatedTicks) + " " + ChildText.Encode(member.Image) + " " + ChildText.Encode(member.CommandLine));
                 }
                 finally
                 {
                     CloseHandle(process);
                 }
             }
-            foreach (string mapped in MappedFiles(runner)) report.Add("mapped " + ChildText.Encode(mapped));
-            report.Add("observed");
             return observed;
         }
 
