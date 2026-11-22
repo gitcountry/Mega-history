@@ -291,6 +291,9 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 Assert.Equal("policy-end", proposed.Terminal.Basis.FactId);
                 ExecutionDecision withFailure = _subject.Propose(MakeFacts(MakeSummary(supportedFailure: true)), null, end);
                 Assert.Equal(TerminalOutcome.Failed, withFailure.Terminal.Outcome);
+                ExecutionDecision withUnresolved = _subject.Propose(
+                    MakeFacts(MakeSummary(unresolvedWithoutProviderLossCount: 1)), null, end);
+                Assert.Equal(TerminalOutcome.Failed, withUnresolved.Terminal.Outcome);
                 ExecutionDecision withTerminal = _subject.Propose(MakeFacts(MakeSummary(), acceptedTerminal: accepted), null, end);
                 Assert.Equal(TerminalOutcome.Succeeded, withTerminal.Terminal.Outcome);
                 Assert.Equal("accepted-earlier", withTerminal.Terminal.Basis.FactId);

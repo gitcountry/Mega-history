@@ -92,6 +92,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public LifecycleFactKind Kind { get; }
         public BoundaryKind Boundary { get; }
         public BoundaryObservationKind Observation { get; }
+        //◆ Invariant:    On NormalEnd, Failed means an observed response-policy fault in Session; Unknown means its
+        //◆               closure was not established. None leaves the existing ending rules unchanged. These facts
+        //◆               never replace an earlier accepted terminal or clear an earlier supported failure.
         public ObservedEffect Effect { get; }
         public TerminalDeliveryStanding Delivery { get; }
         public string ParticipantId { get; }

@@ -68,7 +68,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                     return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
 
                 case LifecycleFactKind.NormalEnd:
-                    if (effective.SupportedFailure)
+                    if (effective.SupportedFailure || pendingLifecycle.Effect == ObservedEffect.Failed)
                         return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
                     //◆ Invariant:    A later command's healthy state cannot clear an older unresolved delivery or
                     //◆               completion from the aggregate.
@@ -76,7 +76,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                         || IsUnresolvedWithoutProviderLoss(facts.PriorCommand)
                         || IsUnresolvedWithoutProviderLoss(facts.SessionEndCommand))
                         return Terminal(TerminalOutcome.Failed, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
-                    if (HasProviderLoss(facts.PriorCommand) || HasProviderLoss(facts.SessionEndCommand))
+                    if (pendingLifecycle.Effect == ObservedEffect.Unknown
+                        || HasProviderLoss(facts.PriorCommand) || HasProviderLoss(facts.SessionEndCommand))
                         return Terminal(TerminalOutcome.Interrupted, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
                     return Terminal(TerminalOutcome.Succeeded, effective, lifecycleBasis, pendingLifecycle.Observed, facts);
 
