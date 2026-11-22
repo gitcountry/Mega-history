@@ -43,7 +43,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             IStartupPaths paths = RuntimeHostComposition.CreateStartupPaths(time);
             RuntimeDeployment deployment;
-            try { deployment = ReadDeployment(invocation, paths); }
+            bool catalogue = invocation.Mode == RuntimeMode.Review && invocation.Operator.View == ReviewView.Catalogue;
+            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }
             catch (ArgumentException failure) { return Refuse(DeploymentRefused, failure.Message); }
 
             switch (invocation.Mode)
@@ -83,19 +84,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               Read only those of the selected mode. Use the
         //◆               program's internal profile and derive stage locations through the startup port. Retired
         //◆               settings provide no override.
-        private static RuntimeDeployment ReadDeployment(RuntimeInvocation invocation, IStartupPaths paths)
+        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)
         {
-            RuntimeMode mode = invocation.Mode;
-            bool catalogue = mode == RuntimeMode.Review && invocation.Operator.View == ReviewView.Catalogue;
             bool live = mode == RuntimeMode.Live;
             bool recovery = mode == RuntimeMode.Recovery;
             bool sharedWorker = mode == RuntimeMode.SharedWorker;
             bool producing = live || recovery || sharedWorker;
 
-            bool needsDataRoot = !catalogue || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));
-            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, needsDataRoot);
-            StorageRoot dataRoot = dataRootPath == null ? null : new StorageRoot(dataRootPath);
-            string publicationRoot = catalogue ? null : RequirePath(paths, RuntimeDeployment.PublicationRootSetting, true, producing);
+            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, true);
+            StorageRoot dataRoot = new StorageRoot(dataRootPath);
+            string publicationRoot = RequirePath(paths, RuntimeDeployment.PublicationRootSetting, true, producing);
             if (producing && publicationRoot != null
                 && string.Equals(publicationRoot, dataRootPath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(RuntimeDeployment.PublicationRootSetting + " must be distinct from "
@@ -110,15 +108,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             //◆ Invariant:    Derive worker exclusions under canonical DataRoot and encoder exclusions under machine
             //◆               CommonApplicationData. Startup admits parents. Each mechanism owns its own directory and
             //◆               open, with Unavailable for an unwritable namespace.
-            string workerExclusionDirectory = dataRootPath == null ? null
-                : dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
+            string workerExclusionDirectory = dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
             string encoderExclusionDirectory = producing
                 ? RequireCommonApplicationData(paths) + "\\" + RuntimeDeployment.EncoderExclusionFolderName
                 : null;
 
-            string runtimeExecutable = catalogue ? null : RequireOwnImage(paths, live || recovery);
-            string browserExecutable = catalogue ? null : RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
-            string evidenceSettings = catalogue ? null : RequireOwnStageSettings(paths, live);
+            string runtimeExecutable = RequireOwnImage(paths, live || recovery);
+            string browserExecutable = RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
+            string evidenceSettings = RequireOwnStageSettings(paths, live);
             //◆ Invariant:    Derive an optional profile folder from the already admitted own-stage sibling, never TEMP.
             //◆               Absence is allowed until a profile is selected; the reader admits actual opened handles.
             string responseProfiles = evidenceSettings != null
@@ -129,6 +126,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new RuntimeDeployment(dataRoot, dataRootPath, publicationRoot, operatorStageRoot,
                 workerExclusionDirectory, encoderExclusionDirectory, runtimeExecutable,
                 browserExecutable, evidenceSettings, responseProfiles);
+        }
+
+        //◆ Scope: Admit only the catalogue's optional configured Record root and required temporary output root.
+        private static RuntimeDeployment ReadCatalogueDeployment(IStartupPaths paths)
+        {
+            bool dataRootConfigured = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));
+            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, dataRootConfigured);
+            StorageRoot dataRoot = dataRootPath == null ? null : new StorageRoot(dataRootPath);
+            string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true);
+            string workerExclusionDirectory = dataRootPath == null ? null
+                : dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
+            return new RuntimeDeployment(dataRoot, dataRootPath, null, operatorStageRoot,
+                workerExclusionDirectory, null, null, null, null, null);
         }
 
         //◆ Duty:

@@ -648,7 +648,8 @@ function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Nam
     'if \(producing\) RequireProducingLength\(RuntimeDeployment\.DataRootSetting, dataRootPath, RuntimeDeployment\.MaximumProducingDataRootLength, "local video work"\)',
     'if \(producing\) RequireProducingLength\(RuntimeDeployment\.PublicationRootSetting, publicationRoot, RuntimeDeployment\.MaximumProducingPublicationRootLength, "staged video publication"\)',
     'string workerExclusionDirectory = dataRootPath \+ "\\\\" \+ RuntimeDeployment\.WorkerExclusionFolderName',
-    'string encoderExclusionDirectory = producing \? RequireCommonApplicationData\(paths\) \+ "\\\\" \+ RuntimeDeployment\.EncoderExclusionFolderName : null'
+    'string encoderExclusionDirectory = producing \? RequireCommonApplicationData\(paths\) \+ "\\\\" \+ RuntimeDeployment\.EncoderExclusionFolderName : null',
+    ([regex]::Escape('string responseProfiles = evidenceSettings != null && evidenceSettings.EndsWith(RuntimeDeployment.EvidenceSettingsSuffix, StringComparison.Ordinal) ? evidenceSettings.Substring(0, evidenceSettings.Length - RuntimeDeployment.EvidenceSettingsSuffix.Length) + RuntimeDeployment.ResponseProfilesSuffix : null'))
   )
   for ($i = 0; $i -le $lastRead; $i++) {
     $s = $Statements[$i]
@@ -676,20 +677,29 @@ function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$
     if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $helper + '\s*$') }).Count -ne 1) { throw "RuntimeCommandEntry no longer declares $helper; the settings generator needs review" }
   }
   $deployment = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadDeployment\(RuntimeMode mode,'
-  if (@($EntryLines | Where-Object { $_ -cmatch '\bReadDeployment\(' }).Count -ne 2 -or @($EntryLines | Where-Object { $_ -cmatch '^\s*try \{ deployment = ReadDeployment\(invocation\.Mode, paths\); \}\s*$' }).Count -ne 1) {
-    throw 'RuntimeCommandEntry no longer has its one ReadDeployment(invocation.Mode, paths) call in the expected form; the settings generator needs review'
+  $catalogue = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadCatalogueDeployment\(IStartupPaths paths\)'
+  $call = 'try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }'
+  $predicate = 'bool catalogue = invocation.Mode == RuntimeMode.Review && invocation.Operator.View == ReviewView.Catalogue;'
+  if (@($EntryLines | Where-Object { $_ -cmatch '\bReadDeployment\(' }).Count -ne 2 -or
+      @($EntryLines | Where-Object { $_ -cmatch '\bReadCatalogueDeployment\(' }).Count -ne 2 -or
+      @($EntryLines | Where-Object { $_.Trim() -ceq $call }).Count -ne 1 -or
+      @($EntryLines | Where-Object { $_.Trim() -ceq $predicate }).Count -ne 1) {
+    throw 'RuntimeCommandEntry no longer has its one guarded catalogue/deployment call in the expected form; the settings generator needs review'
   }
-  # Exactly ONE environment read remains in the whole Entry: RequirePath's. The second one belonged to the
-  # retired numeric reader, so two reads now means a reader came back or a direct read was added.
+  # Catalogue checks presence before the shared path reader performs strict admission. Both exact sites are
+  # declared; any third read or a different setting remains refused. The catalogue body is separately bound below.
   $active = @($EntryLines | Where-Object { $_ -notmatch '^\s*//' })
   $environment = @($active | Where-Object { $_ -cmatch 'EnvironmentVariable' })
-  if ($environment.Count -ne 1 -or @($environment | Where-Object { $_ -cnotmatch '^\s*string raw = Environment\.GetEnvironmentVariable\(settingName\);\s*$' }).Count) {
-    throw 'RuntimeCommandEntry reads the environment other than through its one path reader; the settings generator needs review'
+  $presence = 'bool dataRootConfigured = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));'
+  if ($environment.Count -ne 2 -or
+      @($environment | Where-Object { $_.Trim() -ceq 'string raw = Environment.GetEnvironmentVariable(settingName);' }).Count -ne 1 -or
+      @($environment | Where-Object { $_.Trim() -ceq $presence }).Count -ne 1) {
+    throw 'RuntimeCommandEntry reads the environment outside its path reader and catalogue presence check; the settings generator needs review'
   }
   for ($i = 0; $i -lt $EntryLines.Count; $i++) {
     $line = $EntryLines[$i]
     if ($line -match '^\s*//') { continue }
-    $inside = ($i -ge $deployment.first -and $i -le $deployment.last)
+    $inside = ($i -ge $deployment.first -and $i -le $deployment.last) -or ($i -ge $catalogue.first -and $i -le $catalogue.last)
     if (-not $inside -and $line -cmatch '\bRuntimeDeployment\.\w+Setting\b') { throw "a setting is read outside ReadDeployment: $($line.Trim())" }
   }
   $rows = @(Get-MethodRows $deployment.statements $Modes $Names)
@@ -697,6 +707,22 @@ function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$
   if ($repeated.Count) { throw ('RuntimeCommandEntry reads more than once: ' + ($repeated -join ', ')) }
   if ($rows.Count -ne $Names.Count) { throw ("generated $($rows.Count) Entry settings but RuntimeDeployment names $($Names.Count)") }
   return $rows
+}
+# This closed subview is not a sixth RuntimeMode. Bind its whole body before releasing separate catalogue prose;
+# its optional-but-strict-if-configured root must never be inferred from the ordinary Review column.
+function Assert-ShippingCatalogueSurface([string[]]$EntryLines) {
+  $catalogue = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadCatalogueDeployment\(IStartupPaths paths\)'
+  $expected = @(
+    'bool dataRootConfigured = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting))',
+    'string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, dataRootConfigured)',
+    'StorageRoot dataRoot = dataRootPath == null ? null : new StorageRoot(dataRootPath)',
+    'string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true)',
+    'string workerExclusionDirectory = dataRootPath == null ? null : dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName',
+    'return new RuntimeDeployment(dataRoot, dataRootPath, null, operatorStageRoot, workerExclusionDirectory, null, null, null, null, null)'
+  )
+  if (($catalogue.statements -join "`n") -cne ($expected -join "`n")) {
+    throw 'RuntimeCommandEntry catalogue reader changed; the settings generator needs review'
+  }
 }
 # SHIPPING-SPECIFIC BINDING, deliberately separate from the generic grammar above. Get-EntrySettings parses whatever
 # names it is given, which is what lets its own controls exercise the grammar with synthetic ones; this is the only
@@ -722,7 +748,7 @@ function Assert-ShippingFixtureSurface([string[]]$Lines) {
 # call, a method group or a literal/comment holding a matching substring is not seen.
 function Assert-NoSettingRead([string]$File, [string[]]$Lines) {
   $text = @($Lines | Where-Object { $_ -notmatch '^\s*//' }) -join ' '
-  if ($text -cmatch 'EnvironmentVariable|\b(RequirePath|RequireCommonApplicationData|RequirePositive|RequirePositiveInt32|ReadOptionalPositive|RequireMilliseconds)\(|\bReadDeployment\(') { throw "$File reads a setting outside ReadDeployment: $($matches[0])" }
+  if ($text -cmatch 'EnvironmentVariable|\b(RequirePath|RequireCommonApplicationData|RequirePositive|RequirePositiveInt32|ReadOptionalPositive|RequireMilliseconds)\(|\bReadDeployment\(|\bReadCatalogueDeployment\(') { throw "$File reads a setting outside ReadDeployment: $($matches[0])" }
 }
 $deploySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'
 $entrySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Entry___RuntimeCommandEntry.cs'
@@ -735,6 +761,7 @@ try {
   $modes = @(Get-RuntimeModes $deploySource)
   $settings = @(Get-EntrySettings $entrySource $names $modes)
   Assert-ShippingSurface $settings
+  Assert-ShippingCatalogueSurface $entrySource
   foreach ($part in @(Get-ChildItem -LiteralPath (Join-Path $root 'ProductionRealization\TestExecution\Runs_RuntimeCommands') -Filter '*.cs' -File)) {
     if ($part.Name -cne 'Component.Entry___RuntimeCommandEntry.cs') { Assert-NoSettingRead $part.Name (Read-Source ('ProductionRealization\TestExecution\Runs_RuntimeCommands\' + $part.Name)) }
   }
@@ -839,14 +866,16 @@ Line ""
 Line "- ``TEMP`` is required in every mode: an existing physical local directory for operator staging and browser profiles, supplied by the process launcher."
 Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
 Line ""
-Line "Read once from the PROCESS environment only, and these are ALL of them. R = required; O = not required in that mode. An invalid optional path yields null. ``TEMP`` is also required in every mode as the standard process value the launcher supplies; it is a normal Windows value, not a Mega setting."
+Line "For the modes in this table each setting is read once from the PROCESS environment only, and these are ALL of them. The Review column excludes the catalogue subview described below. R = required; O = not required in that mode. An invalid optional path yields null. ``TEMP`` is required in every mode as the standard process value the launcher supplies; it is a normal Windows value, not a Mega setting."
 Line ""
 Line ("| setting | " + ($modes -join ' | ') + " | value |")
 Line ("|---|" + (($modes | ForEach-Object { '---' }) -join '|') + "|---|")
 function Short([string]$v) { if ($v -eq 'Required') { 'R' } elseif ($v -eq 'Optional') { 'O' } else { '-' } }
 foreach ($s in $settings) { Line ("| ``$($s.setting)`` | " + (($modes | ForEach-Object { Short $s.$_ }) -join ' | ') + " | $($s.note) |") }
 Line ""
-Line "Two locations are DERIVED from this stage's own layout and named by no value, so none can point at another stage's build: the image a worker runs (this program's own file in its own package) and the one active evidence policy, ``<stage>.evidence.settings`` beside this immutable stage. The Entry never creates the policy file, never repairs it and never falls back; in Live an absent file refuses exactly as a missing configured file did."
+Line "The catalogue subview checks whether ``MEGA_DATA_ROOT`` is set before reading and admitting it. A supplied root must be an existing local physical path or startup refuses. Without one, native Record results remain unavailable. It does not read the publication root, browser, worker image or evidence policy. ``TEMP`` is still required."
+Line ""
+Line "Three locations are DERIVED from this stage's own layout and named by no value, so none can point at another stage's build: the image a worker runs (this program's own file in its own package), the one active evidence policy ``<stage>.evidence.settings``, and the response-profile directory ``<stage>.response-profiles`` beside this immutable stage. The Entry never creates or repairs the policy file and never falls back; in Live an absent file refuses exactly as a missing configured file did. Profile selection is optional and freezes its admitted files for that execution."
 Line ""
 Line ("- This stage ships one immutable default for that active file, inside the stage and hash-verified like every other staged file: ``$EvidenceSettingsDefaultName`` (sha256 ``$evidenceDefaultSha256``), the exact bytes of the Example in ``Contract.Format___EvidenceSettingsFile.md`` - an initial supported desktop profile, not a measured guarantee for this or any particular host. Staging copies it to the active sibling path, ``$activeSettingsPath``, ONLY when that file is absent, and never overwrites bytes already there. Edit the active file freely between executions (close it before the next run starts); a run reads whatever is there at the time, an ongoing or recovered execution keeps the policy its own activation already froze, and this default is never a runtime fallback.")
 Line "- Edit ``frame-cadence-ms`` for capture frequency and ``video-fps`` for playback rate. To request 1.5 seconds of footage after a qualifying failure, add ``failure-tail-ms=1500`` before ``end``. Use 0 or omit the line to turn the tail off. A normal End can wait for the remaining tail. The run deadline or an urgent stop can end it sooner."

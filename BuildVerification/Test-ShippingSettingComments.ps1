@@ -5,7 +5,7 @@ $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingFixtureSurface', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome', 'Copy-SettingsIfAbsent') {
+foreach ($name in 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-ShippingSurface', 'Assert-ShippingCatalogueSurface', 'Assert-ShippingFixtureSurface', 'Assert-NoSettingRead', 'Get-ProveMode', 'Get-ProveCases', 'Assert-ProveArrangement', 'Job-Ended', 'Test-CaseOutcome', 'Copy-SettingsIfAbsent') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -74,15 +74,24 @@ $standardBools = @(
   'bool reviewOrWait = review || finalWait;'
 )
 function MiniEntry([string[]]$Reads, [string[]]$Bools = $standardBools,
-  [string]$RunCall = '            try { deployment = ReadDeployment(invocation.Mode, paths); }', [string[]]$Extra = @(),
+  [string]$RunCall = '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }', [string[]]$Extra = @(),
   [string]$RequirePathSignature = '        private static string RequirePath(IStartupPaths paths, string settingName, bool directory, bool required)',
   [string]$EnvironmentLine = '            string raw = Environment.GetEnvironmentVariable(settingName);') {
   return @(
     '        internal static int Run(string[] arguments, TimeProvider time)', '        {',
+    '            bool catalogue = invocation.Mode == RuntimeMode.Review && invocation.Operator.View == ReviewView.Catalogue;',
     $RunCall, '        }',
     '        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)', '        {') +
   @($Bools | ForEach-Object { '            ' + $_ }) + @($Reads) +
   @('            return new RuntimeDeployment(dataRoot);', '        }',
+    '        private static RuntimeDeployment ReadCatalogueDeployment(IStartupPaths paths)', '        {',
+    '            bool dataRootConfigured = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));',
+    '            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, dataRootConfigured);',
+    '            StorageRoot dataRoot = dataRootPath == null ? null : new StorageRoot(dataRootPath);',
+    '            string operatorStageRoot = RequirePath(paths, RuntimeDeployment.OperatorStageRootSetting, true, true);',
+    '            string workerExclusionDirectory = dataRootPath == null ? null : dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;',
+    '            return new RuntimeDeployment(dataRoot, dataRootPath, null, operatorStageRoot, workerExclusionDirectory, null, null, null, null, null);',
+    '        }',
     '        private static string RequireCommonApplicationData(IStartupPaths paths)',
     $RequirePathSignature,
     $EnvironmentLine,
@@ -136,23 +145,23 @@ CheckRefused 'ReadInsideAnIfIsRefused' (MiniEntry @('            if (live) { str
 CheckRefused 'NestedConditionalArgumentIsRefused' (MiniEntry @('            string a = producing ? RequirePath(paths, RuntimeDeployment.ASetting, true, true) : null;')) $one 'unrecognised statement among setting reads: string a = producing ?'
 CheckRefused 'UnsupportedConditionIsRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, live && sharedWorker);')) $one 'unsupported condition: live && sharedWorker'
 CheckRefused 'UnboundConditionNameIsRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, elsewhere);')) $one 'unknown token elsewhere'
-CheckRefused 'DirectEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            string other = Environment.GetEnvironmentVariable("MEGA_OTHER");')) $one 'other than through its one path reader'
+CheckRefused 'DirectEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('            string other = Environment.GetEnvironmentVariable("MEGA_OTHER");')) $one 'outside its path reader and catalogue presence check'
 CheckRefused 'ReaderWithALiteralNameIsRefused' (MiniEntry @('            string other = RequirePath(paths, "MEGA_OTHER", true, true);', $readA)) $one 'unrecognised setting read'
-CheckRefused 'ReadOutsideReadDeploymentIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            string other = RequirePath(paths, RuntimeDeployment.ASetting, true, true);')) $one 'a setting is read outside ReadDeployment'
+CheckRefused 'ReadOutsideReadDeploymentIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('            string other = RequirePath(paths, RuntimeDeployment.ASetting, true, true);')) $one 'a setting is read outside ReadDeployment'
 CheckRefused 'ChangedReaderSignatureIsRefused' (MiniEntry @($readA) -RequirePathSignature '        private static string RequirePath(IStartupPaths paths, string settingName, Need need)') $one 'no longer declares RequirePath'
 CheckRefused 'AssignmentAmongReadsIsRefused' (MiniEntry @('            review = review || finalWait;', $readA)) $one 'unrecognised statement among setting reads: review = review || finalWait'
 CheckRefused 'EarlyReturnAmongReadsIsRefused' (MiniEntry @($readA, '            if (mode == RuntimeMode.Review) return null;', '            string b = RequirePath(paths, RuntimeDeployment.BSetting, true, true);')) $two 'unrecognised statement among setting reads: if (mode'
 CheckRefused 'StringLiteralFakeReadIsRefused' (MiniEntry @('            string a = null; Report("; string b = RequirePath(paths, RuntimeDeployment.ASetting, true, true); ");')) $one 'unrecognised statement among setting reads: string a = null'
-CheckRefused 'LocalHelperEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('        private static string Raw(string setting) { return Environment.GetEnvironmentVariable(setting); }')) $one 'other than through its one path reader'
-CheckRefused 'PluralEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            var all = Environment.GetEnvironmentVariables();')) $one 'other than through its one path reader'
-CheckRefused 'ReplacedHelperEnvironmentReadIsRefused' (MiniEntry @($readA) -EnvironmentLine '            string raw = Environment.GetEnvironmentVariable("MEGA_OTHER");') $one 'other than through its one path reader'
+CheckRefused 'LocalHelperEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('        private static string Raw(string setting) { return Environment.GetEnvironmentVariable(setting); }')) $one 'outside its path reader and catalogue presence check'
+CheckRefused 'PluralEnvironmentReadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('            var all = Environment.GetEnvironmentVariables();')) $one 'outside its path reader and catalogue presence check'
+CheckRefused 'ReplacedHelperEnvironmentReadIsRefused' (MiniEntry @($readA) -EnvironmentLine '            string raw = Environment.GetEnvironmentVariable("MEGA_OTHER");') $one 'outside its path reader and catalogue presence check'
 CheckRefused 'TrailingConditionTokensAreRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, live == false);')) $one 'unsupported condition: live == false'
 CheckRefused 'NegatedConditionIsRefused' (MiniEntry @('            string a = RequirePath(paths, RuntimeDeployment.ASetting, true, !live);')) $one 'unsupported condition: !live'
-CheckRefused 'SecondReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('            var other = ReadDeployment(RuntimeMode.Live, paths);')) $one 'its one ReadDeployment(invocation.Mode, paths) call'
-CheckRefused 'ConditionalReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            if (mode == RuntimeMode.Live) deployment = ReadDeployment(invocation.Mode, paths);') $one 'its one ReadDeployment(invocation.Mode, paths) call'
+CheckRefused 'SecondReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('            var other = ReadDeployment(RuntimeMode.Live, paths);')) $one 'its one guarded catalogue/deployment call'
+CheckRefused 'ConditionalReadDeploymentCallIsRefused' (MiniEntry @($readA) $standardBools '            if (mode == RuntimeMode.Live) deployment = ReadDeployment(invocation.Mode, paths);') $one 'its one guarded catalogue/deployment call'
 CheckRefused 'OneSettingUnderTwoConstantsIsRefused' (MiniEntry @($readA, '            string b = RequirePath(paths, RuntimeDeployment.BSetting, true, live);')) @{ ASetting = 'MEGA_A'; BSetting = 'MEGA_A' } 'names one setting under two constants'
 CheckThrows 'MultiLineEnumIsRefused' { Get-RuntimeModes @('    internal enum RuntimeMode', '    {', '        Live, Review', '    }') } 'does not declare RuntimeMode in its one-line form'
-CheckRefused 'MethodOverloadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = ReadDeployment(invocation.Mode, paths); }' @('        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, int other)')) $one 'does not declare one RuntimeDeployment ReadDeployment'
+CheckRefused 'MethodOverloadIsRefused' (MiniEntry @($readA) $standardBools '            try { deployment = catalogue ? ReadCatalogueDeployment(paths) : ReadDeployment(invocation.Mode, paths); }' @('        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, int other)')) $one 'does not declare one RuntimeDeployment ReadDeployment'
 $changedClose = @(MiniEntry @($readA) | ForEach-Object { if ($_ -ceq '        }') { '         }' } else { $_ } })
 CheckRefused 'ChangedClosingIndentIsRefused' $changedClose $one 'has no end of RuntimeDeployment ReadDeployment'
 
@@ -191,6 +200,44 @@ Record 'CurrentSourceRowsEveryNamedSettingOnce' ($sourceNames.Count -eq 3 -and $
 $realSurfaceThrown = ''
 try { Assert-ShippingSurface $sourceRows } catch { $realSurfaceThrown = $_.Exception.Message }
 Record 'CurrentSourceSatisfiesTheShippingSurfaceBinding' ($realSurfaceThrown -ceq '') 'no refusal' $realSurfaceThrown
+CheckThrows 'ChangedCataloguePredicateIsRefused' {
+  Get-EntrySettings @($entryLines | ForEach-Object { $_.Replace('invocation.Operator.View == ReviewView.Catalogue', 'invocation.Operator.View == ReviewView.Overview') }) $sourceNames $sourceModes
+} 'guarded catalogue/deployment call'
+CheckThrows 'ChangedCatalogueBodyIsRefused' {
+  Assert-ShippingCatalogueSurface @($entryLines | ForEach-Object { $_.Replace('true, dataRootConfigured)', 'false, dataRootConfigured)') })
+} 'catalogue reader changed'
+CheckThrows 'ExtraCatalogueReadIsRefused' {
+  Assert-ShippingCatalogueSurface @($entryLines | ForEach-Object {
+    if ($_ -match '^\s*bool dataRootConfigured =') {
+      '            string extra = RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, false);'
+    }; $_
+  })
+} 'catalogue reader changed'
+CheckThrows 'ForeignCataloguePresenceSettingIsRefused' {
+  Get-EntrySettings @($entryLines | ForEach-Object {
+    if ($_ -match '^\s*bool dataRootConfigured =') { $_.Replace('DataRootSetting', 'BrowserExecutableSetting') } else { $_ }
+  }) $sourceNames $sourceModes
+} 'outside its path reader and catalogue presence check'
+CheckThrows 'PresenceReadRepeatedInOrdinaryReaderIsRefused' {
+  Get-EntrySettings @($entryLines | ForEach-Object {
+    if ($_ -match '^\s*bool live =') {
+      '            bool duplicate = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));'
+    }; $_
+  }) $sourceNames $sourceModes
+} 'outside its path reader and catalogue presence check'
+CheckThrows 'CatalogueConditionalInOrdinaryReaderIsRefused' {
+  Get-EntrySettings @($entryLines | ForEach-Object {
+    $_.Replace('string publicationRoot = RequirePath(', 'string publicationRoot = catalogue ? null : RequirePath(')
+  }) $sourceNames $sourceModes
+} 'unrecognised statement among setting reads'
+CheckThrows 'ChangedProfileFolderDerivationIsRefused' {
+  Get-EntrySettings @($entryLines | ForEach-Object {
+    $_.Replace('evidenceSettings.Length - RuntimeDeployment.EvidenceSettingsSuffix.Length)', 'evidenceSettings.Length - 1)')
+  }) $sourceNames $sourceModes
+} 'unrecognised statement among setting reads'
+$catalogueThrown = ''
+try { Assert-ShippingCatalogueSurface $entryLines } catch { $catalogueThrown = $_.Exception.Message }
+Record 'CurrentSourceCatalogueBodyIsBoundExactly' ($catalogueThrown -ceq '') 'no refusal' $catalogueThrown
 Record 'CurrentSourceNamesExactlyTheThreeExternalInputs' ($actualSet -ceq 'MEGA_BROWSER_EXECUTABLE MEGA_DATA_ROOT MEGA_PUBLICATION_ROOT') 'the three external inputs' $actualSet
 $sampleByConstant = @{
   DataRootSetting = 'Path RRRRR existing local physical path'

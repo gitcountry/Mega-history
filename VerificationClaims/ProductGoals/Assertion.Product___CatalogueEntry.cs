@@ -56,6 +56,23 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("raw: failure", text.Output);
                 Assert.DoesNotContain("home: native", text.Output);
                 Assert.True(text.Launch.NormalCompletion && text.Launch.SingleProcess, text.Describe());
+                environment["MEGA_DATA_ROOT"] = Path.Combine(command.Root, "missing-catalogue-root");
+                CommandRun invalidRoot = command.Run(environment, 30000, "--mega-review", "catalogue", "--homes", homes,
+                    "--format", "json");
+                Assert.True(invalidRoot.Launch.NormalCompletion && invalidRoot.Launch.SingleProcess, invalidRoot.Describe());
+                Assert.Equal(2, invalidRoot.Launch.ExitCode);
+                Assert.Equal("", invalidRoot.Output);
+                Assert.StartsWith("deployment refused: MEGA_DATA_ROOT is not an existing local physical path:",
+                    invalidRoot.Error.Trim());
+                environment["MEGA_DATA_ROOT"] = command.DataRoot;
+                CommandRun configuredRoot = command.Run(environment, 30000, "--mega-review", "catalogue", "--homes", homes,
+                    "--format", "json");
+                Assert.True(configuredRoot.Launch.NormalCompletion && configuredRoot.Launch.SingleProcess,
+                    configuredRoot.Describe());
+                Assert.Equal(0, configuredRoot.Launch.ExitCode);
+                using (JsonDocument json = JsonDocument.Parse(configuredRoot.Output))
+                    Assert.Equal(2, json.RootElement.GetProperty("answer").GetProperty("document")
+                        .GetProperty("tests").GetArrayLength());
                 Assert.Empty(Directory.GetFiles(Path.Combine(command.Root, "temp"), "review-*.stage"));
             });
         }

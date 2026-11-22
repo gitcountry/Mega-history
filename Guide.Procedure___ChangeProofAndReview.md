@@ -158,6 +158,8 @@ A laptop whose pinned SDK10.0.302 sits outside the default user-profile install 
 
 From the assigned root in a console-attached PowerShell session:
 
+Before creating a shipping stage, run `BuildVerification/Test-ShippingSettingComments.ps1`. Its fast controls bind the settings generator to the current Entry readers and retain refusals for hidden reads and unsupported source shapes. A changed startup reader requires reviewing those controls before staging; copying an old settings table is not a substitute.
+
 ```powershell
 & ./BuildVerification/Invoke-VerifiedBuild.ps1 -OutName out-local1 -Project VerificationClaims/<domain>/<box>/<unit>/<unit>.Tests.csproj
 & ./BuildVerification/Invoke-Acceptance.ps1 -BuildName out-local1 -Assemblies '<actual-AssemblyName>' -RunName local1
