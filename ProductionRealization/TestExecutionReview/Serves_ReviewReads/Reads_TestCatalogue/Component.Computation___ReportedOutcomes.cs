@@ -8,6 +8,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (!test.HasResult) return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.NoResult);
             if (test.Contradictory)
                 return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.Contradictory);
+            if (kind == CatalogueReportKind.FitNesse)
+            {
+                if (test.RawOutcome == "failure" || test.RawOutcome == "error+failure" || test.RawOutcome == "failure+error")
+                    return Established(CatalogueOutcome.Fail);
+                if (test.RawOutcome == "error") return Established(CatalogueOutcome.Broken);
+                if (test.RawOutcome == "testcase" && test.Assertions.HasValue && test.Assertions.Value > 0)
+                    return Established(CatalogueOutcome.Pass);
+                return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.Unmapped);
+            }
             if (kind == CatalogueReportKind.Mega)
             {
                 if (test.RawOutcome == "Passed") return Established(CatalogueOutcome.Pass);

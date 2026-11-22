@@ -30,6 +30,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             Assert.Equal(RuleResolutionStatus.OutsidePrefix, outside.Status);
             Assert.Null(outside.Rule);
             Assert.NotNull(outside.Reason);
+            Assert.Equal("tests outside the declared prefix: 7", RulePaths.OutsideScopeReason(7));
+            Assert.Null(RulePaths.OutsideScopeReason(0));
             RuleResolution invalid = RulePaths.Resolve(
                 ImmutableArray.Create("Tests", "Browser", "Orders"),
                 ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, 2));

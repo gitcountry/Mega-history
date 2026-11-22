@@ -1,0 +1,381 @@
+//◆ Scope: Assemble declared inventories, selected results and located metadata within one bounded read course.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
+namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
+{
+    internal sealed class CatalogueRetrieval : ITestCatalogueRead, IReviewRetirement
+    {
+        private readonly ICatalogueInputs inputs;
+        private readonly TimeProvider time;
+        internal CatalogueRetrieval(ICatalogueInputs inputs, TimeProvider time)
+        { this.inputs = inputs; this.time = time; }
+
+        public TestCatalogueAnswer Read(TestCatalogueRequest request, CancellationToken cancellation)
+        {
+            if (request == null || string.IsNullOrEmpty(request.HomesFile) || request.MaximumTests < 1
+                || request.MaximumFiles < 1 || request.MaximumBytes < 1)
+                return new TestCatalogueAnswer(CatalogueReadStatus.Refused, "the catalogue request is invalid", null);
+            return new Course(this.inputs, this.time, request, cancellation).Read();
+        }
+
+        //◆ BoundInference:
+        //◆   From: Retired.
+        //◆   Warrants: Native input activity ended. A captured document may finish managed assembly later.
+        public ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation)
+        { return this.inputs.Retire(cut, cancellation); }
+
+        private sealed class Captured
+        {
+            internal Captured(CatalogueFile file, DateTimeOffset at) { File = file; At = at; }
+            internal CatalogueFile File { get; }
+            internal DateTimeOffset At { get; }
+        }
+
+        private sealed class Candidate
+        {
+            internal Candidate(CatalogueReportedCase declaration) { Declaration = declaration; }
+            internal CatalogueReportedCase Declaration { get; }
+            internal CatalogueReportedCase Result;
+            internal CatalogueParsedReport Report;
+            internal CatalogueReportKind Kind;
+            internal bool Conflict;
+        }
+
+        private sealed class Candidates
+        {
+            private readonly List<Candidate> items = new List<Candidate>();
+            internal int Count { get { return this.items.Count; } }
+            internal Candidate At(int index) { return this.items[index]; }
+            internal void Add(Candidate item) { this.items.Add(item); }
+            internal Candidate Unique(CatalogueReportedCase test, CatalogueReportKind kind)
+            {
+                Candidate found = null;
+                foreach (Candidate item in this.items)
+                {
+                    if (!Same(item.Declaration, test, kind)) continue;
+                    if (found != null) return null;
+                    found = item;
+                }
+                return found;
+            }
+            internal bool Contains(CatalogueReportedCase test, CatalogueReportKind kind)
+            {
+                foreach (Candidate item in this.items) if (Same(item.Declaration, test, kind)) return true;
+                return false;
+            }
+            internal ImmutableArray<CatalogueSpan> Spans(string file)
+            {
+                var spans = new List<CatalogueSpan>();
+                foreach (Candidate item in this.items)
+                    if (string.Equals(file, item.Declaration.File, StringComparison.Ordinal))
+                        spans.Add(new CatalogueSpan(item.Declaration.FirstLine, item.Declaration.LastLine));
+                return ImmutableArray.Create(spans.ToArray());
+            }
+            private static bool Same(CatalogueReportedCase left, CatalogueReportedCase right, CatalogueReportKind kind)
+            {
+                return string.Equals(left.ClassName, right.ClassName, StringComparison.Ordinal)
+                    && string.Equals(left.Member, right.Member, StringComparison.Ordinal)
+                    && (kind == CatalogueReportKind.FitNesse || string.Equals(left.Container, right.Container, StringComparison.Ordinal));
+            }
+        }
+
+        private sealed class Course
+        {
+            private readonly ICatalogueInputs inputs;
+            private readonly TimeProvider time;
+            private readonly TestCatalogueRequest request;
+            private readonly CancellationToken cancellation;
+            private readonly Dictionary<string, Captured> captured = new Dictionary<string, Captured>();
+            private readonly Dictionary<string, ImmutableArray<CatalogueMarker>> markers = new Dictionary<string, ImmutableArray<CatalogueMarker>>();
+            private readonly List<CatalogueInput> provenance = new List<CatalogueInput>();
+            private readonly List<CatalogueHome> homes = new List<CatalogueHome>();
+            private readonly List<CatalogueTest> tests = new List<CatalogueTest>();
+            private readonly List<CatalogueFinding> findings = new List<CatalogueFinding>();
+            private CatalogueReadStatus status = CatalogueReadStatus.Established;
+            private string reason;
+            private long bytes;
+            private int entries;
+
+            internal Course(ICatalogueInputs inputs, TimeProvider time, TestCatalogueRequest request,
+                CancellationToken cancellation)
+            { this.inputs = inputs; this.time = time; this.request = request; this.cancellation = cancellation; }
+
+            internal TestCatalogueAnswer Read()
+            {
+                if (!Check()) return Answer();
+                CataloguePath path = Resolve(null, this.request.HomesFile, false);
+                if (path == null || path.Path == null)
+                { Stop(CatalogueReadStatus.Unavailable, "the homes location is unavailable"); return Answer(); }
+                CatalogueFile source = File(null, CatalogueInputRole.Homes, path.Path, null, null, 262144);
+                if (source == null) return Answer();
+                if (source.Status != CatalogueReadStatus.Established) { Stop(source.Status, source.Reason); return Answer(); }
+                CatalogueConfigurationAnswer configuration = this.inputs.Configuration(source.Text, source.Path);
+                if (configuration.Reason != null) { Stop(CatalogueReadStatus.Refused, configuration.Reason); return Answer(); }
+                bool selected = false;
+                foreach (CatalogueHomeConfiguration home in configuration.Homes)
+                {
+                    if (!Check()) return Answer();
+                    if (this.request.Home != null && !string.Equals(home.Name, this.request.Home, StringComparison.Ordinal)) continue;
+                    selected = true;
+                    ReadHome(home);
+                }
+                if (!selected) Stop(CatalogueReadStatus.Refused, "the selected home is not declared");
+                if (!Check()) return Answer();
+                for (int at = 0; at < this.tests.Count; at++)
+                {
+                    if (!Check()) return Answer();
+                    CatalogueTest test = this.tests[at];
+                    if (test.Metadata.Rule == null || test.Metadata.Level == null) continue;
+                    foreach (CatalogueTest other in this.tests)
+                        if (string.Equals(test.Metadata.Rule, other.Metadata.Rule, StringComparison.Ordinal)
+                            && other.Metadata.Level != null && !string.Equals(test.Metadata.Level, other.Metadata.Level, StringComparison.Ordinal))
+                        {
+                            this.tests[at] = new CatalogueTest(test.Identity, test.Metadata, test.Result, test.Standing,
+                                test.Filters | CatalogueFilter.MultipleLevels);
+                            break;
+                        }
+                }
+                if (!Check()) return Answer();
+                return new TestCatalogueAnswer(CatalogueReadStatus.Established, null,
+                    new TestCatalogueDocument(ImmutableArray.Create(this.homes.ToArray()), ImmutableArray.Create(this.tests.ToArray()),
+                        ImmutableArray.Create(this.findings.ToArray()), ImmutableArray.Create(this.provenance.ToArray())));
+            }
+
+            private void ReadHome(CatalogueHomeConfiguration home)
+            {
+                Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home) : new Candidates();
+                if (!Check()) return;
+                bool unavailable = false, partial = false;
+                foreach (string path in home.Definitions)
+                {
+                    CatalogueParsedReport report = Report(home, path, home.DefinitionsKind, false);
+                    if (!Check()) return;
+                    if (report == null) { unavailable = true; continue; }
+                    partial = partial || report.Scope == "project-closure";
+                    foreach (CatalogueReportedCase test in report.Cases)
+                    {
+                        candidates.Add(new Candidate(test));
+                        if (candidates.Count > this.request.MaximumTests)
+                        { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
+                    }
+                }
+                if (home.Result != null)
+                {
+                    CataloguePath resultPath = Resolve(null, home.Result.Path, false);
+                    if (!Check()) return;
+                    if (resultPath == null || resultPath.Path == null)
+                        Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, home.Result.Path, 0,
+                            "the selected result location is unavailable");
+                    else if (resultPath.Directory == true)
+                    {
+                        CatalogueDirectory directory = Directory(resultPath.Path);
+                        if (!Check()) return;
+                        if (directory != null && directory.Status == CatalogueReadStatus.Established)
+                            foreach (CatalogueDirectoryEntry entry in directory.Entries)
+                                if (!entry.Directory && !entry.Reparse && entry.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                                { AddResults(home, Report(home, entry.Path, home.Result.Kind, true), candidates); if (!Check()) return; }
+                    }
+                    else AddResults(home, Report(home, home.Result.Path, home.Result.Kind, true), candidates);
+                }
+                if (!Check()) return;
+                int outside = 0;
+                for (int at = 0; at < candidates.Count; at++)
+                {
+                    if (!Check()) return;
+                    Candidate candidate = candidates.At(at);
+                    CatalogueReportedCase declaration = candidate.Declaration;
+                    RuleResolution rule = RulePaths.Resolve(this.inputs.Tokens(declaration.ClassName, declaration.Member,
+                        home.NameSeparator), home.Prefix, home.Parts);
+                    if (rule.Status == RuleResolutionStatus.OutsidePrefix) { outside++; continue; }
+                    if (this.tests.Count >= this.request.MaximumTests)
+                    { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
+                    var identity = new CatalogueIdentity(home.Name, declaration.Container, declaration.ClassName,
+                        declaration.Member, declaration.File);
+                    if (rule.Status != RuleResolutionStatus.Resolved)
+                        Finding(CatalogueFindingKind.RuleName, home.Name, identity, declaration.File, declaration.FirstLine, rule.Reason);
+                    CataloguePath location = Resolve(home.Root, declaration.File, true,
+                        declaration.ClassName, home.SourcePrefix, home.SourceExtension);
+                    if (!Check()) return;
+                    CatalogueFile source = location != null && location.Path != null
+                        ? File(home.Name, CatalogueInputRole.Source, location.Path, home.Root, null, this.request.MaximumBytes) : null;
+                    if (!Check()) return;
+                    CatalogueText scope, citation;
+                    string costReason = null;
+                    if (source == null || source.Status != CatalogueReadStatus.Established)
+                    { scope = Unknown(CatalogueTextStanding.Unavailable, declaration.File); citation = Unknown(CatalogueTextStanding.Unavailable, declaration.File); }
+                    else if (declaration.SourceHash != null && !string.Equals(declaration.SourceHash, source.Sha256, StringComparison.OrdinalIgnoreCase))
+                    { scope = Unknown(CatalogueTextStanding.Changed, declaration.File); citation = Unknown(CatalogueTextStanding.Changed, declaration.File); }
+                    else
+                    {
+                        string key = home.Name + "\0" + source.Path;
+                        ImmutableArray<CatalogueMarker> parsed;
+                        if (!this.markers.TryGetValue(key, out parsed))
+                        {
+                            parsed = this.inputs.Markers(source.Text, home.Markers, home.DefinitionsKind == CatalogueReportKind.Mega);
+                            this.markers.Add(key, parsed);
+                        }
+                        ImmutableArray<CatalogueSpan> spans = candidates.Spans(declaration.File);
+                        var own = new CatalogueSpan(declaration.FirstLine, declaration.LastLine);
+                        scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans);
+                        citation = SourceMarkers.Select(parsed, CatalogueMarkerKind.Source, source.Path, own, spans);
+                        CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans);
+                        if (because.Standing == CatalogueTextStanding.Present) costReason = because.Value;
+                    }
+                    CatalogueLevel level = CatalogueLevels.Select(location == null ? null : location.Relative, home.Levels);
+                    if (level == null)
+                        Finding(CatalogueFindingKind.LevelUnknown, home.Name, identity, declaration.File, 0, "the test has no declared path level");
+                    else if (CatalogueLevels.NeedsReason(level, home.Levels) && string.IsNullOrEmpty(costReason))
+                        Finding(CatalogueFindingKind.ExpensiveLevelReason, home.Name, identity, declaration.File, declaration.FirstLine,
+                            "the most expensive declared level has no located reason for needing it");
+                    var metadata = new CatalogueMetadata(rule.Rule, level == null ? null : level.Name,
+                        scope, citation, declaration.Skeleton, costReason);
+                    CatalogueResult result = null;
+                    CatalogueResultStanding standing = CatalogueResultStanding.NoResult;
+                    CatalogueFilter filters = declaration.Skeleton ? CatalogueFilter.Skeleton : CatalogueFilter.None;
+                    if (citation.Standing != CatalogueTextStanding.Present) filters |= CatalogueFilter.Unsourced;
+                    if (candidate.Result != null)
+                    {
+                        CatalogueProjection projection = ReportedOutcomes.Project(candidate.Result, candidate.Kind);
+                        standing = candidate.Conflict ? CatalogueResultStanding.Contradictory : projection.Standing;
+                        result = new CatalogueResult(candidate.Report.Run ?? home.Result.Run, candidate.Report.ObservedAt,
+                            candidate.Result.RawOutcome, candidate.Conflict ? CatalogueOutcome.None : projection.Outcome,
+                            candidate.Result.Message, candidate.Result.Attempts, null);
+                        if (result.Outcome == CatalogueOutcome.Fail || result.Outcome == CatalogueOutcome.Broken)
+                            filters |= CatalogueFilter.Failing;
+                    }
+                    this.tests.Add(new CatalogueTest(identity, metadata, result, standing, filters));
+                }
+                string note = RulePaths.OutsideScopeReason(outside);
+                if (partial) note = "project-closure definitions; " + note;
+                if (unavailable) note = "a declared definitions input was unavailable; " + note;
+                this.homes.Add(new CatalogueHome(home.Name, unavailable ? CatalogueInventory.Unavailable
+                    : home.Definitions.Length == 0 && home.Kind != CatalogueHomeKind.FitNesse ? CatalogueInventory.ResultsOnly
+                    : partial ? CatalogueInventory.PartialDefinitions : CatalogueInventory.Definitions, note));
+            }
+
+            private Candidates PageDefinitions(CatalogueHomeConfiguration home)
+            { throw new NotImplementedException(); }
+
+            private void AddResults(CatalogueHomeConfiguration home, CatalogueParsedReport report, Candidates candidates)
+            {
+                if (report == null || !Check()) return;
+                foreach (CatalogueReportedCase result in report.Cases)
+                {
+                    if (!Check()) return;
+                    Candidate target = candidates.Unique(result, home.Result.Kind);
+                    if (target == null || target.Result != null)
+                    {
+                        bool conflict = candidates.Contains(result, home.Result.Kind);
+                        if (target != null) target.Conflict = true;
+                        target = new Candidate(result) { Conflict = conflict };
+                        candidates.Add(target);
+                        Finding(conflict ? CatalogueFindingKind.DuplicateIdentity : CatalogueFindingKind.UnmatchedResult,
+                            home.Name, null, result.File, result.FirstLine,
+                            conflict ? "a selected result identity is not unique" : "the result has no matching definition");
+                    }
+                    target.Result = result; target.Report = report; target.Kind = home.Result.Kind;
+                    if (candidates.Count > this.request.MaximumTests)
+                    { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
+                }
+            }
+
+            private CatalogueParsedReport Report(CatalogueHomeConfiguration home, string path, CatalogueReportKind kind, bool results)
+            {
+                CatalogueInputRole role = results ? CatalogueInputRole.Results : CatalogueInputRole.Definitions;
+                string declaredVersion = results ? home.Result.SourceVersion : home.DefinitionVersion;
+                CatalogueFile file = File(home.Name, role, path, null, declaredVersion, this.request.MaximumBytes);
+                if (file == null) return null;
+                if (file.Status != CatalogueReadStatus.Established)
+                { Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, path, 0, file.Reason); return null; }
+                CatalogueParsedReport report = this.inputs.Report(file.Text, kind, results, this.request.MaximumTests);
+                if (report.Capacity) { Stop(CatalogueReadStatus.Refused, report.Reason); return null; }
+                if (report.Reason != null)
+                { Finding(CatalogueFindingKind.UnsupportedInput, home.Name, null, file.Path, 0, report.Reason); return null; }
+                for (int at = 0; at < this.provenance.Count; at++)
+                {
+                    CatalogueInput input = this.provenance[at];
+                    if (input.Home != home.Name || input.Role != role || input.Path != path) continue;
+                    string note = report.Scope == null ? null : "reported scope: " + report.Scope;
+                    if (declaredVersion != null && report.Version != null && declaredVersion != report.Version)
+                        note = "declared source version differs from report: " + declaredVersion + "; " + note;
+                    this.provenance[at] = new CatalogueInput(input.Home, input.Role, input.Path, input.Length, input.Sha256,
+                        report.Version ?? declaredVersion, input.ObservedAt, note);
+                    break;
+                }
+                return report;
+            }
+
+            private CataloguePath Resolve(string root, string path, bool contained, string sourceClass = null,
+                string sourcePrefix = null, string sourceExtension = null)
+            {
+                if (!Check()) return null;
+                CataloguePath resolved = this.inputs.Resolve(root, path, contained, this.request.Cut, this.cancellation,
+                    sourceClass, sourcePrefix, sourceExtension);
+                if (resolved.Status == CatalogueReadStatus.Expired || resolved.Status == CatalogueReadStatus.Cancelled
+                    || resolved.Status == CatalogueReadStatus.Refused) Stop(resolved.Status, resolved.Reason);
+                return resolved;
+            }
+
+            private CatalogueFile File(string home, CatalogueInputRole role, string path, string admittedRoot, string version, long maximum)
+            {
+                if (!Check()) return null;
+                string key = (admittedRoot == null ? "declared" : "source:" + admittedRoot) + "\0" + path;
+                Captured observed;
+                if (!this.captured.TryGetValue(key, out observed))
+                {
+                    if (this.entries >= this.request.MaximumFiles)
+                    { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the file bound"); return null; }
+                    this.entries++;
+                    long remaining = this.request.MaximumBytes - this.bytes;
+                    if (remaining < 1) { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the byte bound"); return null; }
+                    CatalogueFile file = this.inputs.Read(path, admittedRoot, Math.Min(Math.Min(maximum, remaining), int.MaxValue),
+                        this.request.Cut, this.cancellation);
+                    this.bytes += file.Length;
+                    if (file.Status == CatalogueReadStatus.Refused || file.Status == CatalogueReadStatus.Expired || file.Status == CatalogueReadStatus.Cancelled)
+                    { Stop(file.Status, file.Reason); return null; }
+                    observed = new Captured(file, this.time.GetUtcNow());
+                    this.captured.Add(key, observed);
+                }
+                bool known = false;
+                foreach (CatalogueInput input in this.provenance)
+                    if (input.Home == home && input.Role == role && input.Path == path) known = true;
+                if (!known) this.provenance.Add(new CatalogueInput(home, role, path, observed.File.Length,
+                    observed.File.Sha256, version, observed.At, observed.File.Reason));
+                return Check() ? observed.File : null;
+            }
+
+            private CatalogueDirectory Directory(string path)
+            {
+                if (!Check()) return null;
+                int remaining = this.request.MaximumFiles - this.entries;
+                if (remaining < 1) { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the entry bound"); return null; }
+                CatalogueDirectory directory = this.inputs.Enumerate(path, remaining, this.request.Cut, this.cancellation);
+                this.entries += directory.Visited;
+                if (directory.Status == CatalogueReadStatus.Refused || directory.Status == CatalogueReadStatus.Expired || directory.Status == CatalogueReadStatus.Cancelled)
+                { Stop(directory.Status, directory.Reason); return null; }
+                return Check() ? directory : null;
+            }
+
+            private bool Check()
+            {
+                if (this.status != CatalogueReadStatus.Established) return false;
+                CutEnd end = this.request.Cut.End(this.time.GetElapsedTime(this.request.Cut.EntryTimestamp), this.cancellation.IsCancellationRequested);
+                if (end != CutEnd.None) Stop(end == CutEnd.Expired ? CatalogueReadStatus.Expired : CatalogueReadStatus.Cancelled,
+                    "the catalogue read cut ended");
+                return this.status == CatalogueReadStatus.Established;
+            }
+            private void Stop(CatalogueReadStatus status, string reason)
+            { if (this.status == CatalogueReadStatus.Established) { this.status = status; this.reason = reason; } }
+            private TestCatalogueAnswer Answer() { return new TestCatalogueAnswer(this.status, this.reason, null); }
+            private void Finding(CatalogueFindingKind kind, string home, CatalogueIdentity test, string file, int line, string message)
+            { this.findings.Add(new CatalogueFinding(kind, home, test, file, line, message)); }
+            private static CatalogueText Unknown(CatalogueTextStanding standing, string file)
+            { return new CatalogueText(null, CatalogueTextOrigin.None, standing, file, 0, 0); }
+        }
+    }
+}

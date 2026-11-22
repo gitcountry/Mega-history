@@ -8,7 +8,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal interface ICatalogueInputs
     {
-        CataloguePath Resolve(string root, string path, bool contained);
+        CataloguePath Resolve(string root, string path, bool contained, MonotonicCut cut, CancellationToken cancellation,
+            string sourceClass = null, string sourcePrefix = null, string sourceExtension = null);
         CatalogueFile Read(string path, string admittedRoot, long maximumBytes,
             MonotonicCut cut, CancellationToken cancellation);
         CatalogueDirectory Enumerate(string path, int maximumEntries, MonotonicCut cut, CancellationToken cancellation);
@@ -16,14 +17,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         CatalogueParsedReport Report(string text, CatalogueReportKind kind, bool results, int maximumTests);
         ImmutableArray<CatalogueMarker> Markers(string text, CatalogueMarkers syntax, bool native);
         CataloguePage Page(string name, string text, string legacyProperties, CatalogueMarkers markers);
+        ImmutableArray<string> Tokens(string className, string member, string separator);
         ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
     internal sealed class CataloguePath
     {
-        internal CataloguePath(string path, string reason) { Path = path; Reason = reason; }
+        internal CataloguePath(string path, string reason, string relative = null,
+            CatalogueReadStatus status = CatalogueReadStatus.Established, bool? directory = null)
+        { Path = path; Reason = reason; Relative = relative; Status = status; Directory = directory; }
         internal string Path { get; }
         internal string Reason { get; }
+        internal string Relative { get; }
+        internal CatalogueReadStatus Status { get; }
+        internal bool? Directory { get; }
     }
 
     internal sealed class CatalogueFile
@@ -52,10 +59,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     internal sealed class CatalogueDirectory
     {
         internal CatalogueDirectory(CatalogueReadStatus status, ImmutableArray<CatalogueDirectoryEntry> entries,
-            string reason)
-        { Status = status; Entries = entries; Reason = reason; }
+            string reason, int visited = 0)
+        { Status = status; Entries = entries; Reason = reason; Visited = visited; }
         internal CatalogueReadStatus Status { get; }
         internal ImmutableArray<CatalogueDirectoryEntry> Entries { get; }
         internal string Reason { get; }
+        internal int Visited { get; }
     }
 }

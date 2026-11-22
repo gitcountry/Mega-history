@@ -10,6 +10,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal sealed partial class CatalogueFiles
     {
+        private sealed class ReportCapacity : FormatException { }
+        public ImmutableArray<string> Tokens(string className, string member, string separator)
+        {
+            var tokens = ImmutableArray.CreateBuilder<string>();
+            if (!string.IsNullOrEmpty(className)) tokens.AddRange(className.Split('.'));
+            if (string.IsNullOrEmpty(separator)) tokens.Add(member);
+            else tokens.AddRange(member.Split(new[] { separator }, StringSplitOptions.None));
+            return tokens.ToImmutable();
+        }
+
         internal static CatalogueParsedReport DecodeReport(string text, CatalogueReportKind kind,
             bool results, int maximumTests)
         {
@@ -29,6 +39,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 return new CatalogueParsedReport(cases.ToImmutable(), Attribute(root, "sourceVersion"),
                     Attribute(root, "scope"), null, Attribute(root, "run"), ReportTime(Attribute(root, "observedAt")));
             }
+            catch (ReportCapacity) { return new CatalogueParsedReport(ImmutableArray<CatalogueReportedCase>.Empty,
+                null, null, "the report exceeds the test bound", null, null, true); }
             catch (XmlException) { return BadReport("the report is malformed XML or uses a prohibited declaration"); }
             catch (FormatException failure) { return BadReport(failure.Message); }
         }
@@ -49,7 +61,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 else if (child.Name == "testcase")
                 {
                     if (suite.Name != "testsuite") throw new FormatException("a testcase needs a containing testsuite");
-                    if (cases.Count >= maximum) throw new FormatException("the report exceeds the test bound");
+                    if (cases.Count >= maximum) throw new ReportCapacity();
                     cases.Add(ReadCase(child, Attribute(suite, "name"), kind, results));
                 }
             }
@@ -66,9 +78,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (skeletonWord != null && skeletonWord != "true" && skeletonWord != "false")
                 throw new FormatException("a testcase skeleton flag is unsupported");
             string raw = kind == CatalogueReportKind.Mega ? Attribute(element, "outcome") : "testcase";
+            int? assertions = null;
+            if (kind == CatalogueReportKind.FitNesse)
+            {
+                if (!string.IsNullOrEmpty(Attribute(element, "classname")))
+                    throw new FormatException("the native FitNesse dialect identifies pages by name, not classname");
+                int count;
+                if (int.TryParse(Attribute(element, "assertions"), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out count) && count >= 0) assertions = count;
+            }
             bool contradictory = false;
             string message = kind == CatalogueReportKind.Mega ? Attribute(element, "message") : null;
-            int terminal = 0, flakes = 0, reruns = 0;
+            int terminal = 0, flakes = 0, reruns = 0, failureElements = 0, errorElements = 0;
             var firstFailures = new List<CatalogueAttempt>();
             var retryFailures = new List<CatalogueAttempt>();
             foreach (XmlNode node in element.ChildNodes)
@@ -89,7 +110,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (ordinary)
                 {
                     terminal++;
-                    if (terminal == 1) { raw = word; message = detail; }
+                    if (word == "failure") failureElements++;
+                    if (word == "error") errorElements++;
+                    if (terminal == 1) { raw = word; message = kind == CatalogueReportKind.FitNesse ? word + ": " + detail : detail; }
+                    else if (kind == CatalogueReportKind.FitNesse) { raw = raw + "+" + word; message = message + "\n" + word + ": " + detail; }
                     firstFailures.Add(new CatalogueAttempt(0, word, detail));
                 }
                 else if (flaky)
@@ -100,8 +124,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 }
                 else { reruns++; retryFailures.Add(new CatalogueAttempt(0, word, detail)); }
             }
-            if (terminal > 1 || (flakes > 0 && (terminal > 0 || reruns > 0))
+            bool nativePair = kind == CatalogueReportKind.FitNesse && terminal == 2 && failureElements == 1 && errorElements == 1;
+            if (terminal > 1 && !nativePair || (flakes > 0 && (terminal > 0 || reruns > 0))
                 || (reruns > 0 && (terminal != 1 || raw == "skipped"))) contradictory = true;
+            if (kind == CatalogueReportKind.FitNesse && raw == "testcase")
+                message = "right assertions: " + (assertions.HasValue ? assertions.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unestablished");
             var attempts = ImmutableArray.CreateBuilder<CatalogueAttempt>();
             if (results && kind == CatalogueReportKind.Surefire && !contradictory)
             {
@@ -114,7 +141,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
             return new CatalogueReportedCase(container, Attribute(element, "classname") ?? "", name,
                 Attribute(element, "file"), first, last, Attribute(element, "sourceSha256"), skeletonWord == "true",
-                results, contradictory, raw, message, attempts.ToImmutable());
+                results, contradictory, raw, message, attempts.ToImmutable(), assertions);
         }
 
         private static string Attribute(XmlElement element, string name)

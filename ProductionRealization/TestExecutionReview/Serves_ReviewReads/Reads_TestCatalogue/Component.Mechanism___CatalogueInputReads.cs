@@ -34,25 +34,40 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         public CatalogueParsedReport Report(string text, CatalogueReportKind kind, bool results, int maximumTests)
         { return DecodeReport(text, kind, results, maximumTests); }
 
-        public CataloguePath Resolve(string root, string path, bool contained)
+        public CataloguePath Resolve(string root, string path, bool contained, MonotonicCut cut, CancellationToken cancellation,
+            string sourceClass = null, string sourcePrefix = null, string sourceExtension = null)
         {
+            bool acting = false;
             try
             {
+                CatalogueReadStatus status = End(cut, cancellation);
+                if (status != CatalogueReadStatus.Established) return new CataloguePath(null, "the input cut ended", null, status);
+                if (path == null && sourcePrefix != null && sourceExtension != null && !string.IsNullOrEmpty(sourceClass))
+                    path = Path.Combine(sourcePrefix, sourceClass.Replace('.', Path.DirectorySeparatorChar) + sourceExtension);
                 if (string.IsNullOrEmpty(path)) return new CataloguePath(null, "the file location is missing");
                 if (DriveRelative(path)) return new CataloguePath(null, "drive-relative or current-drive paths are unsupported");
                 string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
+                string relative = null;
                 if (contained)
                 {
                     string home = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                     if (!full.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                         return new CataloguePath(null, "the source location leaves its admitted home");
+                    relative = full.Substring(home.Length + 1).Replace('\\', '/');
                 }
-                return new CataloguePath(full, null);
+                if (contained) return new CataloguePath(full, null, relative);
+                if (!Admit()) return new CataloguePath(null, "the input reader is retired", null, CatalogueReadStatus.Refused);
+                acting = true;
+                bool directory = (File.GetAttributes(full) & FileAttributes.Directory) != 0;
+                status = End(cut, cancellation);
+                return status == CatalogueReadStatus.Established ? new CataloguePath(full, null, relative, status, directory)
+                    : new CataloguePath(null, "the location observation completed after its cut", null, status);
             }
             catch (ArgumentException) { return new CataloguePath(null, "the file location is invalid"); }
             catch (NotSupportedException) { return new CataloguePath(null, "the file location is unsupported"); }
             catch (IOException) { return new CataloguePath(null, "the file location is unavailable"); }
             catch (UnauthorizedAccessException) { return new CataloguePath(null, "the file location is not readable"); }
+            finally { if (acting) Release(null); }
         }
 
         public CatalogueFile Read(string path, string admittedRoot, long maximumBytes,
@@ -64,6 +79,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 return Unread(CatalogueReadStatus.Refused, path, "the file byte bound is invalid");
             if (!Admit()) return Unread(CatalogueReadStatus.Refused, path, "the input reader is retired");
             FileStream file = null;
+            long consumed = 0;
             try
             {
                 file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -78,6 +94,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         status = End(cut, cancellation);
                         if (status != CatalogueReadStatus.Established) return Unread(status, path, "the input cut ended");
                         int read = file.Read(buffer, 0, buffer.Length);
+                        consumed += read;
                         if (read == 0) break;
                         if (bytes.Length + read > maximumBytes)
                             return Unread(CatalogueReadStatus.Refused, path, "the input exceeds the byte bound");
@@ -95,9 +112,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         : Unread(status, path, "the input completed after its cut");
                 }
             }
-            catch (DecoderFallbackException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input is not strict UTF-8"); }
-            catch (IOException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input file is unavailable"); }
-            catch (UnauthorizedAccessException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input file is not readable"); }
+            catch (DecoderFallbackException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input is not strict UTF-8", consumed); }
+            catch (IOException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input file is unavailable", consumed); }
+            catch (UnauthorizedAccessException) { return Unread(CatalogueReadStatus.Unavailable, path, "the input file is not readable", consumed); }
+            catch (ArgumentException) { return Unread(CatalogueReadStatus.Refused, path, "the input file path is invalid", consumed); }
+            catch (NotSupportedException) { return Unread(CatalogueReadStatus.Refused, path, "the input file path is unsupported", consumed); }
             finally { Release(file); }
         }
 
@@ -109,6 +128,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (maximumEntries < 1) return Unlisted(CatalogueReadStatus.Refused, "the entry bound is invalid");
             if (!Admit()) return Unlisted(CatalogueReadStatus.Refused, "the input reader is retired");
             IEnumerator<string> names = null;
+            int visited = 0;
             try
             {
                 var entries = ImmutableArray.CreateBuilder<CatalogueDirectoryEntry>();
@@ -118,8 +138,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     status = End(cut, cancellation);
                     if (status != CatalogueReadStatus.Established) return Unlisted(status, "the input cut ended");
                     if (!names.MoveNext()) break;
+                    visited++;
                     if (entries.Count >= maximumEntries)
-                        return Unlisted(CatalogueReadStatus.Refused, "the directory exceeds the entry bound");
+                        return Unlisted(CatalogueReadStatus.Refused, "the directory exceeds the entry bound", visited);
                     string full = names.Current;
                     FileAttributes attributes = File.GetAttributes(full);
                     entries.Add(new CatalogueDirectoryEntry(full, Path.GetFileName(full),
@@ -127,10 +148,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 }
                 status = End(cut, cancellation);
                 return status == CatalogueReadStatus.Established
-                    ? new CatalogueDirectory(status, entries.ToImmutable(), null) : Unlisted(status, "the input completed after its cut");
+                    ? new CatalogueDirectory(status, entries.ToImmutable(), null, visited) : Unlisted(status, "the input completed after its cut", visited);
             }
-            catch (IOException) { return Unlisted(CatalogueReadStatus.Unavailable, "the input directory is unavailable"); }
-            catch (UnauthorizedAccessException) { return Unlisted(CatalogueReadStatus.Unavailable, "the input directory is not readable"); }
+            catch (IOException) { return Unlisted(CatalogueReadStatus.Unavailable, "the input directory is unavailable", visited); }
+            catch (UnauthorizedAccessException) { return Unlisted(CatalogueReadStatus.Unavailable, "the input directory is not readable", visited); }
             finally { Release(names); }
         }
 
@@ -181,11 +202,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 : end == CutEnd.Withdrawn ? CatalogueReadStatus.Cancelled : CatalogueReadStatus.Established;
         }
 
-        private static CatalogueFile Unread(CatalogueReadStatus status, string path, string reason)
-        { return new CatalogueFile(status, path, null, 0, null, reason); }
+        private static CatalogueFile Unread(CatalogueReadStatus status, string path, string reason, long consumed = 0)
+        { return new CatalogueFile(status, path, null, consumed, null, reason); }
 
-        private static CatalogueDirectory Unlisted(CatalogueReadStatus status, string reason)
-        { return new CatalogueDirectory(status, ImmutableArray<CatalogueDirectoryEntry>.Empty, reason); }
+        private static CatalogueDirectory Unlisted(CatalogueReadStatus status, string reason, int visited = 0)
+        { return new CatalogueDirectory(status, ImmutableArray<CatalogueDirectoryEntry>.Empty, reason, visited); }
 
         //◆ Invariant: A source's open handle must name a file inside the home before any source bytes are read.
         private static bool InsideHome(FileStream file, string root)

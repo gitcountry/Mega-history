@@ -1,4 +1,4 @@
-//◆ Scope: Resolve three declared ordinal token selections into a canonical rule path without guessing names.
+//◆ Scope: Resolve declared ordinal rule selections and disclose tests outside their selected prefix.
 using System;
 using System.Collections.Immutable;
 
@@ -6,6 +6,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal static class RulePaths
     {
+        internal static string OutsideScopeReason(int count)
+        { return count == 0 ? null : "tests outside the declared prefix: " + count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
         internal static RuleResolution Resolve(ImmutableArray<string> tokens, ImmutableArray<string> prefix,
             ImmutableArray<int> parts)
         {

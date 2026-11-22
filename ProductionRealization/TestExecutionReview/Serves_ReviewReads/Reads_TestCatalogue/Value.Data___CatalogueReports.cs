@@ -8,12 +8,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     {
         internal CatalogueReportedCase(string container, string className, string member, string file,
             int firstLine, int lastLine, string sourceHash, bool skeleton, bool hasResult, bool contradictory,
-            string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts)
+            string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts, int? assertions = null)
         {
             Container = container; ClassName = className; Member = member; File = file;
             FirstLine = firstLine; LastLine = lastLine; SourceHash = sourceHash; Skeleton = skeleton;
             HasResult = hasResult; Contradictory = contradictory; RawOutcome = rawOutcome;
-            Message = message; Attempts = attempts;
+            Message = message; Attempts = attempts; Assertions = assertions;
         }
         internal string Container { get; }
         internal string ClassName { get; }
@@ -28,19 +28,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal string RawOutcome { get; }
         internal string Message { get; }
         internal ImmutableArray<CatalogueAttempt> Attempts { get; }
+        internal int? Assertions { get; }
     }
 
     internal sealed class CatalogueParsedReport
     {
         internal CatalogueParsedReport(ImmutableArray<CatalogueReportedCase> cases, string version,
-            string scope, string reason, string run = null, DateTimeOffset? observedAt = null)
-        { Cases = cases; Version = version; Scope = scope; Reason = reason; Run = run; ObservedAt = observedAt; }
+            string scope, string reason, string run = null, DateTimeOffset? observedAt = null, bool capacity = false)
+        { Cases = cases; Version = version; Scope = scope; Reason = reason; Run = run; ObservedAt = observedAt; Capacity = capacity; }
         internal ImmutableArray<CatalogueReportedCase> Cases { get; }
         internal string Version { get; }
         internal string Scope { get; }
         internal string Reason { get; }
         internal string Run { get; }
         internal DateTimeOffset? ObservedAt { get; }
+        internal bool Capacity { get; }
     }
 
     internal sealed class CatalogueProjection

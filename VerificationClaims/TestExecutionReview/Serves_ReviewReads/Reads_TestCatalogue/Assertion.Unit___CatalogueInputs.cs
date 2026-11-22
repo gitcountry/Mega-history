@@ -44,8 +44,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 var input = new CatalogueFiles(TimeProvider.System);
                 string outside = files.Outside();
-                Assert.Null(input.Resolve(files.Root, "../outside.txt", true).Path);
-                Assert.Null(input.Resolve(files.Root, "../home-other/source.txt", true).Path);
+                Assert.Null(input.Resolve(files.Root, "../outside.txt", true, Cut(), CancellationToken.None).Path);
+                Assert.Null(input.Resolve(files.Root, "../home-other/source.txt", true, Cut(), CancellationToken.None).Path);
                 CatalogueFile refused = input.Read(outside, files.Root, 256, Cut(), CancellationToken.None);
                 Assert.Equal(CatalogueReadStatus.Refused, refused.Status);
                 Assert.Null(refused.Text);

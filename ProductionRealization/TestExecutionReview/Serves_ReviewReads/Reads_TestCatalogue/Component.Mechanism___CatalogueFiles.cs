@@ -83,7 +83,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (home.TryGetProperty("definitions", out value))
                 foreach (string path in Strings(value)) definitions.Add(Location(location, path));
             CatalogueReportKind definitionsKind = Report(Optional(home, "definitionsKind") ?? "junit");
-            if (definitionsKind == CatalogueReportKind.Surefire) throw new FormatException("Surefire is a results dialect");
+            if (definitionsKind == CatalogueReportKind.Surefire || definitionsKind == CatalogueReportKind.FitNesse)
+                throw new FormatException("the selected definitions dialect is results-only");
             CatalogueResultInput result = null;
             if (home.TryGetProperty("result", out value))
             {
@@ -107,6 +108,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (word == "junit") return CatalogueReportKind.JUnit;
             if (word == "surefire") return CatalogueReportKind.Surefire;
             if (word == "mega") return CatalogueReportKind.Mega;
+            if (word == "fitnesse") return CatalogueReportKind.FitNesse;
             throw new FormatException("a report dialect is unsupported");
         }
 

@@ -4,7 +4,7 @@ using System.Collections.Immutable;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal enum CatalogueHomeKind { FitNesse, JUnit }
-    internal enum CatalogueReportKind { JUnit, Surefire, Mega }
+    internal enum CatalogueReportKind { JUnit, Surefire, Mega, FitNesse }
 
     internal sealed class CatalogueMarkers
     {

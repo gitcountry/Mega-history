@@ -8,6 +8,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     {
         public static void Create(StorageRoot root, ILocateExecutions locate, IReviewRead review, TimeProvider time,
             out ITestCatalogueRead catalogue, out IReviewRetirement retirement)
-        { throw new NotImplementedException(); }
+        {
+            var retrieval = new CatalogueRetrieval(new CatalogueFiles(time), time);
+            catalogue = retrieval;
+            retirement = retrieval;
+        }
     }
 }
