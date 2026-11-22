@@ -52,10 +52,10 @@ If a released ending is the only reported failure, End fails the member or table
 
 When reusing a settings file from an earlier stage, remove the retired `login-step-timeout-ms` line. If you only used that key, remove the fixture settings file to use the release default. A malformed file refuses Begin before the host launches, including a file that still carries the retired key.
 
-The owning host attempts to remove its Chrome profile folder under `TEMP` after browser retirement completes.
-Under heavy load, Windows can delay process-exit confirmation for more than a minute while the next test is
-already running. If that process tree ends before cleanup finishes, or removal is refused, the folder can remain.
-Inspect the recorded cleanup standing rather than assuming `TEMP` is empty.
+The owning host attempts to remove its Chrome profile folder under `TEMP` after the browser has fully exited.
+Under heavy load, an ended test's host can remain for more than a minute while the next test is already running.
+If that process tree ends before cleanup finishes, or removal is refused, the folder can remain. MEGA does not
+record that folder cleanup in public Review; inspect the owned `TEMP` root itself when needed.
 
 ## Develop Mega
 
