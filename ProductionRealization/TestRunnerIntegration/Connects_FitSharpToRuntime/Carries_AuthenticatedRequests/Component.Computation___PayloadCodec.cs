@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    Write and read IPayloadCodec's version-7 order. Refuse other versions at the header and validate
+    //◆ Invariant:    Write and read IPayloadCodec's version-9 order. Refuse other versions at the header and validate
     //◆               each enum against the same declared range in both directions.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     An explicit read and write for each field.
@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 8;
+        private const byte Version = 9;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;

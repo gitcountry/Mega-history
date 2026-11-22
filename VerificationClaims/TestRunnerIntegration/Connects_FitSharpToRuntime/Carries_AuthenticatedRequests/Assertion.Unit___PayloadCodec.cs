@@ -159,15 +159,30 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x07), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x09), ReceiverCut));
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x07), "r"));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x08), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0A), ReceiverCut));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x08), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
             Assert.Null(Codec.DecodeEnd(Extended(PayloadVectors.EndR), "r", ReceiverCut));
             Assert.Null(Codec.DecodeEnd(default(ImmutableArray<byte>), "r", ReceiverCut));
             Assert.Null(Codec.DecodeEnd(ImmutableArray<byte>.Empty, "r", ReceiverCut));
+        }
+
+        [Fact]
+        public void Execute_ProfileNameCrossesVersionNine_AndVersionEightCannotSilentlyIgnoreIt()
+        {
+            var line = new AuthoredLine("a", 1, "EstablishSession", CommandIntent.EstablishSession,
+                WaitIntent.NotAWait, null, "https://start.example/", "sample", ImmutableArray<string>.Empty,
+                null, null, ImmutableArray.Create("EstablishSession", "https://start.example/", "sample"),
+                null, BrowserReadSelection.None);
+            ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "sent", line));
+            Assert.Equal(9, bytes[0]);
+            ExecuteRequest received = Codec.DecodeExecute(bytes, "received");
+            Assert.Equal("sample", received.Line.ProtectedValue);
+            Assert.Equal(line.OriginalFields.ToArray(), received.Line.OriginalFields.ToArray());
+            Assert.Null(Codec.DecodeExecute(Changed(bytes.ToArray(), 0, 8), "received"));
         }
 
         [Fact]
@@ -675,7 +690,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x08, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x09, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);

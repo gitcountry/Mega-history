@@ -36,7 +36,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "EndSession") || ScriptRowFields.Is(command, "ResetOperationTimeout")
                 || ScriptRowFields.Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
-            if (ScriptRowFields.Is(command, "EstablishSession") || ScriptRowFields.Is(command, "Navigate"))
+            if (ScriptRowFields.Is(command, "EstablishSession"))
+                return ScriptRowFields.Required(target, command)
+                    ?? (cells.Length == 2 ? null : ScriptRowFields.Exactly(cells, 3, command)
+                        ?? ScriptRowFields.Required(cells[2], command));
+            if (ScriptRowFields.Is(command, "Navigate"))
                 return ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
             //◆ Invariant:    An activation is two cells, or seven when it declares one browser request.
             if (ScriptRowFields.Is(command, "ActivateTarget"))
@@ -265,7 +269,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null,
                     target, "", ImmutableArray.Create(cells[2]), null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EstablishSession"))
-                return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, cells.Length == 3 ? cells[2] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EndSession"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             return ScriptRowFields.Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));

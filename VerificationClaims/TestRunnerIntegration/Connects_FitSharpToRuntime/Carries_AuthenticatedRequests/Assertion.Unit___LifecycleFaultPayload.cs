@@ -70,10 +70,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void FaultWire_UsesTheDeclaredVector_AndRefusesMalformedUnknownOversizeAndPriorVersion()
         {
             //◇ CiteReliedOnFact:
-            //◇   Source:     Independent v8 ReleaseAnswer bytes.
+            //◇   Source:     Independent v9 ReleaseAnswer bytes.
             //◇   Fact:       Owed, LifecycleFault blocker (9), then present Unexpected (3), Ending (2) and Kick (14)
             //◇               with absent observation and terminal.
-            byte[] vector = { 8, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
+            byte[] vector = { 9, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
                 1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0, 0 };
             var fault = new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, null);
             var answer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LifecycleFault), fault);
@@ -84,8 +84,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Substitute the preceding and following version headers into the literal reply.
             //◇   Because:    Only the current format is admitted; neither older nor unknown fields are defaulted.
-            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 7)));
-            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 9)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 8)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Change(vector, 0, 10)));
             for (int length = 0; length < vector.Length; length++)
             {
                 byte[] cut = new byte[length]; Array.Copy(vector, cut, length);

@@ -631,7 +631,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             string attemptId = Attempt(reference);
             SessionAnswer answer = _sessions.EstablishSession(new EstablishSessionRequest(binding,
                 new OwnedScope(binding.ExecutionId, OwnedScopeKind.Execution), line.Target,
-                new EffectAttempt(reference, attemptId, EffectReason.First, FirstAttempt), lineCut), cancellation);
+                new EffectAttempt(reference, attemptId, EffectReason.First, FirstAttempt), lineCut,
+                line.ProtectedValue), cancellation);
             if (answer == null) return Unanswered(true, arrival);
             ObservedSession session = answer.Session == null
                 ? _state.CurrentSession : new ObservedSession(answer.Session.SessionId, answer.Session.Occurrence);
@@ -639,7 +640,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 _state.AcceptSession(answer.Session.SessionId, answer.Session.Occurrence);
             CommandObservations observations = SessionObservations(answer.ProviderCode, answer.Diagnostics,
                 answer.DiagnosticsCollection, session, answer.Started, answer.DeliveryObserved,
-                answer.CompletionObserved, answer.Observed, arrival);
+                answer.CompletionObserved, answer.Observed, arrival, answer.Details);
             return Settlement(Outcome(answer.Status), Conclusion(answer.Status), answer.DeliveryObserved,
                 answer.EndedByLoss, answer.IssueAnswer, IssuedAttempt(answer.Issued), true, observations,
                 answer.Observed, answer.Started != null, answer.BudgetExpired);
@@ -1020,9 +1021,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               timestamp.
         private CommandObservations SessionObservations(string providerCode,
             ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, ObservedSession session,
-            ObservationTime started, bool delivery, bool completion, ObservationTime observed, ClockReading arrival)
+            ObservationTime started, bool delivery, bool completion, ObservationTime observed, ClockReading arrival,
+            ImmutableArray<CommandDetail> details = default(ImmutableArray<CommandDetail>))
         {
-            return new CommandObservations(providerCode, ImmutableArray<CommandDetail>.Empty,
+            return new CommandObservations(providerCode, details.IsDefault ? ImmutableArray<CommandDetail>.Empty : details,
                 Diagnostics(diagnostics), collection, ImmutableArray<ResultPoll>.Empty, session, started,
                 delivery, completion, _time.GetElapsedTime(arrival.Timestamp), observed);
         }

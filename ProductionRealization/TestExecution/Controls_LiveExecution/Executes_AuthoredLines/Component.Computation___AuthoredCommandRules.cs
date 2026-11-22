@@ -202,11 +202,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Invariant:    Digest only consumed protected and expected values in authored order, with canonical null and
-        //◆               empty distinct. EstablishSession and EndSession use the empty sequence.
+        //◆               empty distinct. Omitted establishment profiles and EndSession use the empty sequence.
         private static string Digest(AuthoredLine line)
         {
-            if (line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.EndSession)
+            if (line.Intent == CommandIntent.EndSession)
                 return ValueDigest.Of(ImmutableArray<string>.Empty);
+            if (line.Intent == CommandIntent.EstablishSession)
+                return ValueDigest.Of(string.IsNullOrEmpty(line.ProtectedValue) ? ImmutableArray<string>.Empty
+                    : ImmutableArray.Create(line.ProtectedValue));
 
             int expectedCount = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
             string[] consumed = new string[1 + expectedCount];
