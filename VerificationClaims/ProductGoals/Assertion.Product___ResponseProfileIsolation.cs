@@ -27,6 +27,13 @@ namespace Mega.Tests.ProductGoals
             {
                 var cohort = ConcurrentRunnerIsolationCase.OwnStages(2, true);
                 StockRunnerCase first = cohort.Runner(0);
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Use the bound shipped default, including its idle bound and CPU100 admission terms.
+                //◇   Because:    A later load proof must not use the fixture's private90/95, immediate-worker-exit policy.
+                string activeSettings = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                    "evidence.settings.default"));
+                for (int index = 0; index < 2; index++)
+                    File.WriteAllText(cohort.Runner(index).SettingsFile, activeSettings, new UTF8Encoding(false));
                 LoopbackAnswerGate held = server.CreateAnswerGate();
                 server.Answer("/mock", new LoopbackHttpAnswer(200, "live"));
                 server.Answer("/held", new LoopbackHttpAnswer(200, "released", gate: held));
@@ -153,9 +160,8 @@ namespace Mega.Tests.ProductGoals
 
         private static bool HasLabel(ConcurrentDictionary<int, string> reports, int index, string label)
         {
-            if (!reports.TryGetValue(index, out string path)) return false;
-            try { return DriverClockObservation.Read(File.ReadAllLines(path), label) != null; }
-            catch (IOException) { return false; }
+            return reports.TryGetValue(index, out string path)
+                && StockRunnerProgress.Read(path).ClockLabels.Contains(label);
         }
 
         private static string[] Steps(int index, string origin, string start, string finish, string peer, string nonce)
