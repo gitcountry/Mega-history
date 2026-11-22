@@ -24,7 +24,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     {
         //◆ Invariant:    Keep the case's own failure if cleanup also fails. The page retires before the server stops.
         internal static void Serve(Action<LoopbackHttpServer> script, Func<LoopbackHttpServer, string> address,
-            Action<LoopbackHttpServer, LoopbackProviderPage> body)
+            Action<LoopbackHttpServer, LoopbackProviderPage> body,
+            Func<LoopbackHttpServer, ResponseProfile> profile = null)
         {
             Exception failure = null;
             LoopbackHttpServer server = null;
@@ -33,7 +34,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 server = new LoopbackHttpServer();
                 script(server);
-                page = new LoopbackProviderPage(address(server));
+                page = new LoopbackProviderPage(address(server), profile == null ? null : profile(server));
                 body(server, page);
             }
             catch (Exception primary) { failure = primary; }
@@ -75,12 +76,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly JobLaunchedChrome _launcher;
         private bool _disposed;
 
-        internal LoopbackProviderPage(string address)
+        internal LoopbackProviderPage(string address, ResponseProfile profile = null)
         {
             string image = PinnedChrome.VerifiedImage();
             _launcher = new JobLaunchedChrome();
+            var policy = new ResponsePolicy();
+            ResponseProfileReadAnswer prior;
+            policy.Select(profile?.Name, out prior);
+            if (profile != null) policy.Capture(new ResponseProfileReadAnswer(ResponseProfileReadStatus.Frozen, profile, null));
             Provider = new ChromeProvider(_launcher, new ScriptedHostObservation(TimeProvider.System),
-                new RecordingIngress(), TimeProvider.System);
+                new RecordingIngress(), TimeProvider.System, policy, new ResponseProfileAddresses());
             try
             {
                 IProviderPage page;
@@ -90,7 +95,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderStatus opened = Provider.Open(
                     new BrowserLaunchTerms(image, PinnedChrome.ProfileRoot(), 800, 600), Scope,
                     new SessionRef("exec-loopback", "session-1", 1), Cut(Budget), CancellationToken.None,
-                    out page, out members, out code, out diagnostics);
+                    out page, out members, out code, out diagnostics, profile);
                 if (opened != ProviderStatus.Done || page == null)
                     throw new InvalidOperationException("the provider page did not open: " + opened + " " + code);
                 Page = page;

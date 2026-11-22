@@ -27,8 +27,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly TimeProvider _time;
         private readonly PageTable _pages;
         private readonly BoundaryLosses _losses;
+        private readonly ResponsePolicy _responsePolicy;
+        private readonly IResponseProfiles _responseProfiles;
 
-        internal PageLifecycle(IHostObservation observation, IFrameSubscription subscription, IChromeProvider chrome, ITextPatternMatch patterns, IEffectAuthorization effects, IOutstandingOperations operations, IBrowserCleanup cleanup, PageTable pages, BoundaryLosses losses, BrowserLaunchTerms launch, TimeProvider time)
+        internal PageLifecycle(IHostObservation observation, IFrameSubscription subscription, IChromeProvider chrome, ITextPatternMatch patterns, IEffectAuthorization effects, IOutstandingOperations operations, IBrowserCleanup cleanup, PageTable pages, BoundaryLosses losses, BrowserLaunchTerms launch, TimeProvider time, ResponsePolicy responsePolicy = null, IResponseProfiles responseProfiles = null)
         {
             if (observation == null) throw new ArgumentNullException(nameof(observation));
             if (subscription == null) throw new ArgumentNullException(nameof(subscription));
@@ -49,6 +51,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _losses = losses;
             _launch = launch;
             _time = time;
+            _responsePolicy = responsePolicy;
+            _responseProfiles = responseProfiles;
         }
 
         public SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation)
@@ -198,13 +202,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            BindingStanding standing = _operations.ReadBinding(request.Binding);
+            if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign)
+                return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, null);
+            ResponsePolicyClosure policy = _chrome.CloseResponsePolicy();
+            if (_responsePolicy != null)
+            {
+                ResponsePolicyClosure own = _responsePolicy.Close();
+                if (policy == null || own.Kind != policy.Kind || !ReferenceEquals(own.FirstFault, policy.FirstFault))
+                    policy = new ResponsePolicyClosure(ResponsePolicyClosureKind.Unestablished, null);
+            }
+            if (_responseProfiles != null) _responseProfiles.Retire(request.Cut, cancellation);
             OperationStopStatus stop = _operations.RequestStop(request.Binding);
             ClockReading reading = _observation.ReadClock();
             ObservationTime observed = reading == null ? null : reading.Observed;
-            if (stop == OperationStopStatus.NothingRegistered) return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, observed);
-            if (stop == OperationStopStatus.ClosedBeforeAdmission) return new BrowserInterveneAnswer(BrowserInterveneStatus.ClosedBeforeAdmission, observed);
-            if (stop == OperationStopStatus.MayHaveStarted) return new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, observed);
-            return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, observed);
+            if (stop == OperationStopStatus.NothingRegistered) return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, observed, policy);
+            if (stop == OperationStopStatus.ClosedBeforeAdmission) return new BrowserInterveneAnswer(BrowserInterveneStatus.ClosedBeforeAdmission, observed, policy);
+            if (stop == OperationStopStatus.MayHaveStarted) return new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, observed, policy);
+            return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, observed, policy);
         }
 
         //◆ Invariant:    Attach frames only at establishment; never retroactively attach an unconfigured session.
@@ -213,8 +228,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut = request.Cut;
             EstablishAdmission open = _pages.CanEstablish();
             if (open != EstablishAdmission.Allowed) return RefusedSession(course, Refusal(open));
-            var actual = new OperationBinding(request.Binding, CommandIntent.EstablishSession, "", request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
+            var actual = new OperationBinding(request.Binding, CommandIntent.EstablishSession, "", request.StartLocation,
+                ValueDigest.Of(string.IsNullOrEmpty(request.ResponseProfileName) ? ImmutableArray<string>.Empty
+                    : ImmutableArray.Create(request.ResponseProfileName)));
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course)) return DecideSession(course, cut, cancellation);
+            ResponseProfile responseProfile;
+            SessionAnswer profileRefusal = SelectResponseProfile(request, course, operation.Token, out responseProfile);
+            if (profileRefusal != null) return profileRefusal;
             SessionRef session;
             open = _pages.TryBeginEstablishment(request.Binding, out session);
             if (open != EstablishAdmission.Allowed) return RefusedSession(course, Refusal(open));
@@ -226,7 +246,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ImmutableArray<ProcessRef> members;
                 string providerCode;
                 ProviderDiagnostics opening;
-                ProviderStatus opened = _chrome.Open(_launch, request.Scope, session, cut, operation.Token, out page, out members, out providerCode, out opening);
+                ProviderStatus opened = _chrome.Open(_launch, request.Scope, session, cut, operation.Token, out page, out members, out providerCode, out opening, responseProfile);
                 course.Members = members;
                 course.ProviderCode = providerCode;
                 bool usable = opened == ProviderStatus.Done && page != null;
@@ -261,6 +281,40 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 _pages.EndEstablishment(session);
             }
+        }
+
+        private SessionAnswer SelectResponseProfile(EstablishSessionRequest request, Course course,
+            CancellationToken cancellation, out ResponseProfile profile)
+        {
+            profile = null;
+            string name = string.IsNullOrEmpty(request.ResponseProfileName) ? null : request.ResponseProfileName;
+            if (_responsePolicy == null)
+                return name == null ? null : RefusedSession(course, BrowserRefusal.Invalid);
+            ResponseProfileReadAnswer captured;
+            ResponseProfileSelection selection = _responsePolicy.Select(name, out captured);
+            if (selection == ResponseProfileSelection.Disabled) return null;
+            if (selection == ResponseProfileSelection.Load)
+            {
+                captured = _responseProfiles == null
+                    ? new ResponseProfileReadAnswer(ResponseProfileReadStatus.Unavailable, null,
+                        "the response profile reader is unavailable")
+                    : _responseProfiles.Read(_launch.ResponseProfilesDirectory, name, request.Cut, cancellation);
+                _responsePolicy.Capture(captured);
+                selection = _responsePolicy.Select(null, out captured);
+            }
+            if (selection != ResponseProfileSelection.Ready || captured == null
+                || captured.Status != ResponseProfileReadStatus.Frozen || captured.Profile == null)
+            {
+                course.ProviderCode = captured?.Reason ?? "the execution's response selection is not admitted";
+                if (captured != null && (captured.Status == ResponseProfileReadStatus.Expired
+                    || captured.Status == ResponseProfileReadStatus.Cancelled))
+                    return Session(course, captured.Status == ResponseProfileReadStatus.Expired
+                        ? SessionStatus.Expired : SessionStatus.Cancelled, null);
+                return RefusedSession(course, BrowserRefusal.Invalid);
+            }
+            profile = captured.Profile;
+            course.Details = ResponseProfileEvidence.Frozen(profile);
+            return null;
         }
 
         private SessionAnswer End(ExecutionBinding binding, EndSessionRequest request, IOutstandingOperation operation, Course course, CancellationToken cancellation)
@@ -321,7 +375,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static void JudgeCheck(Course course, PerformRequest request, HttpStatusCheckFacts facts)
         {
             string expected = request.ExpectedValues[0];
-            course.Details = ImmutableArray.Create(HttpStatusCheck.Detail(request.AuthoredTarget, expected, facts));
+            course.Details = ResponseProfileEvidence.WithOrigin(HttpStatusCheck.Detail(request.AuthoredTarget, expected, facts),
+                facts?.ResponseProfile);
             if (facts == null) course.RequestUnobservable = true;
             else if (!HttpStatusCheck.Equal(expected, facts)) course.Settled(true, false, true);
         }
@@ -333,7 +388,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private static void Judge(Course course, ExpectedRequest declared, RequestObservationFacts facts)
         {
             RequestObservationVerdict verdict = RequestEvidence.Verdict(declared, facts);
-            course.Details = ImmutableArray.Create(RequestEvidence.Observed(declared, facts, verdict));
+            course.Details = ResponseProfileEvidence.WithOrigin(RequestEvidence.Observed(declared, facts, verdict),
+                facts?.ResponseProfile);
             if (verdict == RequestObservationVerdict.StatusDiffers || verdict == RequestObservationVerdict.NotObserved)
                 course.Settled(true, false, true);
             else if (verdict != RequestObservationVerdict.Observed) course.RequestUnobservable = true;
@@ -620,7 +676,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static SessionAnswer RefusedSession(Course course, BrowserRefusal refusal)
         {
-            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
+            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, course.ProviderCode, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
         private static EffectFacts RefusedEffect(Course course, BrowserRefusal refusal)
@@ -631,7 +687,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed, bool budgetExpired = false)
         {
             FinishDiagnostics(course);
-            return new SessionAnswer(status, course.Session, course.Members, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired);
+            return new SessionAnswer(status, course.Session, course.Members, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection(), budgetExpired, course.Details);
         }
         private static SessionEndAnswer EndAnswer(SessionAnswer answer)
         {

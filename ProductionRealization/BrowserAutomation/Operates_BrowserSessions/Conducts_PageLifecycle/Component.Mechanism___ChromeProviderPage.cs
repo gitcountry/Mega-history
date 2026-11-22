@@ -236,6 +236,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) driver = _owner._driver;
                 if (driver == null) return Outcome(ProviderOperationStatus.Failed, false, "check:no-driver");
                 string address = origin + path;
+                if (_owner._responseProfile != null)
+                {
+                    ResponseProfileRouteAnswer choice;
+                    ResponseProfileAddress responseAddress = _owner._responseAddresses.Parse(address);
+                    lock (_owner._gate)
+                    {
+                        if (_owner._responseAdmissionClosed)
+                            choice = new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+                        else choice = _owner._responses.Choose(_diagnosticSession, "GET",
+                            responseAddress, null);
+                    }
+                    if (choice.Route == ResponseProfileRoute.Denied)
+                        return Outcome(ProviderOperationStatus.Failed, false, "response-profile:GET-not-admitted");
+                    if (choice.Route == ResponseProfileRoute.Fake)
+                    {
+                        _owner.Pause(TimeSpan.FromMilliseconds(choice.Response.DelayMilliseconds), cut, cancellation);
+                        Ended admitted;
+                        lock (_owner._gate) admitted = _owner._responseAdmissionClosed || _closing ? Ended.Cancelled
+                            : _owner.Admitted(cut, cancellation);
+                        if (admitted != Ended.Completed)
+                            return Outcome(admitted == Ended.Expired ? ProviderOperationStatus.Expired
+                                : ProviderOperationStatus.CompletionUnknown, false, "response-profile:GET-not-observed");
+                        return Outcome(ProviderOperationStatus.Completed, false, "response-profile:mock-status",
+                            checkedStatus: new HttpStatusCheckFacts(origin, choice.Response.Status,
+                                ResponseProfileEvidence.Origin(_owner._responseProfile, choice, true)));
+                    }
+                }
                 Task<IAPIRequestContext> acquiring = _owner.Run(() => driver.APIRequest.NewContextAsync(
                     new APIRequestNewContextOptions { Timeout = timeout }));
                 Ended ended = _owner.Await(acquiring, cut, cancellation);
@@ -259,7 +286,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (call.Status != TaskStatus.RanToCompletion)
                     return Outcome(Classify(call.Exception, cut), false, "check:" + Describe(call.Exception));
                 return Outcome(ProviderOperationStatus.Completed, true, "completed",
-                    checkedStatus: new HttpStatusCheckFacts(origin, call.Result));
+                    checkedStatus: new HttpStatusCheckFacts(origin, call.Result,
+                        _owner.ResponseOrigin("GET", address, true)));
             }
 
             //◇ CiteReliedOnFact:
@@ -277,13 +305,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 try
                 {
-                    if (_owner.Admitted(cut, cancellation) != Ended.Completed)
-                        throw new OperationCanceledException("the check was no longer admitted with its context");
-                    IAPIResponse answer = await isolated.GetAsync(address, new APIRequestContextOptions
+                    Task<IAPIResponse> sending;
+                    var options = new APIRequestContextOptions
                     {
                         MaxRedirects = 0, MaxRetries = 0, Timeout = _owner.Milliseconds(cut),
                         FailOnStatusCode = false
-                    }).ConfigureAwait(false);
+                    };
+                    lock (_owner._gate)
+                    {
+                        if (_owner.Admitted(cut, cancellation) != Ended.Completed
+                            || _owner._responseAdmissionClosed || _owner.ResponseFaulted())
+                            throw new OperationCanceledException("the check was no longer admitted with its context");
+                        sending = isolated.GetAsync(address, options);
+                    }
+                    IAPIResponse answer = await sending.ConfigureAwait(false);
                     return answer.Status;
                 }
                 finally
@@ -366,13 +401,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private RequestObservationFacts Disarm(bool closed)
             {
+                IRequest watched;
+                RequestObservationFacts facts;
                 lock (_owner._gate)
                 {
                     _watching = false;
+                    watched = _watchedRequest;
                     _watchedRequest = null;
                     _watchedTicket = 0;
-                    return _requestWindow.Seal(closed);
+                    facts = _requestWindow.Seal(closed);
                 }
+                if (_owner._responseProfile == null) return facts;
+                CommandDetail profile;
+                try { profile = facts.Matches == 1 && watched != null
+                    ? _owner.ResponseOrigin(watched.Method, watched.Url, facts.Responded)
+                    : ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
+                catch (Exception) { profile = ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
+                return new RequestObservationFacts(facts.Matches, facts.Responded, facts.Status, facts.ReachedClose, profile);
             }
 
             //◆ Precondition: The caller holds the owner gate with a window open.
@@ -1116,6 +1161,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             internal bool RequestClose()
             {
+                _owner.CloseResponseContext(_context);
                 RequestUnsubscribe();
                 lock (_owner._gate)
                 {
@@ -1806,6 +1852,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ProviderOperationOutcome Outcome(ProviderOperationStatus status, bool delivered, string code,
                 RequestObservationFacts requests = null, HttpStatusCheckFacts checkedStatus = null)
             {
+                if (status == ProviderOperationStatus.Completed && _owner.ResponseFaulted())
+                { status = ProviderOperationStatus.Failed; code = "response-profile:denied-request"; }
                 DiagnosticsCollection collection;
                 return new ProviderOperationOutcome(status, delivered, code, TakeEntries(out collection), collection,
                     requests, checkedStatus);
@@ -1813,6 +1861,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private ProviderObservation Observation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, string code = null)
             {
+                if (status == ProviderOperationStatus.Completed && _owner.ResponseFaulted())
+                { status = ProviderOperationStatus.Failed; code = "response-profile:denied-request"; }
                 DiagnosticsCollection collection;
                 ImmutableArray<DiagnosticEntry> entries = TakeEntries(out collection);
                 return new ProviderObservation(status, details, entries, collection, code);

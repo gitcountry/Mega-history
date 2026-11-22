@@ -1,5 +1,6 @@
 //◆ Scope: What a request-observation window is given to watch, the facts it gives back, and their verdict.
 using System;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
@@ -36,12 +37,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆   LeavesOpen: Which page action started a matching request.
     internal sealed class RequestObservationFacts
     {
-        internal RequestObservationFacts(int matches, bool responded, int status, bool reachedClose)
+        internal RequestObservationFacts(int matches, bool responded, int status, bool reachedClose,
+            CommandDetail responseProfile = null)
         {
             Matches = matches;
             Responded = responded;
             Status = status;
             ReachedClose = reachedClose;
+            ResponseProfile = responseProfile;
         }
 
         internal int Matches { get; }
@@ -49,6 +52,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal int Status { get; }
         //◆ Invariant:    True only when the window stayed open until its declared close point.
         internal bool ReachedClose { get; }
+        internal CommandDetail ResponseProfile { get; }
 
         //◆ Invariant:    Only a window that reached its close point with exactly one match and that match's response
         //◆               decides on status. Zero matches by the close point is NotObserved. Every other case is

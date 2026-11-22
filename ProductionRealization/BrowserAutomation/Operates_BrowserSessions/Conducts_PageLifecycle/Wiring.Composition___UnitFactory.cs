@@ -15,10 +15,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             var table = new PageTable();
             var operations = new OutstandingOperations(time);
             var losses = new BoundaryLosses();
-            var chrome = new ChromeProvider(processes, observation, ingress, time);
+            var responses = new ResponsePolicy();
+            var addresses = new ResponseProfileAddresses();
+            var responseFiles = new ResponseProfileFiles(time, addresses);
+            var chrome = new ChromeProvider(processes, observation, ingress, time, responses, addresses);
             var patterns = new TextPatternMatch();
-            var cleanup = new BrowserRetirement(processes, chrome, operations, table, losses, observation, time);
-            PageLifecycle pages = new PageLifecycle(observation, subscription, chrome, patterns, effectAuthorization, operations, cleanup, table, losses, launch, time);
+            var cleanup = new BrowserRetirement(processes, chrome, operations, table, losses, observation, time, responseFiles);
+            PageLifecycle pages = new PageLifecycle(observation, subscription, chrome, patterns, effectAuthorization, operations, cleanup, table, losses, launch, time, responses, responseFiles);
             sessions = pages;
             effects = pages;
             retirement = cleanup;

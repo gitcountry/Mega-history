@@ -116,7 +116,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private Task _observing;
 
         internal ChromeProvider(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress,
-            TimeProvider time)
+            TimeProvider time, ResponsePolicy responses = null, IResponseProfileAddresses responseAddresses = null)
         {
             if (processes == null) throw new ArgumentNullException(nameof(processes));
             if (observation == null) throw new ArgumentNullException(nameof(observation));
@@ -126,9 +126,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _observation = observation;
             _ingress = ingress;
             _time = time;
+            _responses = responses; _responseAddresses = responseAddresses;
         }
 
-        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
+        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics, ResponseProfile responseProfile = null)
         {
             diagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
             page = null;
@@ -139,7 +140,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
                 _opens++;
             }
-            try { return OpenAdmitted(launch, scope, session, cut, cancellation, out page, out members, out providerCode, out diagnostics); }
+            try
+            {
+                if (!PrepareResponses(responseProfile)) { providerCode = "response-profile-not-admitted"; return ProviderStatus.Failed; }
+                return OpenAdmitted(launch, scope, session, cut, cancellation, out page, out members, out providerCode, out diagnostics);
+            }
             finally { lock (_gate) _opens--; }
         }
 
@@ -209,7 +214,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (ended == Ended.Completed && running == 0 && drained == ProviderStatus.Done)
             {
                 int still;
-                if (CloseEvidenceAdmission(out still)) return new ProviderCloseOutcome(ProviderStatus.Done, 0);
+                if (CloseEvidenceAdmission(out still)) { DisposeResponseScopes(); return new ProviderCloseOutcome(ProviderStatus.Done, 0); }
                 return new ProviderCloseOutcome(ProviderStatus.Unknown, still);
             }
             if (ended == Ended.Completed && running == 0) return new ProviderCloseOutcome(drained, running);
@@ -226,6 +231,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◇               never arrived, and only the page's own established join may be called success.
         public ProviderCloseOutcome CloseOwnPages(MonotonicCut cut, CancellationToken cancellation)
         {
+            CloseResponsePolicy();
             SdkPage[] pages;
             lock (_gate)
             {
@@ -598,9 +604,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
-        private static ImmutableArray<string> Arguments(BrowserLaunchTerms launch, string profile)
+        private ImmutableArray<string> Arguments(BrowserLaunchTerms launch, string profile)
         {
-            return ImmutableArray.Create(
+            var arguments = ImmutableArray.Create(
                 "--user-data-dir=" + profile,
                 "--remote-debugging-port=0",
                 "--headless=new",
@@ -619,6 +625,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 "--disable-features=Translate,OptimizationHints,MediaRouter,AutofillServerCommunication",
                 "--window-size=" + launch.ViewportWidth.ToString(CultureInfo.InvariantCulture) + "," + launch.ViewportHeight.ToString(CultureInfo.InvariantCulture),
                 "about:blank");
+            if (_responseProfile == null) return arguments;
+            string hosts = "MAP * ^NOTFOUND";
+            foreach (string host in _responseProfile.LiveHosts) hosts += ", EXCLUDE " + host;
+            return arguments.Add("--host-rules=" + hosts).Add("--no-proxy-server");
         }
 
         private ProviderStatus ReadEndpoint(string profile, ProcessRef root, MonotonicCut cut, CancellationToken cancellation, out string endpoint, out string providerCode)
@@ -822,7 +832,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             page = null;
             Ended ended = Admitted(cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "context-not-admitted", ref providerCode);
-            Task<IBrowserContext> context = Run(() => browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = launch.ViewportWidth, Height = launch.ViewportHeight } }));
+            Task<IBrowserContext> context = Run(() => browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new ViewportSize { Width = launch.ViewportWidth, Height = launch.ViewportHeight }, ServiceWorkers = _responseProfile == null ? (ServiceWorkerPolicy?)null : ServiceWorkerPolicy.Block }));
             ended = Await(context, cut, cancellation);
             if (ended != Ended.Completed)
             {
@@ -840,6 +850,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Abandon(context);
                 return Unsettled(ended, "page-not-admitted", ref providerCode);
             }
+            ProviderStatus routed = InstallResponses(context.Result, session, cut, cancellation);
+            if (routed != ProviderStatus.Done)
+            { Abandon(context); providerCode = "response-profile:routes"; return routed; }
             Task<IPage> created = Run(() => context.Result.NewPageAsync());
             ended = Await(created, cut, cancellation);
             if (ended != Ended.Completed)
@@ -891,7 +904,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             Own(context.ContinueWith(created =>
             {
-                if (created.Status == TaskStatus.RanToCompletion && created.Result != null) Run(() => created.Result.CloseAsync());
+                if (created.Status == TaskStatus.RanToCompletion && created.Result != null)
+                { CloseResponseContext(created.Result); Run(() => created.Result.CloseAsync()); }
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         }
 
@@ -1406,6 +1420,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private void RecordDisconnect()
         {
+            CloseResponseContexts();
             ClockReading reading = _observation.ReadClock();
             lock (_gate)
             {

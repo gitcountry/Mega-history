@@ -186,7 +186,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) _disconnect = new ProviderDisconnect(true, received);
         }
 
-        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
+        public ResponsePolicyClosure CloseResponsePolicy()
+        { return new ResponsePolicyClosure(ResponsePolicyClosureKind.Unprofiled, null); }
+
+        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics, ResponseProfile responseProfile = null)
         {
             diagnostics = OpenDiagnostics;
             Log.Add("Open");

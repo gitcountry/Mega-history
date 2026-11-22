@@ -25,7 +25,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   Returned span observation. Late attachment is Interrupted; registration never reached is
         //◆               NotCollected. Missing observation remains incomplete.
         //◆   LeavesOpen: Whether a later native tail completes.
-        ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics);
+        ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics, ResponseProfile responseProfile = null);
         //◆ Duty:
         //◆   Actor:      Provider
         //◆   Do:         Close Open admission and stop all admitted setup and subscriptions, including failed or late
@@ -88,6 +88,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Read retained console/page-error events without blocking. The independent durable cursor,
         //◆               scope and coverage rules belong to IBrowserSessions.ReadSessionDiagnostics.
         SessionDiagnosticsReading ReadSessionDiagnostics(long afterSequence);
+        //◆ Invariant:    Close profile submission before stop fan-out; return an immutable reading without IO.
+        ResponsePolicyClosure CloseResponsePolicy();
 
         //◆ BoundInference:
         //◆   From:       Owned profile leaves

@@ -63,6 +63,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ResponseProfileRoute.Denied,
                 Observe(policy, first, "GET", "https://user:password@other.example/a").Route);
             Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, second, "POST", "https://last.example/b").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, second, "GET", "https://api.example/").Route);
+            Assert.Equal(ResponseProfileSelection.Refused, policy.Select(null, out prior));
             ResponsePolicyClosure closed = policy.Close();
             Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
             Assert.Same(first, closed.FirstFault.Session);
@@ -93,6 +95,27 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ResponseProfileSelection.Refused, policy.Select("sample", out prior));
             Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, Session(1), "GET", "https://api.example/").Route);
             Assert.Null(closed.FirstFault);
+        }
+
+        [Fact]
+        public void Closure_UnknownHandlerCompletionCannotBecomeClean_OrReplaceAnObservedDeniedRequest()
+        {
+            var uncertain = new ResponsePolicy();
+            ResponseProfileReadAnswer prior;
+            uncertain.Select("sample", out prior);
+            uncertain.Capture(Snapshot("frozen"));
+            uncertain.Unestablished();
+            Assert.Equal(ResponsePolicyClosureKind.Unestablished, uncertain.Close().Kind);
+
+            var denied = new ResponsePolicy();
+            denied.Select("sample", out prior);
+            denied.Capture(Snapshot("frozen"));
+            Observe(denied, Session(1), "GET", "https://other.example/");
+            denied.Unestablished();
+            ResponsePolicyClosure closed = denied.Close();
+            Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
+            denied.Unestablished();
+            Assert.Same(closed, denied.Close());
         }
 
         private static ResponseProfileRouteAnswer Observe(ResponsePolicy policy, SessionRef session, string method, string address)

@@ -13,6 +13,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private string name;
         private ResponseProfileReadAnswer captured;
         private ResponsePolicyFault firstFault;
+        private bool uncertain;
         private ResponsePolicyClosure closure;
 
         //◆ Precondition: Called only after the establishment's exact authored issuance, before browser launch.
@@ -23,7 +24,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (this.gate)
             {
                 prior = null;
-                if (this.closure != null) return ResponseProfileSelection.Refused;
+                if (this.closure != null || this.firstFault != null) return ResponseProfileSelection.Refused;
                 if (this.selected)
                 {
                     if (requestedName != null && !string.Equals(requestedName, this.name, StringComparison.Ordinal))
@@ -58,7 +59,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             lock (this.gate)
             {
-                if (this.closure != null) return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+                if (this.closure != null || this.firstFault != null)
+                    return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 if (!this.selected || this.name == null) return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 ResponseProfile profile = this.captured != null && this.captured.Status == ResponseProfileReadStatus.Frozen
                     ? this.captured.Profile : null;
@@ -66,8 +68,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ? ResponseProfileMatching.Choose(profile, method, address)
                     : new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 if (answer.Route == ResponseProfileRoute.Denied && this.firstFault == null)
-                    this.firstFault = new ResponsePolicyFault(session, method,
-                        address == null || address.Credentials ? null : address.Url, observed);
+                    this.firstFault = new ResponsePolicyFault(session, method != null && method.Length <= 32 ? method : null,
+                        address == null || address.Credentials || address.Url.Length > 4096 ? null : address.Url, observed);
                 return answer;
             }
         }
@@ -82,11 +84,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         ? ResponsePolicyClosureKind.Unprofiled
                         : this.captured == null || this.captured.Status != ResponseProfileReadStatus.Frozen
                             ? ResponsePolicyClosureKind.Unestablished
-                        : this.firstFault != null ? ResponsePolicyClosureKind.Fault : ResponsePolicyClosureKind.Closed;
+                        : this.firstFault != null ? ResponsePolicyClosureKind.Fault
+                        : this.uncertain ? ResponsePolicyClosureKind.Unestablished : ResponsePolicyClosureKind.Closed;
                     this.closure = new ResponsePolicyClosure(kind, this.firstFault);
                 }
                 return this.closure;
             }
         }
+
+        //◆ Invariant:    A handler failure before closure cannot qualify a clean policy. An existing denied request
+        //◆               remains the stronger fact; a closed reading is never changed by a late SDK result.
+        internal void Unestablished()
+        { lock (this.gate) if (this.closure == null) this.uncertain = true; }
+
+        internal ResponsePolicyFault ReadFault()
+        { lock (this.gate) return this.firstFault; }
     }
 }

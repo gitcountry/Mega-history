@@ -26,6 +26,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly BoundaryLosses _losses;
         private readonly IHostObservation _observation;
         private readonly TimeProvider _time;
+        private readonly IResponseProfiles _responseFiles;
         private readonly object _gate = new object();
         private ExecutionBinding _binding;
         private OwnedScope _scope;
@@ -49,10 +50,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private long _wakes;
 
         internal BrowserRetirement(IOwnedProcessControl processes, IChromeProvider chrome, IOutstandingOperations operations,
-            PageTable pages, BoundaryLosses losses, IHostObservation observation, TimeProvider time)
+            PageTable pages, BoundaryLosses losses, IHostObservation observation, TimeProvider time,
+            IResponseProfiles responseFiles = null)
         {
             _processes = processes; _chrome = chrome; _operations = operations; _pages = pages;
             _losses = losses; _observation = observation; _time = time;
+            _responseFiles = responseFiles;
         }
 
         public bool Admit(ExecutionBinding binding, OwnedScope scope)
@@ -287,6 +290,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return false;
             }
             int uses = _pages.UsesActing();
+            bool responseFilesQuiet = _responseFiles == null || _responseFiles.Retire(cut, CancellationToken.None);
             bool clockQuiet;
             lock (_gate)
             {
@@ -299,7 +303,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             //◆ Invariant:    Require all retirement prerequisites together. Provider retirement covers the exact SDK
             //◆               driver and its own duties. Browser launch containment separately covers the Chrome tree.
-            BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 ? BrowserRetirementPrerequisite.Provider
+            BrowserRetirementPrerequisite first = provider == null || provider.Status != ProviderStatus.Done || provider.CallbacksStillRunning != 0 || !responseFilesQuiet ? BrowserRetirementPrerequisite.Provider
                 : owned == null || owned.Status != RetireOwnedStatus.Retired || owned.StillOwned.IsDefault || owned.StillOwned.Length != 0 ? BrowserRetirementPrerequisite.OwnedProcesses
                 : operations != BrowserRetireStatus.Retired ? BrowserRetirementPrerequisite.OutstandingOperations
                 : uses != 0 ? BrowserRetirementPrerequisite.PageUses
@@ -311,7 +315,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆               resource, operations retired, no page use, a quiet clock and a contained launch.
             bool eligible = provider != null && provider.Status == ProviderStatus.Done && provider.CallbacksStillRunning == 0
                 && owned != null && owned.Status == RetireOwnedStatus.Owed && owned.StopAccepted
-                && operations == BrowserRetireStatus.Retired && uses == 0 && clockQuiet
+                && operations == BrowserRetireStatus.Retired && uses == 0 && clockQuiet && responseFilesQuiet
                 && containment == BrowserLaunchContainment.Contained;
             lock (_gate)
             {
@@ -323,6 +327,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private void RequestStops(ExecutionBinding binding)
         {
+            if (_responseFiles != null)
+                _responseFiles.Retire(new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
             try { _operations.RequestStop(binding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
