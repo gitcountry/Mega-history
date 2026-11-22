@@ -19,13 +19,18 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         internal const string HostFenceArm = "context-routing-host-fence";
         internal const string HostControlArm = "context-routing-host-control";
         internal const string HostHttpArm = "context-routing-host-http";
+        internal const string ScriptIpArm = "context-routing-script-ip";
+        internal const string ScriptDnsArm = "context-routing-script-dns";
         private const int ObserveMs = 15000;
 
         internal static bool IsArm(string arm)
-        { return arm == BlockArm || arm == ApiArm || arm == CloseArm || arm == HostFenceArm || arm == HostControlArm || arm == HostHttpArm; }
+        { return arm == BlockArm || arm == ApiArm || arm == CloseArm || arm == HostFenceArm || arm == HostControlArm
+            || arm == HostHttpArm || arm == ScriptIpArm || arm == ScriptDnsArm; }
 
         internal static string BrowserArguments(string arm)
         {
+            if (arm == ScriptIpArm) return " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE 127.0.0.1\"";
+            if (arm == ScriptDnsArm) return " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost\"";
             if (arm == HostControlArm) return " --no-proxy-server";
             if (arm == HostHttpArm) return " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost\"";
             return arm == HostFenceArm ? " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1\"" : "";
@@ -42,12 +47,14 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 Context(browser, null, c =>
                 {
                     IPage page = c.NewPageAsync().GetAwaiter().GetResult();
-                    string origin = arm == HostFenceArm || arm == HostHttpArm ? server.Origin.Replace("127.0.0.1", "localhost") : server.Origin;
+                    string origin = arm == HostFenceArm || arm == HostHttpArm || arm == ScriptDnsArm
+                        ? server.Origin.Replace("127.0.0.1", "localhost") : server.Origin;
                     IResponse response = page.GotoAsync(origin + "/calibrate").GetAwaiter().GetResult();
                     Put(record, "calibrationStatus", response.Status);
                 });
                 Put(record, "calibrationServed", server.Requests().Count(r => r.Path == "/calibrate"));
-                if (arm == HostHttpArm) Http(record, browser, server);
+                if (arm == ScriptIpArm || arm == ScriptDnsArm) Script(record, browser, server, arm == ScriptIpArm);
+                else if (arm == HostHttpArm) Http(record, browser, server);
                 else if (arm == BlockArm) Block(record, browser, server);
                 else if (arm == ApiArm) Api(record, driver, browser, server);
                 else if (arm == CloseArm) Close(record, browser, server);
@@ -64,6 +71,58 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                     throw;
                 }
             }
+        }
+
+        private static void Script(StringBuilder record, IBrowser browser, LoopbackHttpServer server, bool ip)
+        {
+            string local = server.Origin.Replace("127.0.0.1", "localhost");
+            string live = ip ? server.Origin : local;
+            string fake = ip ? local : server.Origin;
+            string fault = null, console = null, network = null, issue = null;
+            int scriptRoutes = 0;
+            server.Answer("/script.js", new LoopbackHttpAnswer(200,
+                "document.getElementById('value').textContent='loaded';", "text/javascript"));
+            Context(browser, new BrowserNewContextOptions { ServiceWorkers = ServiceWorkerPolicy.Block }, c =>
+            {
+                c.RouteAsync("**/*", (Func<IRoute, Task>)(route =>
+                {
+                    if (route.Request.Url == fake + "/page")
+                        return route.FulfillAsync(new RouteFulfillOptions { Status = 200,
+                            ContentType = "text/html", Body = "<!doctype html><link rel='icon' href='data:,'>"
+                                + "<body><p id='value'>waiting</p><script src='" + live
+                                + "/script.js' onerror=\"document.getElementById('value').textContent='error'\"></script>" });
+                    Interlocked.Increment(ref scriptRoutes);
+                    return route.ContinueAsync();
+                })).GetAwaiter().GetResult();
+                IPage page = c.NewPageAsync().GetAwaiter().GetResult();
+                ICDPSession native = c.NewCDPSessionAsync(page).GetAwaiter().GetResult();
+                native.Event("Network.loadingFailed").OnEvent += (sender, data) => network = data?.GetRawText();
+                native.Event("Audits.issueAdded").OnEvent += (sender, data) => issue = data?.GetRawText();
+                native.SendAsync("Network.enable").GetAwaiter().GetResult();
+                native.SendAsync("Audits.enable").GetAwaiter().GetResult();
+                page.RequestFailed += (sender, request) => fault = request.Failure;
+                page.Console += (sender, message) => { if (message.Type == "error") console = message.Text; };
+                page.GotoAsync(fake + "/page", new PageGotoOptions { Timeout = ObserveMs }).GetAwaiter().GetResult();
+                page.WaitForFunctionAsync("()=>document.getElementById('value').textContent!=='waiting'",
+                    null, new PageWaitForFunctionOptions { Timeout = ObserveMs }).GetAwaiter().GetResult();
+                Put(record, "scriptResult", page.Locator("#value").TextContentAsync().GetAwaiter().GetResult());
+            });
+            Put(record, "scriptRoutes", scriptRoutes);
+            Put(record, "scriptBackend", server.Requests().Count(request => request.Path == "/script.js"));
+            Put(record, "scriptFailure", fault ?? "none");
+            Put(record, "scriptConsole", console ?? "none");
+            Put(record, "scriptNetwork", network ?? "none");
+            Put(record, "scriptIssue", issue ?? "none");
+            server.Answer("/live-page", new LoopbackHttpAnswer(200,
+                "<!doctype html><link rel='icon' href='data:,'><body><p id='value'>waiting</p><script src='"
+                    + live + "/script.js'></script>", "text/html"));
+            Context(browser, null, c =>
+            {
+                IPage page = c.NewPageAsync().GetAwaiter().GetResult();
+                page.GotoAsync(live + "/live-page", new PageGotoOptions { Timeout = ObserveMs }).GetAwaiter().GetResult();
+                Put(record, "liveScriptResult", page.Locator("#value").TextContentAsync().GetAwaiter().GetResult());
+            });
+            Put(record, "liveScriptBackend", server.Requests().Count(request => request.Path == "/script.js"));
         }
 
         private static void Http(StringBuilder record, IBrowser browser, LoopbackHttpServer server)

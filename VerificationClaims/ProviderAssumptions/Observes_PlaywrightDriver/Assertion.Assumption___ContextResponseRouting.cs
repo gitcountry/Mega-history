@@ -127,6 +127,29 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             });
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: Chrome.HostRules@b798f9e53a98
+        //◇   Fact: A native subresource from a fulfilled document still obeys the browser's own network checks.
+        [Fact]
+        public void FulfilledLoopbackDocument_IsBlockedFromNativeLocalScripts_WhileTheLiveDocumentKeepsItsPermission()
+        {
+            foreach (string arm in new[] { ContextResponseRouting.ScriptIpArm, ContextResponseRouting.ScriptDnsArm })
+                Check(arm, record =>
+                {
+                    output.WriteLine(arm + " result=" + record.Read("scriptResult") + " routes="
+                        + record.Read("scriptRoutes") + " backend=" + record.Read("scriptBackend") + " fault="
+                        + record.Read("scriptFailure") + " console=" + record.Read("scriptConsole")
+                        + " network=" + record.Read("scriptNetwork") + " issue=" + record.Read("scriptIssue"));
+                    Assert.Equal("error", record.Read("scriptResult"));
+                    Assert.Equal("1", record.Read("scriptRoutes"));
+                    Assert.Equal("0", record.Read("scriptBackend"));
+                    Assert.Contains("LocalNetworkAccessPermissionDenied", record.Read("scriptNetwork"));
+                    Assert.Contains("\"initiatorIPAddressSpace\":\"Unknown\"", record.Read("scriptIssue"));
+                    Assert.Equal("loaded", record.Read("liveScriptResult"));
+                    Assert.Equal("1", record.Read("liveScriptBackend"));
+                });
+        }
+
         private void Check(string arm, Action<SettlementRecord> assertion)
         {
             SettlementRun run = DriverSettlementChild.Run(arm);
