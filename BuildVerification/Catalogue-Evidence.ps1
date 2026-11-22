@@ -83,6 +83,7 @@ function Catalogue-TestPage($Test) {
  $m=$Test['metadata'];$r=$Test['result'];$body=(Page-Start (Catalogue-Label $Test))+(Catalogue-Nav)
  $body+='<p class="viewer-run">Home: '+(Catalogue-Html $Test['identity']['home'])+' &middot; Level: '+(Catalogue-Html $m['level'])+'</p>'
  $body+='<h2>'+ (Html (Catalogue-Standing $Test))+'</h2><p>Rule: '+(Catalogue-Html $m['rule'])+'</p>'
+ if($null -ne $r -and $r['outcome'] -ceq 'Broken'){$body+="<p>Broken means the report recorded an error for this test and no failure. A runner or fixture may report a failed check this way. This is the report's classification, not a diagnosis.</p>"}
  if($m['skeleton']){$body+='<p>Declared skeleton; this is independent of the selected execution outcome.</p>'}
  if($null -ne $r){
   $body+='<p>Selected run: '+(Catalogue-Html $r['run'])+' &middot; Observed time: '+(Catalogue-Html $r['observedAt'])+'</p>'

@@ -73,6 +73,10 @@ The explicit `fitnesse` result dialect supports the pinned native FitNesse 20260
 
 ## Source and ownership limits
 
+A FitNesse fixture may report a failed check by throwing; FitNesse counts it as an exception, so that page
+arrives as an error and projects to Broken. The catalogue does not classify exception text or treat this
+file result as establishing a native terminal. Its test page explains the reported-error classification.
+
 ### Selected native MEGA results
 
 Use `"result": {"kind":"record","run":"literal-run","attempt":"optional literal label"}`. A run is required; an optional attempt must be nonempty. A path is prohibited. `MEGA_DATA_ROOT`, when supplied to the catalogue command, admits the native read root. Without it, foreign inventory remains readable and that home's native results are explicitly unavailable.

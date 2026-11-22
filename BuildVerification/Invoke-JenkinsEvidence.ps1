@@ -245,6 +245,52 @@ function Effective-Observations($Command) {
  if($null -ne $Command['result']){return $Command['result']['observations']}
  return $Command['observations']
 }
+# Human origin summaries use only a kept result. Uncertain fragments remain in the raw row.
+function Response-RowSummary($Command) {
+ if($null -eq $Command['result'] -or $null -eq $Command['result']['observations']){return ''}
+ $observations=$Command['result']['observations'];$summary=[Text.StringBuilder]::new()
+ foreach($detail in $observations['details']){
+  if($null -eq $detail){continue};$identity=$detail['identity'];$stage=$detail['stage']
+  if($identity -isnot [string]){continue}
+  if($identity.StartsWith('response-profile:',[StringComparison]::Ordinal)){
+   $label=switch -CaseSensitive ($stage){
+    'frozen' {'Response profile selected for this session'}
+    'mock-status-observed' {"The status came from the profile's fake"}
+    'permitted-live-status-observed' {'The status came from a permitted live request'}
+    'configured-mock-status-observed' {"The profile's rule for this request is a fake. A status was observed"}
+    'configured-mock-no-status' {"The profile's rule for this request is a fake. No status was observed"}
+    'configured-permitted-live-status-observed' {'The profile permits this request to go live. A status was observed'}
+    'configured-permitted-live-no-status' {'The profile permits this request to go live. No status was observed'}
+    'configured-denied-no-status' {'The profile denies this request. No status was observed'}
+    'status-observed-despite-denied-configuration' {'A status was observed although the profile denies this request'}
+    'unattributed' {'Response-profile origin was not established'}
+   }
+   [void]$summary.Append('<p>')
+   if($label){[void]$summary.Append((Html $label)+' &middot; ')}
+   [void]$summary.Append((Html $identity)+' ['+(Html $stage)+']</p>')
+   if($label -and $stage -is [string] -and $stage.StartsWith('configured-',[StringComparison]::Ordinal)){
+    [void]$summary.Append('<p>Configured describes the profile rule for this address; it does not show that the request was sent or answered by that rule.</p>')
+   }
+  }elseif($identity.StartsWith('api-request:GET ',[StringComparison]::Ordinal) -or $identity.StartsWith('observed-request:',[StringComparison]::Ordinal)){
+   foreach($cell in $detail['cells']){
+    if($null -eq $cell -or $cell['column'] -cne 'httpStatus'){continue}
+    [void]$summary.Append('<p>'+(Html $identity)+' ['+(Html $stage)+'] &middot; Expected status '+(Html $cell['protectedExpected'])+'. ')
+    if($cell['observation'] -ceq 'Observed' -and $null -ne $cell['protectedObserved']){
+     [void]$summary.Append('Observed '+(Html $cell['protectedObserved'])+'.</p>')
+    }else{
+     [void]$summary.Append('Observed: '+(Html $cell['observation']))
+     if($cell['observation'] -ceq 'Observed'){[void]$summary.Append(' (value unavailable)')}
+     [void]$summary.Append('.</p>')
+    }
+   }
+  }
+ }
+ $code=$observations['providerCode']
+ if($code -is [string] -and $code.StartsWith('response-profile:',[StringComparison]::Ordinal)){
+  [void]$summary.Append('<p>Recorded provider code: '+(Html $code)+'</p>')
+ }
+ return $summary.ToString()
+}
 
 function Initialize-Json {
  if($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSEdition -ne 'Desktop'){Fail 'requires-windows-powershell5'}
@@ -1032,7 +1078,7 @@ function Render($Model,[string]$Root) {
   $rowIds=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach($row in $occurrence['http']['commands']){
    if(-not $rowIds.Add($row['key'])){continue}
-   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3><details><summary>Recorded values and source</summary><pre>'+(Html (Json-Text $row['command']))+'</pre><ul>')
+   [void]$body.Append('<h3 id="row-'+$row['key']+'">Row '+(Html $row['command']['admission']['reference']['sequence'])+'</h3>'+(Response-RowSummary $row['command'])+'<details><summary>Recorded values and source</summary><pre>'+(Html (Json-Text $row['command']))+'</pre><ul>')
    foreach($source in $row['sources']){[void]$body.Append('<li><a href="../../'+(Html $source['exportPath'])+'">Original public rows export</a> &middot; Timeline index '+(Html $source['timelineIndex'])+' &middot; SHA256 '+(Html $source['exportSha256'])+'</li>')}
    [void]$body.Append('</ul></details>')
   }

@@ -109,6 +109,14 @@ original UTF16 code units, each low byte then high byte. No Unicode normalizatio
 or UTF8 replacement is used. Facts retain the original string/tag and unique
 campaign/controller/job/build/run/runner/iteration/attempt/execution identities.
 
+Recorded rows summarize response origin and HTTP status only from the kept result's observations.
+The original detail identity and stage stay visible beside the plain words; an unfamiliar stage gets no
+origin label. A configured rule does not prove that a request was submitted or answered by that rule.
+Status comparisons retain the recorded expected value and actual value or disposition, with the request
+root's stage. A `response-profile:` provider code is printed as recorded, without further interpretation.
+Uncertain fragments and console text remain raw; they do not establish provenance. Original source links,
+row anchors, native outcomes and the collapsed raw values are preserved.
+
 Two human-facing limits, stated once: the run index's Jenkins-result line is written
 before the triggering build finishes and is never rewritten, so it names Jenkins' own
 Build/API link as the current source rather than claiming a result itself. An

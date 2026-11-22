@@ -129,7 +129,8 @@ namespace Mega.Tests.ProductGoals
                         ["level"] = odd ? "browser" : "unit", ["scope"] = CatalogueViewerText("save"),
                         ["source"] = CatalogueViewerText(i == 4 ? null : "orders@1"), ["skeleton"] = i == 5,
                         ["costReason"] = odd ? "real browser boundary" : null },
-                    ["standing"] = i == 2 ? "Unmapped" : "Established", ["filters"] = (i < 41 ? 8 : 0) | (i == 0 ? 4 : 0)
+                    ["standing"] = i == 2 ? "Unmapped" : "Established", ["filters"] = (i < 41 ? 8 : 0)
+                        | (i == 0 || i == 6 ? 4 : 0)
                         | (i == 4 ? 2 : 0) | (i == 5 ? 1 : 0),
                     ["result"] = new JsonObject { ["run"] = "declared fixture", ["observedAt"] = null, ["rawOutcome"] = raw,
                         ["outcome"] = i == 0 ? "Fail" : i == 2 ? "None" : i == 3 ? "Flaky" : i == 6 ? "Broken" : "Pass",

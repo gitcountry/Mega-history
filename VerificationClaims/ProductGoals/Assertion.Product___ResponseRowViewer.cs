@@ -1,5 +1,6 @@
 //◆ Scope: Check accepted response summaries, uncertain raw fragments and safe source-linked row presentation.
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -32,7 +33,8 @@ namespace Mega.Tests.ProductGoals
                     "Response-profile origin was not established" };
                 var commands = new JsonObject[15];
                 for (int i = 0; i < commands.Length; i++)
-                    commands[i] = CommandPhase("exec-response", "admission-" + i, (i + 1).ToString(), "Completed",
+                    commands[i] = CommandPhase("exec-response", "admission-" + i,
+                        (i + 1).ToString(CultureInfo.InvariantCulture), "Completed",
                         new JsonObject { ["kind"] = "Succeeded", ["observations"] = new JsonObject
                         { ["details"] = new JsonArray(), ["diagnostics"] = null } });
                 for (int i = 0; i < stages.Length; i++)
