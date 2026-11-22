@@ -370,12 +370,13 @@ try {
         $definitionHashes[$source] = (Get-FileHash -LiteralPath (Join-Path $root $source) -Algorithm SHA256).Hash.ToLowerInvariant()
       }
       $definitionWriter.WriteStartElement('testcase')
-      foreach ($attribute in @('name','classname','file','line','endLine','kind','skeleton','sourceSha256')) {
+      foreach ($attribute in @('name','classname','file','line','declarationLine','endLine','kind','skeleton','sourceSha256')) {
         $value = switch ($attribute) {
           'name' { $definition.method }
           'classname' { $definition.class }
           'file' { $source }
           'line' { $definition.startLine }
+          'declarationLine' { $definition.declarationLine }
           'endLine' { $definition.endLine }
           'kind' { $definition.kind }
           'skeleton' { if (@($testOwed | Where-Object { $_.owed -eq $definition.declaration }).Count) { 'true' } else { 'false' } }

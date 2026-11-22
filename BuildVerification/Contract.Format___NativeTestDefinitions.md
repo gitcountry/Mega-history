@@ -11,6 +11,7 @@ The root `scope` is `whole-root` or `project-closure`. `selectedProjects` names 
 | `classname`, `name` | Runtime type identity and method name. Nested types use `+`, as the compiled listing does. Assembly plus both values identifies the declaration. |
 | `file` | Source path relative to the checkout, including `VerificationClaims/`. |
 | `line`, `endLine` | Inclusive physical source lines: leading method comments through the method's end. Trailing trivia cannot associate the next method's comments with this test. |
+| `declarationLine` | Optional compiler position of the method's first attribute or declaration token, excluding leading comments. Native test Scope, Source and explicit level reason may be associated only in `line` through `declarationLine - 1`. Without this boundary, only the known line-one file Scope is inherited; body comments are never guessed to be test metadata. |
 | `sourceSha256` | SHA-256 of the source bytes observed by the build. |
 | `kind` | `Fact` or `Theory`; the acceptance command's support for executing these remains its own contract. Derived xUnit attributes follow the listing's unsupported-Theory classification. |
 | `skeleton` | `true` only for the compiler's existing whole-body owed-test sentinel; otherwise `false`. It says nothing about whether a nonsentinel body is sufficient coverage. |

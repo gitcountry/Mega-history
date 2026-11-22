@@ -8,10 +8,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     {
         internal CatalogueReportedCase(string container, string className, string member, string file,
             int firstLine, int lastLine, string sourceHash, bool skeleton, bool hasResult, bool contradictory,
-            string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts, int? assertions = null)
+            string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts, int? assertions = null,
+            int declarationLine = 0)
         {
             Container = container; ClassName = className; Member = member; File = file;
-            FirstLine = firstLine; LastLine = lastLine; SourceHash = sourceHash; Skeleton = skeleton;
+            FirstLine = firstLine; LastLine = lastLine; DeclarationLine = declarationLine;
+            SourceHash = sourceHash; Skeleton = skeleton;
             HasResult = hasResult; Contradictory = contradictory; RawOutcome = rawOutcome;
             Message = message; Attempts = attempts; Assertions = assertions;
         }
@@ -21,6 +23,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal string File { get; }
         internal int FirstLine { get; }
         internal int LastLine { get; }
+        internal int DeclarationLine { get; }
         internal string SourceHash { get; }
         internal bool Skeleton { get; }
         internal bool HasResult { get; }

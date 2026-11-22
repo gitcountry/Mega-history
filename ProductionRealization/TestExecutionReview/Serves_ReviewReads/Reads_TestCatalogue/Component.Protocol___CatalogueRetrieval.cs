@@ -334,16 +334,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                                         "the marker has no uniquely located test association in this inventory");
                         }
                         ImmutableArray<CatalogueSpan> spans = candidates.Spans(source.Path);
-                        var own = new CatalogueSpan(declaration.FirstLine, declaration.LastLine);
+                        bool native = home.DefinitionsKind == CatalogueReportKind.Mega;
+                        var own = new CatalogueSpan(declaration.FirstLine,
+                            native ? declaration.DeclarationLine - 1 : declaration.LastLine);
                         scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans,
-                            home.DefinitionsKind == CatalogueReportKind.Mega);
+                            native);
                         if (scope.Standing == CatalogueTextStanding.Missing && home.Kind == CatalogueHomeKind.FitNesse)
                         {
                             CatalogueText inherited;
                             if (this.inheritedScopes.TryGetValue(home.Name + "\0" + declaration.Member, out inherited)) scope = inherited;
                         }
-                        citation = SourceMarkers.Select(parsed, CatalogueMarkerKind.Source, source.Path, own, spans);
-                        CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans);
+                        citation = SourceMarkers.Select(parsed, CatalogueMarkerKind.Source, source.Path, own, spans, native);
+                        CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans, native);
                         if (because.Standing == CatalogueTextStanding.Present) costReason = because.Value;
                     }
                     CatalogueLevel level = CatalogueLevels.Select(location == null ? null : location.Relative, home.Levels);

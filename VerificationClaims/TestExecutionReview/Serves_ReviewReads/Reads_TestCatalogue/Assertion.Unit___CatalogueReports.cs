@@ -100,6 +100,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.NotNull(answer.Reason);
                 Assert.Empty(answer.Cases);
             }
+            foreach (string position in new[] { "0", "1", "6", "unknown" })
+            {
+                CatalogueParsedReport answer = CatalogueFiles.DecodeReport(
+                    "<testsuite><testcase name='A' line='2' endLine='5' declarationLine='"
+                    + position + "'/></testsuite>", CatalogueReportKind.Mega, false, 1);
+                Assert.NotNull(answer.Reason);
+                Assert.Empty(answer.Cases);
+            }
+            Assert.Equal(2, Case("<testcase name='A' line='2' endLine='5' declarationLine='2'/>",
+                false, CatalogueReportKind.Mega).DeclarationLine);
         }
 
         [Fact]

@@ -318,6 +318,7 @@ namespace Mega.ArchitectureChecks
                 string typeName = (method.ContainingNamespace.IsGlobalNamespace ? "" :
                     method.ContainingNamespace.ToDisplayString() + ".") + string.Join("+", names);
                 FileLinePositionSpan span = declaration.SyntaxTree.GetLineSpan(declaration.FullSpan);
+                int declarationLine = declaration.SyntaxTree.GetLineSpan(declaration.Span).StartLinePosition.Line + 1;
                 int endLine = declaration.SyntaxTree.GetLineSpan(declaration.Span).EndLinePosition.Line + 1;
                 bool theory = method.GetAttributes().Any(a =>
                 {
@@ -330,7 +331,7 @@ namespace Mega.ArchitectureChecks
                     "test=" + context.Compilation.AssemblyName + "|file=" + file + "|contribution=definition|identity=" +
                     typeName + "." + method.Name + "|class=" + typeName + "|method=" + method.Name +
                     "|declaration=" + method.ToDisplayString() + "|startLine=" + (span.StartLinePosition.Line + 1) +
-                    "|endLine=" + endLine + "|kind=" + (theory ? "Theory" : "Fact")));
+                    "|declarationLine=" + declarationLine + "|endLine=" + endLine + "|kind=" + (theory ? "Theory" : "Fact")));
             }
             string head = "test=" + context.SemanticModel.Compilation.AssemblyName + "|file=" + file + "|method=" + method.ContainingType.Name + "." + method.Name + "|contribution=" + (helper ? marker : "assertion");
             var seen = new HashSet<string>(StringComparer.Ordinal);

@@ -75,6 +75,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (string.IsNullOrEmpty(name)) throw new FormatException("a testcase name is missing");
             int first = Line(element, "line"), last = Line(element, "endLine");
             if (last != 0 && (first == 0 || last < first)) throw new FormatException("a testcase span is invalid");
+            int declaration = kind == CatalogueReportKind.Mega ? Line(element, "declarationLine") : 0;
+            if (declaration != 0 && (first == 0 || declaration < first || declaration > last))
+                throw new FormatException("a native declaration boundary is outside its source span");
             string skeletonWord = Attribute(element, "skeleton");
             if (skeletonWord != null && skeletonWord != "true" && skeletonWord != "false")
                 throw new FormatException("a testcase skeleton flag is unsupported");
@@ -142,7 +145,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
             return new CatalogueReportedCase(container, Attribute(element, "classname") ?? "", name,
                 Attribute(element, "file"), first, last, Attribute(element, "sourceSha256"), skeletonWord == "true",
-                results, contradictory, raw, message, attempts.ToImmutable(), assertions);
+                results, contradictory, raw, message, attempts.ToImmutable(), assertions, declaration);
         }
 
         private static string Attribute(XmlElement element, string name)

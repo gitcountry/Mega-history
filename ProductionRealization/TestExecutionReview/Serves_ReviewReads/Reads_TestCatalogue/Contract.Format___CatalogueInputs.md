@@ -46,7 +46,10 @@ Strict UTF-8 JSON has `version: 1` and one to 64 `homes`. Unknown or repeated fi
 `sourcePrefix` and `sourceExtension` are optional together. They provide a declared locator where the report supplies no file. They do not install or imply a Java, C# or other language parser. Foreign line positions are reported associations, not compiler-verified positions. Native definitions carry exact captured source hashes; changed source cannot retain a verified association to its old span.
 
 In native `mega` mode, file Scope is the actual line-1 header. A test-span Scope can override it; later class/helper
-Scopes do not compete with the file header. A located `CiteReliedOnFact.Source` may supply a test-span citation.
+Scopes do not compete with the file header. Native `declarationLine` from the compiler export bounds leading test
+comments: Scope, `CiteReliedOnFact.Source` and explicit level reasons must lie before the first declaration token.
+Body comments do not describe the whole test. Without that optional boundary, only the line-one file Scope is
+inherited; test Source and level reason stay missing. Competing leading declarations remain ambiguous.
 General native comment fields outside test spans are not catalogue markers and never produce unmatched-marker
 findings. For an explicit native level reason, configure a literal such as `costReason: "Required test level:"` and
 write `JustifyNonobviousChoice` with `Choice: Required test level: browser.` followed by its `Because:` reason.
