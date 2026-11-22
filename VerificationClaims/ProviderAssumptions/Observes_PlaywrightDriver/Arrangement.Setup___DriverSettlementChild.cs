@@ -209,7 +209,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             string arm = args[0];
             if (arm == JobMemberArm) return HoldUntilReleased(args[1]);
             if (arm != DisposeAliveArm && arm != RootLossArm && arm != DriverLossArm && arm != HealthyArm
-                && arm != RequestSubscriptionArm && arm != JoinRefusalArm) return UsageExit;
+                && arm != RequestSubscriptionArm && arm != JoinRefusalArm && !ContextResponseRouting.IsArm(arm)) return UsageExit;
             var record = new StringBuilder();
             int code = FaultExit;
             try
@@ -277,6 +277,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 if (driver == null) return PremiseExit;
 
                 IBrowser browser = owned.Instance.Chromium.ConnectOverCDPAsync(endpoint).GetAwaiter().GetResult();
+                if (ContextResponseRouting.IsArm(arm)) return Routing(arm, record, owned, browser, chrome, driver);
                 IBrowserContext context = browser.NewContextAsync().GetAwaiter().GetResult();
                 IPage page = context.NewPageAsync().GetAwaiter().GetResult();
                 if (arm == RequestSubscriptionArm) return RequestSubscription(record, page, owned, chrome, driver);
@@ -362,6 +363,17 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Settled(record, request);
             if (request.Status == TaskStatus.RanToCompletion) record.Append("value=").Append(request.Result ?? "null").Append('\n');
             record.Append("driverAliveBeforeDispose=").Append(driver.HasExited ? "false" : "true").Append('\n');
+            owned.Dispose(record);
+            record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
+            Kill(chrome, record, "chrome");
+            return 0;
+        }
+
+        private static int Routing(string arm, StringBuilder record, OwnedDriver owned, IBrowser browser,
+            Process chrome, Process driver)
+        {
+            int code = ContextResponseRouting.Observe(arm, record, owned.Instance, browser);
+            if (code != 0) return code;
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Kill(chrome, record, "chrome");
