@@ -43,8 +43,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         private sealed class Candidate
         {
-            internal Candidate(CatalogueReportedCase declaration) { Declaration = declaration; }
+            internal Candidate(CatalogueReportedCase declaration, bool definition = true)
+            { Declaration = declaration; Definition = definition; }
             internal CatalogueReportedCase Declaration { get; }
+            internal bool Definition { get; }
             internal CatalogueReportedCase Result;
             internal CatalogueParsedReport Report;
             internal CatalogueReportKind Kind;
@@ -58,7 +60,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             private readonly List<Candidate> items = new List<Candidate>();
             internal bool Partial;
             internal bool Unavailable;
-            internal string ResultNote;
+            private readonly List<string> resultNotes = new List<string>();
+            internal int NativeCount;
+            internal string ResultNote
+            {
+                get
+                {
+                    string result = null;
+                    foreach (string note in this.resultNotes) result = result == null ? note : result + "; " + note;
+                    return result;
+                }
+            }
+            internal void Note(string note) { if (!this.resultNotes.Contains(note)) this.resultNotes.Add(note); }
             internal int Count { get { return this.items.Count; } }
             internal Candidate At(int index) { return this.items[index]; }
             internal void Add(Candidate item) { this.items.Add(item); }
@@ -78,38 +91,25 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 foreach (Candidate item in this.items) if (Same(item.Declaration, test, kind)) return true;
                 return false;
             }
-            internal Candidate NativeTarget(string test)
+            private static string NativeKey(Candidate item)
+            { return string.IsNullOrEmpty(item.Declaration.ClassName) ? item.Declaration.Member
+                : item.Declaration.ClassName + "." + item.Declaration.Member; }
+            internal Candidate NativeTarget(string test, out bool multiple)
             {
                 Candidate found = null;
+                multiple = false;
                 foreach (Candidate item in this.items)
                 {
-                    string key = string.IsNullOrEmpty(item.Declaration.ClassName) ? item.Declaration.Member
-                        : item.Declaration.ClassName + "." + item.Declaration.Member;
-                    if (!string.Equals(key, test, StringComparison.Ordinal)) continue;
-                    if (found != null) return null;
-                    found = item;
+                    if (!string.Equals(NativeKey(item), test, StringComparison.Ordinal)) continue;
+                    if (found != null) multiple = true;
+                    else found = item;
                 }
                 return found;
-            }
-            internal bool NativeContains(string test)
-            {
-                foreach (Candidate item in this.items)
-                    if (string.Equals(string.IsNullOrEmpty(item.Declaration.ClassName) ? item.Declaration.Member
-                        : item.Declaration.ClassName + "." + item.Declaration.Member, test, StringComparison.Ordinal)) return true;
-                return false;
-            }
-            internal CatalogueReportedCase NativeDeclaration(string test)
-            {
-                foreach (Candidate item in this.items)
-                    if (string.Equals(string.IsNullOrEmpty(item.Declaration.ClassName) ? item.Declaration.Member
-                        : item.Declaration.ClassName + "." + item.Declaration.Member, test, StringComparison.Ordinal)) return item.Declaration;
-                return null;
             }
             internal void MarkNativeConflicts(string test)
             {
                 foreach (Candidate item in this.items)
-                    if (string.Equals(string.IsNullOrEmpty(item.Declaration.ClassName) ? item.Declaration.Member
-                        : item.Declaration.ClassName + "." + item.Declaration.Member, test, StringComparison.Ordinal)) item.Conflict = true;
+                    if (string.Equals(NativeKey(item), test, StringComparison.Ordinal)) item.Conflict = true;
             }
             internal ImmutableArray<CatalogueSpan> Spans(string file)
             {
@@ -253,7 +253,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     }
                 }
                 if (home.Result != null && home.Result.Kind == CatalogueReportKind.Record)
+                {
                     NativeResults(home, candidates);
+                    if (this.root != null) this.provenance.Add(new CatalogueInput(home.Name, CatalogueInputRole.Results,
+                        this.root.Identity, null, null, null, this.time.GetUtcNow(),
+                        ReportedOutcomes.NativeSourceNote(home.Result.Run, home.Result.Attempt, candidates.NativeCount)));
+                }
                 else if (home.Result != null)
                 {
                     CataloguePath resultPath = Resolve(null, home.Result.Path, false);
@@ -280,7 +285,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     Candidate candidate = candidates.At(at);
                     CatalogueReportedCase declaration = candidate.Declaration;
                     RuleResolution rule = RulePaths.Resolve(this.inputs.Tokens(declaration.ClassName, declaration.Member,
-                        candidate.Native != null && string.IsNullOrEmpty(declaration.ClassName) ? "." : home.NameSeparator), home.Prefix, home.Parts);
+                        candidate.Native != null && !candidate.Definition ? "." : home.NameSeparator), home.Prefix, home.Parts);
                     if (rule.Status == RuleResolutionStatus.OutsidePrefix) { outside++; continue; }
                     if (this.tests.Count >= this.request.MaximumTests)
                     { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
@@ -369,7 +374,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 if (this.root == null || this.locate == null || this.review == null)
                 {
-                    candidates.ResultNote = "native results unavailable: no data root and native read capabilities";
+                    candidates.Note("native results unavailable: no data root and native read capabilities");
                     Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, null, 0, candidates.ResultNote);
                     return;
                 }
@@ -390,16 +395,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     { Stop(CatalogueReadStatus.Refused, "the native selection was refused"); return; }
                     if (page.Status != LocateStatus.Page && page.Status != LocateStatus.Partial)
                     {
-                        candidates.ResultNote = "native results unavailable: the locate read did not establish a page";
+                        candidates.Note("native results unavailable: the locate read did not establish a page");
                         Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, this.root.Identity, 0, candidates.ResultNote);
                         return;
                     }
                     if (page.Items.Length > remaining)
                     { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the entry bound"); return; }
                     this.entries += page.Items.Length;
+                    candidates.NativeCount += page.Items.Length;
                     if (!page.UnreadableFolders.IsDefaultOrEmpty)
                     {
-                        candidates.ResultNote = "native result traversal is partial: unreadable execution folders";
+                        candidates.Note("native result traversal is partial: unreadable execution folders");
                         foreach (string folder in page.UnreadableFolders)
                             Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, folder, 0, candidates.ResultNote);
                     }
@@ -409,55 +415,60 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         ExternalReferences labels = item.Activation == null ? null : item.Activation.ExternalReferences;
                         if (labels == null || string.IsNullOrEmpty(labels.Test))
                         {
-                            candidates.ResultNote = "native result traversal contains an execution without a test label";
+                            candidates.Note("native result traversal contains an execution without a test label");
                             Finding(CatalogueFindingKind.UnmatchedResult, home.Name, null, null, 0, candidates.ResultNote);
                             continue;
                         }
                         TerminalSnapshot terminal = null;
+                        string unavailable = null;
                         bool readable = item.Readiness != null && item.Readiness.Kind == ReadinessKind.Running;
                         if (!readable)
                         {
                             ReviewAnswer answer = this.review.OpenReview(new OpenReviewRequest(item.Binding, this.request.Cut),
                                 this.cancellation);
                             if (!Check()) return;
-                            if (answer.Status == ReviewStatus.Expired || answer.Status == ReviewStatus.Cancelled)
+                            if (answer != null && (answer.Status == ReviewStatus.Expired || answer.Status == ReviewStatus.Cancelled))
                             { Stop(answer.Status == ReviewStatus.Expired ? CatalogueReadStatus.Expired : CatalogueReadStatus.Cancelled,
                                 "the native overview cut ended"); return; }
-                            if (answer.Fault == ReviewFault.Capacity || answer.Status == ReviewStatus.Refused)
+                            if (answer != null && answer.Status == ReviewStatus.Refused)
                             { Stop(CatalogueReadStatus.Refused, "the native overview exceeded its bounds or refused the request"); return; }
-                            readable = answer.Overview != null && (answer.Status == ReviewStatus.Found || answer.Status == ReviewStatus.Partial);
+                            readable = answer != null && answer.Overview != null && (answer.Status == ReviewStatus.Found
+                                || answer.Status == ReviewStatus.Partial && answer.Overview.Terminal != null);
                             if (readable) terminal = answer.Overview.Terminal;
-                            else Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, item.Binding.ExecutionId, 0,
-                                "the located execution overview is unavailable");
+                            else
+                            {
+                                unavailable = answer == null ? "the native overview returned no answer"
+                                    : answer.Reason ?? "the native overview is unavailable or partial without an established terminal";
+                                Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, item.Binding.ExecutionId, 0, unavailable);
+                            }
                         }
-                        Candidate target = candidates.NativeTarget(labels.Test);
-                        bool conflict = target == null && candidates.NativeContains(labels.Test);
-                        if (target == null || target.Native != null)
+                        bool conflict;
+                        Candidate target = candidates.NativeTarget(labels.Test, out conflict);
+                        if (target == null || conflict || target.Native != null)
                         {
-                            if (target != null) { target.Conflict = true; conflict = true; }
-                            CatalogueReportedCase declaration = candidates.NativeDeclaration(labels.Test);
+                            if (target != null && target.Native != null) conflict = true;
+                            CatalogueReportedCase declaration = target == null ? null : target.Declaration;
+                            bool definition = target != null && target.Definition;
                             target = new Candidate(declaration ?? new CatalogueReportedCase("", "", labels.Test, null, 0, 0, null,
-                                false, false, false, null, null, ImmutableArray<CatalogueAttempt>.Empty)) { Conflict = conflict };
+                                false, false, false, null, null, ImmutableArray<CatalogueAttempt>.Empty), definition) { Conflict = conflict };
                             candidates.Add(target);
                             Finding(conflict ? CatalogueFindingKind.DuplicateIdentity : CatalogueFindingKind.UnmatchedResult,
                                 home.Name, null, null, 0, conflict ? "the native test label is not unique"
                                 : "the native test label has no matching definition");
                         }
                         if (conflict) candidates.MarkNativeConflicts(labels.Test);
-                        target.Native = ReportedOutcomes.Native(labels, terminal, item.Binding);
+                        target.Native = ReportedOutcomes.Native(labels, terminal, item.Binding, unavailable);
                         target.NativeStanding = !readable ? CatalogueResultStanding.Unmapped
                             : terminal == null ? CatalogueResultStanding.Incomplete
                             : terminal.Outcome == TerminalOutcome.Interrupted ? CatalogueResultStanding.Unmapped
                             : CatalogueResultStanding.Established;
                         if (candidates.Count > this.request.MaximumTests)
                         { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
-                        this.provenance.Add(new CatalogueInput(home.Name, CatalogueInputRole.Results, item.Binding.ExecutionId,
-                            null, null, null, this.time.GetUtcNow(), "native binding; no measured physical-byte count or retry order"));
                     }
                     if (page.TraversalComplete) return;
                     if (page.After == null || after != null && page.After.AfterFolder == after.AfterFolder)
                     {
-                        candidates.ResultNote = "native result traversal is partial: no further continuation was established";
+                        candidates.Note("native result traversal is partial: no further continuation was established");
                         return;
                     }
                     after = page.After;
@@ -594,7 +605,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     {
                         bool conflict = candidates.Contains(result, home.Result.Kind);
                         if (target != null) target.Conflict = true;
-                        target = new Candidate(result) { Conflict = conflict };
+                        target = new Candidate(result, false) { Conflict = conflict };
                         candidates.Add(target);
                         Finding(conflict ? CatalogueFindingKind.DuplicateIdentity : CatalogueFindingKind.UnmatchedResult,
                             home.Name, null, result.File, result.FirstLine,

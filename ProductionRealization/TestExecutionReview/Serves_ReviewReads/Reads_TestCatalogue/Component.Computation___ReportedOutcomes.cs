@@ -7,7 +7,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal static class ReportedOutcomes
     {
-        internal static CatalogueResult Native(ExternalReferences labels, TerminalSnapshot terminal, ExecutionBinding binding)
+        internal static string NativeSourceNote(string run, string attempt, int count)
+        { return "native run label: " + run + "; attempt label: " + (attempt ?? "not selected")
+            + "; located executions observed: " + count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "; no measured physical-byte count or retry order"; }
+
+        internal static CatalogueResult Native(ExternalReferences labels, TerminalSnapshot terminal,
+            ExecutionBinding binding, string unavailable)
         {
             string raw = terminal == null ? null : terminal.Outcome == TerminalOutcome.Succeeded ? "Succeeded"
                 : terminal.Outcome == TerminalOutcome.Failed ? "Failed"
@@ -16,7 +22,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 : terminal.Outcome == TerminalOutcome.Succeeded ? CatalogueOutcome.Pass
                 : terminal.Outcome == TerminalOutcome.Failed ? CatalogueOutcome.Fail
                 : CatalogueOutcome.None;
-            return new CatalogueResult(labels.Run, null, raw, outcome, null,
+            return new CatalogueResult(labels.Run, null, raw, outcome, unavailable,
                 ImmutableArray<CatalogueAttempt>.Empty, new CatalogueEvidenceLink(binding, null), labels.Attempt, terminal);
         }
 

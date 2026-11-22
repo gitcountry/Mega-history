@@ -78,9 +78,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 course.Partial = true;
                 course.Add("a", "Persists", TerminalOutcome.Succeeded);
+                course.Add("unlabelled", null, TerminalOutcome.Succeeded, missingLabel: true);
                 TestCatalogueAnswer answer = course.Read();
                 Assert.Equal(CatalogueOutcome.Pass, Assert.Single(answer.Document.Tests).Result.Outcome);
                 Assert.Contains("partial", Assert.Single(answer.Document.Homes).Reason);
+                Assert.Contains("without a test label", Assert.Single(answer.Document.Homes).Reason);
                 Assert.Contains(answer.Document.Findings, finding => finding.File == "unreadable-folder");
             }
         }
@@ -117,6 +119,65 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.Equal(CatalogueReadStatus.Expired, answer.Status);
                 Assert.Null(answer.Document);
             }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeCatalogueSelection@1
+        //◇   Fact: A partial fold that has not reached a terminal cannot establish that an execution is unfinished.
+        [Fact]
+        public void Native_PartialOverviewWithoutTerminal_IsUnknownRatherThanIncomplete()
+        {
+            using (var course = new CatalogueRecordCourse("Persists"))
+            {
+                course.Add("a", "Persists", null);
+                course.OverviewStatus = ReviewStatus.Partial;
+                CatalogueTest test = Assert.Single(course.Read().Document.Tests);
+                Assert.Equal(CatalogueResultStanding.Unmapped, test.Standing);
+                Assert.Equal(CatalogueOutcome.None, test.Result.Outcome);
+                Assert.Contains("partial", test.Result.Message);
+            }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeCatalogueSelection@1
+        //◇   Fact: An unreadable overview leaves its outcome unknown; another execution's known terminal survives.
+        [Fact]
+        public void Native_NullOrCapacityOverview_DoesNotRefuseHealthySiblingResults()
+        {
+            foreach (bool noAnswer in new[] { false, true })
+                using (var course = new CatalogueRecordCourse("Unreadable", "Persists"))
+                {
+                    course.Add("a", "Unreadable", TerminalOutcome.Succeeded);
+                    course.Add("b", "Persists", TerminalOutcome.Succeeded);
+                    course.OverrideExecution = "a";
+                    course.NullOverview = noAnswer;
+                    course.OverviewStatus = ReviewStatus.Unavailable;
+                    course.OverviewFault = ReviewFault.Capacity;
+                    TestCatalogueAnswer answer = course.Read();
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    CatalogueTest unknown = answer.Document.Tests.Single(test => test.Identity.Member == "Unreadable");
+                    Assert.Equal(CatalogueResultStanding.Unmapped, unknown.Standing);
+                    Assert.Equal(CatalogueOutcome.None, unknown.Result.Outcome);
+                    Assert.False(string.IsNullOrEmpty(unknown.Result.Message));
+                    Assert.Equal(CatalogueOutcome.Pass,
+                        answer.Document.Tests.Single(test => test.Identity.Member == "Persists").Result.Outcome);
+                }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeCatalogueSelection@1
+        //◇   Fact: Attaching a native result cannot change a defined page's configured rule spelling.
+        [Fact]
+        public void Native_PageKeepsItsCustomSeparator_BeforeAndAfterAResultExists()
+        {
+            foreach (bool withResult in new[] { false, true })
+                using (var course = new CatalogueRecordCourse(true, "Area_Save_Persists"))
+                {
+                    if (withResult) course.Add("a", "Area_Save_Persists", TerminalOutcome.Succeeded);
+                    CatalogueTest test = Assert.Single(course.Read().Document.Tests);
+                    Assert.Equal("Area/Save/Persists", test.Metadata.Rule);
+                    Assert.Equal(withResult, test.Result != null);
+                }
         }
     }
 }

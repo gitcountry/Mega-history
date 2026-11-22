@@ -22,30 +22,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         private readonly ITestCatalogueRead reader;
         private readonly IReviewRetirement retirement;
         private readonly string homes;
+        private readonly bool pages;
         internal int OverviewCalls;
         internal LocateRequest Selection;
         internal bool Partial;
         internal ReviewStatus OverviewStatus = ReviewStatus.Found;
+        internal ReviewFault OverviewFault = ReviewFault.None;
+        internal bool NullOverview;
+        internal string OverrideExecution;
 
-        internal CatalogueRecordCourse(params string[] members)
+        internal CatalogueRecordCourse(params string[] members) : this(false, members) { }
+        internal CatalogueRecordCourse(bool pages, params string[] members)
         {
+            this.pages = pages;
             string definitions = "<testsuite name='checks'>";
             foreach (string member in members) definitions += "<testcase classname='Checks.Orders.Save' name='" + member
                 + "' file='source.txt' line='2' endLine='3'/>";
             this.files.Text("home/definitions.xml", definitions + "</testsuite>");
             this.files.Text("home/source.txt", "// Scope: Save\n// Source: orders@1\nopaque body");
+            if (pages) foreach (string member in members)
+                this.files.Text("home/" + member + ".wiki", "---\nTest\n---\n// Scope: Save\n// Source: orders@1\n|table|");
             this.homes = this.files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"unit\",\"root\":\"home\","
-                + "\"kind\":\"junit\",\"prefix\":[\"Checks\"],\"parts\":[0,1,-1],"
+                + (pages ? "\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,2],\"nameSeparator\":\"_\","
+                    : "\"kind\":\"junit\",\"prefix\":[\"Checks\"],\"parts\":[0,1,-1],")
                 + "\"markers\":{\"prefix\":\"//\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
-                + "\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}],\"definitions\":[\"definitions.xml\"],"
+                + "\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}],"
+                + (pages ? "" : "\"definitions\":[\"definitions.xml\"],")
                 + "\"result\":{\"kind\":\"record\",\"run\":\"selected run\",\"attempt\":\"z before a\"}}]}");
             UnitFactory.Create(this.root, this, this, TimeProvider.System, out this.reader, out this.retirement);
         }
 
-        internal void Add(string id, string member, TerminalOutcome? outcome, bool running = false, bool unavailable = false)
+        internal void Add(string id, string member, TerminalOutcome? outcome, bool running = false,
+            bool unavailable = false, bool missingLabel = false)
         {
             var binding = new ExecutionBinding(this.root, id, "activation-" + id);
-            var labels = new ExternalReferences("selected run", "Checks.Orders.Save." + member, "z before a");
+            var labels = new ExternalReferences("selected run",
+                missingLabel ? null : this.pages ? member : "Checks.Orders.Save." + member, "z before a");
             var activation = new ActivationSnapshot(binding, "invocation", labels, null, null, null, null, null, null, 1, "digest");
             var readiness = new Readiness(running ? ReadinessKind.Running : ReadinessKind.TerminalPendingWork,
                 ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
@@ -73,10 +85,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         public ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation)
         {
             this.OverviewCalls++;
+            bool over = this.OverrideExecution == null || this.OverrideExecution == request.Binding.ExecutionId;
+            if (over && this.NullOverview) return null;
             bool missing = this.unreadable.Contains(request.Binding.ExecutionId);
             TerminalSnapshot terminal = this.terminals[request.Binding.ExecutionId];
-            return new ReviewAnswer(missing ? ReviewStatus.Unavailable : this.OverviewStatus,
-                missing ? ReviewFault.Corrupt : ReviewFault.None, null, null,
+            return new ReviewAnswer(missing ? ReviewStatus.Unavailable : over ? this.OverviewStatus : ReviewStatus.Found,
+                missing ? ReviewFault.Corrupt : over ? this.OverviewFault : ReviewFault.None, null, null,
                 missing ? null : new ReviewOverview(null, terminal, null, null, null, null, null), null, false);
         }
         public ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation)
