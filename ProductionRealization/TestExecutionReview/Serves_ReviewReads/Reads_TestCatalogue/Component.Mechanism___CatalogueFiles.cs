@@ -34,6 +34,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 }
             }
             catch (JsonException) { return Invalid("the homes file is not supported strict JSON"); }
+            catch (InvalidOperationException) { return Invalid("a homes string or key has invalid Unicode"); }
             catch (FormatException failure) { return Invalid(failure.Message); }
             catch (KeyNotFoundException) { return Invalid("a required homes field is missing"); }
             catch (ArgumentException) { return Invalid("a homes path or value is invalid"); }
