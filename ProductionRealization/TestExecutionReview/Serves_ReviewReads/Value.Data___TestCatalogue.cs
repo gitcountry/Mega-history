@@ -10,26 +10,23 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public enum CatalogueFilter { None = 0, Skeleton = 1, Unsourced = 2, Failing = 4, MultipleLevels = 8 }
     public enum CatalogueInventory { Definitions, PartialDefinitions, ResultsOnly, Unavailable }
     public enum CatalogueTextOrigin { None, Test, File }
-    public enum CatalogueTextStanding { Present, Missing, Malformed, LocatorNotConfigured, FileMissing, Ambiguous, Changed }
+    public enum CatalogueTextStanding { Present, Missing, Malformed, Unavailable, Ambiguous, Changed }
     public enum CatalogueFindingKind
     {
-        RuleName, ScopeMissing, ScopeMalformed, SourceMissing, SourceMalformed, SourceAmbiguous, SourceUnavailable,
-        SourceChanged, LevelUnknown, ExpensiveLevelReason, DuplicateIdentity, UnmatchedMarker, UnmatchedResult,
-        SourceVersionMismatch, UnsupportedInput, InputUnavailable
+        RuleName, LevelUnknown, ExpensiveLevelReason, DuplicateIdentity, UnmatchedMarker, UnmatchedResult,
+        UnsupportedInput, InputUnavailable
     }
 
     public sealed class TestCatalogueRequest
     {
-        public TestCatalogueRequest(string homesFile, string home, string rule, CatalogueFilter filter,
+        public TestCatalogueRequest(string homesFile, string home,
             int maximumTests, int maximumFiles, long maximumBytes, MonotonicCut cut)
         {
-            HomesFile = homesFile; Home = home; Rule = rule; Filter = filter;
+            HomesFile = homesFile; Home = home;
             MaximumTests = maximumTests; MaximumFiles = maximumFiles; MaximumBytes = maximumBytes; Cut = cut;
         }
         public string HomesFile { get; }
         public string Home { get; }
-        public string Rule { get; }
-        public CatalogueFilter Filter { get; }
         public int MaximumTests { get; }
         public int MaximumFiles { get; }
         public long MaximumBytes { get; }
@@ -58,12 +55,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 
     public sealed class CatalogueHome
     {
-        public CatalogueHome(string name, CatalogueInventory inventory, string scope, string sourceVersion, string reason)
-        { Name = name; Inventory = inventory; Scope = scope; SourceVersion = sourceVersion; Reason = reason; }
+        public CatalogueHome(string name, CatalogueInventory inventory, string reason)
+        { Name = name; Inventory = inventory; Reason = reason; }
         public string Name { get; }
         public CatalogueInventory Inventory { get; }
-        public string Scope { get; }
-        public string SourceVersion { get; }
         public string Reason { get; }
     }
 
@@ -94,34 +89,30 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public sealed class CatalogueMetadata
     {
         public CatalogueMetadata(string rule, string level, CatalogueText scope, CatalogueText source,
-            bool skeleton, string declaredSkipReason, string costReason)
+            bool skeleton, string costReason)
         {
             Rule = rule; Level = level; Scope = scope; Source = source; Skeleton = skeleton;
-            DeclaredSkipReason = declaredSkipReason; CostReason = costReason;
+            CostReason = costReason;
         }
         public string Rule { get; }
         public string Level { get; }
         public CatalogueText Scope { get; }
         public CatalogueText Source { get; }
         public bool Skeleton { get; }
-        public string DeclaredSkipReason { get; }
         public string CostReason { get; }
     }
 
     public sealed class CatalogueTest
     {
         public CatalogueTest(CatalogueIdentity identity, CatalogueMetadata metadata,
-            ImmutableArray<CatalogueRunResult> results, int latestResultIndex,
-            CatalogueResultStanding latestStanding, CatalogueFilter filters)
+            CatalogueResult result, CatalogueResultStanding standing, CatalogueFilter filters)
         {
-            Identity = identity; Metadata = metadata; Results = results; LatestResultIndex = latestResultIndex;
-            LatestStanding = latestStanding; Filters = filters;
+            Identity = identity; Metadata = metadata; Result = result; Standing = standing; Filters = filters;
         }
         public CatalogueIdentity Identity { get; }
         public CatalogueMetadata Metadata { get; }
-        public ImmutableArray<CatalogueRunResult> Results { get; }
-        public int LatestResultIndex { get; }
-        public CatalogueResultStanding LatestStanding { get; }
+        public CatalogueResult Result { get; }
+        public CatalogueResultStanding Standing { get; }
         public CatalogueFilter Filters { get; }
     }
 
