@@ -155,8 +155,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class BrowserInterveneAnswer
     {
-        public BrowserInterveneAnswer(BrowserInterveneStatus status, ObservationTime observed) { Status = status; Observed = observed; }
+        public BrowserInterveneAnswer(BrowserInterveneStatus status, ObservationTime observed)
+            : this(status, observed, new ResponsePolicyClosure(ResponsePolicyClosureKind.Unestablished, null)) { }
+        public BrowserInterveneAnswer(BrowserInterveneStatus status, ObservationTime observed, ResponsePolicyClosure responsePolicy)
+        { Status = status; Observed = observed; ResponsePolicy = responsePolicy; }
         public BrowserInterveneStatus Status { get; }
         public ObservationTime Observed { get; }
+        public ResponsePolicyClosure ResponsePolicy { get; }
     }
 }

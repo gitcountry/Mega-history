@@ -10,9 +10,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public sealed class BrowserLaunchTerms
     {
-        public BrowserLaunchTerms(string browserImage, string profileRoot, int viewportWidth, int viewportHeight) { BrowserImage = browserImage; ProfileRoot = profileRoot; ViewportWidth = viewportWidth; ViewportHeight = viewportHeight; }
+        public BrowserLaunchTerms(string browserImage, string profileRoot, int viewportWidth, int viewportHeight)
+            : this(browserImage, profileRoot, viewportWidth, viewportHeight, null) { }
+        public BrowserLaunchTerms(string browserImage, string profileRoot, int viewportWidth, int viewportHeight, string responseProfilesDirectory) { BrowserImage = browserImage; ProfileRoot = profileRoot; ViewportWidth = viewportWidth; ViewportHeight = viewportHeight; ResponseProfilesDirectory = responseProfilesDirectory; }
         public string BrowserImage { get; }
         public string ProfileRoot { get; }
+        public string ResponseProfilesDirectory { get; }
         public int ViewportWidth { get; }
         public int ViewportHeight { get; }
     }
@@ -29,10 +32,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EstablishSessionRequest
     {
-        public EstablishSessionRequest(ExecutionBinding binding, OwnedScope scope, string startLocation, EffectAttempt attempt, MonotonicCut cut) { Binding = binding; Scope = scope; StartLocation = startLocation; Attempt = attempt; Cut = cut; }
+        public EstablishSessionRequest(ExecutionBinding binding, OwnedScope scope, string startLocation, EffectAttempt attempt, MonotonicCut cut)
+            : this(binding, scope, startLocation, attempt, cut, null) { }
+        public EstablishSessionRequest(ExecutionBinding binding, OwnedScope scope, string startLocation, EffectAttempt attempt, MonotonicCut cut, string responseProfileName) { Binding = binding; Scope = scope; StartLocation = startLocation; Attempt = attempt; Cut = cut; ResponseProfileName = responseProfileName; }
         public ExecutionBinding Binding { get; }
         public OwnedScope Scope { get; }
         public string StartLocation { get; }
+        public string ResponseProfileName { get; }
         public EffectAttempt Attempt { get; }
         public MonotonicCut Cut { get; }
     }
@@ -48,7 +54,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
             : this(status, session, members, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
         public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired = false)
-        { Status = status; Session = session; Members = members; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; }
+            : this(status, session, members, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, diagnostics, diagnosticsCollection, budgetExpired, ImmutableArray<CommandDetail>.Empty) { }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, bool budgetExpired, ImmutableArray<CommandDetail> details)
+        { Status = status; Session = session; Members = members; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; BudgetExpired = budgetExpired; Details = details.IsDefault ? ImmutableArray<CommandDetail>.Empty : details; }
+        public ImmutableArray<CommandDetail> Details { get; }
         //◆ Invariant:    HTTP collection and carried idle window context are independent of establishment success.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
