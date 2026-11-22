@@ -659,6 +659,47 @@ function Measure-Occurrence($Occurrence) {
  if($rows.Count -eq 0){$known=$false}
  return [ordered]@{occurrenceId=$Occurrence['occurrenceId'];exportedPayloadBytes=[ordered]@{standing='ObservedExportedBytes';unit='byte';value=$bytes.ToString([Globalization.CultureInfo]::InvariantCulture);scope='Successfully qualified exported payloads only, not total owed evidence'};commandElapsed=[ordered]@{standing=$(if($known){'ObservedRecordedSum'}else{'Unknown'});unit='tick100ns';value=$(if($known){$ticks.ToString([Globalization.CultureInfo]::InvariantCulture)}else{$null});scope='Sum of distinct recorded command elapsed values only, not end-to-end execution or CPU time'}}
 }
+function Policy-Causes($Occurrence) {
+ $overview=$Occurrence['overview'];if($null -eq $overview){return ''}
+ $page=$overview['failureItems'];$body=[Text.StringBuilder]::new()
+ if($null -eq $page){return ''}
+ foreach($item in $page['items']){
+  if($item['kind'] -cne 'response-policy-fault'){continue}
+  $session=$null;$ambiguous=$false
+  foreach($entry in $Occurrence['review']['lifecycle']){
+   $fact=$entry['fact']
+   if($fact['identity'] -cne $item['lifecycleIdentity'] -or $null -eq $fact['session']){continue}
+   $candidate=$fact['session']
+   if($null -eq $session){$session=$candidate}
+   elseif(-not (Same-Text $session['sessionId'] $candidate['sessionId']) -or $session['occurrence'] -cne $candidate['occurrence']){$ambiguous=$true}
+  }
+  $details=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$detail=$null;$source=$null
+  if($null -ne $session -and -not $ambiguous){
+   foreach($read in $Occurrence['reads']){
+    if(-not $read['qualified'] -or $read['envelope']['view'] -cne 'rows'){continue}
+    foreach($entry in $read['envelope']['answer']['timeline']){
+     $diagnostics=$entry['diagnostics'];if($null -eq $diagnostics){continue};$seen=$diagnostics['session']
+     if($null -eq $seen -or -not (Same-Text $seen['sessionId'] $session['sessionId']) -or $seen['occurrence'] -cne $session['occurrence']){continue}
+     foreach($event in $diagnostics['diagnostics']){
+      if($event['kind'] -ceq 'response-profile.denied' -and $details.Add((Json-Text $event))){$detail=$event;$source=$read['path']}
+     }
+    }
+   }
+  }
+  [void]$body.Append('<section aria-label="Recorded execution failure"><h2>Execution failure cause</h2><p>'+(Html $item['reason'])+'</p>')
+  [void]$body.Append('<p>Lifecycle '+(Html $item['lifecycleIdentity'])+' &middot; <a href="#lifecycle">Recorded source</a></p>')
+  if($details.Count -eq 1){
+   [void]$body.Append('<p>Optional request detail: '+(Html (Display-Text $detail['message']))+' &middot; <a href="../../'+(Html $source)+'">Public source export</a></p>')
+  }else{
+   [void]$body.Append('<p>Request detail not collected'+$(if($details.Count -gt 1 -or $ambiguous){' unambiguously'}else{''})+'. The recorded policy cause does not depend on it.</p>')
+  }
+  [void]$body.Append('</section>')
+ }
+ if($null -ne $page['after'] -or $page['status'] -cne 'Found'){
+  [void]$body.Append('<p>Only the returned failure page is shown; further or unavailable causes are not ruled out. See the public source exports.</p>')
+ }
+ return $body.ToString()
+}
 function Readiness-Standing($Occurrence) {
  $answer=$Occurrence['overview'];$readiness=$null;$final=$null;$completeness=$null;$coverage=$null
  if($null -ne $answer){$readiness=$answer['readiness'];$final=$answer['final'];if($null -ne $answer['overview']){$completeness=$answer['overview']['completeness']['completeness'];$coverage=$answer['overview']['completeness']['items']}}
@@ -904,10 +945,11 @@ function Render($Model,[string]$Root) {
   [void]$body.Append((Page-Start $name '../../mega-viewer.css'))
   [void]$body.Append('<p><a href="../../index.html">'+(Html $build)+' &mdash; all tests</a></p>')
   $resultClass=if($status -ceq 'Failed'){' class="viewer-failed"'}else{''}
+  $policyCauses=Policy-Causes $occurrence
   [void]$body.Append('<p><strong'+$resultClass+'>'+(Html $status)+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
   if($status -ceq 'Failed'){
    [void]$body.Append('<h2>What failed</h2>')
-   if($occurrence['assertion']['failures'].Count -eq 0){[void]$body.Append('<p>No failure detail was recorded.</p>')}
+   if($occurrence['assertion']['failures'].Count -eq 0 -and [string]::IsNullOrEmpty($policyCauses)){[void]$body.Append('<p>No failure detail was recorded.</p>')}
   }elseif($status -ceq 'Unknown'){
    [void]$body.Append('<p>Overall assertion outcome remains unknown.</p>')
    if($occurrence['assertion']['failures'].Count -gt 0){[void]$body.Append('<h2>Recorded failures</h2>')}
@@ -920,6 +962,7 @@ function Render($Model,[string]$Root) {
     if($stillRows.ContainsKey($rowKey)){[void]$body.Append(' <a href="'+$stillRows[$rowKey]['href']+'">Stills for this recorded row</a>')}
    }else{[void]$body.Append(' (recorded row link unavailable or ambiguous)')};[void]$body.Append('</dd></div></dl>')
   }
+  [void]$body.Append($policyCauses)
   [void]$body.Append('<h2>Evidence</h2><ul class="viewer-assets">')
   $hasVideo=$false
   foreach($item in $occurrence['evidence']){

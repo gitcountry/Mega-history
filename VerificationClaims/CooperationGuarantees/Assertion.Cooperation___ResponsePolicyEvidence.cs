@@ -1,4 +1,4 @@
-//◆ Scope: Prove policy-ending window applicability and honest pending, missing and excluded footage over real Record.
+//◆ Scope: Prove policy-End cause ordering and honest footage applicability over real Record.
 using System;
 using System.Linq;
 using System.Threading;
@@ -36,7 +36,10 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal("policy-end", cause.LifecycleIdentity);
                 Assert.Null(cause.Command);
                 Assert.Equal("A response-profile request was denied in session policy-session.", cause.Reason);
-                Assert.NotNull(cause.Observed);
+                var original = Assert.Single(rows.Timeline, row => row.Lifecycle != null
+                    && row.Lifecycle.Identity == "policy-end").Lifecycle.Observed;
+                Assert.Equal(original.ClockDomain, cause.Observed.ClockDomain);
+                Assert.Equal(original.ReceiptTick, cause.Observed.ReceiptTick);
             });
         }
 

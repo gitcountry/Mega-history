@@ -7,6 +7,14 @@ qualified exported payloads and separately recorded case/process facts. Query
 and Compare use the same projection. It does not run a browser, recover work,
 elect a Mega terminal, or infer the company's FitNesse verdict.
 
+An occurrence leads with the authored failure comparison, then any returned
+`response-policy-fault` explanation from its public overview failure page.
+The cause names the original lifecycle identity and session when available.
+Optional denied-request text is joined only from qualified public exports of
+that exact session. Missing or ambiguous detail remains disclosed; it never
+decides the cause or replaces an earlier failed row. The bounded returned page
+does not rule out later or unavailable causes. Raw exports remain linked.
+
 ## Runtime assets
 
 Pass `-JsonLibraryDirectory` explicitly. It contains the existing pinned

@@ -211,6 +211,7 @@ namespace Mega.Tests.ProductGoals
                     "--activation", activationId, "--format", "json");
                 Assert.True(overview.Launch.NormalCompletion && overview.Launch.SingleProcess, overview.Describe());
                 Assert.Equal(0, overview.Launch.ExitCode);
+                string explainedLifecycle;
                 using (JsonDocument document = JsonDocument.Parse(overview.Output))
                 {
                     JsonElement failures = document.RootElement.GetProperty("answer").GetProperty("failureItems");
@@ -220,6 +221,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal("command-failed", items[0].GetProperty("kind").GetString());
                     Assert.Equal("response-policy-fault", items[1].GetProperty("kind").GetString());
                     Assert.Equal(JsonValueKind.Null, items[1].GetProperty("command").ValueKind);
+                    explainedLifecycle = items[1].GetProperty("lifecycleIdentity").GetString();
                     JsonElement video = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("overview")
                         .GetProperty("completeness").GetProperty("items").EnumerateArray(),
                         item => item.GetProperty("source").GetString() == "FailureVideo");
@@ -232,6 +234,7 @@ namespace Mega.Tests.ProductGoals
                     && item.ValueKind != JsonValueKind.Null && item.GetProperty("kind").GetString() == "NormalEnd"
                     && item.GetProperty("effect").GetString() == "Failed"))
                     .GetProperty("lifecycle");
+                Assert.Equal(ended.GetProperty("identity").GetString(), explainedLifecycle);
                 Assert.NotEqual(JsonValueKind.Null, ended.GetProperty("session").ValueKind);
                 JsonElement failed = StockRunnerReview.FindCommand(timeline, "Profiles", "Session", "4");
                 Assert.Equal("response-profile:denied-request", failed.GetProperty("result")
