@@ -4,6 +4,8 @@ The guarded build writes `test-definitions.xml` beside its inventory. It contain
 
 The XML has a `testsuites` root, one `testsuite` per test assembly and one `testcase` per compiler-recognized xUnit method. The suite `name` is the assembly identity. A testcase carries:
 
+The root `scope` is `whole-root` or `project-closure`. `selectedProjects` names the selected project paths in the latter case, separated by semicolons. A project-closure input is partial definitions, even when its XML is complete. The root `sourceVersion` hashes the existing workspace snapshot's ordinal relative paths and content hashes. It can be compared with the same value on a result export; it is independent of output-folder names and does not contain its parent provenance hash. The snapshot covers the source, build and runtime-input files named by `Get-MegaWorkspaceSnapshot`, not every document in the checkout.
+
 | Attribute | Meaning |
 |---|---|
 | `classname`, `name` | Runtime type identity and method name. Nested types use `+`, as the compiled listing does. Assembly plus both values identifies the declaration. |

@@ -37,6 +37,19 @@ function Get-MegaWorkspaceSnapshot([string]$Root, [Collections.Generic.Dictionar
   foreach ($path in @($paths | Sort-Object FullName -Unique)) { $map[$path.FullName] = Get-MegaHash $path.FullName $Hashes }
   return $map
 }
+# Source identity has no output path or parent-provenance hash, so exports can carry it without a hash cycle.
+function Get-MegaSourceVersion([string]$Root, [Collections.IDictionary]$Snapshot) {
+  $prefix = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+  [string[]]$lines = @(foreach ($path in $Snapshot.Keys) {
+    if (-not $path.StartsWith($prefix, 'OrdinalIgnoreCase')) { throw 'source snapshot contains an external path' }
+    $relative = $path.Substring($prefix.Length).Replace('\', '/')
+    $relative.Length.ToString([Globalization.CultureInfo]::InvariantCulture) + ':' + $relative + '=' + $Snapshot[$path]
+  })
+  [Array]::Sort($lines, [StringComparer]::Ordinal)
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n")))).Replace('-', '').ToLowerInvariant() }
+  finally { $sha.Dispose() }
+}
 function Get-MegaRunArtifacts([string]$Root, [string]$Out, [Collections.Generic.Dictionary[string,string]]$Hashes) {
   $map = [ordered]@{}
   foreach ($folder in 'bin','ArchitectureChecks','manifest') {

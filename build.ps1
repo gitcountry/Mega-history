@@ -12,6 +12,7 @@ param([string]$Dotnet = $(if ($env:DOTNET_ROOT) { Join-Path $env:DOTNET_ROOT 'do
 $ErrorActionPreference = 'Stop'
 if (-not $PSBoundParameters.ContainsKey('Dotnet') -and $env:DOTNET_ROOT -and -not (Test-Path -LiteralPath $Dotnet)) { Write-Output "FAIL explicit DOTNET_ROOT $env:DOTNET_ROOT has no dotnet.exe at $Dotnet; refused, no fallback to another SDK"; exit 1 }
 $root = $PSScriptRoot
+. (Join-Path $root 'BuildVerification\Build-Provenance.ps1')
 $src = Join-Path $root 'ProductionRealization'
 $vc = Join-Path $root 'VerificationClaims'
 $out = Join-Path $root $OutName
@@ -357,6 +358,9 @@ $definitionHashes = @{}
 try {
   $definitionWriter.WriteStartDocument()
   $definitionWriter.WriteStartElement('testsuites')
+  $definitionWriter.WriteAttributeString('scope', $(if ($selectedProjects.Count) { 'project-closure' } else { 'whole-root' }))
+  $definitionWriter.WriteAttributeString('selectedProjects', (($selectedProjects | ForEach-Object { $_.Substring($root.Length + 1).Replace('\', '/') }) -join ';'))
+  $definitionWriter.WriteAttributeString('sourceVersion', (Get-MegaSourceVersion $root (Get-MegaWorkspaceSnapshot $root)))
   foreach ($suite in @($definitions | Group-Object test | Sort-Object Name)) {
     $definitionWriter.WriteStartElement('testsuite')
     $definitionWriter.WriteAttributeString('name', $suite.Name)
