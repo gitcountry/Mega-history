@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 
-.viewer-theme[hidden] {
+.viewer-theme {
   display: block;
   position: absolute;
   inline-size: 1px;
@@ -83,7 +83,7 @@ body { margin: 0; }
   line-height: 1.25;
 }
 
-.viewer-word { text-box: trim-both cap alphabetic; }
+.viewer-word { text-box: trim-both cap alphabetic; cursor: pointer; }
 
 .viewer-logo {
   display: inline-grid;
@@ -217,7 +217,8 @@ video.viewer-media {
 .catalogue-matrix caption { text-align: start; font-weight: 700; margin-block-end: .5rem; }
 .catalogue-matrix th, .catalogue-matrix td { border: 1px solid var(--rule); padding: .5rem; vertical-align: top; }
 .catalogue-matrix th { text-align: start; background: var(--inset); }
-.catalogue-matrix td { min-inline-size: 16rem; }
+.catalogue-matrix th[scope="row"] { min-inline-size: 18rem; }
+.catalogue-matrix td { min-inline-size: 12rem; }
 .catalogue-test-link { display: block; margin-block-end: .5rem; }
 .catalogue-message { white-space: pre-wrap; overflow-wrap: anywhere; font: .9em/1.5 Consolas, monospace; }
 .catalogue-location { color: var(--quiet); }

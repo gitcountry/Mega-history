@@ -57,6 +57,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("&lt;script&gt;", failed);
                 Assert.Contains("raw: failure", failed);
                 Assert.Contains("viewer-logo\" for=\"dark-theme", failed);
+                Assert.Contains("<label class=\"viewer-word\" for=\"dark-theme\">MEGA</label>", failed);
+                Assert.DoesNotContain("<input hidden", failed);
                 Assert.Contains("Unmapped", File.ReadAllText(Path.Combine(root, "test-00002.html")));
                 Assert.Contains("Reported attempts", File.ReadAllText(Path.Combine(root, "test-00003.html")));
                 Assert.Contains("Missing", File.ReadAllText(Path.Combine(root, "test-00004.html")));

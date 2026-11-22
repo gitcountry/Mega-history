@@ -459,6 +459,8 @@ namespace Mega.Tests.ProductGoals
                     int themeAt = page.IndexOf(themeInput, StringComparison.Ordinal);
                     Assert.True(themeAt > linkAt && themeAt < page.IndexOf("class=\"viewer-shell\"", StringComparison.Ordinal), path);
                     Assert.Contains("class=\"viewer-logo\" for=\"dark-theme\"", page);
+                    Assert.Contains("<label class=\"viewer-word\" for=\"dark-theme\">MEGA</label>", page);
+                    Assert.DoesNotContain("<input hidden", page);
                     Assert.DoesNotContain("<script", page);
                     Assert.DoesNotContain("<style", page);
                 }
