@@ -46,6 +46,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 "{\"version\":1,\"homes\":[" + Home.Replace("\"Tests\"", "\"Tests\\nOther\"") + "]}",
                 "{\"version\":1,\"homes\":[" + Home.Replace("\"cost\":0", "\"cost\":-1") + "]}",
                 "{\"version\":1,\"homes\":[" + Home.Replace("\"cost\":0", "\"cost\":\"0\"") + "]}"
+                , "{\"version\":1,\"homes\":[" + Home.Replace("\"repo\"", "\"C:relative\"") + "]}"
+                , "{\"version\":1,\"homes\":[" + Home.Replace("\"repo\"", "\"\\\\current-drive\"") + "]}"
             })
             {
                 CatalogueConfigurationAnswer answer = CatalogueFiles.DecodeConfiguration(json, @"C:\catalogue\homes.json");

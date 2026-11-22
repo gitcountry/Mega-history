@@ -24,19 +24,20 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         [Fact]
-        public void NativeWords_KeepInterruptedUnmapped_AndMissingOutcomeContradictory()
+        public void NativeRunnerWords_MapTheirOwnVocabulary_AndKeepMissingOrForeignWordsUnmapped()
         {
-            foreach (string word in new[] { "Succeeded", "Failed", "Interrupted", "FutureWord", "" })
+            foreach (string word in new[] { "Passed", "Failed", "NotExecuted", "Succeeded", "Interrupted", "FutureWord", "" })
             {
                 CatalogueReportedCase test = Case("<testcase name='Save' outcome='" + word + "'/>", true, CatalogueReportKind.Mega);
                 CatalogueProjection actual = ReportedOutcomes.Project(test, CatalogueReportKind.Mega);
                 Assert.Equal(word, test.RawOutcome);
-                if (word == "Succeeded") Assert.Equal(CatalogueOutcome.Pass, actual.Outcome);
+                if (word == "Passed") Assert.Equal(CatalogueOutcome.Pass, actual.Outcome);
                 else if (word == "Failed") Assert.Equal(CatalogueOutcome.Fail, actual.Outcome);
+                else if (word == "NotExecuted") Assert.Equal(CatalogueOutcome.Skip, actual.Outcome);
                 else
                 {
                     Assert.Equal(CatalogueOutcome.None, actual.Outcome);
-                    Assert.Equal(word == "" ? CatalogueResultStanding.Contradictory : CatalogueResultStanding.Unmapped, actual.Standing);
+                    Assert.Equal(CatalogueResultStanding.Unmapped, actual.Standing);
                 }
             }
         }
@@ -99,6 +100,18 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.NotNull(answer.Reason);
                 Assert.Empty(answer.Cases);
             }
+        }
+
+        [Fact]
+        public void Message_KeepsBoundedDirectText_WithoutRecursingIntoAnOutcomeBody()
+        {
+            string nested = new string('x', 5000);
+            for (int at = 0; at < 2000; at++) nested = "<detail>" + nested + "</detail>";
+            CatalogueReportedCase test = Case("<testcase name='Save'><failure>direct" + nested
+                + "<![CDATA[ text]]></failure></testcase>", true);
+            Assert.Equal("direct text", test.Message);
+            test = Case("<testcase name='Save'><failure>" + new string('x', 5000) + "</failure></testcase>", true);
+            Assert.Equal(4096, test.Message.Length);
         }
 
         private static CatalogueProjection Project(string child)

@@ -111,7 +111,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         private static string Location(string root, string path)
-        { return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path)); }
+        {
+            if (DriveRelative(path)) throw new FormatException("drive-relative or current-drive homes paths are unsupported");
+            return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
+        }
+
+        private static bool DriveRelative(string path)
+        {
+            if (!Path.IsPathRooted(path)) return false;
+            string windows = path.Replace('/', '\\');
+            return windows.StartsWith("\\", StringComparison.Ordinal) && !windows.StartsWith("\\\\", StringComparison.Ordinal)
+                || windows.Length > 1 && windows[1] == ':' && (windows.Length < 3 || windows[2] != '\\');
+        }
 
         private static string Text(JsonElement value, string name, bool empty = false)
         {

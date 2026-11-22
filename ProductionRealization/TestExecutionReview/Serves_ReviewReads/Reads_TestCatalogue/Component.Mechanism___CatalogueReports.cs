@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Text;
 using System.Xml;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
@@ -65,7 +66,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (skeletonWord != null && skeletonWord != "true" && skeletonWord != "false")
                 throw new FormatException("a testcase skeleton flag is unsupported");
             string raw = kind == CatalogueReportKind.Mega ? Attribute(element, "outcome") : "testcase";
-            bool contradictory = results && kind == CatalogueReportKind.Mega && string.IsNullOrEmpty(raw);
+            bool contradictory = false;
             string message = kind == CatalogueReportKind.Mega ? Attribute(element, "message") : null;
             int terminal = 0, flakes = 0, reruns = 0;
             var firstFailures = new List<CatalogueAttempt>();
@@ -133,8 +134,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         private static string Message(XmlElement element)
         {
             string detail = Attribute(element, "message");
-            if (string.IsNullOrEmpty(detail)) detail = element.InnerText;
-            return detail.Length > 4096 ? detail.Substring(0, 4096) : detail;
+            if (!string.IsNullOrEmpty(detail)) return detail.Length > 4096 ? detail.Substring(0, 4096) : detail;
+            var text = new StringBuilder();
+            foreach (XmlNode node in element.ChildNodes)
+            {
+                if (node.NodeType != XmlNodeType.Text && node.NodeType != XmlNodeType.CDATA) continue;
+                string value = node.Value;
+                int count = Math.Min(4096 - text.Length, value.Length);
+                text.Append(value, 0, count);
+                if (text.Length == 4096) break;
+            }
+            return text.ToString();
         }
     }
 }

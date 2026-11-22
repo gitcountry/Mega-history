@@ -10,8 +10,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.Contradictory);
             if (kind == CatalogueReportKind.Mega)
             {
-                if (test.RawOutcome == "Succeeded") return Established(CatalogueOutcome.Pass);
+                if (test.RawOutcome == "Passed") return Established(CatalogueOutcome.Pass);
                 if (test.RawOutcome == "Failed") return Established(CatalogueOutcome.Fail);
+                if (test.RawOutcome == "NotExecuted") return Established(CatalogueOutcome.Skip);
                 return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.Unmapped);
             }
             if (kind == CatalogueReportKind.Surefire && test.Attempts.Length > 1

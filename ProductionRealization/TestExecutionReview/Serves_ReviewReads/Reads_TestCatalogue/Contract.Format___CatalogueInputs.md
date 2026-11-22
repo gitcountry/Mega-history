@@ -1,0 +1,62 @@
+# Catalogue inputs, version 1
+
+The homes file declares inventories and one selected result input per home. Reading it does not run a test, import foreign evidence into the Record, or certify coverage of product behaviour. A report's facts and authoring findings remain separate.
+
+## Homes file
+
+Strict UTF-8 JSON has `version: 1` and one to 64 `homes`. Unknown or repeated fields, duplicate ordinal home names, wrong types and unsupported versions refuse the declaration without partial homes.
+
+```json
+{
+  "version": 1,
+  "homes": [{
+    "name": "portable",
+    "root": "../tests",
+    "kind": "junit",
+    "prefix": ["Checks"],
+    "nameSeparator": "",
+    "parts": [0, 1, -1],
+    "markers": {
+      "prefix": "//",
+      "scope": "Scope:",
+      "source": "Source:",
+      "costReason": "Because:"
+    },
+    "levels": [
+      {"prefix": "unit/", "name": "unit", "cost": 0},
+      {"prefix": "browser/", "name": "browser", "cost": 1}
+    ],
+    "definitions": ["inventory.xml"],
+    "definitionsKind": "junit",
+    "result": {"path": "results", "kind": "surefire", "run": "selected-run"},
+    "sourcePrefix": "src",
+    "sourceExtension": ".java"
+  }]
+}
+```
+
+`root` is relative to the homes file's directory. Explicit definition and result locations are relative to that home, or fully qualified. They may name operator-authorized inputs outside the home. Windows drive-relative (`C:name`) and current-drive (`\name`) forms refuse. File locations discovered in report content do not grant access outside the home.
+
+`kind` is `fitnesse` or `junit`. `definitions` is optional for a JUnit-shaped home; no definitions means its inventory is results only. `definitionsKind` defaults to `junit`; `mega` selects MEGA's native declarations/export dialect. `result` is optional and has exactly one `path` and `kind`, with optional `run` and `sourceVersion`. Result kinds are `junit`, `surefire` and `mega`. The selected result location may be a file or an immediate folder of XML reports. It is not an arbitrary history search or a latest-run election.
+
+`prefix` is an ordinal token prefix. Remove it, then select exactly three `parts`; negative indexes count from the end of the remaining tokens. Each selected rule segment must match ASCII `[A-Z][A-Za-z0-9]*`. No aliases, guessed naming repairs or regular-expression language are supported. `nameSeparator` is a literal optional separator, at most eight characters. Level prefixes are relative paths, normalized to `/`; names and nonnegative cost order are declared by the home.
+
+`sourcePrefix` and `sourceExtension` are optional together. They provide a declared locator where the report supplies no file. They do not install or imply a Java, C# or other language parser. Foreign line positions are reported associations, not compiler-verified positions. Native definitions carry exact captured source hashes; changed source cannot retain a verified association to its old span.
+
+## Supported XML reports
+
+A non-namespaced `testsuite`, or `testsuites` containing suites, holds `testcase` elements. A testcase needs a nonempty `name`; `classname`, `file`, positive `line` and `endLine` can supply identity and location. A supplied end line cannot precede its start. Unused attributes are tolerated. DTDs and external XML resolution are prohibited. Input byte, traversal and testcase bounds refuse before publishing a partial matrix.
+
+An empty **definition** testcase has no executed result. An empty valid ordinary JUnit **result** testcase is the runner's reported pass. `failure`, `error` and `skipped` project to fail, broken and skip respectively. These describe the reporter's classifications. Mixed terminal elements are contradictory and never green.
+
+The explicit Surefire dialect retains `flakyFailure`/`flakyError` attempts followed by the format's reported final pass. A `failure`/`error` followed by `rerunFailure`/`rerunError` retains the original failure classification and all those failed attempts. Contradictory combinations have no projected outcome. The reader never retries tests or infers retries from neighbouring files. See [Surefire's report semantics](https://maven.apache.org/components/surefire/maven-surefire-plugin/examples/rerun-failing-tests.html).
+
+Raw words identify the elements the report actually supplies; `testcase` is the empty ordinary result shape, not a word claimed to be present as an outcome attribute. Messages retain the `message` attribute, or bounded direct text/CDATA, up to 4,096 characters. Arbitrary nested markup is not flattened recursively.
+
+The native `mega` **outer test report** uses an `outcome` attribute: `Passed`, `Failed` and `NotExecuted` project to pass, fail and skip. Missing or unfamiliar words remain unmapped. Its original word is preserved; it is not rewritten into an inner execution's vocabulary. MEGA Record outcomes belong to the separate typed native review join: `Succeeded`/`Failed`, with `Interrupted` retained unmapped. An outer passing Fact does not establish that a deliberately failed inner browser test succeeded.
+
+## Source and ownership limits
+
+Only an operator-declared input can bypass home containment. For content-located source, the reader checks the actual opened Windows handle's final location before reading bytes. The home root must be written as its real location; a junction, mapped or substituted spelling may fail that check even when it denotes the same home. That refusal is not a claim the source escaped it.
+
+The digest binds the bytes actually captured. Reads permit other writers and do not claim an atomic filesystem snapshot. Strict UTF-8 decoding, the original operation cut and cancellation are checked around bounded reads. Native storage can return late; a late read is not established. Retire closes admission and reports retired only when active native reads and retained file/enumeration closes have ended. A normal successful file-close proof does not simulate every possible native close failure.

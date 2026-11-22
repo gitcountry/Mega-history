@@ -39,6 +39,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             try
             {
                 if (string.IsNullOrEmpty(path)) return new CataloguePath(null, "the file location is missing");
+                if (DriveRelative(path)) return new CataloguePath(null, "drive-relative or current-drive paths are unsupported");
                 string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
                 if (contained)
                 {
@@ -67,7 +68,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (admittedRoot != null && !InsideHome(file, admittedRoot))
-                    return Unread(CatalogueReadStatus.Refused, path, "the opened source file leaves its admitted home");
+                    return Unread(CatalogueReadStatus.Refused, path, "the opened source location is not under the home path as written");
                 if (file.Length > maximumBytes) return Unread(CatalogueReadStatus.Refused, path, "the input exceeds the byte bound");
                 using (var bytes = new MemoryStream())
                 {
