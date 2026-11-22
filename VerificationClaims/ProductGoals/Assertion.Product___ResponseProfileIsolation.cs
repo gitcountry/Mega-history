@@ -28,8 +28,8 @@ namespace Mega.Tests.ProductGoals
                 var cohort = ConcurrentRunnerIsolationCase.OwnStages(2, true);
                 StockRunnerCase first = cohort.Runner(0);
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Use the bound shipped default, including its idle bound and CPU100 admission terms.
-                //◇   Because:    A later load proof must not use the fixture's private90/95, immediate-worker-exit policy.
+                //◇   Choice:     Activate the shipped default in both private stages.
+                //◇   Because:    The load proof must use shipping terms, including worker retirement.
                 string activeSettings = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                     "evidence.settings.default"));
                 for (int index = 0; index < 2; index++)
@@ -129,6 +129,7 @@ namespace Mega.Tests.ProductGoals
                 var sent = DriverClockObservation.Read(lines, "first-end-sent");
                 File.WriteAllText(first.NewFile("profile-isolation-times.json"), JsonSerializer.Serialize(new
                 {
+                    activeEvidenceSettings = activeSettings,
                     heldWindowMilliseconds = hold.Elapsed.TotalMilliseconds,
                     holdBackstopMilliseconds = LoopbackHttpServer.GateBound.TotalMilliseconds,
                     endMilliseconds = DriverClockObservation.MillisecondsBetween(sent,
