@@ -36,6 +36,8 @@ After the first policy fault, every later request decision is denied, including 
 
 Required establishing details carry the profile name, raw source hash and snapshot digest; the latter binds every rule and captured body. Direct mocked GET results say mock. Browser request-window labels say configured mock/live: they describe the frozen rule for the observed request, not a native submission receipt. A status observed despite a denied configuration is disclosed as that contradiction. A closed policy fault makes the normal-end lifecycle fact Failed with its exact session; an unestablished closure cannot qualify success. The offending method/address is best-effort diagnostics with explicit collection standing, not the failure's sole basis. Earlier primary failures retain authority. Every submitted SDK/native operation keeps its existing owner through release and retirement.
 
+A status check with no observed status retains no per-rule profile detail. Its provider code names the fake, live or denied branch; the establishing row identifies the frozen profile. A configured route alone is never evidence that a response or backend was observed.
+
 Implementation/proof is in progress. This declaration alone does not establish runtime support, native no-leak behavior or final viewer readiness.
 
 The pinned SDK can answer a browser-generated CORS preflight internally. An OPTIONS rule addresses a page-authored OPTIONS request; it does not claim to observe every transport preflight. Real header, cookie and cross-origin behavior remains part of the native integration proof.

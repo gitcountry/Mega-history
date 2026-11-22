@@ -146,6 +146,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             Observed = observed;
         }
         public CommandReference Command { get; }
+        //◆ Invariant: A derived policy-End item names its lifecycle fact, with no fabricated command reference.
         public string LifecycleIdentity { get; }
         public string Kind { get; }
         public string Reason { get; }

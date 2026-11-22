@@ -35,8 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal("response-policy-fault", cause.Kind);
                 Assert.Equal("policy-end", cause.LifecycleIdentity);
                 Assert.Null(cause.Command);
-                Assert.Equal("A response-profile request was denied in session policy-session (occurrence 1); "
-                    + "the execution ended failed.", cause.Reason);
+                Assert.Equal("A response-profile request was denied in session policy-session (occurrence 1).", cause.Reason);
                 Assert.NotNull(cause.Observed);
             });
         }

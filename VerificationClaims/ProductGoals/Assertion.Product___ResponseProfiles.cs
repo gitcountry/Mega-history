@@ -213,6 +213,13 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, overview.Launch.ExitCode);
                 using (JsonDocument document = JsonDocument.Parse(overview.Output))
                 {
+                    JsonElement failures = document.RootElement.GetProperty("answer").GetProperty("failureItems");
+                    Assert.Equal("2", failures.GetProperty("total").GetString());
+                    JsonElement[] items = failures.GetProperty("items").EnumerateArray().ToArray();
+                    Assert.Equal(2, items.Length);
+                    Assert.Equal("command-failed", items[0].GetProperty("kind").GetString());
+                    Assert.Equal("response-policy-fault", items[1].GetProperty("kind").GetString());
+                    Assert.Equal(JsonValueKind.Null, items[1].GetProperty("command").ValueKind);
                     JsonElement video = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("overview")
                         .GetProperty("completeness").GetProperty("items").EnumerateArray(),
                         item => item.GetProperty("source").GetString() == "FailureVideo");

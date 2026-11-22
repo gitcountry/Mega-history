@@ -156,6 +156,13 @@ terms omit `failureTailTicks` when zero and emit it as a tick string when positi
 - **failures:** request is `{binding,source,maximumItems,maximumBytes,after}`.
   Answer is `{status,fault,reason,source,total,items,after}`.
   Each item is `{command,lifecycleIdentity,kind,reason,observed}`.
+  `response-policy-fault` explains a recorded failed response-policy End, with
+  its lifecycle identity and actual observation, no fabricated command. Its
+  fixed reason names the observed session when available; optional request
+  diagnostics are not its authority. Earlier command items retain source order.
+  These items are not an exhaustive list of lifecycle failure causes and do not
+  replace the terminal outcome. Counts include these lifecycle items, not only
+  failed rows. The bounded page's total and cursor disclose remaining items.
   This pages the existing failure observation, not a new query subsystem.
 - **evidence:** request is `{artifact,offset,maximumBytes}`.
   Artifact is `{binding,role,identity,representation,qualificationRule,content}`.
