@@ -1,6 +1,7 @@
 //◆ Scope: Prove frozen browser and API replies against a real sentinel backend with exact provider and Job cleanup.
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -175,7 +176,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
-        public void PolicyClosure_WhileAChosenReplyIsHeld_PreventsNativeFulfillmentBeforeRetirement()
+        public void PolicyClosure_DuringAChosenRepliesDelay_CancelsItBeforeAnyNativeFulfillment()
         {
             var clock = new ResponseDelayClock(57321);
             try
@@ -219,29 +220,54 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void ProfiledGet_RespectsItsCutWithdrawalAndClosedAdmission_AndOnlyAnExplicitLiveGrantReachesTheBackend()
         {
+            var clock = new ResponseDelayClock(4000);
+            clock.Delay.Release();
             Serve((server, page) =>
             {
                 ProviderOperationOutcome expired = page.Page.Execute(CommandIntent.CheckHttpStatus, "/api", null,
                     LoopbackProviderPage.Cut(TimeSpan.FromMilliseconds(100)), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Expired, expired.Status);
+                Assert.Equal("response-profile:GET-not-observed", expired.ProviderCode);
                 Assert.False(expired.DeliveryObserved);
                 Assert.Null(expired.Checked);
                 using (var cancelled = new CancellationTokenSource())
                 {
-                    cancelled.Cancel();
-                    ProviderOperationOutcome withdrawn = page.Page.Execute(CommandIntent.CheckHttpStatus, "/api", null,
-                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), cancelled.Token);
+                    clock.Arm();
+                    var pending = new Background<ProviderOperationOutcome>(() => page.Page.Execute(
+                        CommandIntent.CheckHttpStatus, "/api", null,
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), cancelled.Token));
+                    ProviderOperationOutcome withdrawn = null;
+                    Exception failure = null;
+                    var afterWithdrawal = new Stopwatch();
+                    try { clock.Delay.AwaitEntered(); }
+                    catch (Exception error) { failure = error; }
+                    finally
+                    {
+                        afterWithdrawal.Start();
+                        cancelled.Cancel();
+                        try { withdrawn = pending.Result(); }
+                        catch (Exception error) { failure = failure == null ? error : new AggregateException(failure, error); }
+                        afterWithdrawal.Stop();
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                     Assert.Equal(ProviderOperationStatus.CompletionUnknown, withdrawn.Status);
+                    Assert.Equal("response-profile:GET-not-observed", withdrawn.ProviderCode);
                     Assert.False(withdrawn.DeliveryObserved);
+                    Assert.True(afterWithdrawal.Elapsed < TimeSpan.FromSeconds(2),
+                        "withdrawal waited for the four-second fake instead of ending its wait");
                 }
                 Assert.Equal(0, Count(server, "/api"));
                 Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
-                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/api").Status);
+                ProviderOperationOutcome closed = Check(page, "/api");
+                Assert.Equal(ProviderOperationStatus.Failed, closed.Status);
+                Assert.Equal("response-profile:GET-not-admitted", closed.ProviderCode);
                 Assert.Equal(0, Count(server, "/api"));
-            }, delay: 4000);
+            }, delay: 4000, clock: clock);
             Serve((server, page) =>
             {
-                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/not-permitted").Status);
+                ProviderOperationOutcome denied = Check(page, "/not-permitted");
+                Assert.Equal(ProviderOperationStatus.Failed, denied.Status);
+                Assert.Equal("response-profile:GET-not-admitted", denied.ProviderCode);
                 Assert.Equal(0, Count(server, "/not-permitted"));
                 Assert.Equal(ResponsePolicyClosureKind.Fault, page.Provider.CloseResponsePolicy().Kind);
             });
@@ -252,7 +278,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("permitted-live-status-observed", live.Checked.ResponseProfile.Stage);
                 Assert.Equal(1, Count(server, "/live"));
                 Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
-                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/live").Status);
+                ProviderOperationOutcome closed = Check(page, "/live");
+                Assert.Equal(ProviderOperationStatus.Failed, closed.Status);
+                Assert.Equal("response-profile:GET-not-admitted", closed.ProviderCode);
                 Assert.Equal(1, Count(server, "/live"));
             }, live: true);
         }
