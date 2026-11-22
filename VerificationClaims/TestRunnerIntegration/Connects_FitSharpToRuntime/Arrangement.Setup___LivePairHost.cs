@@ -634,8 +634,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public EffectFacts Perform(PerformRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("this Pair authors no line, so no effect is ever performed"); }
 
+        //◆ Invariant:    This neighbour has no browser or profile. Normal End still asks for its policy closure.
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
-        { throw new InvalidOperationException("this Pair never intervenes on a browser"); }
+        { return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null,
+            new ResponsePolicyClosure(ResponsePolicyClosureKind.Unprofiled, null)); }
 
         //◆ Invariant:    This arrangement has no dispatcher and returns Closed without admitting a kick.
         public KickAnswer Kick(KickRequest request)
