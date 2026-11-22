@@ -44,15 +44,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (status != CatalogueReadStatus.Established) return new CataloguePath(null, "the input cut ended", null, status);
                 if (path == null && sourcePrefix != null && sourceExtension != null && !string.IsNullOrEmpty(sourceClass))
                     path = Path.Combine(sourcePrefix, sourceClass.Replace('.', Path.DirectorySeparatorChar) + sourceExtension);
-                if (string.IsNullOrEmpty(path)) return new CataloguePath(null, "the file location is missing");
-                if (DriveRelative(path)) return new CataloguePath(null, "drive-relative or current-drive paths are unsupported");
+                if (string.IsNullOrEmpty(path)) return new CataloguePath(null, "the file location is missing", null, CatalogueReadStatus.Unavailable);
+                if (DriveRelative(path)) return new CataloguePath(null, "drive-relative or current-drive paths are unsupported", null, CatalogueReadStatus.Refused);
                 string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(root, path));
                 string relative = null;
                 if (contained)
                 {
                     string home = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                     if (!full.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                        return new CataloguePath(null, "the source location leaves its admitted home");
+                        return new CataloguePath(null, "the source location leaves its admitted home", null, CatalogueReadStatus.Refused);
                     relative = full.Substring(home.Length + 1).Replace('\\', '/');
                 }
                 if (contained) return new CataloguePath(full, null, relative);
@@ -63,10 +63,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 return status == CatalogueReadStatus.Established ? new CataloguePath(full, null, relative, status, directory)
                     : new CataloguePath(null, "the location observation completed after its cut", null, status);
             }
-            catch (ArgumentException) { return new CataloguePath(null, "the file location is invalid"); }
-            catch (NotSupportedException) { return new CataloguePath(null, "the file location is unsupported"); }
-            catch (IOException) { return new CataloguePath(null, "the file location is unavailable"); }
-            catch (UnauthorizedAccessException) { return new CataloguePath(null, "the file location is not readable"); }
+            catch (ArgumentException) { return new CataloguePath(null, "the file location is invalid", null, CatalogueReadStatus.Refused); }
+            catch (NotSupportedException) { return new CataloguePath(null, "the file location is unsupported", null, CatalogueReadStatus.Refused); }
+            catch (IOException) { return LocationFailure("the file location is unavailable", cut, cancellation); }
+            catch (UnauthorizedAccessException) { return LocationFailure("the file location is not readable", cut, cancellation); }
             finally { if (acting) Release(null); }
         }
 
@@ -84,7 +84,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (admittedRoot != null && !InsideHome(file, admittedRoot))
-                    return Unread(CatalogueReadStatus.Refused, path, "the opened source location is not under the home path as written");
+                    return Unread(CatalogueReadStatus.Unavailable, path, "the opened source location is not under the home path as written");
                 if (file.Length > maximumBytes) return Unread(CatalogueReadStatus.Refused, path, "the input exceeds the byte bound");
                 using (var bytes = new MemoryStream())
                 {
@@ -200,6 +200,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             CutEnd end = cut.End(this.time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
             return end == CutEnd.Expired ? CatalogueReadStatus.Expired
                 : end == CutEnd.Withdrawn ? CatalogueReadStatus.Cancelled : CatalogueReadStatus.Established;
+        }
+
+        private CataloguePath LocationFailure(string reason, MonotonicCut cut, CancellationToken cancellation)
+        {
+            CatalogueReadStatus status = End(cut, cancellation);
+            return new CataloguePath(null, reason, null,
+                status == CatalogueReadStatus.Established ? CatalogueReadStatus.Unavailable : status);
         }
 
         private static CatalogueFile Unread(CatalogueReadStatus status, string path, string reason, long consumed = 0)

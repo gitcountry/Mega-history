@@ -53,7 +53,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             string kind = Text(home, "kind");
             if (kind != "fitnesse" && kind != "junit") throw new FormatException("a home kind is unsupported");
             ImmutableArray<string> prefix = Strings(home.GetProperty("prefix"));
-            string separator = Optional(home, "nameSeparator") ?? "";
+            string separator = Optional(home, "nameSeparator") ?? (kind == "fitnesse" ? "." : "");
             if (separator.Length > 8) throw new FormatException("the literal name separator is too long");
             JsonElement selections = home.GetProperty("parts");
             if (selections.ValueKind != JsonValueKind.Array || selections.GetArrayLength() != 3)
@@ -82,6 +82,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             var definitions = ImmutableArray.CreateBuilder<string>();
             if (home.TryGetProperty("definitions", out value))
                 foreach (string path in Strings(value)) definitions.Add(Location(location, path));
+            if (kind == "fitnesse" && definitions.Count != 0)
+                throw new FormatException("a native FitNesse home enumerates page definitions, not declared XML definitions");
             CatalogueReportKind definitionsKind = Report(Optional(home, "definitionsKind") ?? "junit");
             if (definitionsKind == CatalogueReportKind.Surefire || definitionsKind == CatalogueReportKind.FitNesse)
                 throw new FormatException("the selected definitions dialect is results-only");

@@ -1,4 +1,4 @@
-//◆ Scope: Declare catalogue construction and its existing read dependencies.
+//◆ Scope: Construct catalogue input reads and their native retirement owner.
 using System;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 

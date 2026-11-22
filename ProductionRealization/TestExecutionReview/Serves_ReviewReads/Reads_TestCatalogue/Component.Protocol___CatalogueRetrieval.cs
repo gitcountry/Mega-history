@@ -49,6 +49,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         private sealed class Candidates
         {
             private readonly List<Candidate> items = new List<Candidate>();
+            internal bool Partial;
+            internal bool Unavailable;
             internal int Count { get { return this.items.Count; } }
             internal Candidate At(int index) { return this.items[index]; }
             internal void Add(Candidate item) { this.items.Add(item); }
@@ -84,6 +86,44 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        private sealed class PageFolder
+        {
+            internal PageFolder(string path, string key, string name, PageFolder parent)
+            { Path = path; Key = key; Name = name; Parent = parent; }
+            internal string Path { get; }
+            internal string Key { get; }
+            internal string Name { get; }
+            internal PageFolder Parent { get; }
+        }
+
+        private sealed class PageItem
+        {
+            internal PageItem(string key, CataloguePage page, CatalogueFile file, string relative, PageFolder parent)
+            { Key = key; Page = page; File = file; Relative = relative; Parent = parent; }
+            internal string Key { get; }
+            internal CataloguePage Page { get; }
+            internal CatalogueFile File { get; }
+            internal string Relative { get; }
+            internal PageFolder Parent { get; }
+        }
+
+        private sealed class PageInventory
+        {
+            private readonly List<PageItem> pages = new List<PageItem>();
+            private readonly Dictionary<string, PageItem> byName = new Dictionary<string, PageItem>();
+            internal int Count { get { return this.pages.Count; } }
+            internal PageItem At(int index) { return this.pages[index]; }
+            internal PageItem Named(string name)
+            { PageItem page; return this.byName.TryGetValue(name, out page) ? page : null; }
+            internal bool Add(PageItem page)
+            {
+                this.pages.Add(page);
+                if (this.byName.ContainsKey(page.Key)) { this.byName[page.Key] = null; return false; }
+                this.byName.Add(page.Key, page);
+                return true;
+            }
+        }
+
         private sealed class Course
         {
             private readonly ICatalogueInputs inputs;
@@ -92,6 +132,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             private readonly CancellationToken cancellation;
             private readonly Dictionary<string, Captured> captured = new Dictionary<string, Captured>();
             private readonly Dictionary<string, ImmutableArray<CatalogueMarker>> markers = new Dictionary<string, ImmutableArray<CatalogueMarker>>();
+            private readonly Dictionary<string, CatalogueText> inheritedScopes = new Dictionary<string, CatalogueText>();
             private readonly List<CatalogueInput> provenance = new List<CatalogueInput>();
             private readonly List<CatalogueHome> homes = new List<CatalogueHome>();
             private readonly List<CatalogueTest> tests = new List<CatalogueTest>();
@@ -150,7 +191,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home) : new Candidates();
                 if (!Check()) return;
-                bool unavailable = false, partial = false;
+                bool unavailable = candidates.Unavailable, partial = candidates.Partial;
                 foreach (string path in home.Definitions)
                 {
                     CatalogueParsedReport report = Report(home, path, home.DefinitionsKind, false);
@@ -222,6 +263,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         ImmutableArray<CatalogueSpan> spans = candidates.Spans(declaration.File);
                         var own = new CatalogueSpan(declaration.FirstLine, declaration.LastLine);
                         scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans);
+                        if (scope.Standing == CatalogueTextStanding.Missing && home.Kind == CatalogueHomeKind.FitNesse)
+                        {
+                            CatalogueText inherited;
+                            if (this.inheritedScopes.TryGetValue(home.Name + "\0" + declaration.Member, out inherited)) scope = inherited;
+                        }
                         citation = SourceMarkers.Select(parsed, CatalogueMarkerKind.Source, source.Path, own, spans);
                         CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans);
                         if (because.Standing == CatalogueTextStanding.Present) costReason = because.Value;
@@ -259,7 +305,123 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
 
             private Candidates PageDefinitions(CatalogueHomeConfiguration home)
-            { throw new NotImplementedException(); }
+            {
+                var candidates = new Candidates();
+                var pages = new PageInventory();
+                var pending = new List<PageFolder>();
+                pending.Add(new PageFolder(home.Root, "", "", null));
+                while (pending.Count > 0)
+                {
+                    if (!Check()) return candidates;
+                    PageFolder folder = pending[pending.Count - 1];
+                    pending.RemoveAt(pending.Count - 1);
+                    CatalogueDirectory directory = Directory(folder.Path);
+                    if (!Check()) return candidates;
+                    if (directory == null || directory.Status != CatalogueReadStatus.Established)
+                    {
+                        if (folder.Parent == null) candidates.Unavailable = true;
+                        else candidates.Partial = true;
+                        Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, folder.Path, 0,
+                            directory == null ? "the page directory is unavailable" : directory.Reason);
+                        continue;
+                    }
+                    string properties = null;
+                    bool propertiesKnown = true;
+                    bool hasContent = false;
+                    foreach (CatalogueDirectoryEntry entry in directory.Entries)
+                        if (!entry.Directory && !entry.Reparse && entry.Name == "content.txt") hasContent = true;
+                    foreach (CatalogueDirectoryEntry entry in directory.Entries)
+                        if (hasContent && !entry.Directory && !entry.Reparse && entry.Name == "properties.xml")
+                        {
+                            CatalogueFile value = File(home.Name, CatalogueInputRole.Definitions, entry.Path,
+                                home.Root, home.DefinitionVersion, this.request.MaximumBytes);
+                            if (!Check()) return candidates;
+                            if (value == null || value.Status != CatalogueReadStatus.Established) propertiesKnown = false;
+                            else properties = value.Text;
+                        }
+                    foreach (CatalogueDirectoryEntry entry in directory.Entries)
+                    {
+                        if (!Check()) return candidates;
+                        if (entry.Reparse)
+                        {
+                            candidates.Partial = true;
+                            Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, entry.Path, 0,
+                                "a reparse entry was not followed during page inventory");
+                            continue;
+                        }
+                        if (entry.Directory)
+                        {
+                            pending.Add(new PageFolder(entry.Path, folder.Key.Length == 0 ? entry.Name : folder.Key + "." + entry.Name,
+                                entry.Name, folder));
+                            continue;
+                        }
+                        bool legacy = entry.Name == "content.txt";
+                        if (!legacy && !entry.Name.EndsWith(".wiki", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (legacy && (folder.Key.Length == 0 || !propertiesKnown))
+                        {
+                            candidates.Partial = true;
+                            Finding(CatalogueFindingKind.UnsupportedInput, home.Name, null, entry.Path, 0,
+                                "the legacy page has no admitted name or readable properties");
+                            continue;
+                        }
+                        CatalogueFile file = File(home.Name, CatalogueInputRole.Definitions, entry.Path,
+                            home.Root, home.DefinitionVersion, this.request.MaximumBytes);
+                        if (!Check()) return candidates;
+                        if (file == null || file.Status != CatalogueReadStatus.Established)
+                        {
+                            candidates.Partial = true;
+                            Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, entry.Path, 0,
+                                file == null ? "the page file is unavailable" : file.Reason);
+                            continue;
+                        }
+                        CataloguePage page = this.inputs.Page(legacy ? folder.Name : entry.Name, file.Text,
+                            legacy ? properties : null, home.Markers);
+                        if (page.Reason != null)
+                        {
+                            candidates.Partial = true;
+                            Finding(CatalogueFindingKind.UnsupportedInput, home.Name, null, entry.Path, 0, page.Reason);
+                            continue;
+                        }
+                        string key = legacy ? folder.Key : folder.Key.Length == 0 ? page.Name : folder.Key + "." + page.Name;
+                        CataloguePath location = Resolve(home.Root, entry.Path, true);
+                        if (!Check()) return candidates;
+                        if (location == null || location.Path == null) { candidates.Partial = true; continue; }
+                        var item = new PageItem(key, page, file, location.Relative, legacy ? folder.Parent : folder);
+                        if (!pages.Add(item))
+                        {
+                            candidates.Partial = true;
+                            Finding(CatalogueFindingKind.DuplicateIdentity, home.Name, null, file.Path, 0,
+                                "more than one page file names the same page path");
+                        }
+                        if (page.Test)
+                        {
+                            candidates.Add(new Candidate(new CatalogueReportedCase("", "", key, location.Relative,
+                                page.BodyFirstLine, page.BodyLastLine, file.Sha256, page.Skeleton, false, false,
+                                null, null, ImmutableArray<CatalogueAttempt>.Empty)));
+                            if (candidates.Count > this.request.MaximumTests)
+                            { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return candidates; }
+                        }
+                    }
+                }
+                for (int at = 0; at < pages.Count; at++)
+                {
+                    PageItem item = pages.At(at);
+                    if (!item.Page.Test) continue;
+                    for (PageFolder parent = item.Parent; parent != null; parent = parent.Parent)
+                    {
+                        if (!Check()) return candidates;
+                        PageItem suite = pages.Named(parent.Key);
+                        if (suite == null || !suite.Page.Suite) continue;
+                        ImmutableArray<CatalogueMarker> parsed = this.inputs.Markers(suite.File.Text, home.Markers, false);
+                        CatalogueText scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, suite.File.Path,
+                            new CatalogueSpan(0, 0), ImmutableArray<CatalogueSpan>.Empty);
+                        if (scope.Standing == CatalogueTextStanding.Missing) continue;
+                        this.inheritedScopes[home.Name + "\0" + item.Key] = scope;
+                        break;
+                    }
+                }
+                return candidates;
+            }
 
             private void AddResults(CatalogueHomeConfiguration home, CatalogueParsedReport report, Candidates candidates)
             {
@@ -317,7 +479,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 CataloguePath resolved = this.inputs.Resolve(root, path, contained, this.request.Cut, this.cancellation,
                     sourceClass, sourcePrefix, sourceExtension);
                 if (resolved.Status == CatalogueReadStatus.Expired || resolved.Status == CatalogueReadStatus.Cancelled
-                    || resolved.Status == CatalogueReadStatus.Refused) Stop(resolved.Status, resolved.Reason);
+                    || !contained && resolved.Status == CatalogueReadStatus.Refused) Stop(resolved.Status, resolved.Reason);
                 return resolved;
             }
 

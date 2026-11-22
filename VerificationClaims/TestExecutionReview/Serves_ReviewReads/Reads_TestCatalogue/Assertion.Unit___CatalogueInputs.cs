@@ -32,7 +32,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.Equal(CatalogueReadStatus.Refused, overflow.Status);
                 Assert.Null(overflow.Text);
                 string invalid = files.Bytes("invalid.txt", new byte[] { 0xc3, 0x28 });
-                Assert.Equal(CatalogueReadStatus.Unavailable, input.Read(invalid, null, 8, cut, CancellationToken.None).Status);
+                CatalogueFile malformed = input.Read(invalid, null, 8, cut, CancellationToken.None);
+                Assert.Equal(CatalogueReadStatus.Unavailable, malformed.Status);
+                Assert.Equal(2, malformed.Length);
                 Assert.Equal(ReaderCloseStatus.Retired, input.Retire(cut, CancellationToken.None).Status);
             }
         }
@@ -47,7 +49,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.Null(input.Resolve(files.Root, "../outside.txt", true, Cut(), CancellationToken.None).Path);
                 Assert.Null(input.Resolve(files.Root, "../home-other/source.txt", true, Cut(), CancellationToken.None).Path);
                 CatalogueFile refused = input.Read(outside, files.Root, 256, Cut(), CancellationToken.None);
-                Assert.Equal(CatalogueReadStatus.Refused, refused.Status);
+                Assert.Equal(CatalogueReadStatus.Unavailable, refused.Status);
                 Assert.Null(refused.Text);
                 Assert.True(files.ExclusiveOpen(outside));
                 Assert.Equal(CatalogueReadStatus.Established, input.Read(outside, null, 256, Cut(), CancellationToken.None).Status);

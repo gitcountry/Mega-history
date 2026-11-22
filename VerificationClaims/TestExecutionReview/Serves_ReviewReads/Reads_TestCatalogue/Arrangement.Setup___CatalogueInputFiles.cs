@@ -39,6 +39,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             using (var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 return file.CanRead;
         }
+        internal long Lengths(params string[] names)
+        {
+            long total = 0;
+            foreach (string name in names) total += new FileInfo(Path.Combine(Root, name)).Length;
+            return total;
+        }
         public void Dispose()
         {
             string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;

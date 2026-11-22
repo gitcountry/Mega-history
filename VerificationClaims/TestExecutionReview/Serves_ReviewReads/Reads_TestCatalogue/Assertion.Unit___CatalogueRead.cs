@@ -136,6 +136,33 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueRead@1
+        //◇   Fact: Bad UTF-8 still consumes captured bytes; several unavailable sources cannot bypass a request bound.
+        [Fact]
+        public void Read_BadSourceBytesStillConsumeTheBudget_AndARefusalReturnsNoPartialMatrix()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                string homes = Arrange(files);
+                files.Bytes("unit-home/source.txt", new byte[] { 0xc3, 0x28 });
+                files.Bytes("browser-home/source.txt", new byte[] { 0xc3, 0x28 });
+                long nonSourceBytes = files.Lengths("homes.json", "unit-home/definitions.xml", "unit-home/results.xml",
+                    "browser-home/definitions.xml", "browser-home/results.xml");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(new TestCatalogueRequest(homes, null, 10, 100,
+                        nonSourceBytes + 3, Cut()), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Refused, answer.Status);
+                    Assert.Null(answer.Document);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
         private static string Arrange(CatalogueInputFiles files)
         {
             const string definition = "<testsuite name='checks'><testcase classname='Checks.Orders.Save' name='Persists'"

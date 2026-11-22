@@ -14,6 +14,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         {
             try
             {
+                if (name.EndsWith(".wiki", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
                 bool? test = null, suite = null;
                 bool pruned = false;
                 string[] lines = text.Split('\n');
@@ -80,7 +81,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     }
                     skeleton = false;
                 }
-                return new CataloguePage(name, isTest, isSuite, pruned, skeleton, first + 1, null);
+                return new CataloguePage(name, isTest, isSuite, pruned, skeleton, first + 1, null, lines.Length);
             }
             catch (XmlException) { return BadPage(name, "the legacy page properties are malformed or prohibited XML"); }
             catch (FormatException failure) { return BadPage(name, failure.Message); }
