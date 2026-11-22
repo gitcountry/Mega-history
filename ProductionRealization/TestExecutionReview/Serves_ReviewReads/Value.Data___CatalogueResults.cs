@@ -2,20 +2,23 @@
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public enum CatalogueOutcome { None, Pass, Fail, Skip, Skeleton, Flaky, Broken }
-    public enum CatalogueResultStanding { Established, NoResult, Unmapped, Contradictory }
+    public enum CatalogueResultStanding { Established, NoResult, Unmapped, Contradictory, Incomplete }
     public enum CatalogueInputRole { Homes, Definitions, Results, Source }
 
     public sealed class CatalogueResult
     {
         public CatalogueResult(string run, DateTimeOffset? observedAt, string rawOutcome, CatalogueOutcome outcome,
-            string message, ImmutableArray<CatalogueAttempt> attempts, CatalogueEvidenceLink evidence)
+            string message, ImmutableArray<CatalogueAttempt> attempts, CatalogueEvidenceLink evidence,
+            string attemptLabel = null, TerminalSnapshot nativeTerminal = null)
         {
             Run = run; ObservedAt = observedAt; RawOutcome = rawOutcome; Outcome = outcome;
-            Message = message; Attempts = attempts; Evidence = evidence;
+            Message = message; Attempts = attempts; Evidence = evidence; AttemptLabel = attemptLabel;
+            NativeTerminal = nativeTerminal;
         }
         public string Run { get; }
         public DateTimeOffset? ObservedAt { get; }
@@ -24,6 +27,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public string Message { get; }
         public ImmutableArray<CatalogueAttempt> Attempts { get; }
         public CatalogueEvidenceLink Evidence { get; }
+        public string AttemptLabel { get; }
+        public TerminalSnapshot NativeTerminal { get; }
     }
 
     public sealed class CatalogueAttempt

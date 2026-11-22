@@ -24,6 +24,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     }
     public static class ReviewReadsBox
     {
+        //◆ Scope: Compose foreign catalogue reads without a data root, or reuse native Record reads when supplied.
+        public static void CreateCatalogue(StorageRoot readRoot, IRecordRead record, ReviewReadLimits limits,
+            TimeProvider time, out ITestCatalogueRead catalogue, out ImmutableArray<IReviewRetirement> retirements)
+        {
+            ReviewReadsOffer native = readRoot == null || record == null ? null : Create(readRoot, record, limits, time);
+            IReviewRetirement catalogueRetirement;
+            Reads_TestCatalogue.UnitFactory.Create(readRoot, native == null ? null : native.Locate,
+                native == null ? null : native.Review, time, out catalogue, out catalogueRetirement);
+            retirements = native == null ? ImmutableArray.Create(catalogueRetirement)
+                : ImmutableArray.Create(native.Retirements[0], native.Retirements[1], native.Retirements[2], catalogueRetirement);
+        }
+
         //◆ Scope:        Give Worker the pure assessment without constructing native review-read or pause owners.
         public static IEvidenceCompleteness CreateCompleteness()
         {

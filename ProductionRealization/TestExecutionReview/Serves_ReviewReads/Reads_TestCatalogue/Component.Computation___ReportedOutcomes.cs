@@ -1,8 +1,25 @@
 //◆ Scope: Project supported reported results while keeping absent, contradictory and unmapped facts distinct.
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal static class ReportedOutcomes
     {
+        internal static CatalogueResult Native(ExternalReferences labels, TerminalSnapshot terminal, ExecutionBinding binding)
+        {
+            string raw = terminal == null ? null : terminal.Outcome == TerminalOutcome.Succeeded ? "Succeeded"
+                : terminal.Outcome == TerminalOutcome.Failed ? "Failed"
+                : terminal.Outcome == TerminalOutcome.Interrupted ? "Interrupted" : null;
+            CatalogueOutcome outcome = terminal == null ? CatalogueOutcome.None
+                : terminal.Outcome == TerminalOutcome.Succeeded ? CatalogueOutcome.Pass
+                : terminal.Outcome == TerminalOutcome.Failed ? CatalogueOutcome.Fail
+                : CatalogueOutcome.None;
+            return new CatalogueResult(labels.Run, null, raw, outcome, null,
+                ImmutableArray<CatalogueAttempt>.Empty, new CatalogueEvidenceLink(binding, null), labels.Attempt, terminal);
+        }
+
         internal static CatalogueProjection Project(CatalogueReportedCase test, CatalogueReportKind kind)
         {
             if (!test.HasResult) return new CatalogueProjection(CatalogueOutcome.None, CatalogueResultStanding.NoResult);

@@ -9,6 +9,7 @@
     <ProjectReference Include="Derives_ExecutionReadiness\Derives_ExecutionReadiness.csproj" />
     <ProjectReference Include="Locates_Executions\Locates_Executions.csproj" />
     <ProjectReference Include="Reads_ReviewSlices\Reads_ReviewSlices.csproj" />
+    <ProjectReference Include="Reads_TestCatalogue\Reads_TestCatalogue.csproj" />
     <ProjectReference Include="Waits_ForFinalReadiness\Waits_ForFinalReadiness.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />

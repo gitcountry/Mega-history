@@ -148,6 +148,15 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal ReviewReadsOffer Reviews(IRecordRead read) { return Reviews(read, Limits()); }
 
+        internal ITestCatalogueRead Catalogue(IRecordRead read)
+        {
+            ITestCatalogueRead catalogue;
+            ImmutableArray<IReviewRetirement> owned;
+            ReviewReadsBox.CreateCatalogue(Root, read, Limits(), Clock, out catalogue, out owned);
+            this.retirements.AddRange(owned);
+            return catalogue;
+        }
+
         //◆ Scope:        Composes public Review over a separate read root using the same record reader and original
         //◆               identity.
         internal ReviewReadsOffer ReviewsAt(StorageRoot readRoot, IRecordRead read)

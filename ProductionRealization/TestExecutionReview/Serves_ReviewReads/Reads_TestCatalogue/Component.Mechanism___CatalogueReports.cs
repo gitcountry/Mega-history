@@ -23,6 +23,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal static CatalogueParsedReport DecodeReport(string text, CatalogueReportKind kind,
             bool results, int maximumTests)
         {
+            if (kind == CatalogueReportKind.Record) return BadReport("native results require the Record read capabilities");
             try
             {
                 var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
