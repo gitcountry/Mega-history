@@ -953,7 +953,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
             //◆               main-document Load count advanced between this Navigate's snapshot before submission and
             //◆               this admission after the SDK call completed, so the first qualifying callback frame after
-            //◆               its restart reservation gets the cadence point. The navigation's cut and token, an open
+            //◆               its restart reservation gets the cadence point. The navigation's cut and token, open cast and
             //◆               owner are checked before the stop. RequestStop closes authored browser operations, but a
             //◆               stop that succeeded, however late, still reserves the one restorative start while the
             //◆               cast is open, even after that authored gate closed; the navigation's token alone never
@@ -975,7 +975,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇ CiteReliedOnFact:
             //◇   Source:     Pinned Chrome 149.0.7827.55 PageHandler and Playwright dispatch
             //◇   Fact:       Chrome copies the encoder into an asynchronous task. Stop ends capture but does not join
-            //◇               that task; its reply can send a frame after stop or restart, using the native id current
+            //◇               that task. Its encode completion can send after stop or restart, using the native id current
             //◇               at delivery. The callback ordinal therefore does not identify the capture's start.
             //◇               Playwright dispatches one connection's events and replies in arrival order; a callback
             //◇               already entered before the stop reply retains its old ordinal. A later callback can read
