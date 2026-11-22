@@ -36,6 +36,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         {
             foreach (string json in new[]
             {
+                "{\"version\":1,\"homes\":[" + Home.Replace("\"unit\"", "\"\\ud800\"") + "]}",
+                "{\"version\":1,\"homes\":[" + Home + "],\"\\ud800\":0}",
                 "{\"version\":2,\"homes\":[" + Home + "]}",
                 "{\"version\":1,\"extra\":0,\"homes\":[" + Home + "]}",
                 "{\"version\":1,\"version\":1,\"homes\":[" + Home + "]}",
