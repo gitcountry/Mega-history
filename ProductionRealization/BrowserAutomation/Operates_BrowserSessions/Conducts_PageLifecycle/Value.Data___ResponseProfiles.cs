@@ -6,7 +6,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal sealed class ResponseProfile
     {
         internal ResponseProfile(string name, string sourceSha256, string snapshotDigest,
-            ImmutableArray<string> liveHosts, ImmutableArray<ProfileResponse> responses)
+            ImmutableArray<string> liveHosts, ImmutableArray<ResponseProfileRule> responses)
         {
             Name = name; SourceSha256 = sourceSha256; SnapshotDigest = snapshotDigest;
             LiveHosts = liveHosts; Responses = responses;
@@ -15,13 +15,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal string SourceSha256 { get; }
         internal string SnapshotDigest { get; }
         internal ImmutableArray<string> LiveHosts { get; }
-        internal ImmutableArray<ProfileResponse> Responses { get; }
+        internal ImmutableArray<ResponseProfileRule> Responses { get; }
     }
 
-    internal sealed class ProfileResponse
+    internal sealed class ResponseProfileRule
     {
-        internal ProfileResponse(string id, string method, string url, bool prefix, int status,
-            ImmutableArray<ProfileHeader> headers, ImmutableArray<byte> body, string bodySha256, int delayMilliseconds)
+        internal ResponseProfileRule(string id, string method, string url, bool prefix, int status,
+            ImmutableArray<ResponseProfileHeader> headers, ImmutableArray<byte> body, string bodySha256, int delayMilliseconds)
         {
             Id = id; Method = method; Url = url; Prefix = prefix; Status = status; Headers = headers;
             Body = body; BodySha256 = bodySha256; DelayMilliseconds = delayMilliseconds;
@@ -31,34 +31,44 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal string Url { get; }
         internal bool Prefix { get; }
         internal int Status { get; }
-        internal ImmutableArray<ProfileHeader> Headers { get; }
+        internal ImmutableArray<ResponseProfileHeader> Headers { get; }
         internal ImmutableArray<byte> Body { get; }
         internal string BodySha256 { get; }
         internal int DelayMilliseconds { get; }
     }
 
-    internal sealed class ProfileHeader
+    internal sealed class ResponseProfileHeader
     {
-        internal ProfileHeader(string name, string value) { Name = name; Value = value; }
+        internal ResponseProfileHeader(string name, string value) { Name = name; Value = value; }
         internal string Name { get; }
         internal string Value { get; }
     }
 
-    internal enum ProfileRoute { Unprofiled, Fake, Live, Denied }
-    internal sealed class ProfileRouteAnswer
+    internal sealed class ResponseProfileAddress
     {
-        internal ProfileRouteAnswer(ProfileRoute route, ProfileResponse response)
-        { Route = route; Response = response; }
-        internal ProfileRoute Route { get; }
-        internal ProfileResponse Response { get; }
+        internal ResponseProfileAddress(string url, string host, bool credentials, bool fragment)
+        { Url = url; Host = host; Credentials = credentials; Fragment = fragment; }
+        internal string Url { get; }
+        internal string Host { get; }
+        internal bool Credentials { get; }
+        internal bool Fragment { get; }
     }
 
-    internal enum ProfileReadStatus { Frozen, Refused, Unavailable, Expired, Cancelled }
-    internal sealed class ProfileReadAnswer
+    internal enum ResponseProfileRoute { Fake, Live, Denied }
+    internal sealed class ResponseProfileRouteAnswer
     {
-        internal ProfileReadAnswer(ProfileReadStatus status, ResponseProfile profile, string reason)
+        internal ResponseProfileRouteAnswer(ResponseProfileRoute route, ResponseProfileRule response)
+        { Route = route; Response = response; }
+        internal ResponseProfileRoute Route { get; }
+        internal ResponseProfileRule Response { get; }
+    }
+
+    internal enum ResponseProfileReadStatus { Frozen, Refused, Unavailable, Expired, Cancelled }
+    internal sealed class ResponseProfileReadAnswer
+    {
+        internal ResponseProfileReadAnswer(ResponseProfileReadStatus status, ResponseProfile profile, string reason)
         { Status = status; Profile = profile; Reason = reason; }
-        internal ProfileReadStatus Status { get; }
+        internal ResponseProfileReadStatus Status { get; }
         internal ResponseProfile Profile { get; }
         internal string Reason { get; }
     }

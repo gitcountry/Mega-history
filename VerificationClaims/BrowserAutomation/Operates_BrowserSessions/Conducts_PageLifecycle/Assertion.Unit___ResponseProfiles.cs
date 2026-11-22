@@ -22,26 +22,46 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var exact = Response("second", "GET", "https://api.example/data/one", false);
             var profile = new ResponseProfile("sample", "json-hash", "snapshot-hash",
                 ImmutableArray.Create("api.example"), ImmutableArray.Create(broad, exact));
-            ProfileRouteAnswer match = ResponseProfileMatching.Choose(profile, "GET", exact.Url, "api.example");
-            Assert.Equal(ProfileRoute.Fake, match.Route);
+            ResponseProfileRouteAnswer match = Choose(profile, "GET", exact.Url);
+            Assert.Equal(ResponseProfileRoute.Fake, match.Route);
             Assert.Same(broad, match.Response);
-            Assert.Equal(ProfileRoute.Live,
-                ResponseProfileMatching.Choose(profile, "POST", exact.Url, "api.example").Route);
-            Assert.Equal(ProfileRoute.Live,
-                ResponseProfileMatching.Choose(profile, "GET", "https://api.example:9443/other", "api.example").Route);
-            Assert.Equal(ProfileRoute.Denied,
-                ResponseProfileMatching.Choose(profile, "GET", "https://api.example.attacker/other", "api.example.attacker").Route);
-            Assert.Equal(ProfileRoute.Denied,
-                ResponseProfileMatching.Choose(profile, "GET", "https://other.example/data", "other.example").Route);
-            Assert.Equal(ProfileRoute.Denied, ResponseProfileMatching.Choose(profile, "GET", null, null).Route);
-            Assert.Equal(ProfileRoute.Unprofiled, ResponseProfileMatching.Choose(null, "GET", exact.Url, "api.example").Route);
+            Assert.Equal(ResponseProfileRoute.Live,
+                Choose(profile, "POST", exact.Url).Route);
+            Assert.Equal(ResponseProfileRoute.Live,
+                Choose(profile, "GET", "https://api.example:9443/other").Route);
+            Assert.Equal(ResponseProfileRoute.Denied,
+                Choose(profile, "GET", "https://api.example.attacker/other").Route);
+            Assert.Equal(ResponseProfileRoute.Denied,
+                Choose(profile, "GET", "https://other.example/data").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(profile, "GET", null).Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(null, "GET", exact.Url).Route);
             var exactOnly = new ResponseProfile("sample", "json-hash", "snapshot-hash",
                 ImmutableArray<string>.Empty, ImmutableArray.Create(exact));
-            Assert.Same(exact, ResponseProfileMatching.Choose(exactOnly, "GET", exact.Url, "api.example").Response);
-            Assert.Equal(ProfileRoute.Denied,
-                ResponseProfileMatching.Choose(exactOnly, "POST", exact.Url, "api.example").Route);
-            Assert.Equal(ProfileRoute.Denied,
-                ResponseProfileMatching.Choose(exactOnly, "GET", exact.Url + "?extra=1", "api.example").Route);
+            Assert.Same(exact, Choose(exactOnly, "GET", exact.Url).Response);
+            Assert.Equal(ResponseProfileRoute.Denied,
+                Choose(exactOnly, "POST", exact.Url).Route);
+            Assert.Equal(ResponseProfileRoute.Denied,
+                Choose(exactOnly, "GET", exact.Url + "?extra=1").Route);
+        }
+
+        [Fact]
+        public void Match_SharesCanonicalAddressAndHost_WithoutImposingTheAuthoredRuleLimitOnLiveRequests()
+        {
+            ResponseProfileAddress authored = new ResponseProfileAddresses().Parse("HTTPS://API.EXAMPLE:443/data");
+            Assert.Equal("https://api.example/data", authored.Url);
+            var rule = Response("one", "GET", authored.Url, false);
+            var profile = new ResponseProfile("sample", "json", "snapshot", ImmutableArray.Create("api.example"),
+                ImmutableArray.Create(rule));
+            Assert.Equal(ResponseProfileRoute.Fake, Choose(profile, "GET", "https://api.example/data").Route);
+            string longRequest = "https://api.example/other?query=" + new string('x', 9000);
+            Assert.True(longRequest.Length > 4096);
+            Assert.Equal(ResponseProfileRoute.Live, Choose(profile, "GET", longRequest).Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(profile, "GET", "https://api.example.attacker/data").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(profile, "GET", "file:///data").Route);
+            ResponseProfileAddress unicode = new ResponseProfileAddresses().Parse("https://\u00e9xample.test/data?q=\u00e9");
+            ResponseProfileAddress ascii = new ResponseProfileAddresses().Parse("https://xn--xample-9ua.test/data?q=%C3%A9");
+            Assert.Equal(ascii.Url, unicode.Url);
+            Assert.Equal(ascii.Host, unicode.Host);
         }
 
         //◇ CiteReliedOnFact:
@@ -55,27 +75,30 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 files.Text("body.txt", "original");
                 string declaration = Rule("one", "\"bodyFile\":\"body.txt\"", ",\"delayMs\":15,\"headers\":{\"Content-Type\":\"text/plain\"}")
                     + "," + Rule("two", "\"body\":\"inline\"");
-                files.Text("sample.json", Profile(declaration, "\"api.example\""));
+                byte[] json = new System.Text.UTF8Encoding(true).GetPreamble()
+                    .Concat(System.Text.Encoding.UTF8.GetBytes(Profile(declaration, "\"api.example\""))).ToArray();
+                files.Bytes("sample.json", json);
                 ResponseProfileFiles reader = files.Reader(TimeProvider.System);
-                ProfileReadAnswer read = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
-                Assert.Equal(ProfileReadStatus.Frozen, read.Status);
+                ResponseProfileReadAnswer read = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Frozen, read.Status);
                 Assert.Equal("api.example", Assert.Single(read.Profile.LiveHosts));
-                ProfileResponse first = read.Profile.Responses[0];
+                ResponseProfileRule first = read.Profile.Responses[0];
                 Assert.Equal("original", System.Text.Encoding.UTF8.GetString(first.Body.ToArray()));
                 Assert.Equal("inline", System.Text.Encoding.UTF8.GetString(read.Profile.Responses[1].Body.ToArray()));
                 Assert.Equal("text/plain", Assert.Single(first.Headers).Value);
                 Assert.Equal(15, first.DelayMilliseconds);
                 Assert.Equal(64, first.BodySha256.Length);
                 Assert.Equal(64, read.Profile.SourceSha256.Length);
+                Assert.Equal(Mega.SharedPrimitives.Computes_ValueDigests.HexText.Sha256Of(json), read.Profile.SourceSha256);
                 files.Text("body.txt", "changed");
-                ProfileReadAnswer later = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
-                Assert.Equal(ProfileReadStatus.Frozen, later.Status);
+                ResponseProfileReadAnswer later = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Frozen, later.Status);
                 Assert.Equal(read.Profile.SourceSha256, later.Profile.SourceSha256);
                 Assert.NotEqual(read.Profile.SnapshotDigest, later.Profile.SnapshotDigest);
                 Assert.NotEqual(first.BodySha256, later.Profile.Responses[0].BodySha256);
                 Assert.Equal("original", System.Text.Encoding.UTF8.GetString(first.Body.ToArray()));
                 Assert.True(reader.Retire(Cut(TimeProvider.System), CancellationToken.None));
-                Assert.Equal(ProfileReadStatus.Refused,
+                Assert.Equal(ResponseProfileReadStatus.Refused,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
             });
         }
@@ -121,19 +144,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 })
                 {
                     files.Text("sample.json", invalid);
-                    ProfileReadAnswer answer = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
-                    Assert.Equal(ProfileReadStatus.Refused, answer.Status);
+                    ResponseProfileReadAnswer answer = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                    Assert.True(answer.Status == ResponseProfileReadStatus.Refused,
+                        "expected Refused, got " + answer.Status + " for " + invalid);
                     Assert.Null(answer.Profile);
                     Assert.NotEmpty(answer.Reason);
                 }
                 files.Bytes("sample.json", new byte[] { 0xff, 0xfe, 0x00 });
-                Assert.Equal(ProfileReadStatus.Refused,
+                Assert.Equal(ResponseProfileReadStatus.Refused,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
                 files.Text("sample.json", Profile(""));
                 foreach (string name in new[] { "../sample", "sample.json", "bad,name", "", "a/b" })
-                    Assert.Equal(ProfileReadStatus.Refused,
+                    Assert.Equal(ResponseProfileReadStatus.Refused,
                         reader.Read(files.Root, name, Cut(TimeProvider.System), CancellationToken.None).Status);
-                Assert.Equal(ProfileReadStatus.Frozen,
+                Assert.Equal(ResponseProfileReadStatus.Frozen,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
             });
         }
@@ -148,14 +172,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 ResponseProfileFiles reader = files.Reader(TimeProvider.System);
                 files.Sized("sample.json", 256 * 1024 + 1);
-                Assert.Equal(ProfileReadStatus.Refused,
+                Assert.Equal(ResponseProfileReadStatus.Refused,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
                 files.Text("sample.json", Profile(Rule("one", "\"bodyFile\":\"large\"")));
                 files.Sized("large", 16 * 1024 * 1024);
-                Assert.Equal(ProfileReadStatus.Refused,
+                Assert.Equal(ResponseProfileReadStatus.Refused,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
                 files.Text("sample.json", Profile(Rule("one", "\"body\":\"healthy\"")));
-                Assert.Equal(ProfileReadStatus.Frozen,
+                Assert.Equal(ResponseProfileReadStatus.Frozen,
                     reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
             });
         }
@@ -183,24 +207,50 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Assert.False(reader.Retire(Cut(time), CancellationToken.None));
                     hold.Close();
                     Assert.True(call.Wait(TimeSpan.FromSeconds(10)), "the released read did not join");
-                    Assert.Equal(ProfileReadStatus.Expired, call.Result.Status);
+                    Assert.Equal(ResponseProfileReadStatus.Expired, call.Result.Status);
                     Assert.Null(call.Result.Profile);
                     Assert.True(reader.Retire(Cut(time), CancellationToken.None));
                     ResponseProfileFiles healthy = files.Reader(time);
-                    Assert.Equal(ProfileReadStatus.Frozen,
+                    Assert.Equal(ResponseProfileReadStatus.Frozen,
                         healthy.Read(files.Root, "sample", Cut(time), CancellationToken.None).Status);
                 }
             });
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: Windows.DirectoryJunction@1
+        //◇   Fact: A lexically contained path can open a handle outside the admitted directory.
+        [Fact]
+        public void Read_RefusesAnActuallyEscapedOpenedBodyHandle_AndCanReadTheNextContainedBody()
+        {
+            ResponseProfileFileCase.Run(files =>
+            {
+                files.OutsideBodyJunction();
+                files.Text("sample.json", Profile(Rule("one", "\"bodyFile\":\"escape/payload.txt\"")));
+                ResponseProfileFiles reader = files.Reader(TimeProvider.System);
+                ResponseProfileReadAnswer refused = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Refused, refused.Status);
+                Assert.Null(refused.Profile);
+                Assert.Contains("opened profile file leaves its real directory", refused.Reason);
+                Assert.Contains("rule one:", refused.Reason);
+                files.Text("payload.txt", "inside sentinel");
+                files.Text("sample.json", Profile(Rule("one", "\"bodyFile\":\"payload.txt\"")));
+                ResponseProfileReadAnswer healthy = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Frozen, healthy.Status);
+                Assert.Equal("inside sentinel", System.Text.Encoding.UTF8.GetString(healthy.Profile.Responses[0].Body.ToArray()));
+            });
+        }
+
+        private static ResponseProfileRouteAnswer Choose(ResponseProfile profile, string method, string address)
+        { return ResponseProfileMatching.Choose(profile, method, new ResponseProfileAddresses().Parse(address)); }
         private static string Profile(string rules, string hosts = "")
         { return "{\"version\":1,\"liveHosts\":[" + hosts + "],\"rules\":[" + rules + "]}"; }
         private static string Rule(string id, string body, string extra = "")
         { return "{\"id\":\"" + id + "\",\"method\":\"GET\",\"url\":\"https://api.example/data\",\"status\":200," + body + extra + "}"; }
         private static MonotonicCut Cut(TimeProvider time)
         { return new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10)); }
-        private static ProfileResponse Response(string id, string method, string url, bool prefix)
-        { return new ProfileResponse(id, method, url, prefix, 200,
-            ImmutableArray<ProfileHeader>.Empty, ImmutableArray.Create((byte)1), "body-hash", 0); }
+        private static ResponseProfileRule Response(string id, string method, string url, bool prefix)
+        { return new ResponseProfileRule(id, method, url, prefix, 200,
+            ImmutableArray<ResponseProfileHeader>.Empty, ImmutableArray.Create((byte)1), "body-hash", 0); }
     }
 }

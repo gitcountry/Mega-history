@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -74,21 +73,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal void Junction(string link, string target)
         {
-            var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c mklink /J \"" + link + "\" \"" + target + "\"")
-            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            using (Process child = Process.Start(start))
-            {
-                if (child == null) throw new InvalidOperationException("junction stimulus did not start");
-                if (!child.WaitForExit(10000))
-                {
-                    child.Kill();
-                    if (!child.WaitForExit(10000)) throw new InvalidOperationException("junction stimulus cleanup unconfirmed");
-                    throw new TimeoutException("junction stimulus timed out");
-                }
-                if (child.ExitCode != 0) throw new InvalidOperationException("junction stimulus failed");
-            }
+            DirectoryJunction.Create(link, target);
             _junctions.Add(link);
-            if ((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0) throw new InvalidOperationException("junction stimulus was not established");
         }
 
         internal static void With(Action<ProfileStorage> body, TimeProvider time = null)

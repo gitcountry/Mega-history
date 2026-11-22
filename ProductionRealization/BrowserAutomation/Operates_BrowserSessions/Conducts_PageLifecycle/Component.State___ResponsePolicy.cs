@@ -4,7 +4,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    internal enum ProfileSelection { Disabled, Load, Ready, Pending, Refused }
+    internal enum ResponseProfileSelection { Disabled, Load, Ready, Pending, Refused }
 
     internal sealed class ResponsePolicy
     {
@@ -12,63 +12,62 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private bool selected;
         private string name;
         private bool loading;
-        private ProfileReadAnswer captured;
+        private ResponseProfileReadAnswer captured;
         private ResponsePolicyFault firstFault;
         private ResponsePolicyClosure closure;
 
         //◆ Precondition: Called only after the establishment's exact authored issuance, before browser launch.
         //◆ Invariant:    Omission inherits; the first omission freezes disabled. A failed load is retained too,
         //◆               so editing a file cannot turn a later session in this execution into a different profile.
-        internal ProfileSelection Select(string requestedName, out ProfileReadAnswer prior)
+        internal ResponseProfileSelection Select(string requestedName, out ResponseProfileReadAnswer prior)
         {
             lock (this.gate)
             {
                 prior = null;
-                if (this.closure != null) return ProfileSelection.Refused;
+                if (this.closure != null) return ResponseProfileSelection.Refused;
                 if (this.selected)
                 {
                     if (requestedName != null && !string.Equals(requestedName, this.name, StringComparison.Ordinal))
-                        return ProfileSelection.Refused;
+                        return ResponseProfileSelection.Refused;
                     prior = this.captured;
-                    return this.name == null ? ProfileSelection.Disabled
-                        : this.loading ? ProfileSelection.Pending : ProfileSelection.Ready;
+                    return this.name == null ? ResponseProfileSelection.Disabled
+                        : this.loading ? ResponseProfileSelection.Pending : ResponseProfileSelection.Ready;
                 }
                 this.selected = true;
                 this.name = requestedName;
                 this.loading = requestedName != null;
-                return this.loading ? ProfileSelection.Load : ProfileSelection.Disabled;
+                return this.loading ? ResponseProfileSelection.Load : ResponseProfileSelection.Disabled;
             }
         }
 
-        internal void Capture(ProfileReadAnswer answer)
+        internal void Capture(ResponseProfileReadAnswer answer)
         {
             lock (this.gate)
             {
                 if (!this.loading) return;
-                this.captured = answer ?? new ProfileReadAnswer(ProfileReadStatus.Unavailable, null,
+                this.captured = answer ?? new ResponseProfileReadAnswer(ResponseProfileReadStatus.Unavailable, null,
                     "the profile reader returned no observation");
                 this.loading = false;
             }
         }
 
-        //◆ Precondition: The provider supplies canonical bounded method/HTTP(S) address/host and its own session.
+        //◆ Precondition: The provider supplies the common canonical address, observed method and its own session.
         //◆ Invariant:    The same gate closes admission and freezes the first fault. Choosing a reply is not proof
         //◆               that the SDK submitted, delivered or completed it. Those remain the provider's own facts.
-        internal ProfileRouteAnswer Choose(SessionRef session, string method, string address, string host,
+        internal ResponseProfileRouteAnswer Choose(SessionRef session, string method, ResponseProfileAddress address,
             ObservationTime observed)
         {
             lock (this.gate)
             {
-                if (this.closure != null) return new ProfileRouteAnswer(ProfileRoute.Denied, null);
-                if (!this.selected) return new ProfileRouteAnswer(ProfileRoute.Denied, null);
-                if (this.name == null) return new ProfileRouteAnswer(ProfileRoute.Unprofiled, null);
-                ResponseProfile profile = this.captured != null && this.captured.Status == ProfileReadStatus.Frozen
+                if (this.closure != null) return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+                if (!this.selected || this.name == null) return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+                ResponseProfile profile = this.captured != null && this.captured.Status == ResponseProfileReadStatus.Frozen
                     ? this.captured.Profile : null;
-                ProfileRouteAnswer answer = profile != null
-                    ? ResponseProfileMatching.Choose(profile, method, address, host)
-                    : new ProfileRouteAnswer(ProfileRoute.Denied, null);
-                if (answer.Route == ProfileRoute.Denied && this.firstFault == null)
-                    this.firstFault = new ResponsePolicyFault(session, method, address, observed);
+                ResponseProfileRouteAnswer answer = profile != null
+                    ? ResponseProfileMatching.Choose(profile, method, address)
+                    : new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+                if (answer.Route == ResponseProfileRoute.Denied && this.firstFault == null)
+                    this.firstFault = new ResponsePolicyFault(session, method, address == null ? null : address.Url, observed);
                 return answer;
             }
         }

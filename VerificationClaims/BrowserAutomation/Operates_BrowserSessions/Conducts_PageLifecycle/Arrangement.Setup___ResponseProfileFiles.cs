@@ -15,11 +15,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     internal sealed class ResponseProfileFileCase
     {
         private readonly List<FileOpenOplock> holds = new List<FileOpenOplock>();
+        private readonly List<string> junctions = new List<string>();
+        private readonly string parent;
         private readonly List<Task> calls = new List<Task>();
         private readonly List<Tuple<ResponseProfileFiles, TimeProvider>> readers = new List<Tuple<ResponseProfileFiles, TimeProvider>>();
         private ResponseProfileFileCase()
         {
-            Root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mega-response-profile-" + Guid.NewGuid().ToString("N")));
+            this.parent = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mega-response-profile-" + Guid.NewGuid().ToString("N")));
+            Root = Path.Combine(this.parent, "profiles");
             Directory.CreateDirectory(Root);
         }
         internal string Root { get; }
@@ -49,7 +52,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
         internal ResponseProfileFiles Reader(TimeProvider time)
         {
-            var reader = new ResponseProfileFiles(time);
+            var reader = new ResponseProfileFiles(time, new ResponseProfileAddresses());
             this.readers.Add(Tuple.Create(reader, time));
             return reader;
         }
@@ -59,9 +62,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             this.holds.Add(hold);
             return hold;
         }
-        internal Task<ProfileReadAnswer> Begin(Func<ProfileReadAnswer> read)
+        internal void OutsideBodyJunction()
         {
-            Task<ProfileReadAnswer> call = Task.Factory.StartNew(read, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            string outside = Directory.CreateDirectory(Path.Combine(this.parent, "outside")).FullName;
+            File.WriteAllText(Path.Combine(outside, "payload.txt"), "outside sentinel");
+            string link = Path.Combine(Root, "escape");
+            DirectoryJunction.Create(link, outside);
+            this.junctions.Add(link);
+        }
+        internal Task<ResponseProfileReadAnswer> Begin(Func<ResponseProfileReadAnswer> read)
+        {
+            Task<ResponseProfileReadAnswer> call = Task.Factory.StartNew(read, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             this.calls.Add(call);
             return call;
         }
@@ -80,11 +91,19 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         errors.Add(new InvalidOperationException("profile reader retains native work"));
                 }
                 catch (Exception error) { errors.Add(error); }
-            if (errors.Count != 0) throw new AggregateException("profile fixture retained at " + Root, errors);
+            foreach (string junction in this.junctions)
+                try
+                {
+                    if ((File.GetAttributes(junction) & FileAttributes.ReparsePoint) == 0)
+                        throw new InvalidOperationException("the owned junction lost its reparse identity");
+                    Directory.Delete(junction, false);
+                }
+                catch (Exception error) { errors.Add(error); }
+            if (errors.Count != 0) throw new AggregateException("profile fixture retained at " + this.parent, errors);
             string admitted = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!Root.StartsWith(admitted + "mega-response-profile-", StringComparison.OrdinalIgnoreCase))
+            if (!this.parent.StartsWith(admitted + "mega-response-profile-", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("profile cleanup left its owned temporary namespace");
-            Directory.Delete(Root, true);
+            Directory.Delete(this.parent, true);
         }
     }
 }
