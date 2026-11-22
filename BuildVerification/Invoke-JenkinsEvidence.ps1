@@ -686,7 +686,7 @@ function Policy-Causes($Occurrence) {
     }
    }
   }
-  [void]$body.Append('<section aria-label="Recorded execution failure"><h2>Execution failure cause</h2><p>'+(Html $item['reason'])+'</p>')
+  [void]$body.Append('<section aria-label="Recorded response-policy fault"><h2>Response-policy fault</h2><p>'+(Html $item['reason'])+'</p>')
   [void]$body.Append('<p>Lifecycle '+(Html $item['lifecycleIdentity'])+' &middot; <a href="#lifecycle">Recorded source</a></p>')
   if($details.Count -eq 1){
    [void]$body.Append('<p>Optional request detail: '+(Html (Display-Text $detail['message']))+' &middot; <a href="../../'+(Html $source)+'">Public source export</a></p>')

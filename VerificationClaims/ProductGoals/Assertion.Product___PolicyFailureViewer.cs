@@ -16,7 +16,8 @@ namespace Mega.Tests.ProductGoals
         {
             RunInOwnedWork(work =>
             {
-                foreach (string control in new[] { "detail", "absent", "foreign-session", "deadline" })
+                foreach (string control in new[] { "detail", "absent", "foreign-session", "foreign-occurrence",
+                    "replayed", "unqualified", "deadline" })
                 {
                     string name = "policy " + control;
                     JsonObject overview = FootageOverview("exec-policy", "act-policy", name, "Complete", null);
@@ -39,7 +40,7 @@ namespace Mega.Tests.ProductGoals
                     rows["answer"]["timeline"][0]["diagnostics"]["session"] = new JsonObject
                     {
                         ["sessionId"] = control == "foreign-session" ? "another-session" : "session-policy",
-                        ["occurrence"] = 1
+                        ["occurrence"] = control == "foreign-occurrence" ? 2 : 1
                     };
                     ((JsonArray)rows["answer"]["timeline"]).Add(new JsonObject
                     {
@@ -53,6 +54,15 @@ namespace Mega.Tests.ProductGoals
                     });
                     var reads = new JsonArray(WriteExportAndRead(work, control + "-overview.json", overview),
                         WriteExportAndRead(work, control + "-rows.json", rows));
+                    if (control == "replayed")
+                        reads.Add(WriteExportAndRead(work, control + "-overlap.json", rows.DeepClone().AsObject()));
+                    if (control == "unqualified")
+                    {
+                        reads[1]["completion"]["normalCompletion"] = false;
+                        JsonObject lifecycleOnly = rows.DeepClone().AsObject();
+                        lifecycleOnly["answer"]["timeline"][0]["diagnostics"]["diagnostics"] = new JsonArray();
+                        reads.Add(WriteExportAndRead(work, control + "-qualified-lifecycle.json", lifecycleOnly));
+                    }
                     JsonObject occurrence = Occurrence("occ-policy", name, "profile-policy", "Failed", "1",
                         "exec-policy", "act-policy", reads);
                     occurrence["assertion"]["failures"] = new JsonArray(new JsonObject
@@ -68,20 +78,22 @@ namespace Mega.Tests.ProductGoals
                         "occ-policy", "index.html"));
                     if (!policy)
                     {
-                        Assert.DoesNotContain("Execution failure cause", page);
+                        Assert.DoesNotContain("Response-policy fault", page);
                         Assert.DoesNotContain("Request detail not collected", page);
                         continue;
                     }
-                    int cause = page.IndexOf("Execution failure cause", StringComparison.Ordinal);
+                    int cause = page.IndexOf("Response-policy fault", StringComparison.Ordinal);
                     Assert.True(cause > page.IndexOf("primary observed", StringComparison.Ordinal));
                     Assert.True(cause < page.IndexOf("<h2>Evidence</h2>", StringComparison.Ordinal));
                     Assert.Contains("A response-profile request was denied in session session-policy", page);
                     Assert.Contains("end-policy", page);
                     string summary = page.Substring(cause, page.IndexOf("<h2>Evidence</h2>", StringComparison.Ordinal) - cause);
-                    if (control == "detail")
+                    if (control == "detail" || control == "replayed")
                     {
                         Assert.Contains("GET https://example.test/private/&lt;unsafe&gt;", summary);
                         Assert.DoesNotContain("Request detail not collected", summary);
+                        Assert.Equal(2, summary.Split(new[] { "GET https://example.test/private/&lt;unsafe&gt;" },
+                            StringSplitOptions.None).Length);
                     }
                     else
                     {
