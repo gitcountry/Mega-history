@@ -1,4 +1,4 @@
-//◆ Scope: Carry asynchronous session console and page-error observations independent of commands.
+//◆ Scope: Carry session console, page-error and first browser policy-denial diagnostics independent of commands.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -27,8 +27,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     //◆ BoundInference:
     //◆   From:       Retained diagnostic event
-    //◆   Warrants:   Sequence identifies one callback in provider order across its pages. Session id and occurrence
-    //◆               identify the exact page session. Observed is receipt time, null if unread.
+    //◆   Warrants:   Sequence identifies one retained callback or first browser policy-denial notification in provider
+    //◆               order across pages. Session id and occurrence identify the exact session. Observed is receipt
+    //◆               time, null if unread.
     //◆   LeavesOpen: JavaScript emission time and order against another clock domain.
     public sealed class SessionDiagnosticEvent
     {
@@ -49,8 +50,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆               An empty Events alone does not establish absence.
     //◆ BoundInference:
     //◆   From:       Diagnostic counters
-    //◆   Warrants:   Received counts entered callbacks; Dropped counts refused or unaccounted callbacks; DroppedBytes
-    //◆               counts accounted size. CountsExact is false after saturation, failed accounting or while callbacks
+    //◆   Warrants:   Received counts entered console/page-error callbacks and the first browser policy-denial
+    //◆               notification, never all HTTP requests. Dropped counts refused or unaccounted entries; DroppedBytes
+    //◆               counts accounted size. CountsExact is false after counter saturation, failed accounting or while
     //◆               act. Positive CallbacksActing leaves an unknown tail. Drops or active callbacks prevent a
     //◆               complete-span claim.
     public sealed class SessionDiagnosticsReading

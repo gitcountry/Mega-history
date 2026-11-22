@@ -1,4 +1,4 @@
-//◆ Scope: Adapts one owned Playwright page to browser operations, page observations and screencast delivery.
+//◆ Scope: Adapts owned pages to browser operations, session-text admission, observations and screencast delivery.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,6 +23,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     internal sealed partial class ChromeProvider
     {
+        //◆ Precondition: Hold the provider gate; the caller owns its source callback or first-denial notification.
+        private void RetainSessionDiagnosticLocked(SessionRef session, string kind, string kept, int omitted,
+            ObservationTime observed, out bool accounted)
+        {
+            accounted = false;
+            bool keep = _consoleWindow.AdmitConsole(2 * (kind.Length + (kept == null ? 0 : kept.Length)));
+            accounted = true;
+            if (keep) _sessionDiagnostics.Add(new SessionDiagnosticEvent(++_diagnosticSequence,
+                session, kind, kept, omitted, observed));
+        }
+
         //◆ Invariant:    One restart ordinal for every page of this provider, under _gate. It only grows, so a later
         //◆               restart of any page's cast outranks every earlier one; 0 stays the cast as first started.
         private long _restarts;
@@ -1696,6 +1707,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Record("console." + args.Type.ToLowerInvariant(), args.Text);
             }
 
+            //◆ Precondition: Hold the provider gate while inspecting attachment and session identity.
+            internal bool DiagnosticsAttachedFor(SessionRef session)
+            {
+                return _diagnosticsAttached && session != null && _diagnosticSession != null
+                    && session.ExecutionId == _diagnosticSession.ExecutionId
+                    && session.SessionId == _diagnosticSession.SessionId
+                    && session.Occurrence == _diagnosticSession.Occurrence;
+            }
+
             private void OnPageError(object sender, string args)
             {
                 if (args == null) return;
@@ -1721,14 +1741,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     int omitted;
                     string kept = Bounded(text, out omitted);
                     ClockReading reading = _owner._observation.ReadClock();
-                    int bytes = 2 * (kind.Length + (kept == null ? 0 : kept.Length));
                     lock (_owner._gate)
                     {
-                        bool keep = _owner._consoleWindow.AdmitConsole(bytes);
-                        accounted = true;
-                        if (keep)
-                            _owner._sessionDiagnostics.Add(new SessionDiagnosticEvent(++_owner._diagnosticSequence,
-                                _diagnosticSession, kind, kept, omitted, reading == null ? null : reading.Observed));
+                        _owner.RetainSessionDiagnosticLocked(_diagnosticSession, kind, kept, omitted,
+                            reading == null ? null : reading.Observed, out accounted);
                     }
                 }
                 catch (Exception)

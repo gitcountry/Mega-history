@@ -96,7 +96,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_gate)
                 {
                     if (scope.Closed || _responseAdmissionClosed) return;
-                    answer = _responses.Choose(session, method, address, observed);
+                    answer = _responses.Choose(session, method, address, observed, out ResponsePolicyFault first);
+                    if (first != null) RecordResponseFaultLocked(first);
                 }
                 if (answer.Route == ResponseProfileRoute.Fake && answer.Response.DelayMilliseconds != 0)
                     await _time.Delay(TimeSpan.FromMilliseconds(answer.Response.DelayMilliseconds), scope.Token)
@@ -118,6 +119,39 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (OperationCanceledException) { }
             catch (Exception) { lock (_gate) if (!scope.Closed && !_responseAdmissionClosed) _responses.Unestablished(); }
             finally { ExitCallback(); }
+        }
+
+        //◆ Precondition: Hold the provider gate inside the already counted route callback.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Charge the first denial to the existing session-text budget.
+        //◇   Because:    Optional detail needs the same bounds, sequence and acknowledgement as console diagnostics;
+        //◇               its own kind and the required failed ending remain separate facts.
+        private void RecordResponseFaultLocked(ResponsePolicyFault fault)
+        {
+            bool attached = false;
+            foreach (SdkPage page in _pages)
+                if (page.DiagnosticsAttachedFor(fault.Session)) { attached = true; break; }
+            if (!attached) return;
+            bool accounted = false;
+            try
+            {
+                string address = fault.Address;
+                if (address != null)
+                {
+                    int query = address.IndexOf('?'), fragment = address.IndexOf('#');
+                    int end = query < 0 ? fragment : fragment < 0 ? query : Math.Min(query, fragment);
+                    if (end >= 0) address = address.Substring(0, end);
+                }
+                string kept = Bounded((fault.Method ?? "[method unavailable]") + " "
+                    + (address ?? "[address unavailable]"), out int omitted);
+                RetainSessionDiagnosticLocked(fault.Session, "response-profile.denied", kept, omitted,
+                    fault.Observed, out accounted);
+            }
+            catch (Exception)
+            {
+                if (accounted) _consoleWindow.MarkUncertain();
+                else _consoleWindow.ConsoleUnprocessed();
+            }
         }
 
         private void DenySocket(ResponseScope scope, IWebSocketRoute socket)

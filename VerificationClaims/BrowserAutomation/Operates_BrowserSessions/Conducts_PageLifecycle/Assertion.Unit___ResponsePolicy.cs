@@ -118,6 +118,32 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Same(closed, denied.Close());
         }
 
+        [Fact]
+        public void ChoosingReplies_OffersOnlyTheFaultLatchedByThatCall_AndNeverReoffersItAfterClosure()
+        {
+            var policy = new ResponsePolicy();
+            policy.Select("sample", out _);
+            policy.Capture(Snapshot("frozen"));
+            var addresses = new ResponseProfileAddresses();
+            SessionRef session = Session(1);
+            Assert.Equal(ResponseProfileRoute.Live, policy.Choose(session, "GET", addresses.Parse("https://api.example/"),
+                null, out ResponsePolicyFault absent).Route);
+            Assert.Null(absent);
+            Assert.Equal(ResponseProfileRoute.Denied, policy.Choose(session, "GET", addresses.Parse("https://other.example/a"),
+                null, out ResponsePolicyFault first).Route);
+            Assert.NotNull(first);
+            Assert.Same(session, first.Session);
+            foreach (string address in new[] { "https://another.example/", "https://api.example/" })
+            {
+                Assert.Equal(ResponseProfileRoute.Denied, policy.Choose(Session(2), "POST", addresses.Parse(address),
+                    null, out absent).Route);
+                Assert.Null(absent);
+            }
+            Assert.Same(first, policy.Close().FirstFault);
+            policy.Choose(session, "GET", addresses.Parse("https://api.example/"), null, out absent);
+            Assert.Null(absent);
+        }
+
         private static ResponseProfileRouteAnswer Observe(ResponsePolicy policy, SessionRef session, string method, string address)
         { return policy.Choose(session, method, new ResponseProfileAddresses().Parse(address), null); }
         private static SessionRef Session(int occurrence)

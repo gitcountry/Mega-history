@@ -56,7 +56,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               that the SDK submitted, delivered or completed it. Those remain the provider's own facts.
         internal ResponseProfileRouteAnswer Choose(SessionRef session, string method, ResponseProfileAddress address,
             ObservationTime observed)
+        { return Choose(session, method, address, observed, out _); }
+
+        //◆ BoundInference:
+        //◆   From:       A nonnull newlyLatched fault.
+        //◆   Warrants:   This call alone established the first denial; later decisions and closure return none.
+        internal ResponseProfileRouteAnswer Choose(SessionRef session, string method, ResponseProfileAddress address,
+            ObservationTime observed, out ResponsePolicyFault newlyLatched)
         {
+            newlyLatched = null;
             lock (this.gate)
             {
                 if (this.closure != null || this.firstFault != null)
@@ -68,8 +76,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ? ResponseProfileMatching.Choose(profile, method, address)
                     : new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 if (answer.Route == ResponseProfileRoute.Denied && this.firstFault == null)
+                {
                     this.firstFault = new ResponsePolicyFault(session, method != null && method.Length <= 32 ? method : null,
                         address == null || address.Credentials || address.Url.Length > 4096 ? null : address.Url, observed);
+                    newlyLatched = this.firstFault;
+                }
                 return answer;
             }
         }
