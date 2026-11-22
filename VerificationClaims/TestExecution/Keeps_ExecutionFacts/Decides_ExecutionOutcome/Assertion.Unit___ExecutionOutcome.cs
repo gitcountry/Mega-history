@@ -138,10 +138,11 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
                 admittedThroughSequence, softFailureMaximum);
         }
 
-        private static LifecycleFact MakeLifecycle(string identity, LifecycleFactKind kind, long tick = 1)
+        private static LifecycleFact MakeLifecycle(string identity, LifecycleFactKind kind, long tick = 1,
+            ObservedEffect effect = ObservedEffect.None)
         {
             return new LifecycleFact(identity, kind, BoundaryKind.None, BoundaryObservationKind.None,
-                ObservedEffect.None, TerminalDeliveryStanding.None, null, null, null, At(tick), At(tick), At(tick),
+                effect, TerminalDeliveryStanding.None, null, null, null, At(tick), At(tick), At(tick),
                 OwnClosureScope.None, null, new ObservedSession("session-1", 1), 1);
         }
 
@@ -270,6 +271,31 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Decides_ExecutionOutcome
             OutcomeFacts providerLostFacts = MakeFacts(MakeSummary(), priorCommand: providerLost);
             ExecutionDecision interrupted = _subject.Propose(providerLostFacts, null, normalEnd);
             Assert.Equal(TerminalOutcome.Interrupted, interrupted.Terminal.Outcome);
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.ResponsePolicyClosure@1
+        //◇   Fact: A known denied request fails normal ending; unknown closure cannot become success. Accepted
+        //◇         terminal authority and an earlier supported failure keep their precedence.
+        [Fact]
+        public void Propose_NormalEndPolicyEffectCannotBecomeSuccess_AndPreservesExistingFailureAndTerminalAuthority()
+        {
+            var effects = new[] { ObservedEffect.None, ObservedEffect.Failed, ObservedEffect.Unknown };
+            var outcomes = new[] { TerminalOutcome.Succeeded, TerminalOutcome.Failed, TerminalOutcome.Interrupted };
+            TerminalSnapshot accepted = MakeAcceptedTerminal(TerminalOutcome.Succeeded, 7, "accepted-earlier");
+            for (int at = 0; at < effects.Length; at++)
+            {
+                LifecycleFact end = MakeLifecycle("policy-end", LifecycleFactKind.NormalEnd, effect: effects[at]);
+                ExecutionDecision proposed = _subject.Propose(MakeFacts(MakeSummary()), null, end);
+                Assert.Equal(outcomes[at], proposed.Terminal.Outcome);
+                Assert.Equal("policy-end", proposed.Terminal.Basis.FactId);
+                ExecutionDecision withFailure = _subject.Propose(MakeFacts(MakeSummary(supportedFailure: true)), null, end);
+                Assert.Equal(TerminalOutcome.Failed, withFailure.Terminal.Outcome);
+                ExecutionDecision withTerminal = _subject.Propose(MakeFacts(MakeSummary(), acceptedTerminal: accepted), null, end);
+                Assert.Equal(TerminalOutcome.Succeeded, withTerminal.Terminal.Outcome);
+                Assert.Equal("accepted-earlier", withTerminal.Terminal.Basis.FactId);
+                Assert.Equal(7, withTerminal.Terminal.AdmittedThroughSequence);
+            }
         }
 
         //◆ Scope:
