@@ -1,4 +1,4 @@
-//◆ Scope: Observed participant and lifecycle facts plus the atomic first-terminal latch and pure election input.
+//◆ Scope: Carry lifecycle facts, factual evidence qualification, terminal snapshots and election inputs.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 
@@ -112,6 +112,23 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public ObservedSession ClosureTarget { get; }
         public ObservedSession Session { get; }
         public long Revision { get; }
+
+        public static bool IsFailedResponsePolicyEnd(LifecycleFact fact)
+        { return fact != null && fact.Kind == LifecycleFactKind.NormalEnd && fact.Effect == ObservedEffect.Failed; }
+
+        //◆ Invariant:    Own closure, identity-only or ambiguous observations, encoder and shared-worker exit cannot
+        //◆               establish an original automation loss. This qualifies a fact, not an evidence obligation.
+        public static bool IsUnplannedAutomationLoss(LifecycleFact fact)
+        {
+            return fact != null && fact.Kind == LifecycleFactKind.BoundaryObservation
+                && fact.ClosureScope == OwnClosureScope.None && fact.OwnClosureBegan == null
+                && (fact.Boundary == BoundaryKind.Runner || fact.Boundary == BoundaryKind.RuntimeHost
+                    || fact.Boundary == BoundaryKind.PageLifecycle || fact.Boundary == BoundaryKind.Chrome)
+                && (fact.Observation == BoundaryObservationKind.Disconnected
+                    || fact.Observation == BoundaryObservationKind.StopObserved
+                    || fact.Observation == BoundaryObservationKind.ProcessExitObserved
+                    || fact.Observation == BoundaryObservationKind.ProcessNotPresent);
+        }
     }
 
     public sealed class TerminalBasis

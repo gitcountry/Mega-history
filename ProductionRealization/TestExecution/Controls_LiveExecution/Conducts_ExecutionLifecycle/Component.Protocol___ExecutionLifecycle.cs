@@ -2168,13 +2168,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Invariant:    Footage can be requested for an observed execution deadline, boundary loss or ended live
-        //◆               ownership. A healthy normal end triggers none.
+        //◆ Invariant:    Footage can be requested for an observed execution deadline, boundary loss, ended live
+        //◆               ownership or failed response-policy end. A healthy or unknown normal end triggers none.
         private static bool CarriesExecutionBoundaryFootage(LifecycleFact cause)
         {
             return cause != null && (cause.Kind == LifecycleFactKind.Deadline
                 || cause.Kind == LifecycleFactKind.BoundaryObservation
-                || cause.Kind == LifecycleFactKind.LiveOwnershipEnded);
+                || cause.Kind == LifecycleFactKind.LiveOwnershipEnded
+                || LifecycleFact.IsFailedResponsePolicyEnd(cause));
         }
 
         private void RequestDeadlineStopQuietly()

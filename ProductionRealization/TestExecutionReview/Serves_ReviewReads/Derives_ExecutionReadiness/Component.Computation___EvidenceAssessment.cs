@@ -38,6 +38,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     if (cause == TriggerClass.ContinuedFailure) continuedFailure = true;
                 }
             }
+            if (classificationAvailable && !facts.Lifecycle.IsDefault)
+                foreach (LifecycleFact lifecycle in facts.Lifecycle)
+                    if (LifecycleFact.IsFailedResponsePolicyEnd(lifecycle)) blockingFailure = true;
             ImmutableArray<TriggerClass> classes = DistinctClasses(facts, frozenMaximum, unclassifiedSoftFailures > 0);
 
             ImmutableArray<TriggerClass> videoPolicyExclusions = default;
@@ -763,22 +766,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return frozenMaximum == null || command.SoftFailureCount == null;
         }
 
-        //◆ Invariant:    A recorded deadline establishes execution timeout. Original boundary loss requires a confirmed
-        //◆               disconnect or exit at a qualifying boundary without own closure. Ambiguous observations and
-        //◆               encoder or shared-worker exit alone do not qualify.
+        //◆ Invariant:    A recorded deadline establishes timeout; a failed response-policy end establishes blocking
+        //◆               failure. Original automation loss uses its factual rule. Unknown closure does not qualify.
         private static TriggerClass? LifecycleCause(LifecycleFact lifecycle)
         {
             if (lifecycle == null) return null;
             if (lifecycle.Kind == LifecycleFactKind.Deadline) return TriggerClass.ExecutionTimeout;
-            if (lifecycle.Kind != LifecycleFactKind.BoundaryObservation) return null;
-            if (lifecycle.ClosureScope != OwnClosureScope.None || lifecycle.OwnClosureBegan != null) return null;
-            if (lifecycle.Boundary != BoundaryKind.Runner && lifecycle.Boundary != BoundaryKind.RuntimeHost
-                && lifecycle.Boundary != BoundaryKind.PageLifecycle && lifecycle.Boundary != BoundaryKind.Chrome) return null;
-            if (lifecycle.Observation != BoundaryObservationKind.Disconnected
-                && lifecycle.Observation != BoundaryObservationKind.StopObserved
-                && lifecycle.Observation != BoundaryObservationKind.ProcessExitObserved
-                && lifecycle.Observation != BoundaryObservationKind.ProcessNotPresent) return null;
-            return TriggerClass.InterruptionOrBoundaryLoss;
+            if (LifecycleFact.IsFailedResponsePolicyEnd(lifecycle)) return TriggerClass.BlockingFailure;
+            return LifecycleFact.IsUnplannedAutomationLoss(lifecycle)
+                ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
         }
 
         //◆ Invariant:    Only an original Missing, Unavailable or Truncated Gap qualifies EvidenceDegradation. Window

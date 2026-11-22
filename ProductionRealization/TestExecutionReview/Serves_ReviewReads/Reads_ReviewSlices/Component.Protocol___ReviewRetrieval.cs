@@ -495,23 +495,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return command.SoftFailureCount > frozenMaximum ? TriggerClass.ContinuationThreshold : TriggerClass.ContinuedFailure;
         }
 
-        //◆ Invariant:    A recorded deadline gives execution timeout. Original boundary loss requires a confirmed
-        //◆               disconnect or exit at a qualifying boundary without own closure. Cleanup, normal end,
-        //◆               intervention, ended live ownership, uncertain observations and worker or encoder exit remain
-        //◆               timeline context without an inferred loss.
+        //◆ Invariant:    A deadline gives timeout and a failed response-policy end gives blocking failure. Original
+        //◆               automation loss uses its factual rule. Other ending and uncertain facts stay timeline context.
         private static TriggerClass? LifecycleTriggerClass(LifecycleFact lifecycle)
         {
             if (lifecycle == null) return null;
             if (lifecycle.Kind == LifecycleFactKind.Deadline) return TriggerClass.ExecutionTimeout;
-            if (lifecycle.Kind != LifecycleFactKind.BoundaryObservation) return null;
-            if (lifecycle.ClosureScope != OwnClosureScope.None || lifecycle.OwnClosureBegan != null) return null;
-            if (lifecycle.Boundary != BoundaryKind.Runner && lifecycle.Boundary != BoundaryKind.RuntimeHost
-                && lifecycle.Boundary != BoundaryKind.PageLifecycle && lifecycle.Boundary != BoundaryKind.Chrome) return null;
-            if (lifecycle.Observation != BoundaryObservationKind.Disconnected
-                && lifecycle.Observation != BoundaryObservationKind.StopObserved
-                && lifecycle.Observation != BoundaryObservationKind.ProcessExitObserved
-                && lifecycle.Observation != BoundaryObservationKind.ProcessNotPresent) return null;
-            return TriggerClass.InterruptionOrBoundaryLoss;
+            if (LifecycleFact.IsFailedResponsePolicyEnd(lifecycle)) return TriggerClass.BlockingFailure;
+            return LifecycleFact.IsUnplannedAutomationLoss(lifecycle)
+                ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
         }
 
         //◆ BoundInference:

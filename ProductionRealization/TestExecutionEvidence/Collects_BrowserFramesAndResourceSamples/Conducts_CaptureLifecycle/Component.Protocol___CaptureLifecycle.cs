@@ -299,9 +299,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ BoundInference:
         //◆   From:       A qualifying execution cause.
-        //◆   Warrants:   A deadline or original Runner, RuntimeHost, PageLifecycle or Chrome boundary loss with closure
-        //◆               scope None and its own confirmed disconnect or exit. Own closure, uncertain or identity-only
-        //◆               facts, encoder or shared-worker exit and inferred time order cannot qualify.
+        //◆   Warrants:   A deadline, failed response-policy end or original automation loss. A policy end uses its
+        //◆               ending observation, not the denied request's time, and takes no authored failure tail.
+        //◆               Unknown closure, identity-only facts and encoder or shared-worker exit do not qualify.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Apply the shared fact classification at this boundary.
         //◇   Because:    The same recorded shape governs review, and capture cannot rely on a caller's unverified
@@ -309,16 +309,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private static TriggerClass? QualifyingCause(LifecycleFact cause)
         {
             if (cause.Kind == LifecycleFactKind.Deadline) return TriggerClass.ExecutionTimeout;
-            if (cause.Kind != LifecycleFactKind.BoundaryObservation) return null;
-            if (cause.ClosureScope != OwnClosureScope.None || cause.OwnClosureBegan != null) return null;
-            if (cause.Boundary != BoundaryKind.Runner && cause.Boundary != BoundaryKind.RuntimeHost
-                && cause.Boundary != BoundaryKind.PageLifecycle && cause.Boundary != BoundaryKind.Chrome)
-                return null;
-            if (cause.Observation != BoundaryObservationKind.Disconnected
-                && cause.Observation != BoundaryObservationKind.StopObserved
-                && cause.Observation != BoundaryObservationKind.ProcessExitObserved
-                && cause.Observation != BoundaryObservationKind.ProcessNotPresent) return null;
-            return TriggerClass.InterruptionOrBoundaryLoss;
+            if (LifecycleFact.IsFailedResponsePolicyEnd(cause)) return TriggerClass.BlockingFailure;
+            return LifecycleFact.IsUnplannedAutomationLoss(cause) ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
         }
 
         private static string BoundaryWindowId(LifecycleFact cause, TriggerClass triggerClass)
