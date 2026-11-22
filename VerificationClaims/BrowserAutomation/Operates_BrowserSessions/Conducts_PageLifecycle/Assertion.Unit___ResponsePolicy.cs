@@ -43,11 +43,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(ResponseProfileSelection.Load, policy.Select("sample", out prior));
             var failure = new ResponseProfileReadAnswer(ResponseProfileReadStatus.Refused, null, "invalid profile");
             policy.Capture(failure);
-            Assert.Equal(ResponseProfileSelection.Ready, policy.Select(null, out prior));
+            Assert.Equal(ResponseProfileSelection.Refused, policy.Select(null, out prior));
             Assert.Same(failure, prior);
             policy.Capture(Snapshot("now-valid"));
-            Assert.Equal(ResponseProfileSelection.Ready, policy.Select("sample", out prior));
+            Assert.Equal(ResponseProfileSelection.Refused, policy.Select("sample", out prior));
             Assert.Same(failure, prior);
+            Assert.Equal(ResponsePolicyClosureKind.Unestablished, policy.Close().Kind);
         }
 
         [Fact]
@@ -59,13 +60,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             policy.Capture(Snapshot("frozen"));
             SessionRef first = Session(1), second = Session(2);
             Assert.Equal(ResponseProfileRoute.Live, Observe(policy, first, "GET", "https://api.example/").Route);
-            Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, first, "GET", "https://other.example/a").Route);
+            Assert.Equal(ResponseProfileRoute.Denied,
+                Observe(policy, first, "GET", "https://user:password@other.example/a").Route);
             Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, second, "POST", "https://last.example/b").Route);
             ResponsePolicyClosure closed = policy.Close();
             Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
             Assert.Same(first, closed.FirstFault.Session);
             Assert.Equal("GET", closed.FirstFault.Method);
-            Assert.Equal("https://other.example/a", closed.FirstFault.Address);
+            Assert.Null(closed.FirstFault.Address);
             Assert.Null(closed.FirstFault.Observed);
             Assert.Same(closed, policy.Close());
             Assert.Equal(ResponseProfileRoute.Denied, Observe(policy, second, "GET", "https://api.example/").Route);
@@ -76,6 +78,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void Closure_DuringAReadStaysUnestablished_AndALateSnapshotCannotReopenItsAdmission()
         {
+            Assert.Equal(ResponsePolicyClosureKind.Unestablished, default(ResponsePolicyClosureKind));
+            Assert.Equal(ResponsePolicyClosureKind.Unestablished,
+                new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null).ResponsePolicy.Kind);
+            Assert.Equal(ResponsePolicyClosureKind.Unestablished,
+                new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null, null).ResponsePolicy.Kind);
             var policy = new ResponsePolicy();
             ResponseProfileReadAnswer prior;
             Assert.Equal(ResponseProfileSelection.Load, policy.Select("sample", out prior));

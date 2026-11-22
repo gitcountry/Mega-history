@@ -3,7 +3,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    public enum ResponsePolicyClosureKind { Unprofiled, Closed, Fault, Unestablished }
+    public enum ResponsePolicyClosureKind { Unestablished, Unprofiled, Closed, Fault }
 
     public sealed class ResponsePolicyFault
     {

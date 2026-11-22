@@ -11,7 +11,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly object gate = new object();
         private bool selected;
         private string name;
-        private bool loading;
         private ResponseProfileReadAnswer captured;
         private ResponsePolicyFault firstFault;
         private ResponsePolicyClosure closure;
@@ -31,12 +30,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return ResponseProfileSelection.Refused;
                     prior = this.captured;
                     return this.name == null ? ResponseProfileSelection.Disabled
-                        : this.loading ? ResponseProfileSelection.Pending : ResponseProfileSelection.Ready;
+                        : this.captured == null ? ResponseProfileSelection.Pending
+                        : this.captured.Status == ResponseProfileReadStatus.Frozen
+                            ? ResponseProfileSelection.Ready : ResponseProfileSelection.Refused;
                 }
                 this.selected = true;
                 this.name = requestedName;
-                this.loading = requestedName != null;
-                return this.loading ? ResponseProfileSelection.Load : ResponseProfileSelection.Disabled;
+                return requestedName != null ? ResponseProfileSelection.Load : ResponseProfileSelection.Disabled;
             }
         }
 
@@ -44,10 +44,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             lock (this.gate)
             {
-                if (!this.loading) return;
+                if (!this.selected || this.name == null || this.captured != null) return;
                 this.captured = answer ?? new ResponseProfileReadAnswer(ResponseProfileReadStatus.Unavailable, null,
                     "the profile reader returned no observation");
-                this.loading = false;
             }
         }
 
@@ -67,7 +66,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ? ResponseProfileMatching.Choose(profile, method, address)
                     : new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 if (answer.Route == ResponseProfileRoute.Denied && this.firstFault == null)
-                    this.firstFault = new ResponsePolicyFault(session, method, address == null ? null : address.Url, observed);
+                    this.firstFault = new ResponsePolicyFault(session, method,
+                        address == null || address.Credentials ? null : address.Url, observed);
                 return answer;
             }
         }
@@ -80,7 +80,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     ResponsePolicyClosureKind kind = !this.selected || this.name == null
                         ? ResponsePolicyClosureKind.Unprofiled
-                        : this.loading ? ResponsePolicyClosureKind.Unestablished
+                        : this.captured == null || this.captured.Status != ResponseProfileReadStatus.Frozen
+                            ? ResponsePolicyClosureKind.Unestablished
                         : this.firstFault != null ? ResponsePolicyClosureKind.Fault : ResponsePolicyClosureKind.Closed;
                     this.closure = new ResponsePolicyClosure(kind, this.firstFault);
                 }

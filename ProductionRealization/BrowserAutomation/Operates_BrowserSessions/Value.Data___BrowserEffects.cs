@@ -158,7 +158,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserInterveneAnswer(BrowserInterveneStatus status, ObservationTime observed)
             : this(status, observed, new ResponsePolicyClosure(ResponsePolicyClosureKind.Unestablished, null)) { }
         public BrowserInterveneAnswer(BrowserInterveneStatus status, ObservationTime observed, ResponsePolicyClosure responsePolicy)
-        { Status = status; Observed = observed; ResponsePolicy = responsePolicy; }
+        { Status = status; Observed = observed; ResponsePolicy = responsePolicy
+                ?? new ResponsePolicyClosure(ResponsePolicyClosureKind.Unestablished, null); }
         public BrowserInterveneStatus Status { get; }
         public ObservationTime Observed { get; }
         public ResponsePolicyClosure ResponsePolicy { get; }

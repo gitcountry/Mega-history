@@ -131,6 +131,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (NotSupportedException) { return Failure(ResponseProfileReadStatus.Refused, "a profile path is unsupported"); }
             catch (FileNotFoundException) { return Failure(ResponseProfileReadStatus.Unavailable,
                 RuleReason(currentRule, "a response profile or body file was not found")); }
+            catch (DirectoryNotFoundException) { return Failure(ResponseProfileReadStatus.Unavailable,
+                RuleReason(currentRule, "a response profile or body file was not found")); }
             catch (IOException) { return Unavailable(cut, cancellation); }
             catch (UnauthorizedAccessException) { return Unavailable(cut, cancellation); }
             finally { lock (this.gate) this.acting--; }
