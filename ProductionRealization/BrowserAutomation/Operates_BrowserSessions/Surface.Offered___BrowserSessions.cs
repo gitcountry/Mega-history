@@ -63,8 +63,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆               alone acknowledges nothing.
         //◆ Duty:
         //◆   Actor:      Browser
-        //◆   Do:         Return retained console and page-error callbacks after that cursor in the provider’s recorded
-        //◆               order, with exact session id and occurrence and receipt time when available. Keep
+        //◆   Do:         Return retained console/page-error callbacks and the first browser policy-denial notification
+        //◆               after that cursor in provider order, with exact session id and occurrence, and source receipt
+        //◆               time when available. A denied authored GET has its own row instead of a notification. Keep
         //◆               unacknowledged retained events readable, including after retirement. A command boundary does
         //◆               not release retention.
         //◆ BoundInference:

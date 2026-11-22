@@ -99,6 +99,35 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     A real full session-text quota, absent optional denial detail, retained policy fault and
+        //◆               ordinary provider/Job cleanup. Drops can also include the browser's own network-error text.
+        //◆   Excludes:   Exact attribution of each drop and the runtime's independently proved ending authority.
+        [Fact]
+        public void AFullSessionTextBudget_KeepsThePolicyFault_WhenItsOptionalDetailCannotBeRetained()
+        {
+            Serve((server, page) =>
+            {
+                ProviderOperationOutcome flooded = page.Page.Execute(CommandIntent.ActivateTarget, "#flood", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, flooded.Status);
+                Assert.True(Within(() => page.Provider.ReadSessionDiagnostics(0).Received >= 4100));
+                SessionDiagnosticsReading before = page.Provider.ReadSessionDiagnostics(0);
+                Assert.True(before.Dropped > 0);
+                Assert.Equal(4096, before.Events.Length);
+                page.Page.Execute(CommandIntent.Navigate, server.Origin + "/not-permitted", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                Assert.True(Within(() => NoRouteCallback(page)));
+                SessionDiagnosticsReading after = page.Provider.ReadSessionDiagnostics(0);
+                Assert.True(after.Received > before.Received);
+                Assert.True(after.Dropped > before.Dropped);
+                Assert.DoesNotContain(after.Events, item => item.Kind == "response-profile.denied");
+                Assert.Equal(0, Count(server, "/not-permitted"));
+                Assert.Equal(ResponsePolicyClosureKind.Fault, page.Provider.CloseResponsePolicy().Kind);
+            }, html: server => "<!doctype html><link rel='icon' href='data:,'><button id='flood' onclick=\""
+                + "for(var i=0;i<4100;i++)console.log('quota '+i);\">fill</button>");
+        }
+
         private static ProviderOperationOutcome Check(LoopbackProviderPage page, string path)
         { return page.Page.Execute(CommandIntent.CheckHttpStatus, path, null,
             LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None); }
