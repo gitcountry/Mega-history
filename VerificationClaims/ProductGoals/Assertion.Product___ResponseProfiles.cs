@@ -234,12 +234,21 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, rows.Launch.ExitCode);
                 using (JsonDocument document = JsonDocument.Parse(rows.Output))
                 {
-                    JsonElement trigger = Assert.Single(document.RootElement.GetProperty("answer").GetProperty("triggers")
+                    JsonElement answer = document.RootElement.GetProperty("answer");
+                    JsonElement trigger = Assert.Single(answer.GetProperty("triggers")
                         .EnumerateArray(), item => item.GetProperty("class").GetString() == "BlockingFailure");
                     Assert.Equal(ended.GetProperty("identity").GetString(), trigger.GetProperty("lifecycleIdentity").GetString());
                     Assert.Equal(JsonValueKind.Null, trigger.GetProperty("command").ValueKind);
-                    Assert.Single(trigger.GetProperty("windowIds").EnumerateArray());
-                    Assert.Single(trigger.GetProperty("jobIds").EnumerateArray());
+                    //◆ BoundInference:
+                    //◆   From:       A completed job's qualified output and its exact boundary-window key.
+                    //◆   Warrants:   The output belongs to this End, without inventing links absent from raw triggers.
+                    JsonElement job = Assert.Single(answer.GetProperty("jobs").EnumerateArray());
+                    string window = Assert.Single(job.GetProperty("job").GetProperty("windowIds").EnumerateArray()).GetString();
+                    Assert.Equal("window-boundary-" + ended.GetProperty("identity").GetString() + "-BlockingFailure", window);
+                    Assert.Equal("Completed", job.GetProperty("progress").GetProperty("standing").GetString());
+                    JsonElement output = job.GetProperty("progress").GetProperty("output");
+                    Assert.Equal("Mp4", output.GetProperty("representation").GetString());
+                    Assert.Equal(job.GetProperty("job").GetProperty("jobId").GetString(), output.GetProperty("jobId").GetString());
                 }
             }
         }
