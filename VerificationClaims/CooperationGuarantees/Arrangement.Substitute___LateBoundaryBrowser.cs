@@ -107,7 +107,8 @@ namespace Mega.Tests.CooperationGuarantees
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         {
             lock (_gate) _admissionClosed = true;
-            return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, _clock().Observed);
+            return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, _clock().Observed,
+                new ResponsePolicyClosure(ResponsePolicyClosureKind.Unprofiled, null));
         }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink,

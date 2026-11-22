@@ -345,7 +345,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
         }
 
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
-        { return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null); }
+        { return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null,
+            new ResponsePolicyClosure(ResponsePolicyClosureKind.Unprofiled, null)); }
 
         private static string ConsumedDigest(string protectedValue, ImmutableArray<string> expectedValues)
         {

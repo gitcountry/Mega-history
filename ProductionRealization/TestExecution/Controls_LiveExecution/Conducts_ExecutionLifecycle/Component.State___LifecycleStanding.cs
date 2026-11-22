@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -48,6 +49,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private bool _runnerExitRecorded;
         private bool _runnerLossClosed;
         private LifecycleFact _endingCause;
+        private ResponsePolicyClosure _endingResponsePolicy;
+        private LifecycleFact _offeredEndingCause;
         private ObservationTime _admissionClosure;
         private ICommandFactReader _outstandingReader;
         private long _boundaryCursor;
@@ -249,6 +252,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         { Interlocked.CompareExchange(ref _endingCause, cause, null); }
         internal LifecycleFact ReadEndingCause()
         { return _endingCause; }
+        internal void RetainEndingResponsePolicy(ResponsePolicyClosure reading)
+        { if (reading != null) Interlocked.CompareExchange(ref _endingResponsePolicy, reading, null); }
+        internal ResponsePolicyClosure ReadEndingResponsePolicy()
+        { return Interlocked.CompareExchange(ref _endingResponsePolicy, null, null); }
+        //◆ Invariant:    Retain the enriched fact before its first offer, independently of the earlier raw cutoff.
+        //◆               A retry returns that same object; no later observation can change an offered payload.
+        internal void RetainOfferedEndingCause(LifecycleFact cause)
+        { if (cause != null) Interlocked.CompareExchange(ref _offeredEndingCause, cause, null); }
+        internal LifecycleFact ReadOfferedEndingCause()
+        { return Interlocked.CompareExchange(ref _offeredEndingCause, null, null); }
         //◆ Invariant:    Store one confirmed successful EndSession per exact observed session pair.
         internal void RememberSucceededSessionEnd(OutcomeCommand acceptedEnd)
         {

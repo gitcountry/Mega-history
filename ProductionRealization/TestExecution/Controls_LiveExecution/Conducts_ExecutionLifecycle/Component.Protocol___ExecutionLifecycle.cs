@@ -1401,6 +1401,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 && retainedCut.HasValue && LiveFailureTailOffer(cut, retainedCut.Value, cancellation);
             StopCaptureSourcesQuietly(configuredTail ? observed ?? cutoff : cutoff, holdTail);
             BrowserInterveneAnswer intervened = InterveneQuietly(activation, cut, cancellation);
+            _state.RetainEndingResponsePolicy(intervened?.ResponsePolicy);
             RequestDeadlineStopQuietly();
             if (lapsed && firstClose) AnswerRunnerTimeout(activation, intervened, cutoff);
         }
@@ -1474,7 +1475,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
             if (_state.ReadAcceptedTerminal() == null)
             {
-                LifecycleFact cause = EnsureEndingCause(activation);
+                LifecycleFact cause = EnsureEndingCause(activation, cut, cancellation);
                 if (cause != null && !writersOwed
                     && (cause.Kind != LifecycleFactKind.NormalEnd || !lineFactsOwed))
                 {
@@ -1628,17 +1629,32 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             finally { if (ownsDiagnostics) _state.EndDiagnostics(); }
         }
 
-        private LifecycleFact EnsureEndingCause(ActivationSnapshot activation)
+        private LifecycleFact EnsureEndingCause(ActivationSnapshot activation, MonotonicCut cut,
+            CancellationToken cancellation)
         {
             LifecycleFact cause = _state.ReadEndingCause();
-            if (cause != null) return cause;
-            ClockReading reading = ReadClockQuietly();
-            MonotonicCut? retainedCut = LiveExecutionCut();
-            if (reading == null || reading.Observed == null || !retainedCut.HasValue) return null;
-            MonotonicCut executionCut = retainedCut.Value;
-            _state.RetainEndingCause(EndingCause(activation, executionCut.Lapsed(ElapsedTo(executionCut, reading)),
-                reading.Observed));
-            return _state.ReadEndingCause();
+            if (cause == null)
+            {
+                ClockReading reading = ReadClockQuietly();
+                MonotonicCut? retainedCut = LiveExecutionCut();
+                if (reading == null || reading.Observed == null || !retainedCut.HasValue) return null;
+                MonotonicCut executionCut = retainedCut.Value;
+                _state.RetainEndingCause(EndingCause(activation, executionCut.Lapsed(ElapsedTo(executionCut, reading)),
+                    reading.Observed));
+                cause = _state.ReadEndingCause();
+            }
+            if (cause.Kind != LifecycleFactKind.NormalEnd) return cause;
+            LifecycleFact offered = _state.ReadOfferedEndingCause();
+            if (offered != null) return offered;
+            ResponsePolicyClosure policy = _state.ReadEndingResponsePolicy();
+            if (policy == null)
+            {
+                _state.RetainEndingResponsePolicy(InterveneQuietly(activation, cut, cancellation)?.ResponsePolicy);
+                policy = _state.ReadEndingResponsePolicy();
+            }
+            if (policy == null) return null;
+            _state.RetainOfferedEndingCause(ResponsePolicyEnding.Bind(cause, policy, activation.Binding.ExecutionId));
+            return _state.ReadOfferedEndingCause();
         }
 
         //◆ Invariant:    Deadline and NormalEnd remain distinct causes. The pure outcome rule elects the terminal.
