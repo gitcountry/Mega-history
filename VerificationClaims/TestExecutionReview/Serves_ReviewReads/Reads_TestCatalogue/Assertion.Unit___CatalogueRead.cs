@@ -269,6 +269,55 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeDefinitions@1
+        //◇   Fact: Compiler declaration positions separate leading test metadata from comments inside a method.
+        [Fact]
+        public void Read_NativeLeadingMetadataExcludesBodyComments_AndAnAbsentBoundaryBorrowsOnlyFileScope()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("native.txt", "//◆ Scope: file duty\n//◆ Scope: leading duty\n"
+                    + "//◇ CiteReliedOnFact:\n//◇   Source: leading@1\n//◇ JustifyNonobviousChoice:\n"
+                    + "//◇   Choice: Required test level: browser\n//◇   Because: native interaction\n[Fact]\n"
+                    + "//◆ Scope: body phase\n//◇ CiteReliedOnFact:\n//◇   Source: body@1\n"
+                    + "//◇ JustifyNonobviousChoice:\n//◇   Choice: Required test level: browser\n"
+                    + "//◇   Because: body phase only\nend\n//◆ Scope: first leading\n"
+                    + "//◆ Scope: second leading\n[Fact]\nend");
+                files.Text("definitions.xml", "<testsuite name='checks'>"
+                    + "<testcase classname='Checks.Orders.Save' name='Leading' file='native.txt'"
+                    + " line='2' declarationLine='8' endLine='15'/>"
+                    + "<testcase classname='Checks.Orders.Save' name='NoBoundary' file='native.txt' line='2' endLine='15'/>"
+                    + "<testcase classname='Checks.Orders.Save' name='TwoLeading' file='native.txt'"
+                    + " line='16' declarationLine='18' endLine='19'/></testsuite>");
+                string homes = files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"native\",\"root\":\".\","
+                    + "\"kind\":\"junit\",\"prefix\":[\"Checks\"],\"parts\":[0,1,-1],\"definitions\":[\"definitions.xml\"],"
+                    + "\"definitionsKind\":\"mega\",\"markers\":{\"prefix\":\"//\",\"scope\":\"Scope:\","
+                    + "\"source\":\"Source:\",\"costReason\":\"Required test level:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"browser\",\"cost\":1}]}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    CatalogueMetadata leading = answer.Document.Tests.Single(test => test.Identity.Member == "Leading").Metadata;
+                    Assert.Equal("leading duty", leading.Scope.Value);
+                    Assert.Equal("leading@1", leading.Source.Value);
+                    Assert.Equal("native interaction", leading.CostReason);
+                    CatalogueMetadata absent = answer.Document.Tests.Single(test => test.Identity.Member == "NoBoundary").Metadata;
+                    Assert.Equal("file duty", absent.Scope.Value);
+                    Assert.Equal(CatalogueTextOrigin.File, absent.Scope.Origin);
+                    Assert.Equal(CatalogueTextStanding.Missing, absent.Source.Standing);
+                    Assert.Null(absent.CostReason);
+                    Assert.Equal(CatalogueTextStanding.Ambiguous,
+                        answer.Document.Tests.Single(test => test.Identity.Member == "TwoLeading").Metadata.Scope.Standing);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
         private static string SourceHomes(CatalogueInputFiles files, bool locators)
         {
             return files.Text("source-homes.json", "{\"version\":1,\"homes\":[{\"name\":\"unit\",\"root\":\".\","
