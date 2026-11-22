@@ -264,7 +264,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             ManualResetEventSlim admitted = null;
             try
             {
-                chrome = Process.Start(new ProcessStartInfo(chromeImage, Arguments(profile)) { UseShellExecute = false, WorkingDirectory = profile });
+                chrome = Process.Start(new ProcessStartInfo(chromeImage, Arguments(profile, arm)) { UseShellExecute = false, WorkingDirectory = profile });
                 if (chrome == null) { record.Append("premise=chrome-not-started\n"); return PremiseExit; }
                 record.Append("chromePid=").Append(chrome.Id.ToString(CultureInfo.InvariantCulture)).Append('\n');
                 record.Append("chromeStarted=").Append(Stamp(chrome.StartTime)).Append('\n');
@@ -372,8 +372,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private static int Routing(string arm, StringBuilder record, OwnedDriver owned, IBrowser browser,
             Process chrome, Process driver)
         {
-            int code = ContextResponseRouting.Observe(arm, record, owned.Instance, browser);
-            if (code != 0) return code;
+            ContextResponseRouting.Observe(arm, record, owned.Instance, browser);
             owned.Dispose(record);
             record.Append("driverExitObserved=").Append(Exited(driver, record, "driver") ? "true" : "false").Append('\n');
             Kill(chrome, record, "chrome");
@@ -746,10 +745,11 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 : "() => { console.log('" + Marker + "'); return new Promise(() => {}); }";
         }
 
-        private static string Arguments(string profile)
+        private static string Arguments(string profile, string arm)
         {
             return "--user-data-dir=\"" + profile + "\" --remote-debugging-port=0 --headless=new --no-first-run"
-                + " --no-default-browser-check --disable-extensions --disable-component-update about:blank";
+                + " --no-default-browser-check --disable-extensions --disable-component-update"
+                + ContextResponseRouting.BrowserArguments(arm) + " about:blank";
         }
 
         //◆ Invariant:    Read only the child-owned profile’s endpoint, within bound and while its exact browser lives.

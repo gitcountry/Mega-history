@@ -26,6 +26,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 foreach (string path in new[] { "/page", "/fetch", "/worker.js", "/worker-data", "/popup", "/beacon" })
                     Assert.Equal("true", record.Read("routed" + path));
                 Assert.Equal("0", record.Read("unknownRoutes"));
+                Assert.Equal(record.Read("httpRoutes"), record.Read("httpRouteExits"));
                 Assert.Equal("0", record.Read("fakeBackendRequests"));
                 Assert.Equal("1", record.Read("abortedRoutes"));
                 Assert.Equal("failed", record.Read("unmatchedNavigation"));
@@ -40,12 +41,17 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Check(ContextResponseRouting.BlockArm, record =>
             {
                 Assert.Equal("true", record.Read("serviceWorkerAvailable"));
+                Assert.Equal("registered", record.Read("workerControlRegistration"));
+                Assert.Equal("1", record.Read("workerControlCount"));
+                Assert.Equal("1", record.Read("workerControlRequests"));
+                Assert.Equal("1", record.Read("socketControlRequests"));
                 Assert.Equal("blocked", record.Read("serviceWorkerRegistration"));
                 Assert.Equal("0", record.Read("serviceWorkers"));
                 Assert.Equal("1", record.Read("websocketRoutes"));
-                Assert.Equal("true", record.Read("websocketEnded"));
+                Assert.Equal("1008", record.Read("websocketCloseCode"));
                 Assert.Equal("0", record.Read("websocketBackendRequests"));
-                Assert.Equal("0", record.Read("serviceWorkerBackendRequests"));
+                Assert.Equal("1", record.Read("serviceWorkerBackendRequests"));
+                Assert.Equal("0", record.Read("blockedWorkerRoutes"));
             });
         }
 
@@ -68,6 +74,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             {
                 Assert.Equal("1", record.Read("heldCallbacks"));
                 Assert.Equal("true", record.Read("heldHandlerSettled"));
+                Assert.Equal("true", record.Read("closeCompletedBeforeRelease"));
                 Assert.Equal("0", record.Read("heldBackendRequests"));
                 Assert.Equal("200", record.Read("healthyAfterClose"));
                 //◆ BoundInference:
@@ -76,6 +83,57 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 //◆   LeavesOpen: Whether close alone cancelled it before the test released its own gate.
                 Assert.Contains(record.Read("heldFulfillmentStatus"), new[] { "RanToCompletion", "Faulted", "Canceled" });
                 Assert.Contains(record.Read("heldNavigation"), new[] { "completed", "closed" });
+            });
+        }
+
+        [Fact]
+        public void OfflineContext_BlocksAnUnroutedDocument_WhileTheSamePageSucceedsAfterGoingOnline()
+        {
+            Check(ContextResponseRouting.FenceArm, record =>
+            {
+                Assert.Equal("failed", record.Read("offlineNavigation"));
+                Assert.Equal("true", record.Read("offlineFailureCode"));
+                Assert.Equal("0", record.Read("offlineBackendRequests"));
+                Assert.Equal("200", record.Read("onlineControlStatus"));
+                Assert.Equal("1", record.Read("onlineControlRequests"));
+            });
+        }
+
+        [Fact]
+        public void OfflineContext_FulfillsAnExplicitSdkFetch_AndBlocksAForcedBrowserRedirectHop()
+        {
+            Check(ContextResponseRouting.FetchArm, record =>
+            {
+                Assert.Equal("203|application/octet-stream|Y2Fmw6kA", record.Read("fetchedResponse"));
+                Assert.Equal("profile-cookie=kept-17", record.Read("fetchedCookie"));
+                Assert.Equal("1", record.Read("fetchedBackendRequests"));
+                Assert.Equal("302", record.Read("sdkRedirectStatus"));
+                Assert.Equal("1", record.Read("sdkRedirectRequests"));
+                Assert.Equal("failed", record.Read("forcedRedirect"));
+                Assert.Equal("true", record.Read("forcedRedirectOffline"));
+                Assert.Equal("1", record.Read("hopEvents"));
+                Assert.Equal("0", record.Read("hopRoutes"));
+                Assert.Equal("0", record.Read("hopBackendRequests"));
+            });
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: Chrome.HostRules@b798f9e53a98
+        //◇   Fact: The pinned browser's start-time mapping must affect direct and redirected endpoints.
+        [Fact]
+        public void BrowserHostRules_KeepAllowedNativeNavigationAndFakes_AndFenceADeniedNameAndIPv4Literal()
+        {
+            Check(ContextResponseRouting.HostFenceArm, record =>
+            {
+                Assert.Equal("true", record.Read("hostFenceOnline"));
+                Assert.Equal("200", record.Read("hostFenceAllowed"));
+                Assert.Equal("200", record.Read("hostFenceAllowedRedirect"));
+                Assert.Equal("200", record.Read("hostFenceFake"));
+                Assert.Equal("host-fenced fake", record.Read("hostFenceFakeBody"));
+                foreach (string path in new[] { "/denied-name", "/denied-ip", "/denied-redirect" })
+                    Assert.Equal("failed", record.Read("hostFence" + path));
+                foreach (string path in new[] { "/denied-name", "/denied-ip", "/hop-denied" })
+                    Assert.Equal("0", record.Read("hostFenceBackend" + path));
             });
         }
 
