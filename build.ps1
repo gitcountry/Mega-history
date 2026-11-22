@@ -282,6 +282,7 @@ foreach ($n in @($boxEdges.Keys)) { Visit $n (New-Object System.Collections.Gene
 # EDGE001 per Contract a unit's construction signature receives or offers. Nothing is listed by hand; nothing is executed.
 function Fields([string]$text) { $h = [ordered]@{}; foreach ($kv in $text.Split('|')) { $i = $kv.IndexOf('='); if ($i -gt 0) { $h[$kv.Substring(0, $i)] = $kv.Substring($i + 1) } }; [pscustomobject]$h }
 $links = New-Object System.Collections.Generic.List[object]
+$definitions = New-Object System.Collections.Generic.List[object]
 $unitEdges = New-Object System.Collections.Generic.List[object]
 $owed = New-Object System.Collections.Generic.List[object]
 foreach ($e in $entries.Values) {
@@ -289,7 +290,11 @@ foreach ($e in $entries.Values) {
   $sarif = Get-Content $e.ErrorLog -Raw | ConvertFrom-Json
   foreach ($run in @($sarif.runs)) {
     foreach ($r in @($run.results)) {
-      if ($r.ruleId -eq 'LINK001') { $links.Add((Fields $r.message.text)) }
+      if ($r.ruleId -eq 'LINK001') {
+        $link = Fields $r.message.text
+        if ($link.contribution -eq 'definition') { $definitions.Add($link) }
+        else { $links.Add($link) }
+      }
       elseif ($r.ruleId -eq 'EDGE001') { $unitEdges.Add((Fields $r.message.text)) }
       elseif ($r.ruleId -eq 'OWED001') { $owed.Add((Fields $r.message.text)) }
     }
@@ -343,6 +348,44 @@ $unscopedOwed = @($owed | Where-Object { $_.scope -ne 'Production' -and $_.scope
 if ($unscopedOwed.Count) { $fail.Add("OWED001 fact(s) with unrecognized or missing scope: $(($unscopedOwed | ForEach-Object { "$($_.owed) scope=$($_.scope)" }) -join '; ')") }
 $productionOwed = @($owed | Where-Object { $_.scope -eq 'Production' })
 $testOwed = @($owed | Where-Object { $_.scope -eq 'Test' })
+# Compact declarations for the catalogue's definitions input. No executed outcomes are asserted here. Each source
+# span includes its leading comments, and the exact bytes read here are bound again by the verified-build snapshot.
+$definitionSettings = New-Object Xml.XmlWriterSettings
+$definitionSettings.Indent = $true
+$definitionWriter = [Xml.XmlWriter]::Create((Join-Path $out 'test-definitions.xml'), $definitionSettings)
+$definitionHashes = @{}
+try {
+  $definitionWriter.WriteStartDocument()
+  $definitionWriter.WriteStartElement('testsuites')
+  foreach ($suite in @($definitions | Group-Object test | Sort-Object Name)) {
+    $definitionWriter.WriteStartElement('testsuite')
+    $definitionWriter.WriteAttributeString('name', $suite.Name)
+    foreach ($definition in @($suite.Group | Sort-Object identity)) {
+      $source = 'VerificationClaims/' + $definition.file
+      if (-not $definitionHashes.ContainsKey($source)) {
+        $definitionHashes[$source] = (Get-FileHash -LiteralPath (Join-Path $root $source) -Algorithm SHA256).Hash.ToLowerInvariant()
+      }
+      $definitionWriter.WriteStartElement('testcase')
+      foreach ($attribute in @('name','classname','file','line','endLine','kind','skeleton','sourceSha256')) {
+        $value = switch ($attribute) {
+          'name' { $definition.method }
+          'classname' { $definition.class }
+          'file' { $source }
+          'line' { $definition.startLine }
+          'endLine' { $definition.endLine }
+          'kind' { $definition.kind }
+          'skeleton' { if (@($testOwed | Where-Object { $_.owed -eq $definition.declaration }).Count) { 'true' } else { 'false' } }
+          'sourceSha256' { $definitionHashes[$source] }
+        }
+        $definitionWriter.WriteAttributeString($attribute, [string]$value)
+      }
+      $definitionWriter.WriteEndElement()
+    }
+    $definitionWriter.WriteEndElement()
+  }
+  $definitionWriter.WriteEndElement()
+  $definitionWriter.WriteEndDocument()
+} finally { $definitionWriter.Dispose() }
 $owedByKind = @($productionOwed | Group-Object kind | Sort-Object Name | ForEach-Object { "$($_.Name) $($_.Count)" })
 [IO.File]::WriteAllText((Join-Path $out 'owed.json'), (ConvertTo-Json -Depth 4 ([pscustomobject]@{
   Note = 'Derived from OWED001 facts: a member whose whole body is throw new System.NotImplementedException(). Owed, not implemented and not passing. Count/ByKind/Facts are production members only (scope=Production, no constructor argument), unchanged in meaning from before test scoping existed. TestCount/TestFacts are declared [Fact]/[Theory] test methods with the same whole-body sentinel, bare or with its one prescribed string message argument resolved to the exact NotImplementedException(string) constructor (scope=Test, kind=TestFact; always that one kind, so no separate ByKind breakdown); a private helper, substitute, non-Fact or lookalike-exception throw is never counted here. An OWED001 fact outside both scopes fails the build (see Failures).'

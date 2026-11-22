@@ -1,4 +1,4 @@
-//◆ Scope: Checks assembly boundaries, test arrangement rules and comment form, and records dependency edges.
+//◆ Scope: Checks source boundaries and comment form; exports test declarations and dependency edges.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -310,6 +310,28 @@ namespace Mega.ArchitectureChecks
             IMethodSymbol method = context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken);
             if (method == null || (!helper && !IsTestMethod(method))) return;
             string file = RelativeTo(declaration.SyntaxTree.FilePath, testRoot);
+            if (!helper)
+            {
+                var names = new Stack<string>();
+                for (INamedTypeSymbol type = method.ContainingType; type != null; type = type.ContainingType)
+                    names.Push(type.MetadataName);
+                string typeName = (method.ContainingNamespace.IsGlobalNamespace ? "" :
+                    method.ContainingNamespace.ToDisplayString() + ".") + string.Join("+", names);
+                FileLinePositionSpan span = declaration.SyntaxTree.GetLineSpan(declaration.FullSpan);
+                int endLine = declaration.SyntaxTree.GetLineSpan(declaration.Span).EndLinePosition.Line + 1;
+                bool theory = method.GetAttributes().Any(a =>
+                {
+                    for (INamedTypeSymbol type = a.AttributeClass; type != null; type = type.BaseType)
+                        if (type.ToDisplayString() == "Xunit.FactAttribute")
+                            return a.AttributeClass.ToDisplayString() != "Xunit.FactAttribute";
+                    return false;
+                });
+                context.ReportDiagnostic(Diagnostic.Create(LinkFact, declaration.Identifier.GetLocation(),
+                    "test=" + context.Compilation.AssemblyName + "|file=" + file + "|contribution=definition|identity=" +
+                    typeName + "." + method.Name + "|class=" + typeName + "|method=" + method.Name +
+                    "|declaration=" + method.ToDisplayString() + "|startLine=" + (span.StartLinePosition.Line + 1) +
+                    "|endLine=" + endLine + "|kind=" + (theory ? "Theory" : "Fact")));
+            }
             string head = "test=" + context.SemanticModel.Compilation.AssemblyName + "|file=" + file + "|method=" + method.ContainingType.Name + "." + method.Name + "|contribution=" + (helper ? marker : "assertion");
             var seen = new HashSet<string>(StringComparer.Ordinal);
             SyntaxNode body = (SyntaxNode)declaration.Body ?? declaration.ExpressionBody;

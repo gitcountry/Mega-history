@@ -42,7 +42,7 @@ function Get-MegaRunArtifacts([string]$Root, [string]$Out, [Collections.Generic.
   foreach ($folder in 'bin','ArchitectureChecks','manifest') {
     foreach ($path in @(Get-ChildItem -LiteralPath (Join-Path $Out $folder) -Recurse -File | Sort-Object FullName)) { $map[$path.FullName] = Get-MegaHash $path.FullName $Hashes }
   }
-  foreach ($name in 'inventory.json','links.json','edges.json','owed.json') { $path=Join-Path $Out $name; $map[$path]=Get-MegaHash $path $Hashes }
+  foreach ($name in 'inventory.json','links.json','edges.json','owed.json','test-definitions.xml') { $path=Join-Path $Out $name; $map[$path]=Get-MegaHash $path $Hashes }
   # These are the actual pinned route's executable roots, not permissions for arbitrary third-party code.
   $dotnet = Get-MegaDotnetRoot
   $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe') $Hashes
