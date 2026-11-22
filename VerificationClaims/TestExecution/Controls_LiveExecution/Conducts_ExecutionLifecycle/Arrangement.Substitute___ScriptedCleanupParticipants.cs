@@ -48,6 +48,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal List<bool> BrowserEndingFlags { get; } = new List<bool>();
         internal List<bool> ProcessEndingFlags { get; } = new List<bool>();
         internal BrowserInterveneStatus Intervention { get; set; } = BrowserInterveneStatus.ClosedBeforeAdmission;
+        //◆ Precondition: Existing cases have no selected response profile; new policy cases state their reading.
+        internal ResponsePolicyClosure ResponsePolicy { get; set; }
+            = new ResponsePolicyClosure(ResponsePolicyClosureKind.Unprofiled, null);
         internal Action BeforeInterveneAnswer { get; set; }
         internal CaptureClosure Closure { get; set; }
         internal bool CaptureStartThrows { get; set; }
@@ -235,7 +238,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Action before = BeforeInterveneAnswer;
             BeforeInterveneAnswer = null;
             before?.Invoke();
-            return new BrowserInterveneAnswer(Intervention, null);
+            return new BrowserInterveneAnswer(Intervention, null, ResponsePolicy);
         }
 
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
