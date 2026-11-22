@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
     <ProjectReference Include="..\..\..\TestFacilities\Serves_LoopbackHttp\Serves_LoopbackHttp.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />

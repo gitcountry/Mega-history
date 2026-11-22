@@ -1,0 +1,35 @@
+# Frozen response profiles
+
+An explicit third `EstablishSession` cell names `<name>.json` in the admitted response-profile directory. It is a name, never a path: one to 64 ASCII letters, digits, hyphens or underscores. The execution freezes its first selection, including disabled. Omitting a later selection inherits it; changing it is refused. The initial read captures profile/body bytes and their digests; route handlers never reopen files. Changes affect a later execution. Captured files are not an atomic global snapshot.
+
+Version one uses this shape:
+
+```json
+{
+  "version": 1,
+  "liveHosts": [],
+  "rules": [
+    {
+      "id": "orders",
+      "method": "GET",
+      "url": "https://example.test/orders/*",
+      "status": 200,
+      "headers": { "Content-Type": "application/json" },
+      "bodyFile": "bodies/orders.json",
+      "delayMs": 0
+    }
+  ]
+}
+```
+
+Unknown and duplicate JSON properties are refused. Required root fields are `version`, `liveHosts` and `rules`. Every rule needs a unique `id`, an uppercase supported method, an absolute HTTP(S) `url`, final `status`, and exactly one of UTF-8 string `body` or contained relative `bodyFile`. An optional final `*` means literal URL prefix; other wildcards, credentials and fragments are unsupported. Methods are GET, HEAD, POST, PUT, PATCH, DELETE and OPTIONS. Status is 200–599 excluding all 3xx; fake redirects are refused. HEAD, 204 and 205 require an empty body. `headers` defaults to empty and `delayMs` to zero.
+
+Headers have unique case-insensitive ASCII token names and bounded values without control characters. Content-Length, Content-Encoding, Transfer-Encoding, Connection, Host and Upgrade are refused: the SDK owns body framing, and this version does not transform compressed content or change protocol. Other supplied headers are frozen; CORS and cookie behavior requires the real browser proof, not inference from their names.
+
+Bounds: 256 KiB profile JSON, 16 MiB captured bytes across that profile and body files, 256 rules, 64 literal live hosts, 32 headers per rule and 8 KiB header text per rule, URL length 4,096, delay 0–60,000 ms. A bound refuses the whole selection, never a partially permissive profile. The original operation/execution cut can end a delay sooner; these input bounds extend no timeout.
+
+Rules match in file order, method plus canonical absolute URL. A fake wins before live permission. `liveHosts` grants a canonical literal DNS name or IPv4 address across **all paths and ports**. Wildcards, argument punctuation, noncanonical spellings and IPv6 grants are unsupported. An allowed host is permitted to receive traffic even where a particular rule gives a fake answer. Unmatched traffic is denied; no fallback to real GET or browser networking exists. Profile mode blocks Service Workers and WebSockets. The tested owned-browser HTTP(S), worker/popup and authored GET paths define the strict claim; browser-process background traffic and unrelated non-HTTP mechanisms remain outside it.
+
+Profile identity/digests and matched fake/live origin are required establishing/result details. A closed policy fault makes the normal-end lifecycle fact Failed with its exact session; an unestablished closure cannot qualify success. The offending method/address is best-effort diagnostics with explicit collection standing, not the failure's sole basis. Earlier primary failures retain authority. Every submitted SDK/native operation keeps its existing owner through release and retirement.
+
+Implementation/proof is in progress. This declaration alone does not establish runtime support, native no-leak behavior or final viewer readiness.

@@ -21,9 +21,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal sealed class ProfileResponse
     {
         internal ProfileResponse(string id, string method, string url, bool prefix, int status,
-            string contentType, ImmutableArray<byte> body, string bodySha256, int delayMilliseconds)
+            ImmutableArray<ProfileHeader> headers, ImmutableArray<byte> body, string bodySha256, int delayMilliseconds)
         {
-            Id = id; Method = method; Url = url; Prefix = prefix; Status = status; ContentType = contentType;
+            Id = id; Method = method; Url = url; Prefix = prefix; Status = status; Headers = headers;
             Body = body; BodySha256 = bodySha256; DelayMilliseconds = delayMilliseconds;
         }
         internal string Id { get; }
@@ -31,10 +31,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal string Url { get; }
         internal bool Prefix { get; }
         internal int Status { get; }
-        internal string ContentType { get; }
+        internal ImmutableArray<ProfileHeader> Headers { get; }
         internal ImmutableArray<byte> Body { get; }
         internal string BodySha256 { get; }
         internal int DelayMilliseconds { get; }
+    }
+
+    internal sealed class ProfileHeader
+    {
+        internal ProfileHeader(string name, string value) { Name = name; Value = value; }
+        internal string Name { get; }
+        internal string Value { get; }
     }
 
     internal enum ProfileRoute { Unprofiled, Fake, Live, Denied }
