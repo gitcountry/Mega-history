@@ -68,7 +68,7 @@ function Catalogue-Write([string]$Root,[string]$Name,[string]$Body) {
  Write-New (Join-Path $Root $Name) $Body
 }
 function Catalogue-Nav {
- return '<nav class="viewer-page-nav" aria-label="Catalogue"><a href="index.html">All tests</a><a href="skeleton-1.html">Skeleton</a><a href="unsourced-1.html">Unsourced</a><a href="failing-1.html">Failing</a><a href="multiple-1.html">Multiple levels</a><a href="findings-1.html">Authoring findings</a></nav>'
+ return '<nav class="viewer-page-nav" aria-label="Catalogue"><a href="index.html">Overview</a><a href="all-1.html">Rule matrix</a><a href="skeleton-1.html">Skeleton</a><a href="unsourced-1.html">Unsourced</a><a href="failing-1.html">Failing</a><a href="multiple-1.html">Multiple levels</a><a href="findings-1.html">Authoring findings</a></nav>'
 }
 function Catalogue-Label($Test) {
  $i=$Test['identity'];$name=Display-Text $i['member'];if((Text $i['className'] -Nullable)){$name=(Display-Text $i['className'])+'.'+$name};return $name
@@ -79,13 +79,13 @@ function Catalogue-Standing($Test) {
  return $Test['result']['outcome']+' (raw: '+(Display-Text $Test['result']['rawOutcome'])+')'
 }
 function Catalogue-PageEnd { return '</main></div></div></html>' }
-function Catalogue-TestPage($Test,[int]$Index) {
+function Catalogue-TestPage($Test) {
  $m=$Test['metadata'];$r=$Test['result'];$body=(Page-Start (Catalogue-Label $Test))+(Catalogue-Nav)
- $body+='<p class="viewer-run">Home: '+(Catalogue-Html $Test['identity']['home'])+' · Level: '+(Catalogue-Html $m['level'])+'</p>'
+ $body+='<p class="viewer-run">Home: '+(Catalogue-Html $Test['identity']['home'])+' &middot; Level: '+(Catalogue-Html $m['level'])+'</p>'
  $body+='<h2>'+ (Html (Catalogue-Standing $Test))+'</h2><p>Rule: '+(Catalogue-Html $m['rule'])+'</p>'
  if($m['skeleton']){$body+='<p>Declared skeleton; this is independent of the selected execution outcome.</p>'}
  if($null -ne $r){
-  $body+='<p>Selected run: '+(Catalogue-Html $r['run'])+' · Observed time: '+(Catalogue-Html $r['observedAt'])+'</p>'
+  $body+='<p>Selected run: '+(Catalogue-Html $r['run'])+' &middot; Observed time: '+(Catalogue-Html $r['observedAt'])+'</p>'
   if($null -ne $r['message']){$body+='<pre class="catalogue-message">'+(Catalogue-Html $r['message'])+'</pre>'}
   if($null -ne $r['attemptLabel']){$body+='<p>Native attempt label: '+(Catalogue-Html $r['attemptLabel'])+' (no order inferred).</p>'}
   if($r['attempts'].Length -gt 0){$body+='<h2>Reported attempts</h2><ol>';foreach($a in $r['attempts']){$body+='<li>'+(Catalogue-Html $a['rawOutcome'])+'<pre class="catalogue-message">'+(Catalogue-Html $a['message'])+'</pre></li>'};$body+='</ol>'}
@@ -97,9 +97,9 @@ function Catalogue-TestPage($Test,[int]$Index) {
   }
  }
  foreach($key in @('scope','source')){
-  $v=$m[$key];$body+='<h2>'+$(if($key -ceq 'scope'){'Scope'}else{'Source'})+'</h2><p>'+(Html $v['standing'])+' · '+(Html $v['origin'])+'</p>'
+  $v=$m[$key];$body+='<h2>'+$(if($key -ceq 'scope'){'Scope'}else{'Source'})+'</h2><p>'+(Html $v['standing'])+' &middot; '+(Html $v['origin'])+'</p>'
   if($null -ne $v['value']){$body+='<p>'+(Catalogue-Html $v['value'])+'</p>'}
-  if($null -ne $v['file']){$body+='<p class="catalogue-location">'+(Catalogue-Html $v['file'])+':'+$v['firstLine']+'–'+$v['lastLine']+'</p>'}
+  if($null -ne $v['file']){$body+='<p class="catalogue-location">'+(Catalogue-Html $v['file'])+':'+$v['firstLine']+'&ndash;'+$v['lastLine']+'</p>'}
  }
  if($null -ne $m['costReason']){$body+='<p>Cost reason: '+(Catalogue-Html $m['costReason'])+'</p>'}
  $body+='<details><summary>Technical details</summary><pre class="catalogue-message">'+(Html (Json-Text $Test))+'</pre></details>'
@@ -112,15 +112,15 @@ function Catalogue-Matrix($Tests,[int[]]$Indexes,[string]$Title,[string]$Prefix,
  $keys=@($rules.Keys);$columns=@($levels|Sort-Object);$pages=[Math]::Max(1,[int][Math]::Ceiling($keys.Length/20.0))
  for($page=1;$page -le $pages;$page++){
   $body=(Page-Start $Title)+(Catalogue-Nav)+'<p>Selected tests and reported results, not code or behavior coverage. All matching siblings are retained.</p>'
-  $body+='<p>'+ $Indexes.Length+' selected tests · '+$keys.Length+' rules · page '+$page+' of '+$pages+'</p>'
-  $body+='<div class="catalogue-scroll" role="region" aria-label="Rule by level" tabindex="0"><table class="catalogue-matrix"><caption>Rule by declared level</caption><thead><tr><th scope="col">Rule</th>'
+  $body+='<p>'+ $Indexes.Length+' selected tests &middot; '+$keys.Length+' rules &middot; page '+$page+' of '+$pages+'</p>'
+  $body+='<p>Cell links open all selected tests for that rule.</p><div class="catalogue-scroll" role="region" aria-label="Rule by level" tabindex="0"><table class="catalogue-matrix"><caption>Rule by declared level</caption><thead><tr><th scope="col">Rule</th>'
   foreach($level in $columns){$body+='<th scope="col">'+(Html $level)+'</th>'};$body+='</tr></thead><tbody>'
   for($at=($page-1)*20;$at -lt [Math]::Min($page*20,$keys.Length);$at++){
    $rule=$keys[$at];$body+='<tr><th scope="row">'+(Html $rule)+'</th>'
    foreach($level in $columns){
     $body+='<td>';$count=0;$states=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
     foreach($index in $rules[$rule]){$test=$Tests[$index];$actual=Text $test['metadata']['level'] -Nullable;if($null -eq $actual){$actual='[unmapped level]'};if($actual -cne $level){continue};$count++;$state=$test['standing'];if($state -ceq 'Established'){$state=$test['result']['outcome']};if(-not $states.Contains($state)){$states.Add($state,0)};$states[$state]++}
-    if($count -gt 0){$body+='<a href="rule-'+(Name-Key $rule)+'-1.html">'+$count+' tests</a><ul>';foreach($state in $states.Keys){$body+='<li>'+ $states[$state]+' '+(Html $state)+'</li>'};$body+='</ul><small>Open all tests for this rule.</small>'};$body+='</td>'
+    if($count -gt 0){$label=if($count -eq 1){'test'}else{'tests'};$body+='<a href="rule-'+(Name-Key $rule)+'-1.html">'+$count+' '+$label+'</a><p>'; $parts=@(foreach($state in $states.Keys){$states[$state].ToString()+' '+(Html $state)});$body+=($parts -join '; ')+'</p>'};$body+='</td>'
    };$body+='</tr>'
   }
   $body+='</tbody></table></div><nav class="viewer-page-nav" aria-label="Pages">'
@@ -135,7 +135,7 @@ function Catalogue-RulePages($Tests,[string]$Stage) {
   $items=$rules[$rule];$key=Name-Key $rule;$pages=[Math]::Max(1,[int][Math]::Ceiling($items.Count/40.0))
   for($page=1;$page -le $pages;$page++){
    $body=(Page-Start $rule)+(Catalogue-Nav)+'<p>All selected tests for this rule, across homes and levels. Page '+$page+' of '+$pages+'. Each result keeps its own identity and standing.</p><ul class="viewer-assets">'
-   for($at=($page-1)*40;$at -lt [Math]::Min($page*40,$items.Count);$at++){$index=$items[$at];$test=$Tests[$index];$body+='<li><a href="test-'+$index.ToString('00000')+'.html">'+(Html (Catalogue-Label $test))+'</a><p>'+(Catalogue-Html $test['identity']['home'])+' · '+(Catalogue-Html $test['metadata']['level'])+' · '+(Html (Catalogue-Standing $test))+'</p></li>'};$body+='</ul><nav class="viewer-page-nav" aria-label="Rule pages">'
+   for($at=($page-1)*40;$at -lt [Math]::Min($page*40,$items.Count);$at++){$index=$items[$at];$test=$Tests[$index];$body+='<li><a href="test-'+$index.ToString('00000')+'.html">'+(Html (Catalogue-Label $test))+'</a><p>'+(Catalogue-Html $test['identity']['home'])+' &middot; '+(Catalogue-Html $test['metadata']['level'])+' &middot; '+(Html (Catalogue-Standing $test))+'</p></li>'};$body+='</ul><nav class="viewer-page-nav" aria-label="Rule pages">'
    if($page -gt 1){$body+='<a href="rule-'+$key+'-'+($page-1)+'.html">Previous</a>'};if($page -lt $pages){$body+='<a href="rule-'+$key+'-'+($page+1)+'.html">Next</a>'};$body+='</nav>';Catalogue-Write $Stage ('rule-'+$key+'-'+$page+'.html') ($body+(Catalogue-PageEnd))
   }
  }
@@ -151,21 +151,31 @@ function Catalogue-Report($Envelope,[byte[]]$Captured) {
  $script:CatalogueBytes=$Captured.Length;$script:CataloguePages=0;$primary=$null
  try{
   $body=Page-Start 'Rules and tests'
-  $answer=$Envelope['answer'];$body+='<p>Status: '+(Html $answer['status'])+'</p>'
+  $answer=$Envelope['answer'];if($null -eq $answer['document']){$body+='<p>Catalogue unavailable: '+(Html $answer['status'])+'</p>'}
   if($null -ne $answer['reason']){$body+='<p>'+(Catalogue-Html $answer['reason'])+'</p>'}
-  $body+='<p>This is declared inventory and selected reported results. It does not certify code coverage, behavior coverage or a company environment.</p>'
   if($null -ne $answer['document']){
    $body+=(Catalogue-Nav)
-   $doc=$answer['document'];$tests=$doc['tests'];$body+='<h2>Selected homes</h2><ul>'
-   foreach($catalogueHome in $doc['homes']){$name=Text $catalogueHome['name'];$key=Name-Key $name;$body+='<li><a href="home-'+$key+'-1.html">'+(Html $name)+'</a>: '+(Html $catalogueHome['inventory'])+' '+(Catalogue-Html $catalogueHome['reason'])+'</li>'; $indexes=@(for($i=0;$i -lt $tests.Length;$i++){if(Same-Text $tests[$i]['identity']['home'] $catalogueHome['name']){$i}});Catalogue-Matrix $tests $indexes ('Home: '+$name) ('home-'+$key) $stage};$body+='</ul><p><a href="all-1.html">Rule-by-level matrix</a></p>'
+   $doc=$answer['document'];$tests=$doc['tests'];$body+='<p>'+$tests.Length+' tests &middot; '+$doc['homes'].Length+' homes. Selected inventory and reported results; this map does not measure code coverage.</p><h2>Selected homes</h2><ul>'
+   foreach($catalogueHome in $doc['homes']){
+    $name=Text $catalogueHome['name'];$key=Name-Key $name
+    $inventory=switch($catalogueHome['inventory']){'Definitions'{'Definitions found'}'PartialDefinitions'{'Partial definitions'}'ResultsOnly'{'Results only'}'Unavailable'{'Inventory unavailable'}}
+    $body+='<li><a href="home-'+$key+'-1.html">'+(Html $name)+'</a>: '+(Html $inventory)
+    if($null -ne $catalogueHome['reason']){$body+=' &middot; '+(Catalogue-Html $catalogueHome['reason'])}
+    $indexes=@(for($i=0;$i -lt $tests.Length;$i++){if(Same-Text $tests[$i]['identity']['home'] $catalogueHome['name']){$i}})
+    $runs=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$versions=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach($i in $indexes){if($null -ne $tests[$i]['result'] -and $null -ne $tests[$i]['result']['run']){[void]$runs.Add((Text $tests[$i]['result']['run']))}}
+    foreach($source in $doc['inputs']){if((Same-Text $source['home'] $catalogueHome['name']) -and $null -ne $source['sourceVersion']){[void]$versions.Add((Text $source['sourceVersion']))}}
+    if($runs.Count -gt 0){$body+='<p>Reported runs: '+(Html (($runs|Sort-Object) -join ', '))+'</p>'};if($versions.Count -gt 0){$body+='<p>Source versions: '+(Html (($versions|Sort-Object) -join ', '))+'</p>'}
+    $body+='</li>';Catalogue-Matrix $tests $indexes ('Home: '+$name) ('home-'+$key) $stage
+   };$body+='</ul>'
    $all=@(for($i=0;$i -lt $tests.Length;$i++){$i});Catalogue-Matrix $tests $all 'All rules and tests' 'all' $stage
    foreach($filter in @(@('skeleton',1),@('unsourced',2),@('failing',4),@('multiple',8))){$indexes=@(for($i=0;$i -lt $tests.Length;$i++){if(($tests[$i]['filters'] -band $filter[1]) -ne 0){$i}});Catalogue-Matrix $tests $indexes ('Across all homes: '+$filter[0]) $filter[0] $stage}
-   for($i=0;$i -lt $tests.Length;$i++){Catalogue-Write $stage ('test-'+$i.ToString('00000')+'.html') (Catalogue-TestPage $tests[$i] $i)}
+   for($i=0;$i -lt $tests.Length;$i++){Catalogue-Write $stage ('test-'+$i.ToString('00000')+'.html') (Catalogue-TestPage $tests[$i])}
    Catalogue-RulePages $tests $stage
    $findings=$doc['findings'];$pages=[Math]::Max(1,[int][Math]::Ceiling($findings.Length/40.0))
    for($page=1;$page -le $pages;$page++){
     $fbody=(Page-Start 'Authoring findings')+(Catalogue-Nav)+'<p>Authoring findings are independent of the test outcome.</p><ol start="'+(($page-1)*40+1)+'">'
-    for($i=($page-1)*40;$i -lt [Math]::Min($page*40,$findings.Length);$i++){$f=$findings[$i];$fbody+='<li><strong>'+(Catalogue-Html $f['kind'])+'</strong> · '+(Catalogue-Html $f['home'])+'<p>'+(Catalogue-Html $f['message'])+'</p><p>'+(Catalogue-Html $f['file'])+':'+$f['line']+'</p></li>'};$fbody+='</ol><nav class="viewer-page-nav" aria-label="Finding pages">';if($page -gt 1){$fbody+='<a href="findings-'+($page-1)+'.html">Previous</a>'};if($page -lt $pages){$fbody+='<a href="findings-'+($page+1)+'.html">Next</a>'};$fbody+='</nav>';Catalogue-Write $stage ('findings-'+$page+'.html') ($fbody+(Catalogue-PageEnd))
+    for($i=($page-1)*40;$i -lt [Math]::Min($page*40,$findings.Length);$i++){$f=$findings[$i];$fbody+='<li><strong>'+(Catalogue-Html $f['kind'])+'</strong> &middot; '+(Catalogue-Html $f['home'])+'<p>'+(Catalogue-Html $f['message'])+'</p><p>'+(Catalogue-Html $f['file'])+':'+$f['line']+'</p></li>'};$fbody+='</ol><nav class="viewer-page-nav" aria-label="Finding pages">';if($page -gt 1){$fbody+='<a href="findings-'+($page-1)+'.html">Previous</a>'};if($page -lt $pages){$fbody+='<a href="findings-'+($page+1)+'.html">Next</a>'};$fbody+='</nav>';Catalogue-Write $stage ('findings-'+$page+'.html') ($fbody+(Catalogue-PageEnd))
    }
    $body+='<details><summary>Input provenance and limits</summary><p>These are observations at separate times, not a global snapshot. Native pointers do not qualify artifacts.</p><pre class="catalogue-message">'+(Html (Json-Text $doc['inputs']))+'</pre></details>'
   }

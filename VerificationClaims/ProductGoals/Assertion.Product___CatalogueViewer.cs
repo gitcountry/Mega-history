@@ -31,8 +31,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(File.ReadAllBytes(input), File.ReadAllBytes(Path.Combine(root, "catalogue.json")));
                 Assert.True(File.Exists(Path.Combine(root, "all-2.html")));
                 string index = File.ReadAllText(Path.Combine(root, "index.html"));
-                Assert.Contains("PartialDefinitions", index);
-                Assert.Contains("ResultsOnly", index);
+                Assert.Contains("Partial definitions", index);
+                Assert.Contains("Results only", index);
+                Assert.Contains("Reported runs: declared fixture", index);
                 string[] pages = Directory.GetFiles(root, "*.html");
                 var seen = new Dictionary<int, int>();
                 foreach (string page in Directory.GetFiles(root, "rule-*.html"))
@@ -41,7 +42,7 @@ namespace Mega.Tests.ProductGoals
                         int number = int.Parse(link.Groups[1].Value);
                         seen[number] = seen.ContainsKey(number) ? seen[number] + 1 : 1;
                     }
-                Assert.Equal(86, seen.Count);
+                Assert.Equal(61, seen.Count);
                 Assert.All(seen.Values, count => Assert.Equal(1, count));
                 foreach (string page in pages)
                 {
@@ -100,12 +101,12 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice: One rule has 65 cases; 21 more rules cross the matrix boundary.
+        //◇   Choice: One rule has 41 cases; 20 more rules cross the matrix boundary.
         //◇   Because: A large rule and many small rules need distinct pagination without losing any test identity.
         private static JsonObject CatalogueViewerInput()
         {
             var tests = new JsonArray();
-            for (int i = 0; i < 86; i++)
+            for (int i = 0; i < 61; i++)
             {
                 bool odd = i % 2 == 1;
                 string raw = i == 0 ? "failure" : i == 2 ? "Interrupted" : i == 3 ? "flakyFailure" : "testcase";
@@ -118,11 +119,11 @@ namespace Mega.Tests.ProductGoals
                 tests.Add(new JsonObject {
                     ["identity"] = new JsonObject { ["home"] = odd ? "browser" : "unit", ["container"] = "selected",
                         ["className"] = "Checks.Orders.Save", ["member"] = "Case" + i, ["file"] = "checks.txt" },
-                    ["metadata"] = new JsonObject { ["rule"] = i < 65 ? "Orders/Save/Persists" : "Orders/Rule" + i + "/Persists",
+                    ["metadata"] = new JsonObject { ["rule"] = i < 41 ? "Orders/Save/Persists" : "Orders/Rule" + i + "/Persists",
                         ["level"] = odd ? "browser" : "unit", ["scope"] = CatalogueViewerText("save"),
                         ["source"] = CatalogueViewerText(i == 4 ? null : "orders@1"), ["skeleton"] = i == 5,
                         ["costReason"] = odd ? "real browser boundary" : null },
-                    ["standing"] = i == 2 ? "Unmapped" : "Established", ["filters"] = (i < 65 ? 8 : 0) | (i == 0 ? 4 : 0)
+                    ["standing"] = i == 2 ? "Unmapped" : "Established", ["filters"] = (i < 41 ? 8 : 0) | (i == 0 ? 4 : 0)
                         | (i == 4 ? 2 : 0) | (i == 5 ? 1 : 0),
                     ["result"] = new JsonObject { ["run"] = "declared fixture", ["observedAt"] = null, ["rawOutcome"] = raw,
                         ["outcome"] = i == 0 ? "Fail" : i == 2 ? "None" : i == 3 ? "Flaky" : "Pass",

@@ -116,6 +116,39 @@ symlink/reparse traversal. Keep normal Jenkins CSP/CSRF and permissions.
 
 ## Input manifest
 
+### Catalogue export input
+
+`-Mode Report -InputFile <catalogue.json> -OutputDirectory <archive root>` also accepts the public
+`mega.offline-review` V2 `catalogue` envelope. Keep `Catalogue-Evidence.ps1` and the existing `mega-viewer.css`
+beside the command. The helper is loaded only for this input; ordinary Report, Query and Compare do not need it.
+The same explicitly pinned JSON runtime assets apply. This route reads exported data only. It never launches
+MEGA, a runner or a browser, reads private Record files, follows a catalogue continuation, or fetches evidence.
+
+The operation result names `kind: Catalogue`, `humanPath: catalogue/index.html`, the captured export's SHA-256,
+read status and generated HTML page count. Exit 0 means the viewer was generated, not that the read or tests passed.
+An unestablished catalogue remains visibly unavailable; its original entry exit and reason stay in the export.
+Jenkins can archive the `catalogue` folder unchanged, and the same relative links work offline. Existing output
+is never replaced. A failed render leaves no published partial catalogue directory.
+
+The overview shows homes and inventory limitations, observed run labels and supplied source versions. The rule
+matrix derives counts from every selected test: passing siblings never hide failures or unknown results. Each
+matrix page holds at most 20 whole rules; a rule's test list continues at complete test boundaries, 40 per page.
+Home, rule, skeleton, unsourced, failing and multiple-level views are ordinary static links. A rule link opens all
+selected tests for that rule; a filter view says that its scope is across homes. This is a map of declared tests
+and selected reports, not code coverage or proof all behavior has tests.
+
+Test pages show the original and projected outcome, Scope/Source standing, reported message and actual supported
+attempt history. A level name never manufactures screenshots, video, steps, comparisons or a backend answer.
+Native bindings are review pointers only; declared external links stay unverified and unsupported schemes do not
+become links. Native execution evidence continues to use the existing qualified execution viewer and its offline
+player/Jenkins fallback. The existing square '98 shell, CSS-only logo theme toggle and theme proportions are reused.
+
+The viewer admits at most 10,000 tests, 20,000 HTML pages and 64 MiB of generated HTML plus the captured export;
+the fixed shared stylesheet is additional. Capacity refuses before the staged directory is published. Matrix
+overflow stays in its labelled keyboard-accessible scroll region, and technical details are collapsed. The source
+inputs retain separate observed times and digests; neither a citation nor the export's digest certifies company
+acceptance or authenticates a foreign runner's facts.
+
 The fixed input schema is `mega.jenkins-evidence.input`, schemaVersion1. Required
 members are context, course and occurrences (at most20). Unknown members at the
 defined boundary objects and duplicate JSON properties are refused.
