@@ -61,7 +61,7 @@ namespace Mega.Tests.ProductGoals
                     });
                     string input = Path.Combine(work, control + "-input.json");
                     string output = Path.Combine(work, control + "-output");
-                    WriteJson(input, Manifest(LocalContext("run-policy"), occurrence));
+                    WriteJson(input, Manifest(FullContext("run-policy", "1", "job-policy"), occurrence));
                     RunReportExpectSuccess(input, output, work);
                     string page = File.ReadAllText(Path.Combine(output, "run", "run-policy", "occurrences",
                         "occ-policy", "index.html"));
