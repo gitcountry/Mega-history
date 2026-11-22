@@ -203,6 +203,16 @@ Reads are `{path,sha256,completion}`. Paths are safe relative files under the
 manifest directory. Completion has the same process shape. The complete
 `mega.offline-review` V2 envelope and its actual entry exit must agree with the
 completion; binding and external references must agree with the occurrence.
+Among qualified reads of one occurrence (normal completion, known exit0, no
+timeout or forced cleanup, confirmed cleanup and zero live members), request
+bindings must name the same nonempty `root.identity`; evidence uses its request's
+artifact binding. Locate has no binding and does not participate. Compare identities by ordinal text, without
+path normalization. A resolved read preserves the Record header's original root
+even when read from a physical copy. An unresolved read may instead name its
+physical lookup root; keep its own refusal without joining its unavailable
+content. This check establishes consistency of supplied original-root identities,
+not physical provenance, authenticity or one simultaneous snapshot. It cannot
+distinguish identities reused at the same path, including on different machines.
 Retain all actual locate/row/series continuations, final/partial/unavailable
 standing and original filters/pins. Raw public exports are copied/hash-checked.
 The input and each JSON file have64MiB read limits; total supplied public-export
