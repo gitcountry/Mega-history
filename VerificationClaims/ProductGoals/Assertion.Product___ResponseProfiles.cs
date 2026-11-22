@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
@@ -241,6 +242,15 @@ namespace Mega.Tests.ProductGoals
                     diagnosticRow.GetProperty("session").GetProperty("sessionId").GetString());
                 Assert.Equal(ended.GetProperty("session").GetProperty("occurrence").GetInt32(),
                     diagnosticRow.GetProperty("session").GetProperty("occurrence").GetInt32());
+                JsonElement priorPoint = StockRunnerReview.FindCommand(timeline, "Profiles", "Session", "3")
+                    .GetProperty("result").GetProperty("observations").GetProperty("observed");
+                JsonElement faultPoint = diagnostic.GetProperty("observed");
+                JsonElement failedPoint = failed.GetProperty("result").GetProperty("observations").GetProperty("observed");
+                Assert.Equal(priorPoint.GetProperty("clockDomain").GetString(), faultPoint.GetProperty("clockDomain").GetString());
+                Assert.Equal(failedPoint.GetProperty("clockDomain").GetString(), faultPoint.GetProperty("clockDomain").GetString());
+                Assert.InRange(long.Parse(faultPoint.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture),
+                    long.Parse(priorPoint.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture),
+                    long.Parse(failedPoint.GetProperty("receiptTick").GetString(), CultureInfo.InvariantCulture));
                 CommandRun rows = runner.Command(environment, "--mega-review", "rows", "--execution", executionId,
                     "--activation", activationId, "--max-items", "1000", "--max-bytes", "8388608", "--format", "json");
                 Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());

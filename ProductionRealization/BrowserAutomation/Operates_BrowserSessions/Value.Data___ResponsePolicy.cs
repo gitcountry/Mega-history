@@ -11,6 +11,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         { Session = session; Method = method; Address = address; Observed = observed; }
         public SessionRef Session { get; }
         public string Method { get; }
+        //◆ Invariant:    Address is canonical decision input and can retain a query; it is not a display form.
+        //◆               The provider's retained diagnostic supplies the query-free display.
         public string Address { get; }
         public ObservationTime Observed { get; }
     }
@@ -27,7 +29,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ BoundInference:
         //◆   From:       Fault.
         //◆   Warrants:   The retained first fault's exact session. Required failure survives in NormalEnd's Effect
-        //◆               and Session; the method/address are best-effort diagnostics, not its sole durable basis.
+        //◆               and Session; the optional request observations are not its sole durable basis.
         public ResponsePolicyFault FirstFault { get; }
     }
 }
