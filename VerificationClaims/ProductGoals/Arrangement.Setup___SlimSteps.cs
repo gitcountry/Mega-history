@@ -73,6 +73,7 @@ namespace Mega.Tests.ProductGoals
             var workerWindows = new WorkerWindowWatch(report.Add);
             var exitedMember = new ExitedMemberPin();
             var awaitedHost = new AwaitedHostPin();
+            bool traceDrain = false;
             try
             {
                 using (Process runner = Process.Start(start))
@@ -120,6 +121,7 @@ namespace Mega.Tests.ProductGoals
                                 }
                                 if (parts[0] == "observe")
                                 {
+                                    traceDrain = true;
                                     observed = Observe(stock.Handle, report);
                                     continue;
                                 }
@@ -364,7 +366,7 @@ namespace Mega.Tests.ProductGoals
             catch (Exception cleanup) { failures.Add(cleanup); }
             try
             {
-                int left = Drain();
+                int left = Drain(traceDrain ? report : null);
                 report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
                 if (left != 1) ObserveMembers(report, "drain-member ");
             }
@@ -1220,18 +1222,23 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:
-        //◆   Covers:     Bounded Job drain observation and last seen member count.
+        //◆   Covers:     Bounded Job drain, last seen member count and member-set changes after an explicit observe.
         //◆   Excludes:   Terminating a member.
-        private static int Drain()
+        private static int Drain(ReportLines report)
         {
             var watch = Stopwatch.StartNew();
-            int count = Members().Count;
-            while (count != 1 && watch.ElapsedMilliseconds < DrainBoundMs)
+            var members = new HashSet<int>(Members());
+            if (report != null) report.Add("drain-clock " + Number(Stopwatch.GetTimestamp()) + " " + Number(Stopwatch.Frequency));
+            if (report != null) report.Add("drain-set 0 " + string.Join(",", members));
+            while (members.Count != 1 && watch.ElapsedMilliseconds < DrainBoundMs)
             {
                 System.Threading.Thread.Sleep(250);
-                count = Members().Count;
+                var next = new HashSet<int>(Members());
+                if (report != null && !members.SetEquals(next))
+                    report.Add("drain-set " + Number(watch.ElapsedMilliseconds) + " " + string.Join(",", next));
+                members = next;
             }
-            return count;
+            return members.Count;
         }
 
         //◇ CiteReliedOnFact:
