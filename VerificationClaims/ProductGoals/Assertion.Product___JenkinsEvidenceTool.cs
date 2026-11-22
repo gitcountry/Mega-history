@@ -15,7 +15,7 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    public sealed class JenkinsEvidenceToolProductTest
+    public sealed partial class JenkinsEvidenceToolProductTest
     {
         private const string CampaignId = "campaign-aa1";
         private const string ControllerId = "controller-aa1";

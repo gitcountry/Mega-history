@@ -117,11 +117,12 @@ function Parse-Json([string]$Body) {
  $document=[System.Text.Json.JsonDocument]::Parse($Body,$options)
  try{return Convert-Element $document.RootElement}finally{$document.Dispose()}
 }
-function Read-Json([string]$Path) {
+function Read-Json([string]$Path,[ref]$CapturedBytes=$null) {
  Check-Ordinary $Path
  if((Get-Item -LiteralPath $Path).Length -gt $MaxJsonBytes){Fail 'json-file-too-large'}
  $bytes=[IO.File]::ReadAllBytes($Path)
  if($bytes.Length -gt $MaxJsonBytes){Fail 'json-file-too-large'}
+ if($null -ne $CapturedBytes){$CapturedBytes.Value=$bytes}
  return Parse-Json $Utf8.GetString($bytes)
 }
 function Write-Value($Writer,$Value) {
@@ -675,7 +676,13 @@ function Readiness-Standing($Occurrence) {
 
 function Report([switch]$InspectOnly) {
  if([string]::IsNullOrEmpty($InputFile) -or (-not $InspectOnly -and [string]::IsNullOrEmpty($OutputDirectory))){Fail 'report-input-and-output-required'}
- $input=Read-Json $InputFile;Keys $input @('schema','schemaVersion','context','occurrences','course')
+ $captured=$null;$input=Read-Json $InputFile ([ref]$captured)
+ if((Is-Token $input['schema'] 'mega.offline-review') -and (Is-Token $input['view'] 'catalogue')){
+  if($InspectOnly){Fail 'catalogue-uses-report-and-static-viewer-not-occurrence-query'}
+  . (Join-Path $PSScriptRoot 'Catalogue-Evidence.ps1')
+  return Catalogue-Report $input $captured
+ }
+ Keys $input @('schema','schemaVersion','context','occurrences','course')
  if(-not (Is-Token $input['schema'] 'mega.jenkins-evidence.input') -or (Number $input['schemaVersion']) -ne 1){Fail 'unsupported-input-model'}
  Check-Context $input['context'] -AllowLocal:$InspectOnly;Check-Object $input['course']
  $occurrences=Array-Value $input['occurrences'];if($occurrences.Length -gt 20){Fail 'too-many-occurrences'}

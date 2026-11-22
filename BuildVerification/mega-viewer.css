@@ -209,3 +209,15 @@ video.viewer-media {
   .viewer-title { padding-inline: .5rem; }
   .viewer-results > div { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Catalogue tables keep their own scroll region; the shared '98 window and theme stay unchanged. */
+.catalogue-scroll { max-inline-size: 100%; overflow-x: auto; margin-block: 1rem; }
+.catalogue-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.catalogue-matrix { border-collapse: collapse; min-inline-size: 32rem; inline-size: 100%; }
+.catalogue-matrix caption { text-align: start; font-weight: 700; margin-block-end: .5rem; }
+.catalogue-matrix th, .catalogue-matrix td { border: 1px solid var(--rule); padding: .5rem; vertical-align: top; }
+.catalogue-matrix th { text-align: start; background: var(--inset); }
+.catalogue-matrix td { min-inline-size: 16rem; }
+.catalogue-test-link { display: block; margin-block-end: .5rem; }
+.catalogue-message { white-space: pre-wrap; overflow-wrap: anywhere; font: .9em/1.5 Consolas, monospace; }
+.catalogue-location { color: var(--quiet); }
