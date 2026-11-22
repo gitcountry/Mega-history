@@ -13,46 +13,47 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         [Fact]
         public void Resolve_SelectsDeclaredTokensIncludingAnEndRelativePart_WithoutRewritingThem()
         {
-            string rule, reason;
-            Assert.Equal(RulePaths.Resolution.Resolved, RulePaths.Resolve(
+            RuleResolution answer = RulePaths.Resolve(
                 ImmutableArray.Create("Tests", "Browser", "Orders", "Unused", "Save"),
-                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, -1), out rule, out reason));
-            Assert.Equal("Browser/Orders/Save", rule);
-            Assert.Null(reason);
+                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, -1));
+            Assert.Equal(RuleResolutionStatus.Resolved, answer.Status);
+            Assert.Equal("Browser/Orders/Save", answer.Rule);
+            Assert.Null(answer.Reason);
         }
 
         [Fact]
         public void Resolve_SeparatesAnOrdinalPrefixNonmatch_FromAnInvalidRule()
         {
-            string rule, reason;
-            Assert.Equal(RulePaths.Resolution.OutsidePrefix, RulePaths.Resolve(
+            RuleResolution outside = RulePaths.Resolve(
                 ImmutableArray.Create("tests", "Browser", "Orders", "Save"),
-                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, 2), out rule, out reason));
-            Assert.Null(rule);
-            Assert.NotNull(reason);
-            Assert.Equal(RulePaths.Resolution.Invalid, RulePaths.Resolve(
+                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, 2));
+            Assert.Equal(RuleResolutionStatus.OutsidePrefix, outside.Status);
+            Assert.Null(outside.Rule);
+            Assert.NotNull(outside.Reason);
+            RuleResolution invalid = RulePaths.Resolve(
                 ImmutableArray.Create("Tests", "Browser", "Orders"),
-                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, 2), out rule, out reason));
-            Assert.Null(rule);
-            Assert.NotNull(reason);
+                ImmutableArray.Create("Tests"), ImmutableArray.Create(0, 1, 2));
+            Assert.Equal(RuleResolutionStatus.Invalid, invalid.Status);
+            Assert.Null(invalid.Rule);
+            Assert.NotNull(invalid.Reason);
         }
 
         [Fact]
         public void Resolve_RefusesInvalidSegmentsAndSelections_WithoutInventingAnAlias()
         {
-            string rule, reason;
             foreach (string invalid in new[] { "lower", "Bad_Name", "9Rule", "Bad/Name", "\u00c9lite", "" })
             {
-                Assert.Equal(RulePaths.Resolution.Invalid, RulePaths.Resolve(
+                RuleResolution answer = RulePaths.Resolve(
                     ImmutableArray.Create("Browser", "Orders", invalid), ImmutableArray<string>.Empty,
-                    ImmutableArray.Create(0, 1, 2), out rule, out reason));
-                Assert.Null(rule);
-                Assert.NotNull(reason);
+                    ImmutableArray.Create(0, 1, 2));
+                Assert.Equal(RuleResolutionStatus.Invalid, answer.Status);
+                Assert.Null(answer.Rule);
+                Assert.NotNull(answer.Reason);
             }
-            Assert.Equal(RulePaths.Resolution.Invalid, RulePaths.Resolve(default(ImmutableArray<string>),
-                ImmutableArray<string>.Empty, ImmutableArray.Create(0, 1, 2), out rule, out reason));
-            Assert.Equal(RulePaths.Resolution.Invalid, RulePaths.Resolve(ImmutableArray.Create("Browser", "Orders", "Save"),
-                ImmutableArray<string>.Empty, ImmutableArray.Create(0, 1), out rule, out reason));
+            Assert.Equal(RuleResolutionStatus.Invalid, RulePaths.Resolve(default(ImmutableArray<string>),
+                ImmutableArray<string>.Empty, ImmutableArray.Create(0, 1, 2)).Status);
+            Assert.Equal(RuleResolutionStatus.Invalid, RulePaths.Resolve(ImmutableArray.Create("Browser", "Orders", "Save"),
+                ImmutableArray<string>.Empty, ImmutableArray.Create(0, 1)).Status);
         }
     }
 }
