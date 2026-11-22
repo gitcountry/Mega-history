@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
-    internal sealed class CatalogueFiles
+    internal sealed partial class CatalogueFiles
     {
         internal static CatalogueConfigurationAnswer DecodeConfiguration(string text, string homesFile)
         {

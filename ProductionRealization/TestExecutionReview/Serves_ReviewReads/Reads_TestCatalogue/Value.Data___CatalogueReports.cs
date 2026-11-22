@@ -1,0 +1,50 @@
+//◆ Scope: Carry decoded report identities, original outcome elements and explicitly supported attempt facts.
+using System.Collections.Immutable;
+
+namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
+{
+    internal sealed class CatalogueReportedCase
+    {
+        internal CatalogueReportedCase(string container, string className, string member, string file,
+            int firstLine, int lastLine, string sourceHash, bool skeleton, bool hasResult, bool contradictory,
+            string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts)
+        {
+            Container = container; ClassName = className; Member = member; File = file;
+            FirstLine = firstLine; LastLine = lastLine; SourceHash = sourceHash; Skeleton = skeleton;
+            HasResult = hasResult; Contradictory = contradictory; RawOutcome = rawOutcome;
+            Message = message; Attempts = attempts;
+        }
+        internal string Container { get; }
+        internal string ClassName { get; }
+        internal string Member { get; }
+        internal string File { get; }
+        internal int FirstLine { get; }
+        internal int LastLine { get; }
+        internal string SourceHash { get; }
+        internal bool Skeleton { get; }
+        internal bool HasResult { get; }
+        internal bool Contradictory { get; }
+        internal string RawOutcome { get; }
+        internal string Message { get; }
+        internal ImmutableArray<CatalogueAttempt> Attempts { get; }
+    }
+
+    internal sealed class CatalogueParsedReport
+    {
+        internal CatalogueParsedReport(ImmutableArray<CatalogueReportedCase> cases, string version,
+            string scope, string reason)
+        { Cases = cases; Version = version; Scope = scope; Reason = reason; }
+        internal ImmutableArray<CatalogueReportedCase> Cases { get; }
+        internal string Version { get; }
+        internal string Scope { get; }
+        internal string Reason { get; }
+    }
+
+    internal sealed class CatalogueProjection
+    {
+        internal CatalogueProjection(CatalogueOutcome outcome, CatalogueResultStanding standing)
+        { Outcome = outcome; Standing = standing; }
+        internal CatalogueOutcome Outcome { get; }
+        internal CatalogueResultStanding Standing { get; }
+    }
+}

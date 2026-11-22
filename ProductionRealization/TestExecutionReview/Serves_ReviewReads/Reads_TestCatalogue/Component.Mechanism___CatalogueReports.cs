@@ -1,0 +1,140 @@
+//◆ Scope: Decode bounded JUnit-shaped declarations and selected result dialects without external XML resolution.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO;
+using System.Xml;
+
+namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
+{
+    internal sealed partial class CatalogueFiles
+    {
+        internal static CatalogueParsedReport DecodeReport(string text, CatalogueReportKind kind,
+            bool results, int maximumTests)
+        {
+            try
+            {
+                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null, MaxCharactersInDocument = text.Length + 1L };
+                var document = new XmlDocument { XmlResolver = null };
+                using (var source = new StringReader(text))
+                using (XmlReader reader = XmlReader.Create(source, settings)) document.Load(reader);
+                XmlElement root = document.DocumentElement;
+                if (root == null || root.NamespaceURI.Length != 0
+                    || (root.Name != "testsuites" && root.Name != "testsuite"))
+                    return BadReport("the report root is not a supported JUnit shape");
+                var cases = ImmutableArray.CreateBuilder<CatalogueReportedCase>();
+                ReadSuite(root, kind, results, maximumTests, 0, cases);
+                return new CatalogueParsedReport(cases.ToImmutable(), Attribute(root, "sourceVersion"),
+                    Attribute(root, "scope"), null);
+            }
+            catch (XmlException) { return BadReport("the report is malformed XML or uses a prohibited declaration"); }
+            catch (FormatException failure) { return BadReport(failure.Message); }
+        }
+
+        private static CatalogueParsedReport BadReport(string reason)
+        { return new CatalogueParsedReport(ImmutableArray<CatalogueReportedCase>.Empty, null, null, reason); }
+
+        private static void ReadSuite(XmlElement suite, CatalogueReportKind kind, bool results, int maximum, int depth,
+            ImmutableArray<CatalogueReportedCase>.Builder cases)
+        {
+            if (depth > 64) throw new FormatException("the report suite nesting exceeds the supported bound");
+            foreach (XmlNode node in suite.ChildNodes)
+            {
+                XmlElement child = node as XmlElement;
+                if (child == null) continue;
+                if (child.NamespaceURI.Length != 0) throw new FormatException("namespaced report entries are unsupported");
+                if (child.Name == "testsuite") ReadSuite(child, kind, results, maximum, depth + 1, cases);
+                else if (child.Name == "testcase")
+                {
+                    if (suite.Name != "testsuite") throw new FormatException("a testcase needs a containing testsuite");
+                    if (cases.Count >= maximum) throw new FormatException("the report exceeds the test bound");
+                    cases.Add(ReadCase(child, Attribute(suite, "name"), kind, results));
+                }
+            }
+        }
+
+        private static CatalogueReportedCase ReadCase(XmlElement element, string container,
+            CatalogueReportKind kind, bool results)
+        {
+            string name = Attribute(element, "name");
+            if (string.IsNullOrEmpty(name)) throw new FormatException("a testcase name is missing");
+            int first = Line(element, "line"), last = Line(element, "endLine");
+            if (last != 0 && (first == 0 || last < first)) throw new FormatException("a testcase span is invalid");
+            string skeletonWord = Attribute(element, "skeleton");
+            if (skeletonWord != null && skeletonWord != "true" && skeletonWord != "false")
+                throw new FormatException("a testcase skeleton flag is unsupported");
+            string raw = kind == CatalogueReportKind.Mega ? Attribute(element, "outcome") : "testcase";
+            bool contradictory = results && kind == CatalogueReportKind.Mega && string.IsNullOrEmpty(raw);
+            string message = kind == CatalogueReportKind.Mega ? Attribute(element, "message") : null;
+            int terminal = 0, flakes = 0, reruns = 0;
+            var firstFailures = new List<CatalogueAttempt>();
+            var retryFailures = new List<CatalogueAttempt>();
+            foreach (XmlNode node in element.ChildNodes)
+            {
+                XmlElement child = node as XmlElement;
+                if (child == null) continue;
+                string word = child.Name;
+                bool ordinary = word == "failure" || word == "error" || word == "skipped";
+                bool flaky = word == "flakyFailure" || word == "flakyError";
+                bool rerun = word == "rerunFailure" || word == "rerunError";
+                if (!ordinary && !flaky && !rerun) continue;
+                if (child.NamespaceURI.Length != 0) throw new FormatException("a reported outcome namespace is unsupported");
+                if ((flaky || rerun) && kind != CatalogueReportKind.Surefire)
+                    throw new FormatException("retry elements require the explicit Surefire dialect");
+                if (kind == CatalogueReportKind.Mega)
+                    throw new FormatException("a native result cannot mix foreign outcome elements");
+                string detail = Message(child);
+                if (ordinary)
+                {
+                    terminal++;
+                    if (terminal == 1) { raw = word; message = detail; }
+                    firstFailures.Add(new CatalogueAttempt(0, word, detail));
+                }
+                else if (flaky)
+                {
+                    flakes++;
+                    if (flakes == 1) { raw = word; message = detail; }
+                    retryFailures.Add(new CatalogueAttempt(0, word, detail));
+                }
+                else { reruns++; retryFailures.Add(new CatalogueAttempt(0, word, detail)); }
+            }
+            if (terminal > 1 || (flakes > 0 && (terminal > 0 || reruns > 0))
+                || (reruns > 0 && (terminal != 1 || raw == "skipped"))) contradictory = true;
+            var attempts = ImmutableArray.CreateBuilder<CatalogueAttempt>();
+            if (results && kind == CatalogueReportKind.Surefire && !contradictory)
+            {
+                if (reruns > 0)
+                    foreach (CatalogueAttempt attempt in firstFailures)
+                        attempts.Add(new CatalogueAttempt(attempts.Count + 1, attempt.RawOutcome, attempt.Message));
+                foreach (CatalogueAttempt attempt in retryFailures)
+                    attempts.Add(new CatalogueAttempt(attempts.Count + 1, attempt.RawOutcome, attempt.Message));
+                if (flakes > 0) attempts.Add(new CatalogueAttempt(attempts.Count + 1, "testcase", null));
+            }
+            return new CatalogueReportedCase(container, Attribute(element, "classname") ?? "", name,
+                Attribute(element, "file"), first, last, Attribute(element, "sourceSha256"), skeletonWord == "true",
+                results, contradictory, raw, message, attempts.ToImmutable());
+        }
+
+        private static string Attribute(XmlElement element, string name)
+        { return element.HasAttribute(name) ? element.GetAttribute(name) : null; }
+
+        private static int Line(XmlElement element, string name)
+        {
+            string value = Attribute(element, name);
+            if (value == null) return 0;
+            int line;
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out line) || line < 1)
+                throw new FormatException("a testcase source line is invalid");
+            return line;
+        }
+
+        private static string Message(XmlElement element)
+        {
+            string detail = Attribute(element, "message");
+            if (string.IsNullOrEmpty(detail)) detail = element.InnerText;
+            return detail.Length > 4096 ? detail.Substring(0, 4096) : detail;
+        }
+    }
+}
