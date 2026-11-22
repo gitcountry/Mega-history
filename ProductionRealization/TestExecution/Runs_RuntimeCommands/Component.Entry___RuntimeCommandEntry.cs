@@ -333,7 +333,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 selection.MaximumFiles, selection.MaximumBytes, readCut);
             TestCatalogueAnswer answer = root.Catalogue.Read(request, CancellationToken.None);
             int exit = answer.Status == CatalogueReadStatus.Established ? 0 : 2;
-            root.Output.Begin("catalogue", selection.Format, OutputCut(deployment, time), CancellationToken.None);
+            root.Output.Begin(ViewName(selection.View), selection.Format, OutputCut(deployment, time), CancellationToken.None);
             root.Output.Catalogue(request, answer, exit);
             return FinishOutput(root, exit);
         }
@@ -608,7 +608,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (view == ReviewView.Rows) return "rows";
             if (view == ReviewView.Series) return "series";
             if (view == ReviewView.Failures) return "failures";
-            return "evidence";
+            if (view == ReviewView.Evidence) return "evidence";
+            if (view == ReviewView.Catalogue) return "catalogue";
+            throw new ArgumentException("unknown review view");
         }
 
         //◆ Duty:

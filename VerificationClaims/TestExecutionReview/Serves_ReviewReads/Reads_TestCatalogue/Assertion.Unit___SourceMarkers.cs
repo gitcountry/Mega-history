@@ -72,12 +72,38 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 + "//◇ BoundInference:\n//◇   Source: not-a-citation@1\n"
                 + "//◇ CiteReliedOnFact:\n//◇   Source: saves@2\n//◇   Fact: The actual rule.\n"
                 + "//◇ JustifyNonobviousChoice:\n//◇   Choice: Real browser.\n//◇   Because: The provider is the claim.", Syntax, true);
-            Assert.Equal(3, markers.Length);
+            Assert.Equal(2, markers.Length);
             Assert.Equal("Covers: Saves. Excludes: Navigation.", markers[0].Value);
             Assert.Equal("saves@2", markers[1].Value);
             Assert.Equal(CatalogueMarkerKind.Source, markers[1].Kind);
-            Assert.Equal("The provider is the claim.", markers[2].Value);
-            Assert.Equal(CatalogueMarkerKind.CostReason, markers[2].Kind);
+            Assert.DoesNotContain(markers, marker => marker.Kind == CatalogueMarkerKind.CostReason);
+            markers = CatalogueFiles.DecodeMarkers(
+                "//◇ JustifyNonobviousChoice:\n//◇   Choice: Required test level: browser.\n"
+                + "//◇   Because: The provider is the claim.",
+                new CatalogueMarkers("//", "Scope:", "Source:", "Required test level:"), true);
+            Assert.Equal("The provider is the claim.", Assert.Single(markers).Value);
+            Assert.Equal(CatalogueMarkerKind.CostReason, markers[0].Kind);
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueMarkers@1
+        //◇   Fact: Native file Scope is the header; a class or helper Scope cannot compete with it for a test.
+        [Fact]
+        public void NativeFileScope_IgnoresClassAndHelperScopes_WhileAnExplicitTestScopeStillWins()
+        {
+            ImmutableArray<CatalogueMarker> markers = CatalogueFiles.DecodeMarkers(
+                "//◆ Scope: file duty\n//◆ Scope: class duty\nclass\nfirst test\n"
+                + "//◆ Scope: second test duty\nsecond test\n//◆ Scope: helper duty", Syntax, true);
+            var first = new CatalogueSpan(4, 4);
+            var second = new CatalogueSpan(5, 6);
+            var spans = ImmutableArray.Create(first, second);
+            CatalogueText file = SourceMarkers.Select(markers, CatalogueMarkerKind.Scope, "native", first, spans, true);
+            Assert.Equal(CatalogueTextStanding.Present, file.Standing);
+            Assert.Equal(CatalogueTextOrigin.File, file.Origin);
+            Assert.Equal("file duty", file.Value);
+            CatalogueText own = SourceMarkers.Select(markers, CatalogueMarkerKind.Scope, "native", second, spans, true);
+            Assert.Equal(CatalogueTextOrigin.Test, own.Origin);
+            Assert.Equal("second test duty", own.Value);
         }
     }
 }

@@ -30,7 +30,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         internal static CatalogueText Select(ImmutableArray<CatalogueMarker> markers, CatalogueMarkerKind kind,
-            string file, CatalogueSpan own, ImmutableArray<CatalogueSpan> spans)
+            string file, CatalogueSpan own, ImmutableArray<CatalogueSpan> spans, bool native = false)
         {
             CatalogueMarker selected = null;
             int count = 0;
@@ -50,6 +50,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 foreach (CatalogueMarker marker in markers)
                 {
                     if (marker.Kind != kind) continue;
+                    if (native && marker.FirstLine != 1) continue;
                     bool inTest = false;
                     foreach (CatalogueSpan span in spans)
                         if (span.FirstLine > 0 && marker.FirstLine >= span.FirstLine && marker.FirstLine <= span.LastLine)

@@ -45,6 +45,15 @@ Strict UTF-8 JSON has `version: 1` and one to 64 `homes`. Unknown or repeated fi
 
 `sourcePrefix` and `sourceExtension` are optional together. They provide a declared locator where the report supplies no file. They do not install or imply a Java, C# or other language parser. Foreign line positions are reported associations, not compiler-verified positions. Native definitions carry exact captured source hashes; changed source cannot retain a verified association to its old span.
 
+In native `mega` mode, file Scope is the actual line-1 header. A test-span Scope can override it; later class/helper
+Scopes do not compete with the file header. A located `CiteReliedOnFact.Source` may supply a test-span citation.
+General native comment fields outside test spans are not catalogue markers and never produce unmatched-marker
+findings. For an explicit native level reason, configure a literal such as `costReason: "Required test level:"` and
+write `JustifyNonobviousChoice` with `Choice: Required test level: browser.` followed by its `Because:` reason.
+A general design-choice `Because:` does not establish that the test requires its assigned level. Existing tests
+without an explicit matching choice have no recorded level reason in this catalogue. Foreign literal markers
+retain their configured meaning and can produce unmatched-marker findings. No new comment role or field is added.
+
 ## Supported XML reports
 
 A non-namespaced `testsuite`, or `testsuites` containing suites, holds `testcase` elements. A testcase needs a nonempty `name`; `classname`, `file`, positive `line` and `endLine` can supply identity and location. A supplied end line cannot precede its start. Unused attributes are tolerated. DTDs and external XML resolution are prohibited. Input byte, traversal and testcase bounds refuse before publishing a partial matrix.

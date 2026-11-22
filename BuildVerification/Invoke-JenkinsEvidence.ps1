@@ -117,7 +117,7 @@ function Parse-Json([string]$Body) {
  $document=[System.Text.Json.JsonDocument]::Parse($Body,$options)
  try{return Convert-Element $document.RootElement}finally{$document.Dispose()}
 }
-function Read-Json([string]$Path,[ref]$CapturedBytes=$null) {
+function Read-Json([string]$Path,$CapturedBytes=$null) {
  Check-Ordinary $Path
  if((Get-Item -LiteralPath $Path).Length -gt $MaxJsonBytes){Fail 'json-file-too-large'}
  $bytes=[IO.File]::ReadAllBytes($Path)

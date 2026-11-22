@@ -328,13 +328,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         {
                             parsed = this.inputs.Markers(source.Text, home.Markers, home.DefinitionsKind == CatalogueReportKind.Mega);
                             this.markers.Add(key, parsed);
-                            foreach (CatalogueMarker unmatched in SourceMarkers.Unmatched(parsed, candidates.Spans(source.Path)))
-                                Finding(CatalogueFindingKind.UnmatchedMarker, home.Name, null, source.Path, unmatched.FirstLine,
-                                    "the marker has no uniquely located test association in this inventory");
+                            if (home.DefinitionsKind != CatalogueReportKind.Mega)
+                                foreach (CatalogueMarker unmatched in SourceMarkers.Unmatched(parsed, candidates.Spans(source.Path)))
+                                    Finding(CatalogueFindingKind.UnmatchedMarker, home.Name, null, source.Path, unmatched.FirstLine,
+                                        "the marker has no uniquely located test association in this inventory");
                         }
                         ImmutableArray<CatalogueSpan> spans = candidates.Spans(source.Path);
                         var own = new CatalogueSpan(declaration.FirstLine, declaration.LastLine);
-                        scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans);
+                        scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans,
+                            home.DefinitionsKind == CatalogueReportKind.Mega);
                         if (scope.Standing == CatalogueTextStanding.Missing && home.Kind == CatalogueHomeKind.FitNesse)
                         {
                             CatalogueText inherited;
@@ -392,8 +394,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             {
                 if (this.root == null || this.locate == null || this.review == null)
                 {
-                    candidates.Note("native results unavailable: no data root and native read capabilities");
-                    Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, null, 0, candidates.ResultNote);
+                    string note = "native results unavailable: no data root and native read capabilities";
+                    candidates.Note(note);
+                    Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, null, 0, note);
                     return;
                 }
                 LocateContinuation after = null;
@@ -413,8 +416,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     { Stop(CatalogueReadStatus.Refused, "the native selection was refused"); return; }
                     if (page.Status != LocateStatus.Page && page.Status != LocateStatus.Partial)
                     {
-                        candidates.Note("native results unavailable: the locate read did not establish a page");
-                        Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, this.root.Identity, 0, candidates.ResultNote);
+                        string note = "native results unavailable: the locate read did not establish a page";
+                        candidates.Note(note);
+                        Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, this.root.Identity, 0, note);
                         return;
                     }
                     if (page.Items.Length > remaining)
@@ -423,9 +427,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     candidates.NativeCount += page.Items.Length;
                     if (!page.UnreadableFolders.IsDefaultOrEmpty)
                     {
-                        candidates.Note("native result traversal is partial: unreadable execution folders");
+                        string note = "native result traversal is partial: unreadable execution folders";
+                        candidates.Note(note);
                         foreach (string folder in page.UnreadableFolders)
-                            Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, folder, 0, candidates.ResultNote);
+                            Finding(CatalogueFindingKind.InputUnavailable, home.Name, null, folder, 0, note);
                     }
                     foreach (LocatedExecution item in page.Items)
                     {
@@ -433,8 +438,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         ExternalReferences labels = item.Activation == null ? null : item.Activation.ExternalReferences;
                         if (labels == null || string.IsNullOrEmpty(labels.Test))
                         {
-                            candidates.Note("native result traversal contains an execution without a test label");
-                            Finding(CatalogueFindingKind.UnmatchedResult, home.Name, null, null, 0, candidates.ResultNote);
+                            string note = "native result traversal contains an execution without a test label";
+                            candidates.Note(note);
+                            Finding(CatalogueFindingKind.UnmatchedResult, home.Name, null, null, 0, note);
                             continue;
                         }
                         TerminalSnapshot terminal = null;
@@ -449,7 +455,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                             { Stop(answer.Status == ReviewStatus.Expired ? CatalogueReadStatus.Expired : CatalogueReadStatus.Cancelled,
                                 "the native overview cut ended"); return; }
                             if (answer != null && answer.Status == ReviewStatus.Refused)
-                            { Stop(CatalogueReadStatus.Refused, "the native overview exceeded its bounds or refused the request"); return; }
+                            { Stop(CatalogueReadStatus.Refused, "the native overview refused the request"); return; }
                             readable = answer != null && answer.Overview != null && (answer.Status == ReviewStatus.Found
                                 || answer.Status == ReviewStatus.Partial && answer.Overview.Terminal != null);
                             if (readable) terminal = answer.Overview.Terminal;

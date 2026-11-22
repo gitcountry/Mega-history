@@ -15,6 +15,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             int count = 0;
             bool citation = false;
             bool justification = false;
+            bool levelChoice = false;
             for (int at = 0; at < lines.Length; at++)
             {
                 string line = lines[at].Trim();
@@ -41,13 +42,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     {
                         citation = line == "//◇ CiteReliedOnFact:";
                         justification = line == "//◇ JustifyNonobviousChoice:";
+                        levelChoice = false;
                     }
-                    else if (!line.StartsWith("//◇", StringComparison.Ordinal)) { citation = false; justification = false; }
+                    else if (!line.StartsWith("//◇", StringComparison.Ordinal))
+                    { citation = false; justification = false; levelChoice = false; }
                     if (citation && line.StartsWith("//◇   Source:", StringComparison.Ordinal))
                         found[count++] = new CatalogueMarker(CatalogueMarkerKind.Source, line.Substring(13).Trim(), at + 1, at + 1, Citation(line.Substring(13).Trim()));
-                    if (justification && line.StartsWith("//◇   " + syntax.CostReason, StringComparison.Ordinal))
+                    if (justification && line.StartsWith("//◇   Choice:", StringComparison.Ordinal))
+                        levelChoice = line.Substring("//◇   Choice:".Length).TrimStart().StartsWith(syntax.CostReason, StringComparison.Ordinal);
+                    if (justification && levelChoice && line.StartsWith("//◇   Because:", StringComparison.Ordinal))
                         found[count++] = new CatalogueMarker(CatalogueMarkerKind.CostReason,
-                            line.Substring(6 + syntax.CostReason.Length).Trim(), at + 1, at + 1);
+                            line.Substring("//◇   Because:".Length).Trim(), at + 1, at + 1);
                 }
                 else if (line.StartsWith(syntax.Prefix, StringComparison.Ordinal))
                 {
