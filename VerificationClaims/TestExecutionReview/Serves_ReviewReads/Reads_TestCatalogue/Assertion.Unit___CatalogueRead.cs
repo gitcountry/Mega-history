@@ -84,6 +84,58 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: FitNesse.NativeInventory@20260313
+        //◇   Fact: Page definitions use native properties; suite Scope may apply below it, but its Source does not.
+        [Fact]
+        public void Read_NativePagesInheritOnlySuiteScope_AndRetainASetupResultWithoutATestDefinition()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("wiki/SuiteArea.wiki", "---\nSuite\n---\n!comment Scope: outer\n");
+                files.Text("wiki/SuiteArea/Orders/Save.wiki", "---\nSuite\n---\n!comment Scope: saves\n!comment Source: suite-only@1\n");
+                files.Text("wiki/SuiteArea/Orders/Save/Persists.wiki", "---\nTest\n---\n!comment Source: orders@1\n|not executed|\n");
+                files.Text("wiki/SuiteArea/Orders/Save/NoCitation.wiki", "---\nTest\n---\n!comment Scope: own scope\n|not executed|\n");
+                files.Text("wiki/SuiteArea/Orders/Save/LegacyRule/content.txt", "!comment Source: legacy@1\n|not executed|\n");
+                files.Text("wiki/SuiteArea/Orders/Save/LegacyRule/properties.xml", "<properties><Test>false</Test></properties>");
+                files.Text("wiki/SuiteArea/Orders/Save/SetUp.wiki", "---\nHelp: setup\n---\n|not executed|\n");
+                files.Text("wiki/selected.xml", "<testsuite name='SuiteArea'><testcase name='SuiteArea.Orders.Save.Persists' assertions='1'/>"
+                    + "<testcase name='SuiteArea.SuiteSetUp' assertions='1'/></testsuite>");
+                string homes = files.Text("homes-native.json", "{\"version\":1,\"homes\":[{\"name\":\"wiki\",\"root\":\"wiki\","
+                    + "\"kind\":\"fitnesse\",\"prefix\":[\"SuiteArea\"],\"parts\":[0,1,-1],"
+                    + "\"markers\":{\"prefix\":\"!comment\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"acceptance\",\"cost\":1}],"
+                    + "\"result\":{\"path\":\"selected.xml\",\"kind\":\"fitnesse\",\"run\":\"native-shape\"}}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(CatalogueInventory.Definitions, Assert.Single(answer.Document.Homes).Inventory);
+                    Assert.Equal(4, answer.Document.Tests.Length);
+                    CatalogueTest persisted = answer.Document.Tests.Single(test => test.Identity.Member == "SuiteArea.Orders.Save.Persists");
+                    Assert.Equal("Orders/Save/Persists", persisted.Metadata.Rule);
+                    Assert.Equal(CatalogueOutcome.Pass, persisted.Result.Outcome);
+                    Assert.Equal("saves", persisted.Metadata.Scope.Value);
+                    Assert.Equal(CatalogueTextOrigin.File, persisted.Metadata.Scope.Origin);
+                    Assert.EndsWith("Save.wiki", persisted.Metadata.Scope.File);
+                    Assert.Equal("orders@1", persisted.Metadata.Source.Value);
+                    CatalogueTest noCitation = answer.Document.Tests.Single(test => test.Identity.Member == "SuiteArea.Orders.Save.NoCitation");
+                    Assert.Equal("own scope", noCitation.Metadata.Scope.Value);
+                    Assert.Equal(CatalogueTextStanding.Missing, noCitation.Metadata.Source.Standing);
+                    CatalogueTest legacy = answer.Document.Tests.Single(test => test.Identity.Member == "SuiteArea.Orders.Save.LegacyRule");
+                    Assert.Equal("legacy@1", legacy.Metadata.Source.Value);
+                    Assert.Equal(CatalogueResultStanding.NoResult, legacy.Standing);
+                    Assert.DoesNotContain(answer.Document.Tests, test => test.Identity.Member == "SuiteArea.Orders.Save.SetUp");
+                    Assert.Contains(answer.Document.Findings, finding => finding.Kind == CatalogueFindingKind.UnmatchedResult);
+                    Assert.Contains(answer.Document.Tests, test => test.Identity.Member == "SuiteArea.SuiteSetUp" && test.Result != null);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
         private static string Arrange(CatalogueInputFiles files)
         {
             const string definition = "<testsuite name='checks'><testcase classname='Checks.Orders.Save' name='Persists'"
