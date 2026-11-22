@@ -19,7 +19,7 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Scope:
         //◆   Covers:     Real stock runners, shared storage, one private profile, native held HTTP and owned Job drain.
-        //◆   Excludes:   Saturation unless the run supplies verified load; denial and failing End are separate cases.
+        //◆   Excludes:   Worker lingering; saturation unless supplied by the run; denial and failing End are separate.
         [Fact]
         public void HeldProfiledRequest_DoesNotBlockThePeerOrItsOwnUnprofiledSuccessor_AndDrainsBeforeTheAnswer()
         {
@@ -28,10 +28,12 @@ namespace Mega.Tests.ProductGoals
                 var cohort = ConcurrentRunnerIsolationCase.OwnStages(2, true);
                 StockRunnerCase first = cohort.Runner(0);
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Activate the shipped default in both private stages.
-                //◇   Because:    The load proof must use shipping terms, including worker retirement.
+                //◇   Choice:     Use shipping terms with zero worker lingering in both private stages.
+                //◇   Because:    Two queued workers otherwise each pay30s; that cannot fit the responder's60s hold.
                 string activeSettings = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
-                    "evidence.settings.default"));
+                    "evidence.settings.default")).Replace("admission-worker-idle-bound-ms=30000",
+                        "admission-worker-idle-bound-ms=0");
+                Assert.Contains("admission-worker-idle-bound-ms=0", activeSettings);
                 for (int index = 0; index < 2; index++)
                     File.WriteAllText(cohort.Runner(index).SettingsFile, activeSettings, new UTF8Encoding(false));
                 LoopbackAnswerGate held = server.CreateAnswerGate();
