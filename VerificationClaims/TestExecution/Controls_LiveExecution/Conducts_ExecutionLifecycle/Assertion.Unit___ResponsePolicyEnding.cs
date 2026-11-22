@@ -41,6 +41,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     Assert.Equal("session-first", offered.Session.SessionId);
                     Assert.Equal(3, offered.Session.Occurrence);
                 }
+                if (fault != null) Assert.Contains(arranged.Cleanup.BoundaryCauses, cause => ReferenceEquals(cause, offered));
+                else Assert.DoesNotContain(arranged.Cleanup.BoundaryCauses,
+                    cause => cause.Kind == LifecycleFactKind.NormalEnd);
             }
         }
 

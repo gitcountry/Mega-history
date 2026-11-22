@@ -13,11 +13,14 @@ namespace Mega.Tests.CooperationGuarantees
         private IFrameSink sink;
         private long lastOffered;
         internal bool UnnumberedImageMayRemain { get; set; }
+        internal FrameControlStatus StartAnswer { get; set; } = FrameControlStatus.Started;
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink admittedSink,
             CancellationToken cancellation)
         {
             if (sink != null) throw new InvalidOperationException("Frame stream started twice.");
+            if (StartAnswer != FrameControlStatus.Started)
+                return new FrameControlAnswer(StartAnswer, BrowserRefusal.UnsupportedProperty);
             sink = admittedSink;
             return new FrameControlAnswer(FrameControlStatus.Started, default(BrowserRefusal));
         }
