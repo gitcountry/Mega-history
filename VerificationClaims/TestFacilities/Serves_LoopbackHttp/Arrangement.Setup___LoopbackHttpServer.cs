@@ -116,7 +116,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         //◇   Because:    A release or Dispose ends the wait in every intended course. This is not a case budget and
         //◇               is not above every case's own bounds; it only keeps a case that does neither from holding a
         //◇               connection thread for the life of the test host. On expiry the connection closes unanswered.
-        private static readonly TimeSpan GateBound = TimeSpan.FromMinutes(1);
+        public static readonly TimeSpan GateBound = TimeSpan.FromMinutes(1);
         private readonly object _gate = new object();
         private readonly ManualResetEvent _stopping = new ManualResetEvent(false);
         private readonly Dictionary<string, LoopbackHttpAnswer> _answers =
