@@ -138,8 +138,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             catch (UnauthorizedAccessException) { return Contained(); }
         }
 
-        //◆ Precondition: The caller supplies its already-owned LifecycleFact. The cause is a recorded deadline or an
-        //◆               original qualifying boundary loss with closure scope None.
+        //◆ Precondition: The caller supplies its already-owned LifecycleFact: a recorded deadline, failed policy end
+        //◆               or original qualifying boundary loss with closure scope None.
         //◆ Invariant:    The window references the cause identity and uses the same observation. It creates no command,
         //◆               cause or separate time.
         //◆ Invariant:    The frozen policy decides whether the qualifying class asks for footage. A stopped capture can

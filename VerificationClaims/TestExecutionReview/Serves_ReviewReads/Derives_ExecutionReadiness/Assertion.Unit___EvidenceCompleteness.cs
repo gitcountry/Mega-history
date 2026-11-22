@@ -533,14 +533,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(EvidenceCompleteness.Complete, ownClosureCase.Completeness);
         }
 
-        //◆ Scope:        Compare an unattributed cause against an orphaned window and retain a positively linked
-        //◆               command as the control.
+        //◆ Scope:        Keep a named orphan separate from an unmatched cause. Only an unreferenced window leaves
+        //◆               the relationship Unknown; a positively linked command retains its own standing.
         //◆ BoundInference:
         //◆   From:       SourcesComplete.
         //◆   Warrants:   Source discovery was complete.
         //◆   LeavesOpen: Whether all required facts were recorded.
         [Fact]
-        public void Assess_NeverLetsAnUnattributedCauseBorrowANamedOrphanWindowsOwnStanding()
+        public void Assess_KeepsNamedWindowSeparateFromAnUnmatchedCause_AndOnlyUnreferencedWindowsLeaveTheJoinUnknown()
         {
             WindowCoverage orphan = new WindowCoverage("w-a", Ref("ca"),
                 Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout),
@@ -556,11 +556,26 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 resourceSamples: 1, captureClosed: true, sourcesComplete: true));
             CoverageItem item = Find(counterexample, EvidenceSourceKind.FailureVideo);
             Assert.NotNull(item);
-            Assert.Equal(1, item.Expected);
-            Assert.Equal(0, item.Present);
-            Assert.Equal(1, item.Unknown);
-            Assert.Equal(CoverageStanding.Unknown, item.Standing);
-            Assert.Equal(EvidenceCompleteness.Owed, counterexample.Completeness);
+            Assert.Equal(2, item.Expected);
+            Assert.Equal(1, item.Present);
+            Assert.Equal(1, item.Missing);
+            Assert.Equal(0, item.Unknown);
+            Assert.Equal(CoverageStanding.Missing, item.Standing);
+            Assert.Equal(EvidenceCompleteness.Degraded, counterexample.Completeness);
+
+            WindowCoverage unreferenced = new WindowCoverage("w-unreferenced", null, orphan.Obligation,
+                5, At(1), At(3), ImmutableArray.Create("job-a"));
+            CompletenessAssessment unknownJoin = _subject.Assess(Facts(
+                Policy(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout)),
+                lifecycle: ImmutableArray.Create(Deadline()), windows: ImmutableArray.Create(unreferenced),
+                jobProgress: ImmutableArray.Create(completedJob), resourceSamples: 1, captureClosed: true,
+                sourcesComplete: true));
+            CoverageItem unknownItem = Find(unknownJoin, EvidenceSourceKind.FailureVideo);
+            Assert.Equal(1, unknownItem.Expected);
+            Assert.Equal(0, unknownItem.Present);
+            Assert.Equal(1, unknownItem.Unknown);
+            Assert.Equal(CoverageStanding.Unknown, unknownItem.Standing);
+            Assert.Equal(EvidenceCompleteness.Owed, unknownJoin.Completeness);
 
             CommandCoverage namedFailure = FailureCommand("ca", EffectiveClassification.Blocking, ObjectiveResultKind.Failed);
             WindowCoverage namedWindow = new WindowCoverage("w-named", Ref("ca"),

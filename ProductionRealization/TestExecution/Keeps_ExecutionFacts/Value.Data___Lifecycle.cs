@@ -1,4 +1,4 @@
-//◆ Scope: Carry lifecycle facts, factual evidence qualification, terminal snapshots and election inputs.
+//◆ Scope: Carry lifecycle facts, fact predicates, terminal snapshots and election inputs.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

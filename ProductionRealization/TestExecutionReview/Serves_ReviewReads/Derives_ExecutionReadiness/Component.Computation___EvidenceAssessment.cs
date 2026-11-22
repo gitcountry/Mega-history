@@ -381,7 +381,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     matched[outcomes++] = WindowTally(pool[at], facts.Gaps, facts.JobProgress, facts.Finalized);
                     continue;
                 }
-                int unreferenced = UnclaimedWithoutLifecycleReference(pool, claimed);
+                int unreferenced = UnclaimedWithoutCauseReference(pool, claimed);
                 if (unreferenced < 0) { matched[outcomes++] = captureClosed ? CoverageStanding.Missing : CoverageStanding.Pending; continue; }
                 claimed[unreferenced] = true;
                 matched[outcomes++] = CoverageStanding.Unknown;
@@ -648,11 +648,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return -1;
         }
 
-        //◆ Invariant:    A window naming another lifecycle reference cannot satisfy an unestablished relationship.
-        private static int UnclaimedWithoutLifecycleReference(WindowCoverage[] pool, bool[] claimed)
+        //◆ Invariant:    A window naming a command or lifecycle cause cannot satisfy an unestablished relationship.
+        private static int UnclaimedWithoutCauseReference(WindowCoverage[] pool, bool[] claimed)
         {
             for (int w = 0; w < pool.Length; w++)
-                if (!claimed[w] && Established(pool[w].LifecycleFactIdentity) == null)
+                if (!claimed[w] && Established(pool[w].LifecycleFactIdentity) == null
+                    && CommandIdentity(pool[w].Command) == null)
                     return w;
             return -1;
         }
