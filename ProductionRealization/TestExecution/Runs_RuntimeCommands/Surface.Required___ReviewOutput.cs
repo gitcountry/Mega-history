@@ -8,6 +8,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         OutputStageStatus Begin(string view, OutputFormat format, MonotonicCut cut, CancellationToken cancellation);
         void Locate(LocateRequest request, LocateAnswer answer, int exit);
+        void Catalogue(TestCatalogueRequest request, TestCatalogueAnswer answer, int exit);
         void Overview(OpenReviewRequest request, ReviewAnswer answer, int exit);
         void Rows(ReadReviewRequest request, ReviewSlice answer, int exit);
         void Series(ReadSeriesRequest request, SeriesAnswer answer, int exit);

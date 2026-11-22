@@ -37,7 +37,9 @@ Strict UTF-8 JSON has `version: 1` and one to 64 `homes`. Unknown or repeated fi
 
 `root` is relative to the homes file's directory. Explicit definition and result locations are relative to that home, or fully qualified. They may name operator-authorized inputs outside the home. Windows drive-relative (`C:name`) and current-drive (`\name`) forms refuse. File locations discovered in report content do not grant access outside the home.
 
-`kind` is `fitnesse` or `junit`. `definitions` is optional for a JUnit-shaped home; no definitions means its inventory is results only. `definitionsKind` defaults to `junit`; `mega` selects MEGA's native declarations/export dialect. `result` is optional and has exactly one `path` and `kind`, with optional `run` and `sourceVersion`. Result kinds are `junit`, `surefire`, `mega` and `fitnesse`. The selected result location may be a file or an immediate folder of XML reports. It is not an arbitrary history search or a latest-run election.
+`kind` is `fitnesse` or `junit`. `definitions` is optional for a JUnit-shaped home; no definitions means its inventory is results only. `definitionsKind` defaults to `junit`; `mega` selects MEGA's native declarations/export dialect. A FitNesse home enumerates its actual `.wiki` and legacy `content.txt`/`properties.xml` test pages; it refuses explicit definition files. It uses the supported pinned page-property forms, not an arbitrary YAML parser. Suite Scope may be inherited; a Source citation is never inherited.
+
+`result` is optional. A file result has exactly one `path` and `kind`, with optional `run` and `sourceVersion`. File result kinds are `junit`, `surefire`, `mega` and `fitnesse`. The selected result location may be a file or an immediate folder of XML reports. It is not an arbitrary history search or a latest-run election. The `record` variant below uses native capabilities instead of a file.
 
 `prefix` is an ordinal token prefix. Remove it, then select exactly three `parts`; negative indexes count from the end of the remaining tokens. Each selected rule segment must match ASCII `[A-Z][A-Za-z0-9]*`. No aliases, guessed naming repairs or regular-expression language are supported. `nameSeparator` is a literal optional separator, at most eight characters. Level prefixes are relative paths, normalized to `/`; names and nonnegative cost order are declared by the home.
 
@@ -58,6 +60,18 @@ The native `mega` **outer test report** uses an `outcome` attribute: `Passed`, `
 The explicit `fitnesse` result dialect supports the pinned native FitNesse 20260313 JUnit form. The testcase's name is its full page path; classname is absent and the selected suite name is scope, not page identity. A page may legitimately have both `error` and `failure`; failure projects to fail and both messages stay in file order. Error alone projects to broken. A pass needs a positive `assertions` count and no error or failure. Zero, absent or malformed right counts remain unmapped, with their basis shown. The suite's `disabled` total never assigns a per-page skip. Setup and teardown results are retained even when not ordinary test definitions. The `system-out` history address is not interpreted as an evidence link without an admitted base address.
 
 ## Source and ownership limits
+
+### Selected native MEGA results
+
+Use `"result": {"kind":"record","run":"literal-run","attempt":"optional literal label"}`. A run is required; an optional attempt must be nonempty. A path is prohibited. `MEGA_DATA_ROOT`, when supplied to the catalogue command, admits the native read root. Without it, foreign inventory remains readable and that home's native results are explicitly unavailable.
+
+Native test references must equal the full FitNesse page path, or the declared `classname.member` identity. These are author-supplied lookup labels, not proof that an outer Fact creates a native execution. Company mappings remain outside MEGA. The catalogue locates one bounded selection by run and optional attempt, then obtains accepted terminals from native overview reads. It retains the original terminal and basis, exact binding and opaque attempt label. It does not infer chronological order, attempt ordinals, a latest occurrence or Flaky from native labels. Surefire is the supported ordered retry source in this version.
+
+`Succeeded` projects to pass and `Failed` to fail. `Interrupted` remains unmapped. A proved absence of a terminal is Incomplete; a partial fold that has not reached a terminal is unknown. Unreadable or capacity-limited overviews leave only that execution's outcome unknown. Duplicate native test labels retain every selected result as contradictory. A binding points to native review, not to artifact availability or qualification.
+
+`MaximumBytes` measures captured input-file bytes. Native selection instead uses the request's execution-entry and kept-test bounds, the original cut, each locate call's traversal allowance, and existing configured review page/fold limits. Physical Record I/O is not measured by this API. Caller catalogue bounds refuse the whole document; unreadable native folders and per-execution overview limits are disclosed, never converted into an empty success or a complete traversal. Inputs were not observed at one global instant.
+
+### Captured files
 
 Only an operator-declared input can bypass home containment. For content-located source, the reader checks the actual opened Windows handle's final location before reading bytes. The home root must be written as its real location; a junction, mapped or substituted spelling may fail that check even when it denotes the same home. That refusal is not a claim the source escaped it.
 

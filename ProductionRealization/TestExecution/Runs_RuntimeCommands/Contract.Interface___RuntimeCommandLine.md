@@ -69,7 +69,15 @@ Read-only modes construct no producing clock context.
 
 ## Review selection
 
-All review views accept `--format text|json`; omission selects text.
+`--mega-review catalogue --homes ABSOLUTE-HOMES-FILE` reads the declared test catalogue, without an execution binding.
+It accepts `--home NAME`, `--format text|json`, `--max-tests N`, `--max-files N` and `--max-bytes N` only.
+Defaults are 10,000 retained tests, 50,000 input entries and 23,592,960 captured file bytes. Bounds are positive invariant
+decimals. An over-bound catalogue returns no partial document. Definitions, selected outcomes and authoring findings
+remain distinct; an established catalogue exits 0 even when its data contains failures or findings. A refused,
+unavailable, expired or cancelled read exits 2. Output retains the normal verified-stage and retirement authority.
+See [catalogue inputs](../../TestExecutionReview/Serves_ReviewReads/Reads_TestCatalogue/Contract.Format___CatalogueInputs.md).
+
+All review views accept `--format text|json`; omission selects text. The following selection options apply to execution views.
 Exact views use `--execution EXECUTION --activation ACTIVATION`.
 Locate accepts exact execution or any conjunction of
 `--run`, `--test`, `--attempt`.
@@ -168,15 +176,19 @@ Read selected-mode environment once. Missing required input refuses before root
 construction. Fields unused by a mode are not mandatory and never become
 invented defaults.
 
-**Exactly three deployment inputs are read, and nothing else.** They are the two
+**The three deployment inputs are below.** They are the two
 storage destinations and this host's pinned browser. Run, test and scenario
 identity stay in normal runner input, not here.
 
 | Field | Required modes |
 |---|---|
-| MEGA_DATA_ROOT | all; validated canonical physical existing root |
+| MEGA_DATA_ROOT | all execution views and producing modes; optional for catalogue, canonical physical existing root if supplied |
 | MEGA_PUBLICATION_ROOT | producing modes; configured distinct destination, optional for read-only review |
 | MEGA_BROWSER_EXECUTABLE | Live; the pinned browser provided on this host |
+
+Catalogue reads only the optional data root from these three inputs. A supplied invalid data root refuses startup;
+an absent root permits foreign-only input and explicitly unavailable native results. It needs neither a browser,
+publication root nor active evidence policy. Standard TEMP remains required for its verified output stage.
 
 **Storage root lengths.** In producing modes the canonical data root may be at most 118 characters and the canonical publication root at most 44, counted on the fully qualified path without a trailing separator. The limits follow from the 259-character file path limit of the ordinary Windows profile: local video work adds 141 characters to the data root, and staged video publication adds 215 to the publication root. A longer root is refused at startup with exit 2. The diagnostic names the setting, the maximum and the observed length, and no path text. Read-only review and final wait are not bound by these limits.
 

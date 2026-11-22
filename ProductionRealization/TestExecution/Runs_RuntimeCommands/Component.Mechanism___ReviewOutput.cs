@@ -16,7 +16,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    internal sealed class ReviewOutput : IReviewOutput
+    internal sealed partial class ReviewOutput : IReviewOutput
     {
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Use UTF-8 for native transfer.

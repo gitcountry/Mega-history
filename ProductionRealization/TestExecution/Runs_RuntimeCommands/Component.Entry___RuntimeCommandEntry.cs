@@ -43,7 +43,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             IStartupPaths paths = RuntimeHostComposition.CreateStartupPaths(time);
             RuntimeDeployment deployment;
-            try { deployment = ReadDeployment(invocation.Mode, paths); }
+            try { deployment = ReadDeployment(invocation, paths); }
             catch (ArgumentException failure) { return Refuse(DeploymentRefused, failure.Message); }
 
             switch (invocation.Mode)
@@ -83,16 +83,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               Read only those of the selected mode. Use the
         //◆               program's internal profile and derive stage locations through the startup port. Retired
         //◆               settings provide no override.
-        private static RuntimeDeployment ReadDeployment(RuntimeMode mode, IStartupPaths paths)
+        private static RuntimeDeployment ReadDeployment(RuntimeInvocation invocation, IStartupPaths paths)
         {
+            RuntimeMode mode = invocation.Mode;
+            bool catalogue = mode == RuntimeMode.Review && invocation.Operator.View == ReviewView.Catalogue;
             bool live = mode == RuntimeMode.Live;
             bool recovery = mode == RuntimeMode.Recovery;
             bool sharedWorker = mode == RuntimeMode.SharedWorker;
             bool producing = live || recovery || sharedWorker;
 
-            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, true);
-            StorageRoot dataRoot = new StorageRoot(dataRootPath);
-            string publicationRoot = RequirePath(paths, RuntimeDeployment.PublicationRootSetting, true, producing);
+            bool needsDataRoot = !catalogue || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RuntimeDeployment.DataRootSetting));
+            string dataRootPath = RequirePath(paths, RuntimeDeployment.DataRootSetting, true, needsDataRoot);
+            StorageRoot dataRoot = dataRootPath == null ? null : new StorageRoot(dataRootPath);
+            string publicationRoot = catalogue ? null : RequirePath(paths, RuntimeDeployment.PublicationRootSetting, true, producing);
             if (producing && publicationRoot != null
                 && string.Equals(publicationRoot, dataRootPath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(RuntimeDeployment.PublicationRootSetting + " must be distinct from "
@@ -107,14 +110,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             //◆ Invariant:    Derive worker exclusions under canonical DataRoot and encoder exclusions under machine
             //◆               CommonApplicationData. Startup admits parents. Each mechanism owns its own directory and
             //◆               open, with Unavailable for an unwritable namespace.
-            string workerExclusionDirectory = dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
+            string workerExclusionDirectory = dataRootPath == null ? null
+                : dataRootPath + "\\" + RuntimeDeployment.WorkerExclusionFolderName;
             string encoderExclusionDirectory = producing
                 ? RequireCommonApplicationData(paths) + "\\" + RuntimeDeployment.EncoderExclusionFolderName
                 : null;
 
-            string runtimeExecutable = RequireOwnImage(paths, live || recovery);
-            string browserExecutable = RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
-            string evidenceSettings = RequireOwnStageSettings(paths, live);
+            string runtimeExecutable = catalogue ? null : RequireOwnImage(paths, live || recovery);
+            string browserExecutable = catalogue ? null : RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
+            string evidenceSettings = catalogue ? null : RequireOwnStageSettings(paths, live);
 
             return new RuntimeDeployment(dataRoot, dataRootPath, publicationRoot, operatorStageRoot,
                 workerExclusionDirectory, encoderExclusionDirectory, runtimeExecutable,
@@ -295,13 +299,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Excludes:   Recovery, encoding or a producing clock.
         internal static int RunReview(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time)
         {
-            ReviewRoot root = RuntimeHostComposition.CreateReview(deployment, time);
+            ReviewRoot root = invocation.Operator.View == ReviewView.Catalogue
+                ? RuntimeHostComposition.CreateCatalogue(deployment, time) : RuntimeHostComposition.CreateReview(deployment, time);
             try
             {
                 OperatorSelection selection = invocation.Operator;
                 MonotonicCut readCut = new MonotonicCut(time.GetTimestamp(), deployment.ReadBudget);
                 int exit;
-                if (selection.View == ReviewView.Locate) exit = RunLocate(root, deployment, time, selection, readCut);
+                if (selection.View == ReviewView.Catalogue) exit = RunCatalogue(root, deployment, time, selection, readCut);
+                else if (selection.View == ReviewView.Locate) exit = RunLocate(root, deployment, time, selection, readCut);
                 else if (selection.View == ReviewView.Overview) exit = RunOverview(root, deployment, time, selection, readCut);
                 else if (selection.View == ReviewView.Rows) exit = RunRows(root, deployment, time, selection, readCut);
                 else if (selection.View == ReviewView.Series) exit = RunSeries(root, deployment, time, selection, readCut);
@@ -318,6 +324,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal static MonotonicCut OutputCut(RuntimeDeployment deployment, TimeProvider time)
         {
             return new MonotonicCut(time.GetTimestamp(), deployment.OutputBudget);
+        }
+
+        private static int RunCatalogue(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,
+            OperatorSelection selection, MonotonicCut readCut)
+        {
+            var request = new TestCatalogueRequest(selection.HomesFile, selection.Home, selection.MaximumItems,
+                selection.MaximumFiles, selection.MaximumBytes, readCut);
+            TestCatalogueAnswer answer = root.Catalogue.Read(request, CancellationToken.None);
+            int exit = answer.Status == CatalogueReadStatus.Established ? 0 : 2;
+            root.Output.Begin("catalogue", selection.Format, OutputCut(deployment, time), CancellationToken.None);
+            root.Output.Catalogue(request, answer, exit);
+            return FinishOutput(root, exit);
         }
 
         private static int RunLocate(ReviewRoot root, RuntimeDeployment deployment, TimeProvider time,

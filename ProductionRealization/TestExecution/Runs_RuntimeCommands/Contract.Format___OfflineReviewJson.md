@@ -61,6 +61,30 @@ persisted provenance, not the current physical location of a portable copy.
 
 ## Views and fields
 
+### Catalogue
+
+The `catalogue` view uses the same envelope and scalar rules. Its request contains `homesFile`, optional `home`,
+`maximumTests`, `maximumFiles` and `maximumBytes` (Int64 text). Its answer contains `status`, `reason` and `document`.
+Only Established carries a document. That document contains `homes`, `tests`, `findings` and `inputs` arrays.
+This is inventory/result visibility, not code coverage or an automation outcome.
+
+Each home names its Definitions, PartialDefinitions, ResultsOnly or Unavailable inventory and any limitation.
+Each test retains identity (`home`, `container`, `className`, `member`, `file`), metadata (`rule`, `level`,
+located `scope` and `source`, `skeleton`, `costReason`), result standing and integer filter flags
+(1 skeleton, 2 unsourced, 4 failing, 8 multiple levels). Located text keeps its origin, standing, file and line span.
+
+A non-null result retains `run`, nullable `observedAt`, `rawOutcome`, projected `outcome`, `message`, opaque
+`attemptLabel`, optional accepted `nativeTerminal`, actual supported `attempts`, and optional `evidence` pointer.
+Attempt arrays contain only supported ordered reporter facts: ordinal, raw outcome and message. Native labels never
+manufacture an ordered history. Evidence holds an exact `nativeBinding` and/or an explicitly supplied `externalUri`;
+neither is artifact qualification. NoResult, Unmapped, Contradictory and Incomplete stay distinct from an established
+shared outcome. A sibling passing result never replaces another selected result.
+
+Findings retain kind, home, optional test identity, file, line and message. Input provenance retains home, role, path,
+nullable length, SHA-256, source version, observed-at and note. Native source entries do not fabricate file hashes,
+physical read sizes or a global snapshot time. See the catalogue input contract for the exact bounds and supported
+dialects. Foreign text and reported outcomes never become authenticated native Record facts.
+
 All ordinary passive answer properties below are written once, in declaration
 order, with only the initial letter lowercased; TimeSpan adds Ticks. Null members
 are retained. Nested canonical command, lifecycle, resource, window, job, gap,

@@ -6,7 +6,7 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal enum RuntimeMode { Live, SharedWorker, Recovery, Review, FinalWait }
-    internal enum ReviewView { Locate, Overview, Rows, Series, Evidence, Failures }
+    internal enum ReviewView { Locate, Overview, Rows, Series, Evidence, Failures, Catalogue }
     internal enum OutputFormat { Text, Json }
 
     internal sealed class RuntimeDeployment

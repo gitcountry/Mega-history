@@ -24,7 +24,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string qualificationRule,
             ContentBinding content,
             long offset,
-            string outputPath)
+            string outputPath,
+            string homesFile = null,
+            string home = null,
+            int maximumFiles = 0)
         {
             View = view;
             Format = format;
@@ -42,6 +45,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Content = content;
             Offset = offset;
             OutputPath = outputPath;
+            HomesFile = homesFile;
+            Home = home;
+            MaximumFiles = maximumFiles;
         }
         public ReviewView View { get; }
         public OutputFormat Format { get; }
@@ -59,6 +65,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public ContentBinding Content { get; }
         public long Offset { get; }
         public string OutputPath { get; }
+        public string HomesFile { get; }
+        public string Home { get; }
+        public int MaximumFiles { get; }
     }
     internal sealed class RequestedExecution
     {

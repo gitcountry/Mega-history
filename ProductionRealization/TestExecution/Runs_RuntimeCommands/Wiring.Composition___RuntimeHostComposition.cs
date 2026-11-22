@@ -1,5 +1,6 @@
 //◆ Scope: Constructs each runtime mode's reachable capabilities and retirement owners.
 using System;
+using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -64,7 +65,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             IFinalWait wait,
             IReviewOutput output,
             IOperatorOutputFile outputFile,
-            IProcessExit exit)
+            IProcessExit exit,
+            ITestCatalogueRead catalogue = null)
         {
             Record = record;
             Locate = locate;
@@ -73,6 +75,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Output = output;
             OutputFile = outputFile;
             Exit = exit;
+            Catalogue = catalogue;
         }
         public IRecordRead Record { get; }
         public ILocateExecutions Locate { get; }
@@ -80,6 +83,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public IFinalWait Wait { get; }
         public IReviewOutput Output { get; }
         public IOperatorOutputFile OutputFile { get; }
+        public ITestCatalogueRead Catalogue { get; }
         public IProcessExit Exit { get; }
     }
     internal static class RuntimeHostComposition
@@ -208,6 +212,24 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 reads.Retirements[0], reads.Retirements[1], reads.Retirements[2],
                 output, outputFile, CreateStartupPaths(time), time, deployment.RetirementBudget);
             return new ReviewRoot(facts.Read, reads.Locate, reads.Review, reads.Wait, output, outputFile, exit);
+        }
+
+        public static ReviewRoot CreateCatalogue(RuntimeDeployment deployment, TimeProvider time)
+        {
+            ExecutionFactsOffer facts = deployment.DataRoot == null ? null
+                : ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
+            ITestCatalogueRead catalogue;
+            ImmutableArray<IReviewRetirement> retirements;
+            ReviewReadsBox.CreateCatalogue(deployment.DataRoot, facts == null ? null : facts.Read,
+                deployment.Resources.Review, time, out catalogue, out retirements);
+            IOperatorOutputFile outputFile = new FileSystemOperatorOutput(time);
+            IReviewOutput output = new ReviewOutput(deployment.OperatorStageRoot, deployment.Resources.OutputBufferBytes,
+                deployment.Resources.MaximumOutputBytes, time, outputFile);
+            IProcessExit exit = new ProcessExit(null, null, facts == null ? null : facts.Control, null, null, null,
+                null, null, null, null, facts == null ? null : retirements[0], facts == null ? null : retirements[1],
+                facts == null ? null : retirements[2], output, outputFile, CreateStartupPaths(time), time,
+                deployment.RetirementBudget, facts == null ? retirements[0] : retirements[3]);
+            return new ReviewRoot(facts == null ? null : facts.Read, null, null, null, output, outputFile, exit, catalogue);
         }
     }
 }

@@ -34,11 +34,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly IRecovery _recovery;
         private readonly IOwnedProcessesRetirement _processes;
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Three direct review retirement parameters.
+        //◇   Choice:     Direct review retirement parameters.
         //◇   Because:    MEGA016 checks received capability types without unwrapping generic collections.
         private readonly IReviewRetirement _reviewRetirement;
         private readonly IReviewRetirement _locateRetirement;
         private readonly IReviewRetirement _waitRetirement;
+        private readonly IReviewRetirement _catalogueRetirement;
         private readonly IReviewOutput _output;
         private readonly IOperatorOutputFile _outputFile;
         private readonly IStartupPaths _paths;
@@ -51,7 +52,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             IOwnedProcessesRetirement processes,
             IReviewRetirement reviewRetirement, IReviewRetirement locateRetirement, IReviewRetirement waitRetirement,
             IReviewOutput output, IOperatorOutputFile outputFile,
-            IStartupPaths paths, TimeProvider time, TimeSpan observationBudget)
+            IStartupPaths paths, TimeProvider time, TimeSpan observationBudget, IReviewRetirement catalogueRetirement = null)
         {
             if (time == null) throw new ArgumentNullException("time");
             _server = server;
@@ -67,6 +68,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _reviewRetirement = reviewRetirement;
             _locateRetirement = locateRetirement;
             _waitRetirement = waitRetirement;
+            _catalogueRetirement = catalogueRetirement;
             _output = output;
             _outputFile = outputFile;
             _paths = paths;
@@ -101,6 +103,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             bool reviewRetirementDone = _reviewRetirement == null;
             bool locateRetirementDone = _locateRetirement == null;
             bool waitRetirementDone = _waitRetirement == null;
+            bool catalogueRetirementDone = _catalogueRetirement == null;
             bool outputDone = _output == null;
             bool outputFileDone = _outputFile == null;
             bool pathsDone = _paths == null;
@@ -202,6 +205,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (!waitRetirementDone)
                 {
                     if (_waitRetirement.Retire(Attempt(), none).Status == ReaderCloseStatus.Retired) waitRetirementDone = true;
+                    else allDone = false;
+                }
+                if (!catalogueRetirementDone)
+                {
+                    if (_catalogueRetirement.Retire(Attempt(), none).Status == ReaderCloseStatus.Retired) catalogueRetirementDone = true;
                     else allDone = false;
                 }
                 if (!outputDone)

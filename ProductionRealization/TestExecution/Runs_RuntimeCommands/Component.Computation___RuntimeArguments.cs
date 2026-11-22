@@ -105,6 +105,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static RuntimeInvocation ParseReview(string[] arguments)
         {
             if (arguments.Length < 2) throw new ArgumentException(ReviewFlag + " requires a VIEW");
+            if (arguments[1] == "catalogue") return ParseCatalogue(arguments);
             ReviewView view = ParseView(arguments[1]);
 
             OutputFormat format = OutputFormat.Text;
@@ -349,6 +350,48 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             OperatorSelection selection = new OperatorSelection(view, format, executionId, activationId,
                 externalReferences, filter, maximumItems, maximumBytes, after, artifactRole, artifactIdentity,
                 representation, qualificationRule, content, offset, outFile);
+            return new RuntimeInvocation(RuntimeMode.Review, ImmutableArray<string>.Empty, null, null, null, null,
+                selection, ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
+        }
+
+        private static RuntimeInvocation ParseCatalogue(string[] arguments)
+        {
+            string homes = null, home = null;
+            OutputFormat format = OutputFormat.Text;
+            int tests = 10000, files = 50000;
+            long bytes = DefaultMaximumBytes;
+            bool sawFormat = false, sawTests = false, sawFiles = false, sawBytes = false;
+            for (int at = 2; at < arguments.Length; at++)
+            {
+                string flag = arguments[at];
+                string value = RequireNonEmpty(arguments, ++at, flag);
+                if (flag == "--homes")
+                {
+                    if (homes != null) ThrowDuplicate(flag);
+                    if (!LooksAbsolute(value)) throw new ArgumentException("--homes must be an absolute path");
+                    homes = value;
+                }
+                else if (flag == "--home") { if (home != null) ThrowDuplicate(flag); home = value; }
+                else if (flag == "--format")
+                {
+                    if (sawFormat) ThrowDuplicate(flag);
+                    if (value != "text" && value != "json") throw new ArgumentException("unknown --format");
+                    format = value == "json" ? OutputFormat.Json : OutputFormat.Text;
+                    sawFormat = true;
+                }
+                else if (flag == "--max-tests" || flag == "--max-files" || flag == "--max-bytes")
+                {
+                    long count = Decimal(value, flag == "--max-bytes" ? long.MaxValue : int.MaxValue);
+                    if (count < 1) throw new ArgumentException("catalogue bounds must be positive invariant decimals");
+                    if (flag == "--max-tests") { if (sawTests) ThrowDuplicate(flag); tests = (int)count; sawTests = true; }
+                    else if (flag == "--max-files") { if (sawFiles) ThrowDuplicate(flag); files = (int)count; sawFiles = true; }
+                    else { if (sawBytes) ThrowDuplicate(flag); bytes = count; sawBytes = true; }
+                }
+                else throw new ArgumentException("unknown catalogue option");
+            }
+            if (homes == null) throw new ArgumentException("catalogue requires --homes");
+            var selection = new OperatorSelection(ReviewView.Catalogue, format, null, null, null, null, tests, bytes,
+                null, ArtifactRole.VideoInput, null, null, null, null, 0, null, homes, home, files);
             return new RuntimeInvocation(RuntimeMode.Review, ImmutableArray<string>.Empty, null, null, null, null,
                 selection, ImmutableArray<RequestedExecution>.Empty, TimeSpan.Zero, TimeSpan.Zero, null);
         }
