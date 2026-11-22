@@ -864,7 +864,7 @@ Line "- Any further per-mode layout under ``MEGA_DATA_ROOT`` (frame/record/exclu
 Line "- ``MEGA_DATA_ROOT`` and ``MEGA_PUBLICATION_ROOT`` are separate existing physical directories on a fixed, removable or RAM drive, canonical text, no reparse ancestor, no substitution."
 Line ""
 Line "- ``TEMP`` is required in every mode: an existing physical local directory for operator staging and browser profiles, supplied by the process launcher."
-Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
+Line "## 4. Settings of the Entry executable (ordinary mode rows derived from ReadDeployment; catalogue bound separately)"
 Line ""
 Line "For the modes in this table each setting is read once from the PROCESS environment only, and these are ALL of them. The Review column excludes the catalogue subview described below. R = required; O = not required in that mode. An invalid optional path yields null. ``TEMP`` is required in every mode as the standard process value the launcher supplies; it is a normal Windows value, not a Mega setting."
 Line ""
@@ -879,7 +879,7 @@ Line "Three locations are DERIVED from this stage's own layout and named by no v
 Line ""
 Line ("- This stage ships one immutable default for that active file, inside the stage and hash-verified like every other staged file: ``$EvidenceSettingsDefaultName`` (sha256 ``$evidenceDefaultSha256``), the exact bytes of the Example in ``Contract.Format___EvidenceSettingsFile.md`` - an initial supported desktop profile, not a measured guarantee for this or any particular host. Staging copies it to the active sibling path, ``$activeSettingsPath``, ONLY when that file is absent, and never overwrites bytes already there. Edit the active file freely between executions (close it before the next run starts); a run reads whatever is there at the time, an ongoing or recovered execution keeps the policy its own activation already froze, and this default is never a runtime fallback.")
 Line "- Edit ``frame-cadence-ms`` for capture frequency and ``video-fps`` for playback rate. To request 1.5 seconds of footage after a qualifying failure, add ``failure-tail-ms=1500`` before ``end``. Use 0 or omit the line to turn the tail off. A normal End can wait for the remaining tail. The run deadline or an urgent stop can end it sooner."
-Line "- For resource tracing, add ``sample-cadence-ms`` before ``end``. It defaults to 1000 milliseconds. Use ``admission-worker-idle-bound-ms`` to tune how long a quiet worker lingers."
+Line "- For resource tracing, add ``sample-cadence-ms`` before ``end``. It defaults to 1000 milliseconds. Use ``admission-worker-idle-bound-ms`` to tune how long a quiet worker lingers. A queued second worker can pay its own quiet interval after the first leaves, so background lifetime can approach two idle bounds after the last test; this does not hold the next test."
 Line ("- This run: " + $(if ($activeSettingsCopied) { "the active file did not exist and was created from the shipped default." } else { "the active file already existed and was left untouched." }))
 Line ""
 Line "Runtime and transport constants are internal. The supported editable fixture file is described in section 5."

@@ -11,9 +11,9 @@ namespace Mega.Tests.ProductGoals
     {
         //◇ CiteReliedOnFact:
         //◇   Source: MEGA.CatalogueEntry@1
-        //◇   Fact: Foreign catalogue reads need no native deployment; unavailable native results remain visible.
+        //◇   Fact: Foreign reads need no native deployment; a supplied Record root is strictly admitted and used.
         [Fact]
-        public void Catalogue_ExportsForeignResultsAndMetadata_WithoutADataRootOrInventedNativeOutcome()
+        public void Catalogue_ExportsForeignMetadataWithoutNativeContext_AndStrictlyAdmitsAConfiguredRoot()
         {
             ShippingRuntimeCommand.WithRoots("catalogue", command =>
             {
@@ -71,8 +71,13 @@ namespace Mega.Tests.ProductGoals
                     configuredRoot.Describe());
                 Assert.Equal(0, configuredRoot.Launch.ExitCode);
                 using (JsonDocument json = JsonDocument.Parse(configuredRoot.Output))
+                {
                     Assert.Equal(2, json.RootElement.GetProperty("answer").GetProperty("document")
                         .GetProperty("tests").GetArrayLength());
+                    JsonElement native = Assert.Single(json.RootElement.GetProperty("answer").GetProperty("document")
+                        .GetProperty("homes").EnumerateArray(), item => item.GetProperty("name").GetString() == "native");
+                    Assert.DoesNotContain("no data root", native.GetProperty("reason").GetString() ?? "");
+                }
                 Assert.Empty(Directory.GetFiles(Path.Combine(command.Root, "temp"), "review-*.stage"));
             });
         }
