@@ -254,18 +254,26 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
             Assert.Equal(ConsumedValuesDigest, consumed.Meaning.ProtectedInputDigest);
 
-            //◆ Invariant:    EstablishSession and EndSession consume no authored value. A nonempty unused value
-            //◆               discriminates this.
+            //◆ Invariant:    Omitted profiles and EndSession consume no value. A named profile is one consumed value.
             foreach (CommandIntent sessionIntent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
             {
                 CommandPreparation sessionLine = AuthoredCommandRules.Prepare(
                     Line(sessionIntent, protectedValue: ""), "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
                 Assert.Equal(EmptySequenceDigest, sessionLine.Meaning.ProtectedInputDigest);
 
-                CommandPreparation sessionLineWithUnusedValue = AuthoredCommandRules.Prepare(
-                    Line(sessionIntent, protectedValue: "remember-me"), "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
-                Assert.Equal(EmptySequenceDigest, sessionLineWithUnusedValue.Meaning.ProtectedInputDigest);
             }
+            Assert.Equal(EmptySequenceDigest, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.EndSession, protectedValue: "unused"), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: false).Meaning.ProtectedInputDigest);
+            Assert.Equal(EmptySequenceDigest, AuthoredCommandRules.Prepare(
+                Line(CommandIntent.EstablishSession, protectedValue: null), "s", TimeSpan.FromSeconds(10),
+                "src", currentPoint: false).Meaning.ProtectedInputDigest);
+            //◇ CiteReliedOnFact:
+            //◇   Source:     Independent SHA-256 of count 1, present string, six UTF-16LE characters sample.
+            //◇   Fact:       010000000106000000730061006d0070006c006500 hashes to the literal below.
+            Assert.Equal("4d3d962ea9604d93c4f2f75175b27576320d39d483e3b429f1894e7feb884b0b",
+                AuthoredCommandRules.Prepare(Line(CommandIntent.EstablishSession, protectedValue: "sample"),
+                    "s", TimeSpan.FromSeconds(10), "src", currentPoint: false).Meaning.ProtectedInputDigest);
 
             //◆ Invariant:    Numeric timeout is outside the digest. A non-session empty ProtectedValue remains one
             //◆               element.

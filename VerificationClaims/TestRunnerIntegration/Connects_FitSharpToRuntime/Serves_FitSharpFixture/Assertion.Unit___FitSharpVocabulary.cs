@@ -68,7 +68,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             NoValues(Crosses("ActivateTarget", "#save"), CommandIntent.ActivateTarget);
             Refused("EstablishSession");
             Refused("EstablishSession", "");
-            Refused("EstablishSession", "https://start.example/", "extra");
+            Refused("EstablishSession", "https://start.example/", "profile", "extra");
             Refused("EndSession");
             Refused("EndSession", "", "extra");
             Refused("EndSession", "session-1");
@@ -79,6 +79,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Refused("Navigate", "");
             Refused("Navigate", "https://app.example/page", "extra");
             Refused("ActivateTarget");
+        }
+
+        [Fact]
+        public void EstablishSession_ConsumesOnlyAnExplicitNonemptyProfile_AndKeepsTheAuthoredCells()
+        {
+            AuthoredLine selected = Crosses("EstablishSession", "https://start.example/", "sample");
+            Assert.Equal(CommandIntent.EstablishSession, selected.Intent);
+            Assert.Equal("sample", selected.ProtectedValue);
+            Assert.Empty(selected.ExpectedValues);
+            Assert.Equal("", Crosses("EstablishSession", "https://start.example/").ProtectedValue);
+            Refused("EstablishSession", "https://start.example/", "");
+            Refused("EstablishSession", "", "sample");
+            Refused("Navigate", "https://start.example/", "sample");
         }
 
         [Fact]
