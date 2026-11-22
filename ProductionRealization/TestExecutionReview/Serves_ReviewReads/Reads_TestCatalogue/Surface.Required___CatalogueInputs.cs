@@ -14,6 +14,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         CatalogueDirectory Enumerate(string path, int maximumEntries, MonotonicCut cut, CancellationToken cancellation);
         CatalogueConfigurationAnswer Configuration(string text, string homesFile);
         CatalogueParsedReport Report(string text, CatalogueReportKind kind, bool results, int maximumTests);
+        ImmutableArray<CatalogueMarker> Markers(string text, CatalogueMarkers syntax, bool native);
         ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 
