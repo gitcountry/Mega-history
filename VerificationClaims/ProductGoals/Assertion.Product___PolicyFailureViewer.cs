@@ -57,7 +57,8 @@ namespace Mega.Tests.ProductGoals
                         "exec-policy", "act-policy", reads);
                     occurrence["assertion"]["failures"] = new JsonArray(new JsonObject
                     {
-                        ["rowSequence"] = "1", ["expected"] = "primary expected", ["actual"] = "primary observed"
+                        ["code"] = "authored-mismatch", ["rowSequence"] = "1",
+                        ["expected"] = "primary expected", ["actual"] = "primary observed"
                     });
                     string input = Path.Combine(work, control + "-input.json");
                     string output = Path.Combine(work, control + "-output");
