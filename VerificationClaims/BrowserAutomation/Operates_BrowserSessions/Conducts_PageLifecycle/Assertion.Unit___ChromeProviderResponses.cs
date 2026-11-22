@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
@@ -14,7 +15,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     //◆ Scope:
     //◆   Covers:     The actual pinned provider, frozen file bytes, native routes and isolated GET against one backend.
-    //◆   Excludes:   Script transport, durable ending, held-delay races, receiving load and shipping process custody.
+    //◆   Excludes:   Script transport, durable ending, receiving load and shipping process custody.
     [Collection(RealChromeProviderCases.Name)]
     public sealed class ResponseProfileBrowserUnitTest
     {
@@ -64,10 +65,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◇   Fact:       An aborted navigation leaves its SDK effect uncertain; the policy fault is separate.
                 Assert.Equal(ProviderOperationStatus.CompletionUnknown, denied.Status);
                 Assert.False(denied.DeliveryObserved);
-                ProviderObservation next = page.Page.Observe(
-                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
-                    "body", LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                //◆ Invariant: The error document need not have a readable body. A completed viewport change is the
+                //◆            native-success control for the independent, retained policy fault.
+                ProviderOperationOutcome next = page.Page.Execute(CommandIntent.ConfigureViewport, null, "800x600",
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Failed, next.Status);
+                Assert.True(next.DeliveryObserved);
                 Assert.Equal("response-profile:denied-request", next.ProviderCode);
                 ResponsePolicyClosure closed = page.Provider.CloseResponsePolicy();
                 Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
@@ -117,14 +120,190 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 + "<p id='fallback'>pending</p></body></html>");
         }
 
+        [Fact]
+        public void DelayedBrowserReply_OutlivesTheWatchingRow_WhileTheNextActionProgressesAndTheReplyLaterArrives()
+        {
+            var clock = new ResponseDelayClock(4000);
+            clock.Delay.Release();
+            Serve((server, page) =>
+            {
+                clock.Arm();
+                ProviderOperationOutcome row = StartDelayed(page, server);
+                clock.Delay.AwaitEntered();
+                Assert.Equal(ProviderOperationStatus.Completed, row.Status);
+                Assert.Equal(1, row.Requests.Matches);
+                Assert.False(row.Requests.Responded);
+                Assert.Equal("pending", Read(page, "#answer"));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Page.Execute(CommandIntent.ActivateTarget,
+                    "#next", null, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None).Status);
+                Assert.Equal("next action", Read(page, "#progress"));
+                Assert.Equal("pending", Read(page, "#answer"));
+                Assert.True(Within(() => Read(page, "#answer") == "202 frozen"), "delayed reply never reached the page");
+                Assert.Equal(0, Count(server, "/api"));
+                Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
+            }, server => DelayedPage, delay: 4000, clock: clock);
+        }
+
+        [Fact]
+        public void DelayedBrowserReply_DrainsWhenItsPolicyContextOrOwnedBrowserCloses_WithoutWaitingForItsDelay()
+        {
+            foreach (string close in new[] { "policy", "context", "browser" })
+            {
+                var clock = new ResponseDelayClock(57321);
+                clock.Delay.Release();
+                Serve((server, page) =>
+                {
+                    clock.Arm();
+                    Assert.Equal(ProviderOperationStatus.Completed, StartDelayed(page, server).Status);
+                    clock.Delay.AwaitEntered();
+                    Assert.Equal("pending", Read(page, "#answer"));
+                    if (close == "policy")
+                        Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
+                    else if (close == "context")
+                        Assert.Equal(ProviderStatus.Done, page.Page.Close(
+                            LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None).Status);
+                    else
+                    {
+                        page.Launcher.KillRoot();
+                        Assert.True(page.Launcher.RootExited, "the exact launched Chrome did not exit");
+                    }
+                    Assert.True(Within(() => NoRouteCallback(page)), close + " left the delayed callback acting");
+                    Assert.Equal(0, Count(server, "/api"));
+                    page.Dispose();
+                }, server => DelayedPage, delay: 57321, clock: clock);
+            }
+        }
+
+        [Fact]
+        public void PolicyClosure_WhileAChosenReplyIsHeld_PreventsNativeFulfillmentBeforeRetirement()
+        {
+            var clock = new ResponseDelayClock(57321);
+            try
+            {
+                Serve((server, page) =>
+                {
+                    Assert.NotNull(page.Relay);
+                    int before = page.Relay.Sent("Fetch.fulfillRequest");
+                    Assert.True(before > 0, "the native transport probe never saw the initial mock page fulfillment");
+                    clock.Arm();
+                    var action = new Background<ProviderOperationOutcome>(() => StartDelayed(page, server));
+                    ResponsePolicyClosure closed = null;
+                    ProviderOperationOutcome row = null;
+                    Exception failure = null;
+                    try
+                    {
+                        clock.Delay.AwaitEntered();
+                        closed = page.Provider.CloseResponsePolicy();
+                    }
+                    catch (Exception error) { failure = error; }
+                    finally
+                    {
+                        clock.Delay.Release();
+                        try { row = action.Result(); }
+                        catch (Exception error) { failure = failure == null ? error : new AggregateException(failure, error); }
+                    }
+                    if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                    Assert.Equal(ResponsePolicyClosureKind.Closed, closed.Kind);
+                    Assert.Equal(ProviderOperationStatus.Completed, row.Status);
+                    Assert.True(Within(() => NoRouteCallback(page)), "the released callback did not leave");
+                    Assert.Equal(before, page.Relay.Sent("Fetch.fulfillRequest"));
+                    Assert.Equal("pending", Read(page, "#answer"));
+                    Assert.Equal(0, Count(server, "/api"));
+                    //◆ Invariant: The no-send observation precedes retirement, which could otherwise mask a late send.
+                    page.Dispose();
+                }, server => DelayedPage, delay: 57321, clock: clock, relay: true);
+            }
+            finally { clock.Delay.Release(); }
+        }
+
+        [Fact]
+        public void ProfiledGet_RespectsItsCutWithdrawalAndClosedAdmission_AndOnlyAnExplicitLiveGrantReachesTheBackend()
+        {
+            Serve((server, page) =>
+            {
+                ProviderOperationOutcome expired = page.Page.Execute(CommandIntent.CheckHttpStatus, "/api", null,
+                    LoopbackProviderPage.Cut(TimeSpan.FromMilliseconds(100)), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Expired, expired.Status);
+                Assert.False(expired.DeliveryObserved);
+                Assert.Null(expired.Checked);
+                using (var cancelled = new CancellationTokenSource())
+                {
+                    cancelled.Cancel();
+                    ProviderOperationOutcome withdrawn = page.Page.Execute(CommandIntent.CheckHttpStatus, "/api", null,
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), cancelled.Token);
+                    Assert.Equal(ProviderOperationStatus.CompletionUnknown, withdrawn.Status);
+                    Assert.False(withdrawn.DeliveryObserved);
+                }
+                Assert.Equal(0, Count(server, "/api"));
+                Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
+                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/api").Status);
+                Assert.Equal(0, Count(server, "/api"));
+            }, delay: 4000);
+            Serve((server, page) =>
+            {
+                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/not-permitted").Status);
+                Assert.Equal(0, Count(server, "/not-permitted"));
+                Assert.Equal(ResponsePolicyClosureKind.Fault, page.Provider.CloseResponsePolicy().Kind);
+            });
+            Serve((server, page) =>
+            {
+                ProviderOperationOutcome live = Check(page, "/live");
+                Assert.Equal(203, live.Checked.Status);
+                Assert.Equal("permitted-live-status-observed", live.Checked.ResponseProfile.Stage);
+                Assert.Equal(1, Count(server, "/live"));
+                Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
+                Assert.Equal(ProviderOperationStatus.Failed, Check(page, "/live").Status);
+                Assert.Equal(1, Count(server, "/live"));
+            }, live: true);
+        }
+
+        private const string DelayedPage = "<html><head><link rel='icon' href='data:,'></head><body>"
+            + "<button id='load' onclick=\"fetch('/api').then(async r=>{document.getElementById('answer').textContent="
+            + "r.status+' '+await r.text();}).catch(()=>{});\">load</button><p id='answer'>pending</p>"
+            + "<button id='next' onclick=\"document.getElementById('progress').textContent='next action';\">next</button>"
+            + "<p id='progress'>not started</p></body></html>";
+
+        private static ProviderOperationOutcome StartDelayed(LoopbackProviderPage page, LoopbackHttpServer server)
+        { return page.Page.Execute(CommandIntent.ActivateTarget, "#load", null,
+            LoopbackProviderPage.Cut(TimeSpan.FromSeconds(2)), CancellationToken.None,
+            new ProviderRequestWatch("GET", server.Origin, "/api", TimeSpan.FromMilliseconds(350))); }
+
+        private static string Read(LoopbackProviderPage page, string target)
+        {
+            ProviderObservation value = page.Page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent,
+                null, null, ImmutableArray<string>.Empty), target, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget),
+                CancellationToken.None);
+            Assert.Equal(ProviderOperationStatus.Completed, value.Status);
+            return Assert.Single(Assert.Single(value.Details).Cells).ProtectedObserved;
+        }
+
+        //◆ BoundInference:
+        //◆   From:       The existing provider diagnosis's callback count.
+        //◆   Warrants:   No route callback acts at this observation. Native exit is separately proved by Dispose.
+        private static bool NoRouteCallback(LoopbackProviderPage page)
+        { return page.Provider.ReadRetirementDiagnosis().Contains("; callbacks 0;"); }
+
+        private static bool Within(Func<bool> condition)
+        {
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+            while (!condition())
+            {
+                if (DateTime.UtcNow >= deadline) return false;
+                Thread.Sleep(20);
+            }
+            return true;
+        }
+
         private static void Serve(Action<LoopbackHttpServer, LoopbackProviderPage> body,
-            Func<LoopbackHttpServer, string> html = null)
+            Func<LoopbackHttpServer, string> html = null, int delay = 0, bool live = false, TimeProvider clock = null,
+            bool relay = false)
         {
             LoopbackProviderPage.Serve(server =>
             {
                 server.Answer("/page", new LoopbackHttpAnswer(200,
                     "<html><head><link rel='icon' href='data:,'></head><body id='value'>real page</body></html>", "text/html"));
                 server.Answer("/api", new LoopbackHttpAnswer(203, "real answer", "text/plain"));
+                server.Answer("/live", new LoopbackHttpAnswer(203, "live answer", "text/plain"));
                 server.Answer("/not-permitted", new LoopbackHttpAnswer(200, "unauthorized sentinel", "text/plain"));
             }, server => server.Origin + "/page", body, server =>
             {
@@ -132,12 +311,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ResponseProfileFileCase.Run(files =>
                 {
                     string origin = server.Origin;
-                    files.Text("native.json", "{\"version\":1,\"liveHosts\":[],\"rules\":["
+                    files.Text("native.json", "{\"version\":1,\"liveHosts\":[" + (live ? "\"127.0.0.1\"" : "") + "],\"rules\":["
                         + "{\"id\":\"page\",\"method\":\"GET\",\"url\":\"" + origin + "/page\",\"status\":200,"
                         + "\"headers\":{\"Content-Type\":\"text/html\"},\"bodyFile\":\"page.html\"},"
                         + "{\"id\":\"api\",\"method\":\"GET\",\"url\":\"" + origin + "/api\",\"status\":202,"
                         + "\"headers\":{\"X-Mega\":\"frozen-header\",\"Set-Cookie\":\"native=frozen; Path=/; SameSite=Lax\"},"
-                        + "\"body\":\"frozen\"},"
+                        + "\"body\":\"frozen\",\"delayMs\":" + delay + "},"
                         + "{\"id\":\"icon\",\"method\":\"GET\",\"url\":\"" + origin + "/favicon.ico\",\"status\":204,\"body\":\"\"}]}");
                     files.Text("page.html", html == null ?
                         "<html><head><link rel='icon' href='data:,'></head><body id='value'>frozen page</body></html>"
@@ -149,7 +328,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 });
                 //◆ Invariant:    Files are removed before opening the page; handlers can use only frozen bytes.
                 return frozen;
-            });
+            }, clock, relay);
         }
     }
 }

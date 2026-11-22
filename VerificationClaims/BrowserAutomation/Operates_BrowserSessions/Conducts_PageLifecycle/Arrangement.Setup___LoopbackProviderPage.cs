@@ -25,7 +25,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◆ Invariant:    Keep the case's own failure if cleanup also fails. The page retires before the server stops.
         internal static void Serve(Action<LoopbackHttpServer> script, Func<LoopbackHttpServer, string> address,
             Action<LoopbackHttpServer, LoopbackProviderPage> body,
-            Func<LoopbackHttpServer, ResponseProfile> profile = null)
+            Func<LoopbackHttpServer, ResponseProfile> profile = null, TimeProvider time = null, bool relay = false)
         {
             Exception failure = null;
             LoopbackHttpServer server = null;
@@ -34,7 +34,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 server = new LoopbackHttpServer();
                 script(server);
-                page = new LoopbackProviderPage(address(server), profile == null ? null : profile(server));
+                page = new LoopbackProviderPage(address(server), profile == null ? null : profile(server), time, relay);
                 body(server, page);
             }
             catch (Exception primary) { failure = primary; }
@@ -74,18 +74,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private const int RetirePasses = 20;
         private static readonly OwnedScope Scope = new OwnedScope("scope-loopback", OwnedScopeKind.Execution);
         private readonly JobLaunchedChrome _launcher;
+        private readonly RelayedChrome _relayed;
         private bool _disposed;
 
-        internal LoopbackProviderPage(string address, ResponseProfile profile = null)
+        internal LoopbackProviderPage(string address, ResponseProfile profile = null, TimeProvider time = null,
+            bool relay = false)
         {
             string image = PinnedChrome.VerifiedImage();
             _launcher = new JobLaunchedChrome();
+            _relayed = relay ? new RelayedChrome(_launcher) : null;
+            TimeProvider clock = time ?? TimeProvider.System;
             var policy = new ResponsePolicy();
             ResponseProfileReadAnswer prior;
             policy.Select(profile?.Name, out prior);
             if (profile != null) policy.Capture(new ResponseProfileReadAnswer(ResponseProfileReadStatus.Frozen, profile, null));
-            Provider = new ChromeProvider(_launcher, new ScriptedHostObservation(TimeProvider.System),
-                new RecordingIngress(), TimeProvider.System, policy, new ResponseProfileAddresses());
+            Provider = new ChromeProvider(_relayed == null ? (IOwnedProcessControl)_launcher : _relayed,
+                new ScriptedHostObservation(clock), new RecordingIngress(), clock, policy, new ResponseProfileAddresses());
             try
             {
                 IProviderPage page;
@@ -116,6 +120,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ChromeProvider Provider { get; }
         internal IProviderPage Page { get; private set; }
         internal JobLaunchedChrome Launcher { get { return _launcher; } }
+        internal DevToolsRelay Relay { get { return _relayed == null ? null : _relayed.Relay; } }
 
         internal static MonotonicCut Cut(TimeSpan bound)
         {
@@ -172,6 +177,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             try { _launcher.Dispose(); }
             catch (Exception failure) { failures.Add(failure); }
+            if (_relayed != null)
+                try { _relayed.Dispose(); }
+                catch (Exception failure) { failures.Add(failure); }
             if (failures.Count != 0) throw new AggregateException("loopback provider cleanup failed", failures);
         }
 
