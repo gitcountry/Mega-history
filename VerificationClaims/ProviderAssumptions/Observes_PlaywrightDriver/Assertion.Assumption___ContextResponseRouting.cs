@@ -16,7 +16,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         [Fact]
         public void ContextRoutes_SeeFirstDocumentFetchWorkerPopupAndBeacon_AndAbortAnUnmatchedDocument()
         {
-            Check(ContextResponseRouting.HttpArm, record =>
+            Check(ContextResponseRouting.HostHttpArm, record =>
             {
                 Assert.Equal("200", record.Read("documentStatus"));
                 Assert.Equal("fetch-body", record.Read("fetchBody"));
@@ -86,54 +86,44 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             });
         }
 
-        [Fact]
-        public void OfflineContext_BlocksAnUnroutedDocument_WhileTheSamePageSucceedsAfterGoingOnline()
-        {
-            Check(ContextResponseRouting.FenceArm, record =>
-            {
-                Assert.Equal("failed", record.Read("offlineNavigation"));
-                Assert.Equal("true", record.Read("offlineFailureCode"));
-                Assert.Equal("0", record.Read("offlineBackendRequests"));
-                Assert.Equal("200", record.Read("onlineControlStatus"));
-                Assert.Equal("1", record.Read("onlineControlRequests"));
-            });
-        }
-
-        [Fact]
-        public void OfflineContext_FulfillsAnExplicitSdkFetch_AndBlocksAForcedBrowserRedirectHop()
-        {
-            Check(ContextResponseRouting.FetchArm, record =>
-            {
-                Assert.Equal("203|application/octet-stream|Y2Fmw6kA", record.Read("fetchedResponse"));
-                Assert.Equal("profile-cookie=kept-17", record.Read("fetchedCookie"));
-                Assert.Equal("1", record.Read("fetchedBackendRequests"));
-                Assert.Equal("302", record.Read("sdkRedirectStatus"));
-                Assert.Equal("1", record.Read("sdkRedirectRequests"));
-                Assert.Equal("failed", record.Read("forcedRedirect"));
-                Assert.Equal("true", record.Read("forcedRedirectOffline"));
-                Assert.Equal("1", record.Read("hopEvents"));
-                Assert.Equal("0", record.Read("hopRoutes"));
-                Assert.Equal("0", record.Read("hopBackendRequests"));
-            });
-        }
-
         //◇ CiteReliedOnFact:
         //◇   Source: Chrome.HostRules@b798f9e53a98
         //◇   Fact: The pinned browser's start-time mapping must affect direct and redirected endpoints.
         [Fact]
         public void BrowserHostRules_KeepAllowedNativeNavigationAndFakes_AndFenceADeniedNameAndIPv4Literal()
         {
+            Check(ContextResponseRouting.HostControlArm, record =>
+            {
+                Assert.Equal("completed", record.Read("hostFence/denied-name"));
+                Assert.Equal("1", record.Read("hostFenceBackend/denied-name"));
+                Assert.Equal("1", record.Read("hostFenceBackend/hop-denied"));
+                Assert.Equal("1", record.Read("hostFenceBackend/worker-target"));
+                Assert.Equal("1", record.Read("hostFenceBackend/socket-target"));
+                foreach (string path in new[] { "/denied-ip", "/denied-ipv6", "/denied-https" })
+                    Assert.Contains("ERR_CONNECTION_REFUSED", record.Read("hostFenceFault" + path));
+            });
             Check(ContextResponseRouting.HostFenceArm, record =>
             {
                 Assert.Equal("true", record.Read("hostFenceOnline"));
                 Assert.Equal("200", record.Read("hostFenceAllowed"));
                 Assert.Equal("200", record.Read("hostFenceAllowedRedirect"));
+                Assert.Equal("127.0.0.1", record.Read("hostFenceRedirectHost"));
                 Assert.Equal("200", record.Read("hostFenceFake"));
                 Assert.Equal("host-fenced fake", record.Read("hostFenceFakeBody"));
-                foreach (string path in new[] { "/denied-name", "/denied-ip", "/denied-redirect" })
+                foreach (string path in new[] { "/denied-name", "/denied-ip", "/denied-redirect", "/denied-ipv6", "/denied-https" })
+                {
                     Assert.Equal("failed", record.Read("hostFence" + path));
-                foreach (string path in new[] { "/denied-name", "/denied-ip", "/hop-denied" })
+                    Assert.Contains("ERR_NAME_NOT_RESOLVED", record.Read("hostFenceFault" + path));
+                }
+                Assert.Equal("1", record.Read("hostFenceBackend/denied-redirect"));
+                Assert.Equal("finished", record.Read("hostFenceWorker"));
+                Assert.Equal("true", record.Read("hostFenceSocketEnded"));
+                foreach (string path in new[] { "/denied-name", "/denied-ip", "/hop-denied", "/worker-target", "/socket-target" })
                     Assert.Equal("0", record.Read("hostFenceBackend" + path));
+                Assert.Equal("blocked", record.Read("routedFavicon"));
+                Assert.Equal("0", record.Read("hostFenceBackend/favicon.ico"));
+                Assert.Equal("icon-body", record.Read("unroutedFavicon"));
+                Assert.Equal("1", record.Read("unroutedFaviconRequests"));
             });
         }
 

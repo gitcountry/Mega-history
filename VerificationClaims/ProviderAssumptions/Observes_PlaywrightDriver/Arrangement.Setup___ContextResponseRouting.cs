@@ -13,20 +13,23 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
 {
     internal static class ContextResponseRouting
     {
-        internal const string HttpArm = "context-routing-http";
         internal const string BlockArm = "context-routing-block";
         internal const string ApiArm = "context-routing-api";
         internal const string CloseArm = "context-routing-close";
-        internal const string FenceArm = "context-routing-fence";
-        internal const string FetchArm = "context-routing-fetch";
         internal const string HostFenceArm = "context-routing-host-fence";
+        internal const string HostControlArm = "context-routing-host-control";
+        internal const string HostHttpArm = "context-routing-host-http";
         private const int ObserveMs = 15000;
 
         internal static bool IsArm(string arm)
-        { return arm == HttpArm || arm == BlockArm || arm == ApiArm || arm == CloseArm || arm == FenceArm || arm == FetchArm || arm == HostFenceArm; }
+        { return arm == BlockArm || arm == ApiArm || arm == CloseArm || arm == HostFenceArm || arm == HostControlArm || arm == HostHttpArm; }
 
         internal static string BrowserArguments(string arm)
-        { return arm == HostFenceArm ? " --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost\"" : ""; }
+        {
+            if (arm == HostControlArm) return " --no-proxy-server";
+            if (arm == HostHttpArm) return " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost\"";
+            return arm == HostFenceArm ? " --no-proxy-server --host-rules=\"MAP * ^NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1\"" : "";
+        }
 
         //◆ Invariant: Each arm uses fresh contexts, one local listener and its child's already owned browser.
         internal static void Observe(string arm, StringBuilder record, IPlaywright driver, IBrowser browser)
@@ -39,18 +42,16 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 Context(browser, null, c =>
                 {
                     IPage page = c.NewPageAsync().GetAwaiter().GetResult();
-                    string origin = arm == HostFenceArm ? server.Origin.Replace("127.0.0.1", "localhost") : server.Origin;
+                    string origin = arm == HostFenceArm || arm == HostHttpArm ? server.Origin.Replace("127.0.0.1", "localhost") : server.Origin;
                     IResponse response = page.GotoAsync(origin + "/calibrate").GetAwaiter().GetResult();
                     Put(record, "calibrationStatus", response.Status);
                 });
                 Put(record, "calibrationServed", server.Requests().Count(r => r.Path == "/calibrate"));
-                if (arm == HttpArm) Http(record, browser, server);
+                if (arm == HostHttpArm) Http(record, browser, server);
                 else if (arm == BlockArm) Block(record, browser, server);
                 else if (arm == ApiArm) Api(record, driver, browser, server);
                 else if (arm == CloseArm) Close(record, browser, server);
-                else if (arm == FenceArm) Fence(record, browser, server);
-                else if (arm == FetchArm) Fetch(record, browser, server);
-                else if (arm == HostFenceArm) HostFence(record, browser, server);
+                else if (arm == HostFenceArm || arm == HostControlArm) HostFence(record, browser, server);
                 else throw new ArgumentException("unknown routing arm");
             }
             catch (Exception failure) { primary = failure; throw; }
@@ -71,7 +72,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             Exception handlerFailure = null;
             var paths = new HashSet<string>(StringComparer.Ordinal);
             object gate = new object();
-            Context(browser, new BrowserNewContextOptions { ServiceWorkers = ServiceWorkerPolicy.Block, Offline = true }, c =>
+            Context(browser, new BrowserNewContextOptions { ServiceWorkers = ServiceWorkerPolicy.Block }, c =>
             {
                 c.RouteAsync("**/*", (Func<IRoute, Task>)(async route =>
                 {
@@ -117,9 +118,27 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 Put(record, "fetchBody", page.EvaluateAsync<string>("async()=>await (await fetch('/fetch')).text()").GetAwaiter().GetResult());
                 Put(record, "workerBody", page.EvaluateAsync<string>("()=>new Promise((ok,bad)=>{const w=new Worker('/worker.js');"
                     + "w.onmessage=e=>{w.terminate();ok(e.data)};w.onerror=e=>{w.terminate();bad(e.message)}})").GetAwaiter().GetResult());
-                IPage popup = page.RunAndWaitForPopupAsync(() => page.ClickAsync("#popup")).GetAwaiter().GetResult();
-                popup.WaitForLoadStateAsync(LoadState.Load).GetAwaiter().GetResult();
-                Put(record, "popupBody", popup.TextContentAsync("body").GetAwaiter().GetResult());
+                IPage popup = null;
+                try
+                {
+                    popup = page.RunAndWaitForPopupAsync(() => page.ClickAsync("#popup")).GetAwaiter().GetResult();
+                    Put(record, "popupUrlAtEvent", popup.Url);
+                    Put(record, "popupDocumentAtEvent", popup.EvaluateAsync<string>(
+                        "()=>document.readyState+'|'+document.body?.textContent").GetAwaiter().GetResult());
+                    //◇ CiteReliedOnFact:
+                    //◇   Source: Playwright.PopupDocument@1.63.0
+                    //◇   Fact: The route claim is the actual fake document, independently of driver load bookkeeping.
+                    popup.WaitForFunctionAsync("()=>document.body?.textContent==='popup-body'").GetAwaiter().GetResult();
+                    Put(record, "popupBody", popup.TextContentAsync("body").GetAwaiter().GetResult());
+                }
+                catch
+                {
+                    lock (gate) Put(record, "popupRoutedPathsAtFailure", string.Join("|", paths.OrderBy(p => p)));
+                    Put(record, "popupPagesAtFailure", string.Join("|", c.Pages.Select(p => p.Url)));
+                    if (popup != null) Put(record, "popupDocumentAtFailure", popup.EvaluateAsync<string>(
+                        "()=>document.readyState+'|'+document.body?.textContent").GetAwaiter().GetResult());
+                    throw;
+                }
                 Put(record, "beaconQueued", page.EvaluateAsync<bool>("()=>navigator.sendBeacon('/beacon','test')").GetAwaiter().GetResult());
                 Await(() => { lock (gate) return paths.Contains("/beacon"); }, "beacon route was not observed");
                 c.UnrouteAllAsync(new BrowserContextUnrouteAllOptions { Behavior = UnrouteBehavior.Wait }).GetAwaiter().GetResult();
@@ -309,87 +328,20 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             });
         }
 
-        private static void Fence(StringBuilder record, IBrowser browser, LoopbackHttpServer server)
-        {
-            server.Answer("/offline-canary", new LoopbackHttpAnswer(200, "online-control"));
-            Context(browser, new BrowserNewContextOptions { Offline = true }, c =>
-            {
-                IPage page = c.NewPageAsync().GetAwaiter().GetResult();
-                try { page.GotoAsync(server.Origin + "/offline-canary").GetAwaiter().GetResult(); Put(record, "offlineNavigation", "completed"); }
-                catch (PlaywrightException failure)
-                {
-                    Put(record, "offlineNavigation", "failed");
-                    Put(record, "offlineFailureCode", failure.Message.Contains("ERR_INTERNET_DISCONNECTED"));
-                }
-                Put(record, "offlineBackendRequests", server.Requests().Count(r => r.Path == "/offline-canary"));
-                c.SetOfflineAsync(false).GetAwaiter().GetResult();
-                Put(record, "onlineControlStatus", page.GotoAsync(server.Origin + "/offline-canary").GetAwaiter().GetResult().Status);
-            });
-            Put(record, "onlineControlRequests", server.Requests().Count(r => r.Path == "/offline-canary"));
-        }
-
-        //◆ Invariant: The 302 fulfillment is deliberate fault injection, not the proposed production permission.
-        private static void Fetch(StringBuilder record, IBrowser browser, LoopbackHttpServer server)
-        {
-            server.Answer("/backend", new LoopbackHttpAnswer(203, "caf\u00e9\0", "application/octet-stream",
-                setCookie: "profile-cookie=kept-17; Path=/"));
-            server.Answer("/redirect", new LoopbackHttpAnswer(302, location: server.Origin + "/hop-target"));
-            server.Answer("/hop-target", new LoopbackHttpAnswer(200, "must-not-arrive"));
-            int targetRoutes = 0, targetEvents = 0;
-            Exception handlerFailure = null;
-            Context(browser, new BrowserNewContextOptions { Offline = true, ServiceWorkers = ServiceWorkerPolicy.Block }, c =>
-            {
-                c.Request += (sender, request) =>
-                {
-                    if (new Uri(request.Url).AbsolutePath == "/hop-target") Interlocked.Increment(ref targetEvents);
-                };
-                c.RouteAsync("**/*", (Func<IRoute, Task>)(async route =>
-                {
-                    try
-                    {
-                        string path = new Uri(route.Request.Url).AbsolutePath;
-                        if (path == "/fetched-page")
-                        {
-                            await route.FulfillAsync(new RouteFulfillOptions { Status = 200, ContentType = "text/html",
-                                Body = "<link rel='icon' href='data:,'>fetch control" }).ConfigureAwait(false);
-                            return;
-                        }
-                        if (path == "/hop-target") Interlocked.Increment(ref targetRoutes);
-                        IAPIResponse response = await route.FetchAsync(new RouteFetchOptions { MaxRedirects = 0, MaxRetries = 0 }).ConfigureAwait(false);
-                        if (path == "/redirect") Put(record, "sdkRedirectStatus", response.Status);
-                        await route.FulfillAsync(new RouteFulfillOptions { Response = response }).ConfigureAwait(false);
-                    }
-                    catch (Exception failure) { handlerFailure = failure; }
-                })).GetAwaiter().GetResult();
-                IPage page = c.NewPageAsync().GetAwaiter().GetResult();
-                page.GotoAsync(server.Origin + "/fetched-page").GetAwaiter().GetResult();
-                Put(record, "fetchedResponse", page.EvaluateAsync<string>(
-                    "async()=>{const r=await fetch('/backend');const a=new Uint8Array(await r.arrayBuffer());"
-                    + "return r.status+'|'+r.headers.get('content-type')+'|'+btoa(String.fromCharCode(...a))}").GetAwaiter().GetResult());
-                Put(record, "fetchedCookie", page.EvaluateAsync<string>("()=>document.cookie").GetAwaiter().GetResult());
-                try { page.GotoAsync(server.Origin + "/redirect").GetAwaiter().GetResult(); Put(record, "forcedRedirect", "completed"); }
-                catch (PlaywrightException failure)
-                {
-                    Put(record, "forcedRedirect", "failed");
-                    Put(record, "forcedRedirectOffline", failure.Message.Contains("ERR_INTERNET_DISCONNECTED"));
-                }
-                c.UnrouteAllAsync(new BrowserContextUnrouteAllOptions { Behavior = UnrouteBehavior.Wait }).GetAwaiter().GetResult();
-                if (handlerFailure != null) throw new InvalidOperationException("SDK-fetch observation failed", handlerFailure);
-            });
-            Put(record, "fetchedBackendRequests", server.Requests().Count(r => r.Path == "/backend"));
-            Put(record, "sdkRedirectRequests", server.Requests().Count(r => r.Path == "/redirect"));
-            Put(record, "hopBackendRequests", server.Requests().Count(r => r.Path == "/hop-target"));
-            Put(record, "hopRoutes", targetRoutes);
-            Put(record, "hopEvents", targetEvents);
-        }
-
         private static void HostFence(StringBuilder record, IBrowser browser, LoopbackHttpServer server)
         {
             string allowed = server.Origin.Replace("127.0.0.1", "localhost");
             string denied = server.Origin.Replace("127.0.0.1", "blocked.localhost");
+            string deniedIp = server.Origin.Replace("127.0.0.1", "127.0.0.2");
+            string deniedV6 = server.Origin.Replace("127.0.0.1", "[::1]");
             server.Answer("/allowed", new LoopbackHttpAnswer(200, "<link rel='icon' href='data:,'>native allowed", "text/html"));
-            server.Answer("/allowed-redirect", new LoopbackHttpAnswer(302, location: allowed + "/allowed"));
-            server.Answer("/denied-redirect", new LoopbackHttpAnswer(302, location: server.Origin + "/hop-denied"));
+            server.Answer("/allowed-redirect", new LoopbackHttpAnswer(302, location: server.Origin + "/allowed"));
+            server.Answer("/denied-redirect", new LoopbackHttpAnswer(302, location: denied + "/hop-denied"));
+            server.Answer("/denied-name", new LoopbackHttpAnswer(200, "<link rel='icon' href='data:,'>name control", "text/html"));
+            server.Answer("/hop-denied", new LoopbackHttpAnswer(200, "<link rel='icon' href='data:,'>hop control", "text/html"));
+            server.Answer("/host-worker.js", new LoopbackHttpAnswer(200,
+                "fetch('" + denied + "/worker-target').then(()=>postMessage('finished'),()=>postMessage('finished'));", "application/javascript"));
+            server.Answer("/favicon.ico", new LoopbackHttpAnswer(200, "icon-body"));
             Context(browser, null, c =>
             {
                 c.RouteAsync("**/fake-page", (Func<IRoute, Task>)(route => route.FulfillAsync(new RouteFulfillOptions
@@ -398,9 +350,19 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 Put(record, "hostFenceOnline", page.EvaluateAsync<bool>("()=>navigator.onLine").GetAwaiter().GetResult());
                 Put(record, "hostFenceAllowed", page.GotoAsync(allowed + "/allowed").GetAwaiter().GetResult().Status);
                 Put(record, "hostFenceAllowedRedirect", page.GotoAsync(allowed + "/allowed-redirect").GetAwaiter().GetResult().Status);
-                Put(record, "hostFenceFake", page.GotoAsync(server.Origin + "/fake-page").GetAwaiter().GetResult().Status);
+                Put(record, "hostFenceRedirectHost", new Uri(page.Url).Host);
+                page.GotoAsync(allowed + "/allowed").GetAwaiter().GetResult();
+                Put(record, "hostFenceWorker", page.EvaluateAsync<string>("()=>new Promise((ok,bad)=>{const w=new Worker('/host-worker.js');"
+                    + "w.onmessage=e=>{w.terminate();ok(e.data)};w.onerror=e=>{w.terminate();bad(e.message)}})").GetAwaiter().GetResult());
+                string socket = denied.Replace("http://", "ws://") + "/socket-target";
+                Put(record, "hostFenceSocketEnded", page.EvaluateAsync<bool>(
+                    "url=>new Promise(ok=>{const w=new WebSocket(url);w.onclose=()=>ok(true);w.onerror=()=>{};})", socket).GetAwaiter().GetResult());
+                Put(record, "routedFavicon", page.EvaluateAsync<string>(
+                    "async()=>{try{await fetch('/favicon.ico');return 'completed'}catch(e){return 'blocked'}}").GetAwaiter().GetResult());
+                Put(record, "hostFenceFake", page.GotoAsync(denied + "/fake-page").GetAwaiter().GetResult().Status);
                 Put(record, "hostFenceFakeBody", page.TextContentAsync("body").GetAwaiter().GetResult());
-                foreach (string target in new[] { denied + "/denied-name", server.Origin + "/denied-ip", allowed + "/denied-redirect" })
+                foreach (string target in new[] { denied + "/denied-name", deniedIp + "/denied-ip", allowed + "/denied-redirect",
+                    deniedV6 + "/denied-ipv6", deniedIp.Replace("http://", "https://") + "/denied-https" })
                 {
                     string path = new Uri(target).AbsolutePath;
                     try
@@ -416,8 +378,15 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 }
                 c.UnrouteAllAsync(new BrowserContextUnrouteAllOptions { Behavior = UnrouteBehavior.Wait }).GetAwaiter().GetResult();
             });
-            foreach (string path in new[] { "/denied-name", "/denied-ip", "/hop-denied" })
+            foreach (string path in new[] { "/denied-name", "/denied-ip", "/hop-denied", "/denied-redirect", "/worker-target", "/socket-target", "/favicon.ico" })
                 Put(record, "hostFenceBackend" + path, server.Requests().Count(r => r.Path == path));
+            Context(browser, null, c =>
+            {
+                IPage page = c.NewPageAsync().GetAwaiter().GetResult();
+                page.GotoAsync(allowed + "/allowed").GetAwaiter().GetResult();
+                Put(record, "unroutedFavicon", page.EvaluateAsync<string>("async()=>await (await fetch('/favicon.ico')).text()").GetAwaiter().GetResult());
+            });
+            Put(record, "unroutedFaviconRequests", server.Requests().Count(r => r.Path == "/favicon.ico"));
         }
 
         private static void Context(IBrowser browser, BrowserNewContextOptions options, Action<IBrowserContext> observe)
