@@ -4,7 +4,7 @@ using System.Collections.Immutable;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal enum CatalogueHomeKind { FitNesse, JUnit }
-    internal enum CatalogueReportKind { JUnit, Surefire, Mega, FitNesse }
+    internal enum CatalogueReportKind { JUnit, Surefire, Mega, FitNesse, Record }
 
     internal sealed class CatalogueMarkers
     {
@@ -27,12 +27,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
     internal sealed class CatalogueResultInput
     {
-        internal CatalogueResultInput(string path, CatalogueReportKind kind, string run, string sourceVersion)
-        { Path = path; Kind = kind; Run = run; SourceVersion = sourceVersion; }
+        internal CatalogueResultInput(string path, CatalogueReportKind kind, string run, string sourceVersion, string attempt = null)
+        { Path = path; Kind = kind; Run = run; SourceVersion = sourceVersion; Attempt = attempt; }
         internal string Path { get; }
         internal CatalogueReportKind Kind { get; }
         internal string Run { get; }
         internal string SourceVersion { get; }
+        internal string Attempt { get; }
     }
 
     internal sealed class CatalogueHomeConfiguration

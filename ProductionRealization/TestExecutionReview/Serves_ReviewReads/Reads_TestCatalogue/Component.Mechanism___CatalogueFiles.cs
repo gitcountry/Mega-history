@@ -85,14 +85,29 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (kind == "fitnesse" && definitions.Count != 0)
                 throw new FormatException("a native FitNesse home enumerates page definitions, not declared XML definitions");
             CatalogueReportKind definitionsKind = Report(Optional(home, "definitionsKind") ?? "junit");
-            if (definitionsKind == CatalogueReportKind.Surefire || definitionsKind == CatalogueReportKind.FitNesse)
+            if (definitionsKind == CatalogueReportKind.Surefire || definitionsKind == CatalogueReportKind.FitNesse
+                || definitionsKind == CatalogueReportKind.Record)
                 throw new FormatException("the selected definitions dialect is results-only");
             CatalogueResultInput result = null;
             if (home.TryGetProperty("result", out value))
             {
-                Keys(value, "path", "kind", "run", "sourceVersion");
-                result = new CatalogueResultInput(Location(location, Text(value, "path")),
-                    Report(Text(value, "kind")), Optional(value, "run"), Optional(value, "sourceVersion"));
+                Keys(value, "path", "kind", "run", "sourceVersion", "attempt");
+                CatalogueReportKind report = Report(Text(value, "kind"));
+                string run = Optional(value, "run"), attempt = Optional(value, "attempt");
+                if (report == CatalogueReportKind.Record)
+                {
+                    JsonElement ignored;
+                    if (value.TryGetProperty("path", out ignored)) throw new FormatException("a Record selection has no file path");
+                    if (string.IsNullOrEmpty(run)) throw new FormatException("a Record selection needs a literal run label");
+                    if (attempt == "") throw new FormatException("a supplied Record attempt label cannot be empty");
+                    result = new CatalogueResultInput(null, report, run, Optional(value, "sourceVersion"), attempt);
+                }
+                else
+                {
+                    if (attempt != null) throw new FormatException("an attempt selector applies only to Records");
+                    result = new CatalogueResultInput(Location(location, Text(value, "path")),
+                        report, run, Optional(value, "sourceVersion"));
+                }
             }
             string sourcePrefix = Optional(home, "sourcePrefix");
             string extension = Optional(home, "sourceExtension");
@@ -111,6 +126,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (word == "surefire") return CatalogueReportKind.Surefire;
             if (word == "mega") return CatalogueReportKind.Mega;
             if (word == "fitnesse") return CatalogueReportKind.FitNesse;
+            if (word == "record") return CatalogueReportKind.Record;
             throw new FormatException("a report dialect is unsupported");
         }
 

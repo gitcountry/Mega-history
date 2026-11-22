@@ -68,6 +68,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             Assert.Equal(".java", Assert.Single(declared.Homes).SourceExtension);
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeCatalogueSelection@1
+        //◇   Fact: Record selection uses literal lookup labels; its optional attempt is neither an ordinal nor a path.
+        [Fact]
+        public void Decode_RecordSelectionKeepsLiteralLabels_AndDoesNotOverloadTheFilePath()
+        {
+            string home = Home.Replace("\"path\":\"../report.xml\",\"kind\":\"surefire\",\"run\":\"selected\"",
+                "\"kind\":\"record\",\"run\":\"selected\",\"attempt\":\"retry label\"");
+            CatalogueResultInput result = Assert.Single(Decode(home).Homes).Result;
+            Assert.Equal(CatalogueReportKind.Record, result.Kind);
+            Assert.Null(result.Path);
+            Assert.Equal("selected", result.Run);
+            Assert.Equal("retry label", result.Attempt);
+            Assert.NotNull(Decode(home.Replace("\"kind\":\"record\"", "\"path\":\"records\",\"kind\":\"record\"")).Reason);
+            Assert.NotNull(Decode(home.Replace("\"run\":\"selected\"", "\"run\":\"\"")).Reason);
+            Assert.NotNull(Decode(home.Replace("\"retry label\"", "\"\"")).Reason);
+        }
+
         private static CatalogueConfigurationAnswer Decode(string home)
         { return CatalogueFiles.DecodeConfiguration("{\"version\":1,\"homes\":[" + home + "]}", @"C:\catalogue\homes.json"); }
     }

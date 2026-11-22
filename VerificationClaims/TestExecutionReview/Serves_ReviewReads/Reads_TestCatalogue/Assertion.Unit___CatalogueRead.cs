@@ -163,6 +163,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.NativeCatalogueSelection@1
+        //◇   Fact: Missing native results never discard an otherwise readable foreign inventory.
+        [Fact]
+        public void Read_RecordResultsWithoutADataRoot_KeepDefinitionsAndNameTheUnavailableSource()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("unit-home/definitions.xml", "<testsuite name='checks'><testcase classname='Checks.Orders.Save' name='Persists'"
+                    + " file='source.txt' line='2' endLine='3'/></testsuite>");
+                files.Text("unit-home/source.txt", "// Scope: Save\n// Source: orders@1\nopaque test body");
+                string configuration = "{\"version\":1,\"homes\":[{\"name\":\"unit\",\"root\":\"unit-home\","
+                    + "\"kind\":\"junit\",\"prefix\":[\"Checks\"],\"parts\":[0,1,-1],"
+                    + "\"markers\":{\"prefix\":\"//\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}],\"definitions\":[\"definitions.xml\"],"
+                    + "\"result\":{\"kind\":\"record\",\"run\":\"selected\",\"attempt\":\"retry label\"}}]}";
+                string homes = files.Text("homes-native-record.json", configuration);
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    CatalogueHome home = Assert.Single(answer.Document.Homes);
+                    Assert.Equal(CatalogueInventory.Definitions, home.Inventory);
+                    Assert.Contains("native results unavailable", home.Reason);
+                    CatalogueTest test = Assert.Single(answer.Document.Tests);
+                    Assert.Equal(CatalogueResultStanding.NoResult, test.Standing);
+                    Assert.Null(test.Result);
+                    Assert.Contains(answer.Document.Findings, finding => finding.Kind == CatalogueFindingKind.InputUnavailable);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
         private static string Arrange(CatalogueInputFiles files)
         {
             const string definition = "<testsuite name='checks'><testcase classname='Checks.Orders.Save' name='Persists'"
