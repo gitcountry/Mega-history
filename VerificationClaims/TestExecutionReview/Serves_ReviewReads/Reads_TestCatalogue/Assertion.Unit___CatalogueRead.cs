@@ -199,6 +199,85 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueMarkers@1
+        //◇   Fact: Class locators associate tests by actual file, even when every report file attribute is missing.
+        [Fact]
+        public void Read_ClassSourceLocatorsKeepSeparateFileAssociations_WhenReportsOmitFileAndLine()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("definitions.xml", "<testsuite name='checks'>"
+                    + "<testcase classname='Checks.OrdersA.Save' name='Persists'/>"
+                    + "<testcase classname='Checks.OrdersB.Save' name='Persists'/></testsuite>");
+                files.Text("src/Checks/OrdersA/Save.cs", "// Scope: A\n// Source: ordersA@1\nopaque body");
+                files.Text("src/Checks/OrdersB/Save.cs", "// Scope: B\n// Source: ordersB@1\nopaque body");
+                string homes = SourceHomes(files, true);
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(2, answer.Document.Tests.Length);
+                    foreach (CatalogueTest test in answer.Document.Tests)
+                    {
+                        Assert.Equal(CatalogueTextStanding.Present, test.Metadata.Source.Standing);
+                        Assert.Equal(test.Identity.ClassName == "Checks.OrdersA.Save" ? "ordersA@1" : "ordersB@1",
+                            test.Metadata.Source.Value);
+                    }
+                    Assert.DoesNotContain(answer.Document.Findings, finding => finding.Kind == CatalogueFindingKind.UnmatchedMarker);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueMarkers@1
+        //◇   Fact: Duplicate declarations and an unassociated marker are authoring findings, not executed outcomes.
+        [Fact]
+        public void Read_DuplicateDefinitionsAndAnOrphanCitation_RemainFindingsWithoutManufacturingResults()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                const string test = "<testcase classname='Checks.Orders.Save' name='Persists' file='source.txt' line='4' endLine='5'/>";
+                files.Text("definitions.xml", "<testsuite name='checks'>" + test + test + "</testsuite>");
+                files.Text("source.txt", "// Scope: file\n// Source: orphan@1\nhelper\n// Source: test@2\ntest");
+                string homes = SourceHomes(files, false);
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(2, answer.Document.Tests.Length);
+                    Assert.All(answer.Document.Tests, item => {
+                        Assert.Equal(CatalogueResultStanding.NoResult, item.Standing);
+                        Assert.Null(item.Result);
+                        Assert.Equal("test@2", item.Metadata.Source.Value);
+                    });
+                    Assert.Single(answer.Document.Findings.Where(finding => finding.Kind == CatalogueFindingKind.DuplicateIdentity));
+                    CatalogueFinding orphan = Assert.Single(answer.Document.Findings.Where(
+                        finding => finding.Kind == CatalogueFindingKind.UnmatchedMarker));
+                    Assert.Equal(2, orphan.Line);
+                    Assert.EndsWith("source.txt", orphan.File);
+                    Assert.Null(orphan.Test);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        private static string SourceHomes(CatalogueInputFiles files, bool locators)
+        {
+            return files.Text("source-homes.json", "{\"version\":1,\"homes\":[{\"name\":\"unit\",\"root\":\".\","
+                + "\"kind\":\"junit\",\"prefix\":[\"Checks\"],\"parts\":[0,1,-1],\"definitions\":[\"definitions.xml\"],"
+                + "\"markers\":{\"prefix\":\"//\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                + "\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}]"
+                + (locators ? ",\"sourcePrefix\":\"src\",\"sourceExtension\":\".cs\"" : "") + "}]}");
+        }
+
         private static string Arrange(CatalogueInputFiles files)
         {
             const string definition = "<testsuite name='checks'><testcase classname='Checks.Orders.Save' name='Persists'"

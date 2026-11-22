@@ -6,15 +6,40 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
     internal static class SourceMarkers
     {
+        internal static ImmutableArray<CatalogueMarker> Unmatched(ImmutableArray<CatalogueMarker> markers,
+            ImmutableArray<CatalogueSpan> spans)
+        {
+            var kept = new bool[markers.Length];
+            int count = 0;
+            for (int at = 0; at < markers.Length; at++)
+            {
+                CatalogueMarker marker = markers[at];
+                if (marker.Kind == CatalogueMarkerKind.Scope) continue;
+                bool matched = false;
+                foreach (CatalogueSpan span in spans)
+                    if (span.FirstLine > 0 && marker.FirstLine >= span.FirstLine && marker.LastLine <= span.LastLine)
+                        matched = true;
+                if (!matched && marker.Kind == CatalogueMarkerKind.Source && spans.Length == 1 && spans[0].FirstLine <= 0)
+                    matched = true;
+                if (!matched) { kept[at] = true; count++; }
+            }
+            var unmatched = new CatalogueMarker[count];
+            int next = 0;
+            for (int at = 0; at < markers.Length; at++) if (kept[at]) unmatched[next++] = markers[at];
+            return ImmutableArray.Create(unmatched);
+        }
+
         internal static CatalogueText Select(ImmutableArray<CatalogueMarker> markers, CatalogueMarkerKind kind,
             string file, CatalogueSpan own, ImmutableArray<CatalogueSpan> spans)
         {
             CatalogueMarker selected = null;
             int count = 0;
+            bool exists = false;
             bool positioned = own.FirstLine > 0 && own.LastLine >= own.FirstLine;
             foreach (CatalogueMarker marker in markers)
             {
                 if (marker.Kind != kind) continue;
+                exists = true;
                 bool inside = positioned && marker.FirstLine >= own.FirstLine && marker.LastLine <= own.LastLine;
                 if (!inside && !(kind == CatalogueMarkerKind.Source && !positioned && spans.Length == 1)) continue;
                 selected = marker; count++;
@@ -36,7 +61,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
             if (count == 0)
             {
-                bool ambiguous = kind == CatalogueMarkerKind.Source && !positioned && spans.Length > 1;
+                bool ambiguous = exists && kind == CatalogueMarkerKind.Source && !positioned && spans.Length > 1;
                 return new CatalogueText(null, CatalogueTextOrigin.None,
                     ambiguous ? CatalogueTextStanding.Ambiguous : CatalogueTextStanding.Missing, file, 0, 0);
             }

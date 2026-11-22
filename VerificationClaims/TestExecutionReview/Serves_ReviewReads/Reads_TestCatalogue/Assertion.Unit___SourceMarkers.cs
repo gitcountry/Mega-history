@@ -41,6 +41,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 ImmutableArray.Create(unknown, unknown));
             Assert.Equal(CatalogueTextStanding.Ambiguous, several.Standing);
             Assert.Null(several.Value);
+            Assert.Equal(CatalogueTextStanding.Missing, SourceMarkers.Select(ImmutableArray<CatalogueMarker>.Empty,
+                CatalogueMarkerKind.Source, "tests", unknown, ImmutableArray.Create(unknown, unknown)).Standing);
         }
 
         [Fact]

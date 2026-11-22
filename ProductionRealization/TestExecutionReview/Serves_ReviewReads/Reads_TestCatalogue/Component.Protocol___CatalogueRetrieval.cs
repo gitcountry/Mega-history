@@ -53,6 +53,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             internal bool Conflict;
             internal CatalogueResult Native;
             internal CatalogueResultStanding NativeStanding;
+            internal CataloguePath Source;
         }
 
         private sealed class Candidates
@@ -114,9 +115,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             internal ImmutableArray<CatalogueSpan> Spans(string file)
             {
                 var spans = new List<CatalogueSpan>();
+                var declarations = new List<CatalogueReportedCase>();
                 foreach (Candidate item in this.items)
-                    if (string.Equals(file, item.Declaration.File, StringComparison.Ordinal))
+                    if (item.Source != null && string.Equals(file, item.Source.Path, StringComparison.Ordinal)
+                        && !declarations.Contains(item.Declaration))
+                    {
+                        declarations.Add(item.Declaration);
                         spans.Add(new CatalogueSpan(item.Declaration.FirstLine, item.Declaration.LastLine));
+                    }
                 return ImmutableArray.Create(spans.ToArray());
             }
             private static bool Same(CatalogueReportedCase left, CatalogueReportedCase right, CatalogueReportKind kind)
@@ -247,6 +253,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     partial = partial || report.Scope == "project-closure";
                     foreach (CatalogueReportedCase test in report.Cases)
                     {
+                        if (candidates.Contains(test, home.DefinitionsKind))
+                            Finding(CatalogueFindingKind.DuplicateIdentity, home.Name, null, test.File, test.FirstLine,
+                                "more than one declared definition has the same test identity");
                         candidates.Add(new Candidate(test));
                         if (candidates.Count > this.request.MaximumTests)
                         { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }
@@ -278,6 +287,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     else AddResults(home, Report(home, home.Result.Path, home.Result.Kind, true), candidates);
                 }
                 if (!Check()) return;
+                for (int at = 0; at < candidates.Count; at++)
+                {
+                    Candidate item = candidates.At(at);
+                    item.Source = Resolve(home.Root, item.Declaration.File, true,
+                        item.Declaration.ClassName, home.SourcePrefix, home.SourceExtension);
+                    if (!Check()) return;
+                }
                 int outside = 0;
                 for (int at = 0; at < candidates.Count; at++)
                 {
@@ -293,8 +309,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         declaration.Member, declaration.File);
                     if (rule.Status != RuleResolutionStatus.Resolved)
                         Finding(CatalogueFindingKind.RuleName, home.Name, identity, declaration.File, declaration.FirstLine, rule.Reason);
-                    CataloguePath location = Resolve(home.Root, declaration.File, true,
-                        declaration.ClassName, home.SourcePrefix, home.SourceExtension);
+                    CataloguePath location = candidate.Source;
                     if (!Check()) return;
                     CatalogueFile source = location != null && location.Path != null
                         ? File(home.Name, CatalogueInputRole.Source, location.Path, home.Root, null, this.request.MaximumBytes) : null;
@@ -313,8 +328,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         {
                             parsed = this.inputs.Markers(source.Text, home.Markers, home.DefinitionsKind == CatalogueReportKind.Mega);
                             this.markers.Add(key, parsed);
+                            foreach (CatalogueMarker unmatched in SourceMarkers.Unmatched(parsed, candidates.Spans(source.Path)))
+                                Finding(CatalogueFindingKind.UnmatchedMarker, home.Name, null, source.Path, unmatched.FirstLine,
+                                    "the marker has no uniquely located test association in this inventory");
                         }
-                        ImmutableArray<CatalogueSpan> spans = candidates.Spans(declaration.File);
+                        ImmutableArray<CatalogueSpan> spans = candidates.Spans(source.Path);
                         var own = new CatalogueSpan(declaration.FirstLine, declaration.LastLine);
                         scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, source.Path, own, spans);
                         if (scope.Standing == CatalogueTextStanding.Missing && home.Kind == CatalogueHomeKind.FitNesse)
