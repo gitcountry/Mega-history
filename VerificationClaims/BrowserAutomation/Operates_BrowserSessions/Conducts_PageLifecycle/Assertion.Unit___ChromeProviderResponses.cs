@@ -1,4 +1,4 @@
-//◆ Scope: Prove frozen browser and API replies against a real sentinel backend with exact provider and Job cleanup.
+//◆ Scope: Prove frozen replies, denied-request diagnostics and owned cleanup against a real sentinel backend.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -57,8 +57,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             Serve((server, page) =>
             {
+                const string query = "native-query-that-must-not-be-retained";
                 ProviderOperationOutcome denied = page.Page.Execute(CommandIntent.Navigate,
-                    server.Origin + "/not-permitted", null, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget),
+                    server.Origin + "/not-permitted?private=" + query, null, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget),
                     CancellationToken.None);
                 Assert.Equal(0, Count(server, "/not-permitted"));
                 //◇ CiteReliedOnFact:
@@ -66,6 +67,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◇   Fact:       An aborted navigation leaves its SDK effect uncertain; the policy fault is separate.
                 Assert.Equal(ProviderOperationStatus.CompletionUnknown, denied.Status);
                 Assert.False(denied.DeliveryObserved);
+                page.Page.Execute(CommandIntent.Navigate, server.Origin + "/second-denial", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
                 //◆ Invariant: The error document need not have a readable body. A completed viewport change is the
                 //◆            native-success control for the independent, retained policy fault.
                 ProviderOperationOutcome next = page.Page.Execute(CommandIntent.ConfigureViewport, null, "800x600",
@@ -78,7 +81,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("exec-loopback", closed.FirstFault.Session.ExecutionId);
                 Assert.Equal("session-1", closed.FirstFault.Session.SessionId);
                 Assert.Equal("GET", closed.FirstFault.Method);
-                Assert.Equal(server.Origin + "/not-permitted", closed.FirstFault.Address);
+                Assert.Equal(server.Origin + "/not-permitted?private=" + query, closed.FirstFault.Address);
+                SessionDiagnosticsReading diagnostics = page.Provider.ReadSessionDiagnostics(0);
+                SessionDiagnosticEvent first = Assert.Single(diagnostics.Events,
+                    item => item.Kind == "response-profile.denied");
+                Assert.Equal("GET " + server.Origin + "/not-permitted", first.Message);
+                Assert.Equal(closed.FirstFault.Session.SessionId, first.Session.SessionId);
+                Assert.Equal(closed.FirstFault.Session.Occurrence, first.Session.Occurrence);
+                Assert.Equal(closed.FirstFault.Observed.ClockDomain, first.Observed.ClockDomain);
+                Assert.Equal(closed.FirstFault.Observed.ReceiptTick, first.Observed.ReceiptTick);
+                Assert.DoesNotContain(diagnostics.Events, item => item.Message != null && item.Message.Contains(query));
+                Assert.Equal(first.Sequence, Assert.Single(page.Provider.ReadSessionDiagnostics(0).Events,
+                    item => item.Kind == "response-profile.denied").Sequence);
+                Assert.DoesNotContain(page.Provider.ReadSessionDiagnostics(diagnostics.LastSequence).Events,
+                    item => item.Kind == "response-profile.denied");
                 Assert.Same(closed, page.Provider.CloseResponsePolicy());
             });
         }

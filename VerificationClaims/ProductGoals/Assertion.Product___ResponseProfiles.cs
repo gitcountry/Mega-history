@@ -112,10 +112,11 @@ namespace Mega.Tests.ProductGoals
         {
             using (var server = new LoopbackHttpServer())
             {
+                const string query = "shipping-profile-query-that-must-not-be-retained";
                 string deniedOrigin = "http://localhost:" + server.Port;
                 LoopbackAnswerGate held = server.CreateAnswerGate();
                 server.Answer("/release-script", new LoopbackHttpAnswer(200,
-                    "fetch('" + deniedOrigin + "/denied').catch(()=>{"
+                    "fetch('" + deniedOrigin + "/denied?private=" + query + "').catch(()=>{"
                         + "document.getElementById('value').textContent='denial decided'});",
                     "text/javascript", gate: held));
                 server.Answer("/denied", new LoopbackHttpAnswer(200, "must not arrive"));
@@ -228,10 +229,23 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("response-profile:denied-request", failed.GetProperty("result")
                     .GetProperty("observations").GetProperty("providerCode").GetString());
                 Assert.Equal("ContinuationPermitted", failed.GetProperty("admission").GetProperty("classification").GetString());
+                JsonElement diagnosticRow = Assert.Single(timeline.Where(entry =>
+                    entry.GetProperty("diagnostics").ValueKind != JsonValueKind.Null
+                    && entry.GetProperty("diagnostics").GetProperty("diagnostics").EnumerateArray()
+                        .Any(item => item.GetProperty("kind").GetString() == "response-profile.denied")))
+                    .GetProperty("diagnostics");
+                JsonElement diagnostic = Assert.Single(diagnosticRow.GetProperty("diagnostics").EnumerateArray(),
+                    item => item.GetProperty("kind").GetString() == "response-profile.denied");
+                Assert.Equal("GET " + deniedOrigin + "/denied", diagnostic.GetProperty("message").GetString());
+                Assert.Equal(ended.GetProperty("session").GetProperty("sessionId").GetString(),
+                    diagnosticRow.GetProperty("session").GetProperty("sessionId").GetString());
+                Assert.Equal(ended.GetProperty("session").GetProperty("occurrence").GetInt32(),
+                    diagnosticRow.GetProperty("session").GetProperty("occurrence").GetInt32());
                 CommandRun rows = runner.Command(environment, "--mega-review", "rows", "--execution", executionId,
                     "--activation", activationId, "--max-items", "1000", "--max-bytes", "8388608", "--format", "json");
                 Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
                 Assert.Equal(0, rows.Launch.ExitCode);
+                Assert.DoesNotContain(query, rows.Output);
                 using (JsonDocument document = JsonDocument.Parse(rows.Output))
                 {
                     JsonElement answer = document.RootElement.GetProperty("answer");
