@@ -31,6 +31,13 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(TriggerClass.BlockingFailure, trigger.Class);
                 Assert.Equal("policy-end", trigger.LifecycleIdentity);
                 Assert.Equal(TerminalOutcome.Failed, overview.Overview.Terminal.Outcome);
+                FailureItem cause = Assert.Single(overview.FailureItems.Items);
+                Assert.Equal("response-policy-fault", cause.Kind);
+                Assert.Equal("policy-end", cause.LifecycleIdentity);
+                Assert.Null(cause.Command);
+                Assert.Equal("A response-profile request was denied in session policy-session (occurrence 1); "
+                    + "the execution ended failed.", cause.Reason);
+                Assert.NotNull(cause.Observed);
             });
         }
 
@@ -63,6 +70,7 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     Assert.Equal(CaptureStanding.Refused, capture.Standing);
                     Assert.Empty(rows.Triggers);
+                    Assert.Empty(overview.FailureItems.Items);
                     Assert.DoesNotContain(overview.Overview.Completeness.Items,
                         item => item.Source == EvidenceSourceKind.FailureVideo
                             && item.TriggerClass == TriggerClass.BlockingFailure);
@@ -97,8 +105,28 @@ namespace Mega.Tests.CooperationGuarantees
         { return Assert.Single(review.Overview.Completeness.Items, item => item.Source == EvidenceSourceKind.FailureVideo
             && item.TriggerClass == TriggerClass.BlockingFailure); }
 
+        [Fact]
+        public void FailedPolicyEnd_ExplainsItsCauseAfterAnEarlierFailedRow_WithoutNeedingDiagnosticText()
+        {
+            Scenario(ObservedEffect.Failed, false, FrameControlStatus.Started, (capture, overview, rows) =>
+            {
+                Assert.Equal(2, overview.FailureItems.Total);
+                Assert.Equal(2, overview.FailureItems.Items.Length);
+                FailureItem prior = overview.FailureItems.Items[0];
+                Assert.Equal("command-failed", prior.Kind);
+                Assert.Equal("failed-row", prior.Command.AdmissionId);
+                Assert.Null(prior.LifecycleIdentity);
+                FailureItem cause = overview.FailureItems.Items[1];
+                Assert.Equal("response-policy-fault", cause.Kind);
+                Assert.Equal("policy-end", cause.LifecycleIdentity);
+                Assert.Null(cause.Command);
+                Assert.DoesNotContain(rows.Timeline, row => row.Diagnostics != null);
+            }, failedRow: true);
+        }
+
         private static void Scenario(ObservedEffect effect, bool requireVideo, FrameControlStatus sourceAnswer,
-            Action<CaptureAnswer, ReviewAnswer, ReviewSlice> check, bool uncertainRow = false, bool omitEndWindow = false)
+            Action<CaptureAnswer, ReviewAnswer, ReviewSlice> check, bool uncertainRow = false, bool omitEndWindow = false,
+            bool failedRow = false)
         {
             new ReadSelectionRecordCourse("policy-end-evidence").Run(c =>
             {
@@ -131,12 +159,21 @@ namespace Mega.Tests.CooperationGuarantees
                         BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, c.Observed(170000000L), c.Cut(),
                         CancellationToken.None).Standing);
                 }
+                if (failedRow)
+                {
+                    CommandAdmission row = c.Admission("failed-row", 1, BrowserReadKind.TextContent);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        record.Commands.Admit(row, c.Cut(), CancellationToken.None).Write.Status);
+                    Assert.Equal(FactWriteStatus.Committed, record.Commands.RecordResult(row.Reference, null,
+                        c.FailedRead(1), ContinuationKind.Continue, 1, null, c.Cut(), CancellationToken.None).Write.Status);
+                }
                 var cause = new LifecycleFact("policy-end", LifecycleFactKind.NormalEnd, BoundaryKind.None,
                     BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, activation.Host, null,
                     observed, observed, observed, OwnClosureScope.Execution, null,
                     effect == ObservedEffect.Failed ? new ObservedSession("policy-session", 1) : null, 0);
                 TerminalProposal proposed = record.Outcome.Propose(new OutcomeFacts(
-                    new CommandOutcomeSummary(0, false, uncertainRow ? 1 : 0), null, null, null, uncertainRow ? 1 : 0,
+                    new CommandOutcomeSummary(failedRow ? 1 : 0, failedRow, uncertainRow ? 1 : 0), null, null, null,
+                    uncertainRow || failedRow ? 1 : 0,
                     activation.Settings.SoftFailureMaximum), null, cause).Terminal;
                 FactWriteAnswer written = record.Commands.RecordLifecycle(cause, proposed, c.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, written.Status);
