@@ -38,7 +38,5 @@ Required establishing details carry the profile name, raw source hash and snapsh
 
 A status check with no observed status retains no per-rule profile detail. After a route decision, its provider code distinguishes an unobserved fake answer, a denial or the live path. An origin refusal or missing driver happens before that decision and establishes no route. The establishing row identifies the frozen profile; configuration alone never proves a response or backend was observed.
 
-Implementation/proof is in progress. This declaration alone does not establish runtime support, native no-leak behavior or final viewer readiness.
-
 The pinned SDK can answer a browser-generated CORS preflight internally. An OPTIONS rule addresses a page-authored OPTIONS request; it does not claim to observe every transport preflight. Real header, cookie and cross-origin behavior remains part of the native integration proof.
 

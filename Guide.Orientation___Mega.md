@@ -57,6 +57,12 @@ Under heavy load, an ended test's host can remain for more than a minute while t
 If that process tree ends before cleanup finishes, or removal is refused, the folder can remain. MEGA does not
 record that folder cleanup in public Review; inspect the owned `TEMP` root itself when needed.
 
+## Catalogue and controlled responses
+
+Read the generic test catalogue with `--mega-review catalogue --homes ABSOLUTE-HOMES-FILE`. The [homes format](ProductionRealization/TestExecutionReview/Serves_ReviewReads/Reads_TestCatalogue/Contract.Format___CatalogueInputs.md) selects supported MEGA, FitNesse and JUnit inputs. Inventory and authoring findings are distinct from supplied execution results; the static viewer preserves that distinction.
+
+For controlled HTTP replies, put a named profile and its body files in `<stage>.response-profiles/` and select the profile in the third `EstablishSession` cell. The execution freezes its first selection and captured bytes. See the [response-profile format](ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Contract.Format___ResponseProfiles.md) for strict unmatched-request refusal, explicit live-host grants and provenance limits. Existing unprofiled scripts need no profile file. Company endpoints, rules and setup belong to the consuming repository.
+
 ## Develop Mega
 
 The current task supplies authorization and the exact workspace and starting freeze. Saved instructions and passing checks do not authorize implementation.
