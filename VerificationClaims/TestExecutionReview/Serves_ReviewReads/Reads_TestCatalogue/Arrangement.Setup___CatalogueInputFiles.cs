@@ -15,6 +15,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             Directory.CreateDirectory(Root);
         }
         internal string Root { get; }
+        internal string Text(string name, string text)
+        {
+            string file = Path.Combine(Root, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, text, new UTF8Encoding(false));
+            return file;
+        }
         internal string Bytes(string name, byte[] bytes)
         {
             string file = Path.Combine(Root, name);
