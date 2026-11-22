@@ -287,7 +287,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return Outcome(Classify(call.Exception, cut), false, "check:" + Describe(call.Exception));
                 return Outcome(ProviderOperationStatus.Completed, true, "completed",
                     checkedStatus: new HttpStatusCheckFacts(origin, call.Result,
-                        _owner.ResponseOrigin("GET", address, true)));
+                        _owner.ResponseOrigin("GET", address, true, configured: false)));
             }
 
             //◇ CiteReliedOnFact:

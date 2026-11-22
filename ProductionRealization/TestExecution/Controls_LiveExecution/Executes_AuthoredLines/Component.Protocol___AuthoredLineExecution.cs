@@ -377,13 +377,23 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandObservations observations)
         {
             if (meaning == null || fact.Uncertainty != UncertaintyKind.None
-                || observations == null || observations.Details.IsDefault || observations.Details.Length != 1)
+                || observations == null || observations.Details.IsDefault)
                 return null;
             ExpectedRequest request = meaning.Intent == CommandIntent.ActivateTarget ? meaning.ExpectedRequest : null;
             bool check = meaning.Intent == CommandIntent.CheckHttpStatus;
             if (request == null && !check) return null;
 
-            CommandDetail detail = observations.Details[0];
+            CommandDetail detail = null;
+            foreach (CommandDetail candidate in observations.Details)
+            {
+                if (candidate == null || candidate.ParentIdentity != null) continue;
+                bool own = request != null
+                    ? candidate.Identity == "observed-request:" + request.Method + " " + request.Origin + request.Path
+                    : SameHttpCheck(candidate.Identity, meaning.OriginalTarget, candidate.Stage == "no-status");
+                if (!own) continue;
+                if (detail != null) return null;
+                detail = candidate;
+            }
             if (detail == null || detail.ParentIdentity != null || detail.Cells.IsDefault || detail.Cells.Length != 1)
                 return null;
             ComparisonCell cell = detail.Cells[0];

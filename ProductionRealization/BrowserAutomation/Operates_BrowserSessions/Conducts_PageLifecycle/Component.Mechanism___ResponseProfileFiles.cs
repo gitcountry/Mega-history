@@ -267,7 +267,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     throw new FormatException("the response header would change framing or protocol");
                 if (header.Value.ValueKind != JsonValueKind.String) throw new FormatException("a header needs a string value");
                 string value = header.Value.GetString();
-                foreach (char c in value) if (char.IsControl(c)) throw new FormatException("a header value contains a control");
+                foreach (char c in value) if (c < ' ' || c > '~')
+                    throw new FormatException("a header value is not visible ASCII");
                 bytes += Utf8.GetByteCount(header.Name) + Utf8.GetByteCount(value);
                 if (bytes > 8192) throw new FormatException("response header bytes exceed their bound");
                 headers.Add(new ResponseProfileHeader(header.Name, value));

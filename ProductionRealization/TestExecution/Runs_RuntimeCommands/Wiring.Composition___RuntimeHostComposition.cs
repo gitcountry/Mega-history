@@ -120,7 +120,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 deployment.EvidenceSettings, time));
             BrowserSessionsOffer browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(
                 new BrowserLaunchTerms(deployment.BrowserExecutable, deployment.OperatorStageRoot,
-                    deployment.ViewportWidth, deployment.ViewportHeight), time), own.Control, observation,
+                    deployment.ViewportWidth, deployment.ViewportHeight, deployment.ResponseProfilesDirectory), time), own.Control, observation,
                 facts.Commands);
             CaptureOffer capture = CaptureBox.Create(new CaptureOptions(deployment.DataRoot, time), facts.Capture,
                 browser.Frames, observation, own.Read, EvidenceBytesBox.CreateJpegRules());

@@ -119,10 +119,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string runtimeExecutable = catalogue ? null : RequireOwnImage(paths, live || recovery);
             string browserExecutable = catalogue ? null : RequirePath(paths, RuntimeDeployment.BrowserExecutableSetting, false, live);
             string evidenceSettings = catalogue ? null : RequireOwnStageSettings(paths, live);
+            //◆ Invariant:    Derive an optional profile folder from the already admitted own-stage sibling, never TEMP.
+            //◆               Absence is allowed until a profile is selected; the reader admits actual opened handles.
+            string responseProfiles = evidenceSettings != null
+                && evidenceSettings.EndsWith(RuntimeDeployment.EvidenceSettingsSuffix, StringComparison.Ordinal)
+                ? evidenceSettings.Substring(0, evidenceSettings.Length - RuntimeDeployment.EvidenceSettingsSuffix.Length)
+                    + RuntimeDeployment.ResponseProfilesSuffix : null;
 
             return new RuntimeDeployment(dataRoot, dataRootPath, publicationRoot, operatorStageRoot,
                 workerExclusionDirectory, encoderExclusionDirectory, runtimeExecutable,
-                browserExecutable, evidenceSettings);
+                browserExecutable, evidenceSettings, responseProfiles);
         }
 
         //◆ Duty:

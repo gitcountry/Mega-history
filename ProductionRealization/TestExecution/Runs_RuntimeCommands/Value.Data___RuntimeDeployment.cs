@@ -41,6 +41,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               The stage comes from admitted deployment layout. An absent file is neither created nor
         //◆               replaced by a fallback.
         internal const string EvidenceSettingsSuffix = ".evidence.settings";
+        internal const string ResponseProfilesSuffix = ".response-profiles";
         //◆ BoundInference:
         //◆   From:       An omitted IDLE_MS.
         //◆   Warrants:   The 60-second inactivity default applies. Pending work does not expire by that clock.
@@ -92,7 +93,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             string encoderExclusionDirectory,
             string runtimeExecutable,
             string browserExecutable,
-            string evidenceSettings)
+            string evidenceSettings, string responseProfilesDirectory = null)
         {
             DataRoot = dataRoot;
             DataRootPath = dataRootPath;
@@ -103,6 +104,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             RuntimeExecutable = runtimeExecutable;
             BrowserExecutable = browserExecutable;
             EvidenceSettings = evidenceSettings;
+            ResponseProfilesDirectory = responseProfilesDirectory;
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Carry the finite profile as data.
             //◇   Because:    MEGA012 lets composition read that data directly without invoking a computed member.
@@ -132,6 +134,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public string RuntimeExecutable { get; }
         public string BrowserExecutable { get; }
         public string EvidenceSettings { get; }
+        public string ResponseProfilesDirectory { get; }
         public int ViewportWidth { get; }
         public int ViewportHeight { get; }
         //◆ Invariant:    Use the channel box's shared supported wire bound on runner and host. Neither side can be

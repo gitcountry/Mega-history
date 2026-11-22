@@ -58,8 +58,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderOperationOutcome denied = page.Page.Execute(CommandIntent.Navigate,
                     server.Origin + "/not-permitted", null, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget),
                     CancellationToken.None);
-                Assert.Equal(ProviderOperationStatus.Failed, denied.Status);
                 Assert.Equal(0, Count(server, "/not-permitted"));
+                //◇ CiteReliedOnFact:
+                //◇   Source:     Pinned provider classification after an SDK call was dispatched.
+                //◇   Fact:       An aborted navigation leaves its SDK effect uncertain; the policy fault is separate.
+                Assert.Equal(ProviderOperationStatus.CompletionUnknown, denied.Status);
+                Assert.False(denied.DeliveryObserved);
+                ProviderObservation next = page.Page.Observe(
+                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                    "body", LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Failed, next.Status);
+                Assert.Equal("response-profile:denied-request", next.ProviderCode);
                 ResponsePolicyClosure closed = page.Provider.CloseResponsePolicy();
                 Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
                 Assert.Equal("exec-loopback", closed.FirstFault.Session.ExecutionId);
@@ -77,7 +86,39 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private static int Count(LoopbackHttpServer server, string path)
         { return server.Requests().Count(request => request.Path == path); }
 
-        private static void Serve(Action<LoopbackHttpServer, LoopbackProviderPage> body)
+        [Fact]
+        public void BlockedSocket_AllowsHttpFallback_WithFrozenHeaderBodyAndCookie_AndConfiguredWatchProvenance()
+        {
+            Serve((server, page) =>
+            {
+                MonotonicCut cut = LoopbackProviderPage.Cut(LoopbackProviderPage.Budget);
+                ProviderOperationOutcome action = page.Page.Execute(CommandIntent.ActivateTarget, "#load", null, cut,
+                    CancellationToken.None, new ProviderRequestWatch("GET", server.Origin, "/api", TimeSpan.FromSeconds(1)));
+                Assert.Equal(0, Count(server, "/socket"));
+                Assert.Equal(0, Count(server, "/api"));
+                Assert.Equal(ProviderOperationStatus.Completed, action.Status);
+                Assert.Equal(1, action.Requests.Matches);
+                Assert.True(action.Requests.Responded);
+                Assert.Equal(202, action.Requests.Status);
+                Assert.Equal("configured-mock-status-observed", action.Requests.ResponseProfile.Stage);
+                ProviderObservation value = page.Page.Observe(
+                    new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                    "#fallback", cut, CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, value.Status);
+                Assert.Equal("1008 202 frozen frozen-header native=frozen",
+                    Assert.Single(Assert.Single(value.Details).Cells).ProtectedObserved);
+                Assert.Equal(ResponsePolicyClosureKind.Closed, page.Provider.CloseResponsePolicy().Kind);
+            }, server => "<html><head><link rel='icon' href='data:,'></head><body><p id='value'>frozen page</p>"
+                + "<button id='load' onclick=\"const socket=new WebSocket('"
+                + server.Origin.Replace("http://", "ws://") + "/socket');socket.onclose=async event=>{"
+                + "const response=await fetch('/api');const body=await response.text();"
+                + "document.getElementById('fallback').textContent=event.code+' '+response.status+' '+body+' '"
+                + "+response.headers.get('X-Mega')+' '+document.cookie;};\">load</button>"
+                + "<p id='fallback'>pending</p></body></html>");
+        }
+
+        private static void Serve(Action<LoopbackHttpServer, LoopbackProviderPage> body,
+            Func<LoopbackHttpServer, string> html = null)
         {
             LoopbackProviderPage.Serve(server =>
             {
@@ -94,10 +135,13 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     files.Text("native.json", "{\"version\":1,\"liveHosts\":[],\"rules\":["
                         + "{\"id\":\"page\",\"method\":\"GET\",\"url\":\"" + origin + "/page\",\"status\":200,"
                         + "\"headers\":{\"Content-Type\":\"text/html\"},\"bodyFile\":\"page.html\"},"
-                        + "{\"id\":\"api\",\"method\":\"GET\",\"url\":\"" + origin + "/api\",\"status\":202,\"body\":\"frozen\"},"
+                        + "{\"id\":\"api\",\"method\":\"GET\",\"url\":\"" + origin + "/api\",\"status\":202,"
+                        + "\"headers\":{\"X-Mega\":\"frozen-header\",\"Set-Cookie\":\"native=frozen; Path=/; SameSite=Lax\"},"
+                        + "\"body\":\"frozen\"},"
                         + "{\"id\":\"icon\",\"method\":\"GET\",\"url\":\"" + origin + "/favicon.ico\",\"status\":204,\"body\":\"\"}]}");
-                    files.Text("page.html",
-                        "<html><head><link rel='icon' href='data:,'></head><body id='value'>frozen page</body></html>");
+                    files.Text("page.html", html == null ?
+                        "<html><head><link rel='icon' href='data:,'></head><body id='value'>frozen page</body></html>"
+                        : html(server));
                     ResponseProfileReadAnswer captured = files.Reader(TimeProvider.System).Read(files.Root, "native",
                         new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(10)), CancellationToken.None);
                     Assert.Equal(ResponseProfileReadStatus.Frozen, captured.Status);

@@ -76,7 +76,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Ended ended = Await(routes, cut, cancellation);
             if (ended != Ended.Completed) return ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown;
             if (routes.Status != TaskStatus.RanToCompletion) return ProviderStatus.Failed;
-            Task sockets = Run(() => context.RouteWebSocketAsync("**/*", socket => DenySocket(scope, session, socket)));
+            Task sockets = Run(() => context.RouteWebSocketAsync("**/*", socket => DenySocket(scope, socket)));
             ended = Await(sockets, cut, cancellation);
             return ended != Ended.Completed ? ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown
                 : sockets.Status == TaskStatus.RanToCompletion ? ProviderStatus.Done : ProviderStatus.Failed;
@@ -120,16 +120,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             finally { ExitCallback(); }
         }
 
-        private void DenySocket(ResponseScope scope, SessionRef session, IWebSocketRoute socket)
+        private void DenySocket(ResponseScope scope, IWebSocketRoute socket)
         {
             if (!EnterEvidenceCallback()) return;
             try
             {
-                ObservationTime observed = ResponseTime();
                 lock (_gate)
                 {
                     if (scope.Closed || _responseAdmissionClosed) return;
-                    _responses.Choose(session, "WEBSOCKET", null, observed);
                     Run(() => socket.CloseAsync(new WebSocketRouteCloseOptions { Code = 1008,
                         Reason = "response profile does not admit WebSockets" }));
                 }
@@ -166,11 +164,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Invariant:    Matching for a carried origin never grants permission or relatches a fault. It describes
         //◆               the immutable configuration of the exact request whose status the SDK actually observed.
-        private CommandDetail ResponseOrigin(string method, string address, bool statusObserved)
+        private CommandDetail ResponseOrigin(string method, string address, bool statusObserved, bool configured = true)
         {
             if (_responseProfile == null) return null;
             return ResponseProfileEvidence.Origin(_responseProfile,
-                ResponseProfileMatching.Choose(_responseProfile, method, _responseAddresses.Parse(address)), statusObserved);
+                ResponseProfileMatching.Choose(_responseProfile, method, _responseAddresses.Parse(address)),
+                statusObserved, configured);
         }
 
         private bool ResponseFaulted()

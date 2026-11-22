@@ -129,6 +129,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     Profile(Rule("one", "\"body\":\"\"", ",\"headers\":{\"X-One\":\"1\",\"x-one\":\"2\"}")),
                     Profile(Rule("one", "\"body\":\"\"", ",\"headers\":{\"Content-Length\":\"0\"}")),
                     Profile(Rule("one", "\"body\":\"\"", ",\"headers\":{\"X-One\":\"line\\r\\nnext\"}")),
+                    Profile(Rule("one", "\"body\":\"\"", ",\"headers\":{\"X-One\":\"\\u00e9\"}")),
                     Profile(Rule("one", "\"body\":\"\"").Replace("200", "302")),
                     Profile(Rule("one", "\"body\":\"x\"").Replace("200", "204")),
                     Profile(Rule("one", "\"body\":\"\"").Replace("\"GET\"", "\"get\"")),

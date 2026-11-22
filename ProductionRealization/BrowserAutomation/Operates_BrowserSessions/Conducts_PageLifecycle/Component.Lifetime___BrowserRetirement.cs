@@ -327,11 +327,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private void RequestStops(ExecutionBinding binding)
         {
-            if (_responseFiles != null)
-                _responseFiles.Retire(new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero), CancellationToken.None);
             try { _operations.RequestStop(binding); }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.StopOperations, fault, true); }
             var request = new MonotonicCut(_time.GetTimestamp(), TimeSpan.Zero);
+            try { if (_responseFiles != null) _responseFiles.Retire(request, CancellationToken.None); }
+            catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.ProviderRetirement, fault, true); }
             //◆ Invariant:    The zero-cut provider request starts every owned context's closure before any B1
             //◆               retirement fact, and starts no connection teardown that could race a closure still
             //◆               pending here. The first pre-stop join and that teardown use their caller's own cut below.

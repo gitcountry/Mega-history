@@ -204,7 +204,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (request == null) throw new ArgumentNullException(nameof(request));
             BindingStanding standing = _operations.ReadBinding(request.Binding);
             if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign)
-                return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, null);
+                return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, _observation.ReadClock()?.Observed);
             ResponsePolicyClosure policy = _chrome.CloseResponsePolicy();
             if (_responsePolicy != null)
             {
