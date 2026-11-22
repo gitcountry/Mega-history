@@ -91,6 +91,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ResponseProfileFiles reader = files.Reader(TimeProvider.System);
                 foreach (string invalid in new[]
                 {
+                    Profile(Rule("one", "\"body\":\"\\ud800\"")),
+                    "{\"version\":1,\"liveHosts\":[],\"rules\":[],\"\\ud800\":0}",
                     Profile(Rule("one", "\"body\":\"\""), "\"*.example\""),
                     Profile(Rule("one", "\"body\":\"\""), "\"host,EXCLUDE other\""),
                     Profile(Rule("one", "\"body\":\"\""), "\"[::1]\""),
