@@ -48,6 +48,8 @@ end
 
 Set `release-timeout-ms` to control the fixture budget for End and AwaitRelease together. It accepts 5000–600000 ms and defaults to 60000 ms. Begin freezes the value. The table End row shows the effective budget and its source. Direct End shows it when release is owed or the key is set. A known test outcome and confirmation of release are separate.
 
+If a released ending is the only reported failure, End fails the member or table cell and names the outcome and execution for review. It does not print the cause class, which is not carried by the End answer. Earlier failing rows already make the page red, so their released ending remains a report rather than a second failure.
+
 When reusing a settings file from an earlier stage, remove the retired `login-step-timeout-ms` line. If you only used that key, remove the fixture settings file to use the release default. A malformed file refuses Begin before the host launches, including a file that still carries the retired key.
 
 ## Develop Mega

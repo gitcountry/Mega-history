@@ -45,6 +45,7 @@ namespace Mega.Automation.RunnerIntegration
         private const string TableRefused = "Mega table refused: ";
         private const string RetirementOwed = "Mega fixture retirement is owed: ";
         private const string NotReleased = "Mega end did not release: ";
+        private const string NoKnownSuccess = "Mega execution did not establish success: ";
         private const string AlreadyStarted = "Mega already started a runtime for this fixture; one start per fixture.";
         //◆ Invariant:    The first result cell carries the existing typed answer as the pinned FitNesse table-table
         //◆               code. Bare pass leaves that cell as authored. report and fail replace it with the message.
@@ -59,6 +60,7 @@ namespace Mega.Automation.RunnerIntegration
         private TimeSpan? _releaseTimeout;
         private bool _started;
         private bool _acknowledged;
+        private bool _presentedFailure;
         private string _executionId;
 
         //◆ Duty:
@@ -151,7 +153,7 @@ namespace Mega.Automation.RunnerIntegration
 
         private Mega Begun(string refusal)
         {
-            if (refusal != null) throw new ArgumentException(refusal);
+            if (refusal != null) throw PresentedFailure(refusal);
             return this;
         }
 
@@ -180,32 +182,37 @@ namespace Mega.Automation.RunnerIntegration
 
         //◆ Duty:
         //◆   Actor:      Fixture entry.
-        //◆   Do:         Present a known success and unconfirmed release separately. Unknown outcomes and known
-        //◆               non-successes on an unreleased answer still throw. The endpoint alone confirms release.
+        //◆   Do:         Keep outcome and release separate. An unreleased answer keeps its existing failure rule. A
+        //◆               released non-success or unknown throws if no earlier row failure was handed to the runner.
+        //◆               Name that execution for review; the End answer does not carry its cause class.
         public string EndExecution()
         {
-            string text = Ended(out bool reportFailure, showReleasedTimeout: false);
-            if (reportFailure) throw new ArgumentException(NotReleased + text);
+            string text = Ended(out string failurePrefix, showReleasedTimeout: false);
+            if (failurePrefix != null) throw new ArgumentException(failurePrefix + text);
             return text;
         }
 
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Build one display from the typed End answer for the method and table.
         //◇   Because:    Both expose the same observed end facts independently of an exception.
-        private string Ended(out bool reportFailure, bool showReleasedTimeout)
+        private string Ended(out string failurePrefix, bool showReleasedTimeout)
         {
             TimeSpan budget = ReleaseBudget;
             ScriptEndAnswer end = Execution.EndExecution(new ScriptEndRequest(budget), CancellationToken.None);
             bool released = end.Status == ScriptEndStatus.Released;
-            bool reportsKnownSuccess = end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded
+            bool succeeded = end.OutcomeKnown && end.Outcome == TerminalOutcome.Succeeded;
+            bool reportsKnownSuccess = succeeded
                 && (end.Status == ScriptEndStatus.Expired || end.Status == ScriptEndStatus.ReleaseOwed
                     || end.Status == ScriptEndStatus.RuntimeGone);
-            reportFailure = !released && !reportsKnownSuccess;
+            failurePrefix = !released && !reportsKnownSuccess ? NotReleased
+                : released && !succeeded && !_presentedFailure ? NoKnownSuccess : null;
             string outcome = end.OutcomeKnown ? end.Outcome.ToString() : "outcome unknown";
             string text = !released && end.OutcomeKnown
                 ? outcome + "; release owed (" + end.Status + ")"
                 : end.Status + ": " + outcome;
             if (!string.IsNullOrEmpty(end.Message)) text += ": " + end.Message;
+            if (failurePrefix == NoKnownSuccess && _acknowledged)
+                text += "; no authored row reported a failure; inspect review for execution " + _executionId;
             if (_acknowledged && (_releaseTimeout.HasValue || !released || showReleasedTimeout))
                 text += "; release timeout " + Number((int)(budget.Ticks / TimeSpan.TicksPerMillisecond))
                     + " ms (" + (_releaseTimeout.HasValue ? "settings" : "default") + ")";
@@ -227,9 +234,9 @@ namespace Mega.Automation.RunnerIntegration
             ImmutableArray<string> cells;
             string refusal = Row(sourceRow, originalCommand, originalFields, out row, out cells);
             if (refusal != null)
-                throw new ArgumentException(Execution.RejectEntryRow("Mega row refused: " + refusal, row));
+                throw PresentedFailure(Execution.RejectEntryRow("Mega row refused: " + refusal, row));
             ScriptRowAnswer answer = Execution.Execute(new ScriptRowRequest(row.Value, cells, sourceGroup, sourcePage, _budgets.Row), CancellationToken.None);
-            if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) throw new ArgumentException(answer.Message);
+            if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) throw PresentedFailure(answer.Message);
             return answer.Message;
         }
 
@@ -237,7 +244,23 @@ namespace Mega.Automation.RunnerIntegration
         {
             string stopped = Execution.EntryRowStopMessage;
             if (stopped != null)
-                throw new ArgumentException(Execution.RejectEntryRow(stopped, SourceRowNumber(sourceRow, optional: true)));
+                throw PresentedFailure(Execution.RejectEntryRow(stopped, SourceRowNumber(sourceRow, optional: true)));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Remember only a failure handed to the runner by this fixture.
+        //◇   Because:    End must fail a green page without duplicating an earlier red. One fixture starts at most
+        //◇               one execution, so this presentation memory never resets or elects an outcome.
+        private ArgumentException PresentedFailure(string message)
+        {
+            _presentedFailure = true;
+            return new ArgumentException(message);
+        }
+
+        private string FailingCell(string message)
+        {
+            _presentedFailure = true;
+            return FailCode + message;
         }
 
         //◇ CiteReliedOnFact:
@@ -282,7 +305,7 @@ namespace Mega.Automation.RunnerIntegration
                     else if (answer.Status != ScriptRowStatus.Passed && answer.Status != ScriptRowStatus.Neutral) failed++;
                     if (firstStop < 0 && !answer.ContinueScript) firstStop = at;
                     results[at] = Coloured(rows[at].Length, answer.Status == ScriptRowStatus.Passed ? PassCode
-                        : (answer.Status == ScriptRowStatus.Neutral ? ReportCode : FailCode) + answer.Message);
+                        : answer.Status == ScriptRowStatus.Neutral ? ReportCode + answer.Message : FailingCell(answer.Message));
                 }
                 results[last] = Coloured(rows[last].Length, EndCode(failed, notSent, firstStop));
             }
@@ -300,10 +323,10 @@ namespace Mega.Automation.RunnerIntegration
 
         private string EndCode(int failed, int notSent, int firstStop)
         {
-            string text = Ended(out bool reportFailure, showReleasedTimeout: true);
+            string text = Ended(out string failurePrefix, showReleasedTimeout: true);
             string summary = "; failed " + Number(failed) + ", not sent " + Number(notSent)
                 + ", first stop " + (firstStop < 0 ? "none" : "row " + Number(firstStop));
-            return (reportFailure ? FailCode + NotReleased : ReportCode) + text + summary;
+            return (failurePrefix != null ? FailCode + failurePrefix : ReportCode) + text + summary;
         }
 
         //◆ Duty:
@@ -315,7 +338,7 @@ namespace Mega.Automation.RunnerIntegration
         {
             string refusal = Began(Terms(cells[1], cells[2], cells[3], cells[4]),
                 cells.Length == 6 ? cells[5] : null);
-            return refusal == null ? PassCode : FailCode + refusal;
+            return refusal == null ? PassCode : FailingCell(refusal);
         }
 
         //◆ Precondition:

@@ -144,7 +144,7 @@ namespace Mega.Tests.ProductGoals
                 var environment = runner.CompleteEnvironment();
                 string marker = runner.NewFile("profile-fault-ready.txt");
                 string nonce = Guid.NewGuid().ToString("N");
-                const string runId = "profile-end-run", test = "Profiles.End.OnlyFailure", attempt = "profile-end-attempt";
+                const string runId = "profile-end-run", test = "Profiles.End.PolicyFaultBetweenRows", attempt = "profile-end-attempt";
                 StockRunnerAfterLabelObserver observer = null;
                 SlimRun run = null;
                 Exception failure = null;

@@ -87,6 +87,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
             Assert.Equal("0", run.RunnerExit);
             Assert.Equal(9, run.Answers.Length);
+            Assert.DoesNotContain(run.Answers.Where((answer, at) => at != 3), answer => answer.Contains("__EXCEPTION__:"));
             Assert.Equal(observedExecution, run.Answers[2]);
             Assert.Contains("Released: Failed", run.Answers[3]);
             Assert.Equal("Released: Succeeded", run.Answers[7]);
@@ -98,7 +99,7 @@ namespace Mega.Tests.ProductGoals
                 && lifecycle.ValueKind != JsonValueKind.Null && lifecycle.GetProperty("kind").GetString() == "Deadline"));
             Assert.DoesNotContain("Mega end did not release", run.Answers[3]);
             Assert.Contains("__EXCEPTION__:", run.Answers[3]);
-            Assert.Contains("Mega execution did not succeed:", run.Answers[3]);
+            Assert.Contains("Mega execution did not establish success:", run.Answers[3]);
             Assert.Contains("no authored row reported a failure", run.Answers[3]);
             Assert.Contains(observedExecution, run.Answers[3]);
         }
