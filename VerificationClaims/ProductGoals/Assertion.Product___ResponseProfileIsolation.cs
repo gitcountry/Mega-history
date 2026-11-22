@@ -73,7 +73,13 @@ namespace Mega.Tests.ProductGoals
                     //◆ BoundInference:
                     //◆   From:       The watch starts before the trigger is admitted, not after a late parent wake.
                     //◆   Warrants:   Its elapsed interval bounds the native hold from above, including under load.
+                    long holdEntry = Stopwatch.GetTimestamp();
                     hold.Start();
+                    File.WriteAllText(first.NewFile("hold-clock.json"), JsonSerializer.Serialize(new
+                    {
+                        entryTick = holdEntry, frequency = Stopwatch.Frequency,
+                        scope = "QPC immediately before the parent hold watch; bounds its elapsed time from above"
+                    }), new UTF8Encoding(false));
                     File.WriteAllText(start, nonce);
                     Await(() => server.Requests().Any(request => request.Path == "/held")
                         && HasLabel(reports, 0, "first-held"), hold, holdLimit, "native held request");
