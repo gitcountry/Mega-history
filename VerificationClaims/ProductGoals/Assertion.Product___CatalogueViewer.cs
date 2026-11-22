@@ -59,6 +59,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("viewer-logo\" for=\"dark-theme", failed);
                 Assert.Contains("<label class=\"viewer-word\" for=\"dark-theme\">MEGA</label>", failed);
                 Assert.DoesNotContain("<input hidden", failed);
+                const string errorNote = "Broken means the report recorded an error for this test and no failure.";
+                Assert.DoesNotContain(errorNote, failed);
+                Assert.Contains(errorNote, File.ReadAllText(Path.Combine(root, "test-00006.html")));
                 Assert.Contains("Unmapped", File.ReadAllText(Path.Combine(root, "test-00002.html")));
                 Assert.Contains("Reported attempts", File.ReadAllText(Path.Combine(root, "test-00003.html")));
                 Assert.Contains("Missing", File.ReadAllText(Path.Combine(root, "test-00004.html")));
@@ -111,7 +114,8 @@ namespace Mega.Tests.ProductGoals
             for (int i = 0; i < 61; i++)
             {
                 bool odd = i % 2 == 1;
-                string raw = i == 0 ? "failure" : i == 2 ? "Interrupted" : i == 3 ? "flakyFailure" : "testcase";
+                string raw = i == 0 ? "failure" : i == 2 ? "Interrupted" : i == 3 ? "flakyFailure"
+                    : i == 6 ? "error" : "testcase";
                 var attempts = new JsonArray();
                 if (i == 3)
                 {
@@ -128,7 +132,7 @@ namespace Mega.Tests.ProductGoals
                     ["standing"] = i == 2 ? "Unmapped" : "Established", ["filters"] = (i < 41 ? 8 : 0) | (i == 0 ? 4 : 0)
                         | (i == 4 ? 2 : 0) | (i == 5 ? 1 : 0),
                     ["result"] = new JsonObject { ["run"] = "declared fixture", ["observedAt"] = null, ["rawOutcome"] = raw,
-                        ["outcome"] = i == 0 ? "Fail" : i == 2 ? "None" : i == 3 ? "Flaky" : "Pass",
+                        ["outcome"] = i == 0 ? "Fail" : i == 2 ? "None" : i == 3 ? "Flaky" : i == 6 ? "Broken" : "Pass",
                         ["message"] = i == 0 ? "expected <script> & observed draft" : null, ["attemptLabel"] = null,
                         ["nativeTerminal"] = null, ["attempts"] = attempts, ["evidence"] = null }
                 });
