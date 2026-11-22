@@ -31,7 +31,7 @@ namespace Mega.Tests.ProductGoals
                     "The profile denies this request. No status was observed",
                     "A status was observed although the profile denies this request",
                     "Response-profile origin was not established" };
-                var commands = new JsonObject[15];
+                var commands = new JsonObject[16];
                 for (int i = 0; i < commands.Length; i++)
                     commands[i] = CommandPhase("exec-response", "admission-" + i,
                         (i + 1).ToString(CultureInfo.InvariantCulture), "Completed",
@@ -41,7 +41,7 @@ namespace Mega.Tests.ProductGoals
                     commands[i]["result"]["observations"]["details"].AsArray().Add(
                         ResponseViewerDetail("response-profile:<profile>&/rule", stages[i]));
                 commands[1]["result"]["observations"]["details"].AsArray().Insert(0,
-                    ResponseViewerDetail("api-request:GET https://example.test/value", "differs", "Observed", "503"));
+                    ResponseViewerDetail("api-request:GET https://example.test/value", "status-differs", "Observed", "503"));
                 commands[4]["result"]["observations"]["details"].AsArray().Insert(0,
                     ResponseViewerDetail("observed-request:GET https://example.test/value", "no-response", "Unavailable"));
                 commands[10]["result"]["observations"]["details"].AsArray().Add(
@@ -55,7 +55,12 @@ namespace Mega.Tests.ProductGoals
                     DiagnosticRaw("console", "response-profile:mock-status-observed expected HTTP status 200 observed 503"));
                 commands[13]["result"]["observations"]["providerCode"] = "check:no-driver";
                 commands[14]["result"]["observations"]["details"].AsArray().Add(
-                    ResponseViewerDetail("api-request:GET https://example.test/value", "no-status", "NotCollected"));
+                    ResponseViewerDetail("api-request:GET https://example.test/value", "no-status", "Unavailable"));
+                commands[14]["result"]["observations"]["details"].AsArray().Add(
+                    ResponseViewerDetail("observed-request:GET https://example.test/value", "not-observed", "Absent"));
+                JsonObject malformed = ResponseViewerDetail("response-profile:malformed", "frozen");
+                malformed["stage"] = new JsonArray("frozen");
+                commands[15]["result"]["observations"]["details"].AsArray().Add(malformed);
 
                 JsonObject rows = CommandRowsEnvelope("exec-response", "act-response", commands);
                 JsonObject occurrence = Occurrence("occ-response", "Response origins", "profile-response", "Passed",
@@ -82,7 +87,7 @@ namespace Mega.Tests.ProductGoals
                 }
                 string observed = summaries[1].Groups[1].Value;
                 Assert.Contains("Expected status 200. Observed 503.", observed);
-                Assert.Contains("differs", observed);
+                Assert.Contains("status-differs", observed);
                 Assert.True(observed.IndexOf("api-request:", StringComparison.Ordinal)
                     < observed.IndexOf("response-profile:", StringComparison.Ordinal));
                 Assert.Contains("Expected status 200. Observed: Unavailable.", summaries[4].Groups[1].Value);
@@ -93,8 +98,12 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("response-profile:denied-request", summaries[11].Groups[1].Value);
                 Assert.Equal("", summaries[12].Groups[1].Value);
                 Assert.Equal("", summaries[13].Groups[1].Value);
-                Assert.Contains("Expected status 200. Observed: NotCollected.", summaries[14].Groups[1].Value);
+                Assert.Contains("Expected status 200. Observed: Unavailable.", summaries[14].Groups[1].Value);
                 Assert.Contains("no-status", summaries[14].Groups[1].Value);
+                Assert.Contains("Expected status 200. Observed: Absent.", summaries[14].Groups[1].Value);
+                Assert.Contains("not-observed", summaries[14].Groups[1].Value);
+                Assert.Contains("response-profile:malformed", summaries[15].Groups[1].Value);
+                Assert.DoesNotContain(labels[0], summaries[15].Groups[1].Value);
                 Assert.Contains("Original public rows export", page);
                 Assert.Contains("response-profile:future", File.ReadAllText(Path.Combine(output, "run",
                     "run-response", "facts.json")));
@@ -107,7 +116,7 @@ namespace Mega.Tests.ProductGoals
             return new JsonObject { ["identity"] = identity, ["parentIdentity"] = null, ["stage"] = stage,
                 ["observation"] = observation ?? "Observed", ["observed"] = null,
                 ["cells"] = observation == null ? null : new JsonArray(new JsonObject
-                { ["row"] = "1", ["column"] = "httpStatus", ["protectedExpected"] = "200",
+                { ["row"] = 0, ["column"] = "httpStatus", ["protectedExpected"] = "200",
                     ["observation"] = observation, ["protectedObserved"] = actual,
                     ["matcher"] = "OrdinalEquals", ["matched"] = false }) };
         }

@@ -253,7 +253,8 @@ function Response-RowSummary($Command) {
   if($null -eq $detail){continue};$identity=$detail['identity'];$stage=$detail['stage']
   if($identity -isnot [string]){continue}
   if($identity.StartsWith('response-profile:',[StringComparison]::Ordinal)){
-   $label=switch -CaseSensitive ($stage){
+   $label=$null
+   if($stage -is [string]){$label=switch -CaseSensitive ($stage){
     'frozen' {'Response profile selected for this session'}
     'mock-status-observed' {"The status came from the profile's fake"}
     'permitted-live-status-observed' {'The status came from a permitted live request'}
@@ -264,22 +265,23 @@ function Response-RowSummary($Command) {
     'configured-denied-no-status' {'The profile denies this request. No status was observed'}
     'status-observed-despite-denied-configuration' {'A status was observed although the profile denies this request'}
     'unattributed' {'Response-profile origin was not established'}
-   }
+   }}
+   $stageText=if($stage -is [string]){$stage}else{Json-Text $stage}
    [void]$summary.Append('<p>')
    if($label){[void]$summary.Append((Html $label)+' &middot; ')}
-   [void]$summary.Append((Html $identity)+' ['+(Html $stage)+']</p>')
+   [void]$summary.Append((Html $identity)+' ['+(Html $stageText)+']</p>')
    if($label -and $stage -is [string] -and $stage.StartsWith('configured-',[StringComparison]::Ordinal)){
     [void]$summary.Append('<p>Configured describes the profile rule for this address; it does not show that the request was sent or answered by that rule.</p>')
    }
   }elseif($identity.StartsWith('api-request:GET ',[StringComparison]::Ordinal) -or $identity.StartsWith('observed-request:',[StringComparison]::Ordinal)){
    foreach($cell in $detail['cells']){
-    if($null -eq $cell -or $cell['column'] -cne 'httpStatus'){continue}
+    if($null -eq $cell -or -not (Is-Token $cell['column'] 'httpStatus')){continue}
     [void]$summary.Append('<p>'+(Html $identity)+' ['+(Html $stage)+'] &middot; Expected status '+(Html $cell['protectedExpected'])+'. ')
-    if($cell['observation'] -ceq 'Observed' -and $null -ne $cell['protectedObserved']){
+    if((Is-Token $cell['observation'] 'Observed') -and $null -ne $cell['protectedObserved']){
      [void]$summary.Append('Observed '+(Html $cell['protectedObserved'])+'.</p>')
     }else{
      [void]$summary.Append('Observed: '+(Html $cell['observation']))
-     if($cell['observation'] -ceq 'Observed'){[void]$summary.Append(' (value unavailable)')}
+     if(Is-Token $cell['observation'] 'Observed'){[void]$summary.Append(' (value unavailable)')}
      [void]$summary.Append('.</p>')
     }
    }

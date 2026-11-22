@@ -683,7 +683,11 @@ namespace Mega.Tests.ProductGoals
             string[] parts = line.Split(' ');
             for (int i = 1; i < parts.Length; i++)
             {
-                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained" || parts[0] == "killed" && parts[1] != "none" || (parts[0] == "member" || parts[0] == "console" || parts[0] == "worker-window") && i < 3) continue;
+                if (parts[0] == "runner" || parts[0] == "runner-exit" || parts[0] == "drained"
+                    || parts[0] == "drain-set" || parts[0] == "drain-clock"
+                    || parts[0] == "killed" && parts[1] != "none"
+                    || (parts[0] == "member" || parts[0] == "drain-member" || parts[0] == "console"
+                        || parts[0] == "worker-window") && i < 3) continue;
                 try { parts[i] = "'" + (ChildText.Decode(parts[i]) ?? "null") + "'"; } catch (FormatException) { }
             }
             return string.Join(" ", parts);
