@@ -33,7 +33,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         private QueuedFrame _selected;
         private long _lastSelection;
         private bool _selectedEver;
-        //◆ Invariant:    The highest cast start ordinal that has claimed a point. It only grows.
+        //◆ Invariant:    The highest provider restart ordinal that has claimed a point. It only grows.
         private long _pointedRestart;
         private long _chargedPoints;
         private int _claims;
@@ -242,8 +242,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
                     return Discard(IngressAnswer.Full);
                 }
                 //◇ JustifyNonobviousChoice:
-                //◇   Choice:     Keep a same-session candidate from a later cast start or receipt. Answer Buffered for
-                //◇               the sampled-out arrival and charge overdue cadence exactly as a normal supersede.
+                //◇   Choice:     Keep a same-session candidate from a higher restart ordinal or later receipt.
+                //◇               Answer Buffered for the sampled-out arrival and charge overdue cadence exactly as a
+                //◇               normal supersede.
                 //◇   Because:    A late older callback must not replace that candidate or take its cadence point.
                 if (_candidate != null && SameSession(_candidate.Session, frame.Session)
                     && (frame.Restart < _candidate.Restart || Behind(represented, Represented(_candidate.Source))))
@@ -389,7 +390,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         internal long Discarded { get { lock (_gate) return _discarded; } }
 
-        //◆ Invariant:    A waiting frame from a later cast start than any that has claimed a point is due at once; the
+        //◆ Invariant:    A waiting frame with a higher ordinal than any that has claimed a point is due at once; the
         //◆               cadence then runs from its claim.
         private TimeSpan Remaining(long now)
         {

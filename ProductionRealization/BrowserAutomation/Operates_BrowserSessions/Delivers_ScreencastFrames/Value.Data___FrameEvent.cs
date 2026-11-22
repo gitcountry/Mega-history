@@ -62,9 +62,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         public string DegradationStage { get; }
         //◆ BoundInference:
         //◆   From:       Restart
-        //◆   Warrants:   Which start of its page's cast produced the frame: 0 for the cast as first started, and for
-        //◆               a later restart a provider-wide ordinal higher than any given before it.
-        //◆   LeavesOpen: The order of frames within one start, which their sample points carry.
+        //◆   Warrants:   The provider's restart ordinal when the callback entered: 0 initially, and a provider-wide
+        //◆               higher ordinal after each restart reservation.
+        //◆   LeavesOpen: Which cast captured the picture. Chrome can deliver an earlier encode after a restart;
+        //◆               its current native id does not identify that capture. Sample points remain local receipts.
         public long Restart { get; }
     }
 }

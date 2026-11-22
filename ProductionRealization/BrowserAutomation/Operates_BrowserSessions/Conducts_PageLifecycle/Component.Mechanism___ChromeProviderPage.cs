@@ -952,8 +952,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Actor:      Provider
             //◆   Do:         After a Navigate settles Completed, restart the page's live cast once if the page's
             //◆               main-document Load count advanced between this Navigate's snapshot before submission and
-            //◆               this admission after the SDK call completed, so the restarted cast's first qualifying
-            //◆               frame gets the cadence point. The navigation's cut and token, an open cast and an open
+            //◆               this admission after the SDK call completed, so the first qualifying callback frame after
+            //◆               its restart reservation gets the cadence point. The navigation's cut and token, an open
             //◆               owner are checked before the stop. RequestStop closes authored browser operations, but a
             //◆               stop that succeeded, however late, still reserves the one restorative start while the
             //◆               cast is open, even after that authored gate closed; the navigation's token alone never
@@ -973,16 +973,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇   Because:    The execution's closing pass calls Intervene before it stops capture sources, and it can
             //◇               still authorize a failure tail (Product REQ-027), which needs the live cast.
             //◇ CiteReliedOnFact:
-            //◇   Source:     Chrome DevTools Protocol and pinned Playwright SDK
-            //◇   Fact:       Chrome sends no screencast frame between its stopScreencast reply and the next
-            //◇               startScreencast. Playwright dispatches one connection's events and replies in arrival
-            //◇               order, so every frame of the stopped cast has entered its callback before the stop
-            //◇               reply completes the call. This is supported by the pinned driver's source and the
-            //◇               held-callback cases, not proven exhaustively. If it is false, a delayed callback of the
-            //◇               stopped cast can read the new ordinal, even after a real new frame was buffered, and
-            //◇               replace that frame. Stale footage can then be selected, a usable new frame discarded, or
-            //◇               later usable footage delayed, with no one-point bound; a static page need not supply
-            //◇               another frame. It cannot replay an authored effect or bypass custody.
+            //◇   Source:     Pinned Chrome 149.0.7827.55 PageHandler and Playwright dispatch
+            //◇   Fact:       Chrome copies the encoder into an asynchronous task. Stop ends capture but does not join
+            //◇               that task; its reply can send a frame after stop or restart, using the native id current
+            //◇               at delivery. The callback ordinal therefore does not identify the capture's start.
+            //◇               Playwright dispatches one connection's events and replies in arrival order; a callback
+            //◇               already entered before the stop reply retains its old ordinal. A later callback can read
+            //◇               the new ordinal and replace a newly buffered picture with older footage. Encode and
+            //◇               delivery have no established latency or one-point bound; a static page need not send
+            //◇               another frame. This cannot replay an authored effect or bypass custody.
             private void RestartCast(int loadsBefore, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_owner.Admitted(cut, cancellation) != Ended.Completed) return;
@@ -1482,7 +1481,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             //◆ Invariant:    Copy base64 from the SDK message. Local receipt is the represented sample point; browser
             //◆               timestamp is image production UTC only. Only delivery decodes and reads dimensions. The
-            //◆               frame carries the restart ordinal its cast had when the callback entered.
+            //◆               frame carries the provider's restart ordinal when the callback entered, not capture time.
             private static FrameEvent Frame(SessionRef session, string image, JsonElement data, ClockReading reading,
                 long restart)
             {
