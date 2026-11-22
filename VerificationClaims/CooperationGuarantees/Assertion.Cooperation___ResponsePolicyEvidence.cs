@@ -72,12 +72,33 @@ namespace Mega.Tests.CooperationGuarantees
                 });
         }
 
+        //◆ Scope: The omitted window arranges a retained Record shape, not a simulated failed Capture append.
+        [Fact]
+        public void MissingEndWindow_DoesNotBorrowAnUncertainRowsOwnWindow_AndBothReferencesCountIndependently()
+        {
+            foreach (bool omitEnd in new[] { false, true })
+                Scenario(ObservedEffect.Failed, true, FrameControlStatus.Started, (capture, overview, rows) =>
+                {
+                    if (omitEnd) Assert.Null(capture);
+                    else Assert.Equal(CaptureStanding.Recorded, capture.Standing);
+                    CoverageItem video = Video(overview);
+                    Assert.Equal(2, video.Expected);
+                    Assert.Equal(omitEnd ? 1 : 0, video.Missing);
+                    Assert.Equal(omitEnd ? 1 : 2, video.Pending);
+                    Assert.Equal(0, video.Unknown);
+                    Assert.Equal("policy-end", Assert.Single(rows.Triggers).LifecycleIdentity);
+                    Assert.Contains(rows.Timeline, row => row.Command != null
+                        && row.Command.Admission.Reference.AdmissionId == "uncertain-row"
+                        && row.Command.Stage == CommandStage.Uncertain);
+                }, uncertainRow: true, omitEndWindow: omitEnd);
+        }
+
         private static CoverageItem Video(ReviewAnswer review)
         { return Assert.Single(review.Overview.Completeness.Items, item => item.Source == EvidenceSourceKind.FailureVideo
             && item.TriggerClass == TriggerClass.BlockingFailure); }
 
         private static void Scenario(ObservedEffect effect, bool requireVideo, FrameControlStatus sourceAnswer,
-            Action<CaptureAnswer, ReviewAnswer, ReviewSlice> check)
+            Action<CaptureAnswer, ReviewAnswer, ReviewSlice> check, bool uncertainRow = false, bool omitEndWindow = false)
         {
             new ReadSelectionRecordCourse("policy-end-evidence").Run(c =>
             {
@@ -94,12 +115,29 @@ namespace Mega.Tests.CooperationGuarantees
                 c.OwnCapture(capture.Control, null, observed);
                 CaptureAnswer started = capture.Control.StartCapture(activation, c.Cut(), c.Cut(), CancellationToken.None);
                 Assert.True(started.Standing == CaptureStanding.Started || started.Standing == CaptureStanding.Degraded);
+                if (uncertainRow)
+                {
+                    CommandAdmission seed = c.Admission("uncertain-row", 1, BrowserReadKind.TextContent);
+                    var row = new CommandAdmission(seed.Reference, seed.Meaning, EffectiveClassification.Blocking,
+                        seed.Started, seed.Revision);
+                    Assert.Equal(FactWriteStatus.Committed,
+                        record.Commands.Admit(row, c.Cut(), CancellationToken.None).Write.Status);
+                    Assert.Equal(FactWriteStatus.Committed, record.Commands.RecordUncertainty(row.Reference, null,
+                        UncertaintyKind.CompletionUnobserved, c.FailedRead(1).Observations, ContinuationKind.Continue,
+                        0, null, c.Cut(), CancellationToken.None).Write.Status);
+                    Assert.Equal(CaptureStanding.Protected, capture.Control.RecordCommandBoundary(row.Reference,
+                        BoundaryPhase.Start, null, false, c.Observed(150000000L), c.Cut(), CancellationToken.None).Standing);
+                    Assert.Equal(CaptureStanding.Recorded, capture.Control.RecordCommandBoundary(row.Reference,
+                        BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, false, c.Observed(170000000L), c.Cut(),
+                        CancellationToken.None).Standing);
+                }
                 var cause = new LifecycleFact("policy-end", LifecycleFactKind.NormalEnd, BoundaryKind.None,
                     BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, activation.Host, null,
                     observed, observed, observed, OwnClosureScope.Execution, null,
                     effect == ObservedEffect.Failed ? new ObservedSession("policy-session", 1) : null, 0);
-                TerminalProposal proposed = record.Outcome.Propose(new OutcomeFacts(new CommandOutcomeSummary(0, false, 0),
-                    null, null, null, 0, activation.Settings.SoftFailureMaximum), null, cause).Terminal;
+                TerminalProposal proposed = record.Outcome.Propose(new OutcomeFacts(
+                    new CommandOutcomeSummary(0, false, uncertainRow ? 1 : 0), null, null, null, uncertainRow ? 1 : 0,
+                    activation.Settings.SoftFailureMaximum), null, cause).Terminal;
                 FactWriteAnswer written = record.Commands.RecordLifecycle(cause, proposed, c.Cut(), CancellationToken.None);
                 Assert.Equal(FactWriteStatus.Committed, written.Status);
                 SourceRead source = record.Read.ReadSources(c.Root, c.Binding, c.Cut(), CancellationToken.None);
@@ -107,7 +145,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(written.Terminal);
                 c.CompleteCaptureOwnership(capture.Control, written.Terminal, observed);
                 Assert.Equal(CaptureStanding.StopRequested, capture.Control.StopCaptureSources(observed).Standing);
-                CaptureAnswer recorded = capture.Control.RecordExecutionBoundary(cause, c.Cut(), CancellationToken.None);
+                CaptureAnswer recorded = omitEndWindow ? null
+                    : capture.Control.RecordExecutionBoundary(cause, c.Cut(), CancellationToken.None);
                 CaptureAnswer retired = capture.Control.RetireCapture(written.Terminal, observed, c.Cut(), CancellationToken.None);
                 Assert.Equal(CaptureStanding.Retired, retired.Standing);
                 RecordCloseAnswer closed = record.Control.Close(c.Cut(), CancellationToken.None);
