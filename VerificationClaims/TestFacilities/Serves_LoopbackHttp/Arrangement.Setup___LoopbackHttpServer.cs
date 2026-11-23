@@ -83,11 +83,11 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
     }
 
     //◆ Invariant:    An entry keeps the method, the path before any query, whether a query and a Cookie header came,
-    //◆               and the cookie names. Cookie values, other headers and the body are never kept.
+    //◆               the cookie names and declared body length. No header values or body bytes are kept.
     public sealed class LoopbackHttpRequest
     {
         internal LoopbackHttpRequest(int sequence, string method, string path, bool query, bool cookieHeader,
-            IReadOnlyList<string> cookieNames)
+            IReadOnlyList<string> cookieNames, int declaredBodyBytes)
         {
             Sequence = sequence;
             Method = method;
@@ -95,6 +95,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             HasQuery = query;
             HasCookieHeader = cookieHeader;
             CookieNames = cookieNames;
+            DeclaredBodyBytes = declaredBodyBytes;
         }
 
         public int Sequence { get; }
@@ -103,6 +104,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         public bool HasQuery { get; }
         public bool HasCookieHeader { get; }
         public IReadOnlyList<string> CookieNames { get; }
+        public int DeclaredBodyBytes { get; }
     }
 
     //◆ Invariant:    Every connection gets at most one answer and is then closed. A path with no scripted answer gets
@@ -286,12 +288,13 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                 else if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase)
                     && !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out bodyLength)) return false;
             }
+            int declaredBodyBytes = bodyLength;
             int overread = text.Length - (end + 4);
             bodyLength -= overread;
             lock (_gate)
             {
                 request = new LoopbackHttpRequest(_requests.Count + 1, start[0], path, queryAt >= 0, cookieHeader,
-                    cookieNames.ToArray());
+                    cookieNames.ToArray(), declaredBodyBytes);
                 _requests.Add(request);
                 Monitor.PulseAll(_gate);
             }

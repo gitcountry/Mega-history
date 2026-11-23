@@ -52,7 +52,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   Keep the first closure and receipt unless it is an observed completion of Mega’s own Close. A
         //◆               crash takes precedence over an earlier Close event. Cleanup in progress does not attribute an
         //◆               external closure.
-        private sealed class SdkPage : IProviderPage
+        private sealed partial class SdkPage : IProviderPage
         {
             private readonly ChromeProvider _owner;
             private readonly IBrowserContext _context;
@@ -142,10 +142,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null)
+            public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
+                MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
+                ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null)
             {
                 if (watch != null && intent != CommandIntent.ActivateTarget)
                     return Outcome(ProviderOperationStatus.Failed, false, "watch:unsupported");
+                if (intent != CommandIntent.SendRequest
+                    && (serverMethod != ServerRequestMethod.None || serverAdmissionId != null))
+                    return Outcome(ProviderOperationStatus.Failed, false, "server-send:unsupported");
+                if (intent == CommandIntent.SendRequest)
+                    lock (_owner._gate) _serverAnswer = null;
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Outcome(lost, false, "lost-before-call");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
@@ -189,6 +196,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         break;
                     case CommandIntent.CheckHttpStatus:
                         return Checked(authoredTarget, timeout, cut, cancellation);
+                    case CommandIntent.SendRequest:
+                        return SendServerRequest(serverMethod, authoredTarget, value, serverAdmissionId, cut, cancellation);
+                    case CommandIntent.CheckAnswer:
+                        return ObserveServerAnswer();
                     default:
                         return Outcome(ProviderOperationStatus.Failed, false, "unsupported:" + intent.ToString());
                 }
@@ -1177,6 +1188,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (_closing) return false;
                     _closing = true;
+                    _serverAnswer = null;
                 }
                 Task close = _owner.Run(() => _context.CloseAsync());
                 lock (_owner._gate) _close = close;
@@ -1769,7 +1781,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!_owner.EnterEvidenceCallback()) return;
                 try
                 {
-                    lock (_owner._gate) _contextClosed = true;
+                    lock (_owner._gate)
+                    {
+                        _contextClosed = true;
+                        _serverAnswer = null;
+                    }
                 }
                 finally
                 {

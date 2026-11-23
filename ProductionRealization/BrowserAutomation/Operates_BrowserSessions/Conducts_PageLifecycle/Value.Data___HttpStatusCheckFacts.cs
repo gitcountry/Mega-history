@@ -10,15 +10,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆   LeavesOpen: The answer's body, headers and anything the page itself sent.
     internal sealed class HttpStatusCheckFacts
     {
-        internal HttpStatusCheckFacts(string origin, int status, CommandDetail responseProfile = null)
+        internal HttpStatusCheckFacts(string origin, int status, CommandDetail responseProfile = null,
+            string serverAdmissionId = null)
         {
             Origin = origin;
             Status = status;
             ResponseProfile = responseProfile;
+            ServerAdmissionId = serverAdmissionId;
         }
 
         internal string Origin { get; }
         internal int Status { get; }
         internal CommandDetail ResponseProfile { get; }
+        internal string ServerAdmissionId { get; }
     }
 }

@@ -1,7 +1,8 @@
-//◆ Scope: Checks the stock-runner HTTP status row on the page's origin, through the runner, browser, server and record.
+//◆ Scope: Check isolated status requests and authenticated sends through the stock runner, server and Record.
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
 using Xunit;
@@ -107,6 +108,82 @@ namespace Mega.Tests.ProductGoals
                 Assert.False(absentCell.GetProperty("matched").GetBoolean());
                 Assert.Equal("Failed", StockRunnerReview.PublishedOutcome(runnerCase, environment, executionId,
                     activationId));
+            }
+        }
+
+        [Fact]
+        public void StockRunner_SendsOnceWithSessionCookies_AndChecksOnlyPublicStatusEvidence()
+        {
+            const string privateRequest = "request-text-witness";
+            const string privateResponse = "answer-text-witness";
+            const string privateCookie = "cookie-text-witness";
+            string body = "{\"sample\":\"" + privateRequest + "\"}";
+            body = body.Insert(body.Length - 2, new string('\u03bb', 8192 - body.Length));
+            string fields = "POST\t/api/save\t" + body;
+            const string coursePage = "AuthenticatedServerAnswer";
+            const string group = "Server";
+            using (var server = new LoopbackHttpServer())
+            {
+                server.Answer("/form", new LoopbackHttpAnswer(200, Page, "text/html",
+                    setCookie: "session=" + privateCookie + "; Path=/; HttpOnly"));
+                server.Answer("/api/save", new LoopbackHttpAnswer(201, "{\"value\":\"" + privateResponse + "\"}",
+                    "application/json", setCookie: "issued=fixture; Path=/; HttpOnly"));
+                server.Answer("/after", new LoopbackHttpAnswer(200, Page, "text/html"));
+                var runnerCase = new StockRunnerCase();
+                SlimRun run = runnerCase.Run(
+                    StockRunnerCase.Step("make"),
+                    StockRunnerCase.Step("call", "BeginExecution", "api-attempt", "api-invocation", "api-runner", "api-script"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "1", group, "EstablishSession", server.Origin + "/form"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "2", group, "SendRequest", fields),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "3", group, "CheckAnswer", "201"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "4", group, "CheckAnswer", "204"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "5", group, "Navigate", server.Origin + "/after"),
+                    StockRunnerCase.Step("call", "ExecuteAuthoredRow", coursePage, "6", group, "EndSession", ""),
+                    StockRunnerCase.Step("call", "EndExecution"),
+                    StockRunnerCase.Step("call", "Dispose"));
+
+                Assert.True(run.Launch.NormalCompletion, run.Describe());
+                Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+                Assert.Equal(10, run.Answers.Length);
+                for (int at = 2; at <= 4; at++) Assert.Equal(PassedRow, run.Answers[at]);
+                Assert.Equal("FailedContinue: expected HTTP status 204, observed 201", Thrown(run.Answers[5]));
+                Assert.Equal(PassedRow, run.Answers[6]);
+                Assert.Equal(PassedRow, run.Answers[7]);
+                Assert.Equal("Released: Failed", run.Answers[8]);
+                Assert.Equal(Void, run.Answers[9]);
+                Assert.Equal("0", run.RunnerExit);
+                Assert.True(run.Drained, run.Describe());
+                var requests = server.Requests();
+                LoopbackHttpRequest sent = Assert.Single(requests.Where(request => request.Path == "/api/save"));
+                Assert.Equal("POST", sent.Method);
+                Assert.Equal(Encoding.UTF8.GetByteCount(body), sent.DeclaredBodyBytes);
+                Assert.Contains("session", sent.CookieNames);
+                Assert.Contains("issued", Assert.Single(requests.Where(request => request.Path == "/after")).CookieNames);
+
+                Dictionary<string, string> environment = runnerCase.CompleteEnvironment();
+                StockRunnerReview.Locate(runnerCase, environment, "api-runner", "api-script", "api-attempt",
+                    out string executionId, out string activationId);
+                StockRunnerReview.FinalWait(runnerCase, environment, "authenticated-http", executionId, activationId);
+                List<JsonElement> timeline = StockRunnerReview.ReadTimeline(runnerCase, environment, executionId, activationId);
+                JsonElement send = StockRunnerReview.FindCommand(timeline, coursePage, group, "2");
+                JsonElement admission = send.GetProperty("admission");
+                Assert.Equal("Blocking", admission.GetProperty("classification").GetString());
+                Assert.Equal(new[] { "SendRequest", "POST", "/api/save", "[body withheld]" },
+                    admission.GetProperty("meaning").GetProperty("originalFields").EnumerateArray().Select(cell => cell.GetString()));
+                string identity = "server-answer:" + admission.GetProperty("reference").GetProperty("admissionId").GetString();
+                JsonElement matching = StockRunnerReview.FindCommand(timeline, coursePage, group, "3");
+                JsonElement mismatch = StockRunnerReview.FindCommand(timeline, coursePage, group, "4");
+                Assert.True(StatusCell(matching, identity).GetProperty("matched").GetBoolean());
+                JsonElement bad = StatusCell(mismatch, identity);
+                Assert.Equal("204", bad.GetProperty("protectedExpected").GetString());
+                Assert.Equal("201", bad.GetProperty("protectedObserved").GetString());
+                Assert.False(bad.GetProperty("matched").GetBoolean());
+
+                foreach (string marker in new[] { privateRequest, privateResponse, privateCookie })
+                {
+                    Assert.DoesNotContain(run.Answers, answer => answer != null && answer.Contains(marker));
+                    Assert.DoesNotContain(timeline, record => record.GetRawText().Contains(marker));
+                }
             }
         }
 

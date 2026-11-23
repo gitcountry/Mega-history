@@ -1,4 +1,4 @@
-//◆ Scope: Admits a status check's path and expected status, and states its one api-request detail.
+//◆ Scope: Compose HTTP request identity and status comparisons without carrying private response values.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -26,23 +26,36 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return facts != null && expected == facts.Status.ToString(CultureInfo.InvariantCulture);
         }
 
+        internal static ImmutableArray<string> ServerInputs(ServerRequestMethod method, string path, string body)
+        { return ImmutableArray.Create(((int)method).ToString(CultureInfo.InvariantCulture), path, body); }
+
         //◆ BoundInference:
         //◆   From:       No facts from a completed check's provider answer.
         //◆   Warrants:   No status was shown, so the cell is unavailable and the origin is left out of the identity.
         internal static CommandDetail Detail(string path, string expected, HttpStatusCheckFacts facts)
+        { return StatusDetail(Prefix + (facts == null ? "" : facts.Origin) + path, expected, facts); }
+
+        internal static CommandDetail ServerDetail(string expected, HttpStatusCheckFacts facts)
+        {
+            string identity = facts == null ? "server-answer" : "server-answer:" + facts.ServerAdmissionId;
+            return StatusDetail(identity, expected, facts);
+        }
+
+        private static CommandDetail StatusDetail(string identity, string expected, HttpStatusCheckFacts facts)
         {
             bool answered = facts != null;
             bool matched = Equal(expected, facts);
             Disposition seen = answered ? Disposition.Observed : Disposition.Unavailable;
             var cell = new ComparisonCell(0, RequestEvidence.StatusColumn, expected, seen,
-                answered ? facts.Status.ToString(CultureInfo.InvariantCulture) : null, ObservedComparison.Matcher,
+                answered ? facts.Status.ToString(CultureInfo.InvariantCulture) : null,
+                expected == null ? null : ObservedComparison.Matcher,
                 matched);
-            return new CommandDetail(Prefix + (answered ? facts.Origin : "") + path, null,
-                !answered ? "no-status" : matched ? "status-equal" : "status-differs", seen, null,
+            return new CommandDetail(identity, null,
+                !answered ? "no-status" : expected == null ? "answered" : matched ? "status-equal" : "status-differs", seen, null,
                 ImmutableArray.Create(cell));
         }
 
-        private static bool RootedPath(string path)
+        internal static bool RootedPath(string path)
         {
             if (string.IsNullOrEmpty(path) || path[0] != '/') return false;
             for (int at = 0; at < path.Length; at++)
@@ -53,7 +66,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return true;
         }
 
-        private static bool CanonicalStatus(string status)
+        internal static bool CanonicalStatus(string status)
         {
             if (status == null || status.Length != 3 || status[0] < '1' || status[0] > '5') return false;
             return status[1] >= '0' && status[1] <= '9' && status[2] >= '0' && status[2] <= '9';

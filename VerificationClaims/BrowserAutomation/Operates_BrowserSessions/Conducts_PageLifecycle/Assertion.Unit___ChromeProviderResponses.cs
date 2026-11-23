@@ -53,6 +53,40 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         [Fact]
+        public void ServerSend_FrozenReplyStaysLocal_AndARejectedSendDiscardsThePreviousAnswer()
+        {
+            Serve((server, page) =>
+            {
+                ProviderOperationOutcome Send(string path, ServerRequestMethod method, string body = null)
+                {
+                    return page.Page.Execute(CommandIntent.SendRequest, path, body,
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None,
+                        serverMethod: method, serverAdmissionId: "fixture-send");
+                }
+                ProviderOperationOutcome Read()
+                {
+                    return page.Page.Execute(CommandIntent.CheckAnswer, null, null,
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                }
+
+                ProviderOperationOutcome mocked = Send("/api", ServerRequestMethod.Get);
+                Assert.Equal(ProviderOperationStatus.Completed, mocked.Status);
+                Assert.False(mocked.DeliveryObserved);
+                Assert.Equal(202, Read().Checked.Status);
+                Assert.Equal("response-profile:native:rule:api", mocked.Checked.ResponseProfile.Identity);
+                ProviderOperationOutcome invalid = Send("/api", ServerRequestMethod.Post, "not-json");
+                Assert.Equal("server-send:invalid-json", invalid.ProviderCode);
+                Assert.Null(Read().Checked);
+
+                ProviderOperationOutcome denied = Send("/not-permitted", ServerRequestMethod.Get);
+                Assert.Equal("server-send:profile-denied", denied.ProviderCode);
+                Assert.Null(Read().Checked);
+                Assert.Equal(0, Count(server, "/api"));
+                Assert.Equal(0, Count(server, "/not-permitted"));
+            });
+        }
+
+        [Fact]
         public void UnmatchedDocument_AbortsBeforeTheBackend_AndClosureKeepsItsExactSessionFault()
         {
             Serve((server, page) =>

@@ -1885,6 +1885,41 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 BrowserRefusal.None, IssueStatus.ExistingResult, null, 0);
         }
 
+        private static AuthoredLine ServerSend(string json)
+        {
+            return new AuthoredLine("2", 2, "SendRequest", CommandIntent.SendRequest, WaitIntent.NotAWait, null,
+                "/orders", json, ImmutableArray<string>.Empty, "group-1", "page-1",
+                ImmutableArray.Create("SendRequest", "POST", "/orders", json), null, BrowserReadSelection.None,
+                serverMethod: ServerRequestMethod.Post);
+        }
+
+        [Fact]
+        public void Run_ReplaysPendingAndAnsweredServerSendWithoutPerformingItAgain()
+        {
+            World world = NewWorld();
+            GiveSession(world, "S1", 1);
+            world.Effects.Script(Concluded(ObjectiveResultKind.Succeeded, true));
+            world.Facts.ScriptCommandFact(FactWriteStatus.Unavailable);
+
+            const string requestId = "r-2";
+            const string body = "{\"value\":1}";
+            Assert.Equal(LineStatus.Unestablished, world.Run(requestId, ServerSend(body)).Status);
+            Assert.Equal(LineStatus.Refused, world.Run(requestId, ServerSend("{\"value\":2}")).Status);
+            LineAnswer accepted = world.Run(requestId, ServerSend(body));
+            Assert.Equal(LineStatus.Passed, accepted.Status);
+            Assert.Same(accepted, world.Run(requestId, ServerSend(body)));
+            Assert.Equal(LineStatus.Refused, world.Run(requestId, ServerSend("{\"value\":2}")).Status);
+
+            PerformRequest sent = Assert.Single(world.Effects.Requests());
+            Assert.Equal(ServerRequestMethod.Post, sent.ServerMethod);
+            Assert.Equal(body, sent.Value);
+            Assert.Equal(requestId, sent.Attempt.Command.AdmissionId);
+            Assert.Single(world.Facts.Admissions().Where(admission => admission.Command.Reference.AdmissionId == requestId));
+            RecordedResult[] writes = world.Facts.Results().Where(result => result.Command.AdmissionId == requestId).ToArray();
+            Assert.Equal(2, writes.Length);
+            Assert.Same(writes[0].Result, writes[1].Result);
+        }
+
         private static AuthoredLine StoredLine()
         {
             return Line(CommandIntent.EnterText, authoredId: "2", row: 2, command: "EnterText", target: "#field",

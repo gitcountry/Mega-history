@@ -381,7 +381,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return null;
             ExpectedRequest request = meaning.Intent == CommandIntent.ActivateTarget ? meaning.ExpectedRequest : null;
             bool check = meaning.Intent == CommandIntent.CheckHttpStatus;
-            if (request == null && !check) return null;
+            bool server = meaning.Intent == CommandIntent.CheckAnswer;
+            if (request == null && !check && !server) return null;
 
             CommandDetail detail = null;
             foreach (CommandDetail candidate in observations.Details)
@@ -389,6 +390,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (candidate == null || candidate.ParentIdentity != null) continue;
                 bool own = request != null
                     ? candidate.Identity == "observed-request:" + request.Method + " " + request.Origin + request.Path
+                    : server ? SameServerAnswer(candidate)
                     : SameHttpCheck(candidate.Identity, meaning.OriginalTarget, candidate.Stage == "no-status");
                 if (!own) continue;
                 if (detail != null) return null;
@@ -407,6 +409,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     || HttpStatusNumber(cell.ProtectedExpected) != request.Status)
                     return null;
             }
+            else if (server)
+            {
+                if (meaning.OriginalFields.IsDefault || meaning.OriginalFields.Length != 2
+                    || cell.ProtectedExpected != meaning.OriginalFields[1]) return null;
+            }
             else if (!SameHttpCheck(detail.Identity, meaning.OriginalTarget, detail.Stage == "no-status"))
                 return null;
 
@@ -421,6 +428,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 return "no matching request was observed before the window closed";
             if (result != ObjectiveResultKind.Unobservable || cell.Observation != Disposition.Unavailable) return null;
             if (check) return detail.Stage == "no-status" ? "the GET did not establish an HTTP status" : null;
+            if (server) return detail.Stage == "no-status" ? "the session has no established server answer" : null;
             switch (detail.Stage)
             {
                 case "not-attributable": return "more than one request matched before the window closed";
@@ -428,6 +436,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 case "not-closed": return "the request observation window was not confirmed closed";
                 default: return null;
             }
+        }
+
+        private static bool SameServerAnswer(CommandDetail detail)
+        {
+            const string prefix = "server-answer:";
+            if (detail.Stage == "no-status") return detail.Identity == "server-answer";
+            return detail.Identity != null && detail.Identity.Length > prefix.Length
+                && detail.Identity.StartsWith(prefix, StringComparison.Ordinal);
         }
 
         private static bool SameHttpCheck(string identity, string path, bool noStatus)
@@ -692,7 +708,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
                 lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
-                meaning.ExpectedPatternFlags, meaning.ExpectedRequest), cancellation);
+                meaning.ExpectedPatternFlags, meaning.ExpectedRequest, line.ServerMethod), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,
@@ -707,6 +723,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static ObjectiveResultKind RefusalResult(AuthoredLine line)
         {
             return line.Intent == CommandIntent.VerifyProperty
+                || line.Intent == CommandIntent.CheckAnswer
                 || line.ReadSelection?.Kind == BrowserReadKind.SelectorMatchCount
                 ? ObjectiveResultKind.Unobservable : ObjectiveResultKind.Failed;
         }
@@ -1132,7 +1149,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static bool ReadOnly(CommandIntent intent)
         {
             return intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
-                || intent == CommandIntent.WaitCondition || intent == CommandIntent.ObserveValue;
+                || intent == CommandIntent.WaitCondition || intent == CommandIntent.ObserveValue
+                || intent == CommandIntent.CheckAnswer;
         }
 
         private static bool Verification(AuthoredLine line)

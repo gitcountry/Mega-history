@@ -168,7 +168,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (!Valid(request)) return RefusedEffect(new Course(false, false), BrowserRefusal.Invalid);
             bool issued = Issued(request.Intent);
-            var course = new Course(request.Intent == CommandIntent.WaitCondition, Counting(request.ReadSelection));
+            var course = new Course(request.Intent == CommandIntent.WaitCondition, Counting(request.ReadSelection),
+                request.Intent == CommandIntent.SendRequest);
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
             if (found != PageAdmission.InUse) return RefusedEffect(course, Refusal(found));
@@ -187,7 +188,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     course.Page = page;
                     course.Append(page.BeginOperationSpan());
-                    return issued ? Act(binding, request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
+                    if (issued) return Act(binding, request, operation, page, course, cancellation);
+                    if (request.Intent == CommandIntent.CheckAnswer) return CheckAnswer(request, operation, page, course, cancellation);
+                    return Observe(request, operation, page, course, cancellation);
                 }
                 finally
                 {
@@ -356,18 +359,46 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ProviderRequestWatch watch = declared == null ? null
                 : new ProviderRequestWatch(declared.Method, declared.Origin, declared.Path, declared.CloseAfter);
             ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut,
-                operation.Token, watch);
+                operation.Token, watch, request.ServerMethod,
+                request.Intent == CommandIntent.SendRequest ? request.Attempt.Command.AdmissionId : null);
+            SettleCall(course, request.Session, outcome);
+            if (watch != null && course.FinalSucceeded) Judge(course, declared, outcome.Requests);
+            if (request.Intent == CommandIntent.CheckHttpStatus && course.FinalSucceeded)
+                JudgeCheck(course, request, outcome.Checked);
+            if (request.Intent == CommandIntent.SendRequest && course.FinalSucceeded)
+                JudgeServerAnswer(course, null, outcome.Checked);
+            return ConcludedEffect(course, cut, cancellation);
+        }
+
+        private void SettleCall(Course course, SessionRef session, ProviderOperationOutcome outcome)
+        {
             if (outcome != null)
             {
                 course.ProviderCode = outcome.ProviderCode;
                 course.DeliveryObserved = outcome.DeliveryObserved;
                 course.Collect(outcome.Diagnostics, outcome.Collection);
             }
-            Settle(course, request.Session, outcome);
-            if (watch != null && course.FinalSucceeded) Judge(course, declared, outcome.Requests);
-            if (request.Intent == CommandIntent.CheckHttpStatus && course.FinalSucceeded)
-                JudgeCheck(course, request, outcome.Checked);
+            Settle(course, session, outcome);
+        }
+
+        private EffectFacts CheckAnswer(PerformRequest request, IOutstandingOperation operation, IProviderPage page,
+            Course course, CancellationToken cancellation)
+        {
+            MonotonicCut cut = request.Cut;
+            if (!AdmitProviderUse(operation, course) || !RecordStartObservation(course))
+                return DecideEffect(course, cut, cancellation);
+            ProviderOperationOutcome outcome = page.Execute(request.Intent, null, null, cut, operation.Token);
+            SettleCall(course, request.Session, outcome);
+            if (course.FinalSucceeded) JudgeServerAnswer(course, request.ExpectedValues[0], outcome.Checked);
             return ConcludedEffect(course, cut, cancellation);
+        }
+
+        private static void JudgeServerAnswer(Course course, string expected, HttpStatusCheckFacts facts)
+        {
+            course.Details = ResponseProfileEvidence.WithOrigin(HttpStatusCheck.ServerDetail(expected, facts),
+                facts?.ResponseProfile);
+            if (facts == null) course.RequestUnobservable = true;
+            else if (expected != null && !HttpStatusCheck.Equal(expected, facts)) course.Settled(true, false, true);
         }
 
         //◆ Invariant:    Only a completed check's own answer decides, and it records one status detail. An equal status
@@ -621,6 +652,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts DecideEffectAt(Course course, MonotonicCut cut, CancellationToken cancellation, ClockReading closing)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp, closing.Timestamp), cancellation.IsCancellationRequested);
+            if (end == CutEnd.Expired && course.ServerSend && course.ProviderWork && !course.FinalSettled)
+                return Effect(course, EffectStatus.CompletionUnknown, closing.Observed, budgetExpired: true);
             if (course.Counting && course.FinalFailed && !course.CountObserved || course.RequestUnobservable)
                 return Effect(course, EffectStatus.Concluded, closing.Observed,
                     ObjectiveResultKind.Unobservable, budgetExpired: end == CutEnd.Expired);
@@ -729,7 +762,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               like a state change and never sent again once its issuance stands.
         private static bool Issued(CommandIntent intent)
         {
-            return StateChanging(intent) || intent == CommandIntent.CheckHttpStatus;
+            return StateChanging(intent) || intent == CommandIntent.CheckHttpStatus || intent == CommandIntent.SendRequest;
         }
         //◆ Invariant:    HTTP spans include pre-first-call and inter-poll time. Idle facts retain their own window.
         private static void FinishDiagnostics(Course course)
@@ -779,6 +812,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆               typed request bypassed vocabulary and wire validation.
             if (request.Intent == CommandIntent.CheckHttpStatus
                 && !HttpStatusCheck.Checkable(request.AuthoredTarget, request.Value, request.ExpectedValues)) return false;
+            if (request.Intent == CommandIntent.SendRequest)
+                return request.ServerMethod >= ServerRequestMethod.Get && request.ServerMethod <= ServerRequestMethod.Delete
+                    && request.ExpectedValues.Length == 0 && !request.SingleObservation
+                    && HttpStatusCheck.RootedPath(request.AuthoredTarget)
+                    && (request.AuthoredTarget.Length == 1 || request.AuthoredTarget[1] != '/')
+                    && (string.IsNullOrEmpty(request.Value) || request.Value.Length <= 8192
+                        && request.ServerMethod != ServerRequestMethod.Get && request.ServerMethod != ServerRequestMethod.Head)
+                    && Valid(request.Attempt) && !string.IsNullOrEmpty(request.Attempt.Command.AdmissionId);
+            if (request.ServerMethod != ServerRequestMethod.None) return false;
+            if (request.Intent == CommandIntent.CheckAnswer)
+                return request.Attempt == null && request.SingleObservation && request.PollInterval == TimeSpan.Zero
+                    && request.AuthoredTarget == null && string.IsNullOrEmpty(request.Value)
+                    && request.ExpectedValues.Length == 1 && HttpStatusCheck.CanonicalStatus(request.ExpectedValues[0]);
             if (Issued(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             if (!readOnly || request.Attempt != null) return false;
@@ -879,7 +925,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
                 if (!any) return false;
             }
-            if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
+            if (request.Intent != CommandIntent.ConfigureViewport && request.Intent != CommandIntent.CheckAnswer
+                && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
             return true;
@@ -1026,6 +1073,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
         private static ImmutableArray<string> Values(PerformRequest request)
         {
+            if (request.Intent == CommandIntent.SendRequest)
+                return HttpStatusCheck.ServerInputs(request.ServerMethod, request.AuthoredTarget, request.Value);
             var values = new string[request.ExpectedValues.Length + 1];
             values[0] = request.Value;
             for (int at = 0; at < request.ExpectedValues.Length; at++) values[at + 1] = request.ExpectedValues[at];
@@ -1039,10 +1088,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private int _observedSpans;
             private int _attachedSpans;
 
-            internal Course(bool wait, bool counting)
+            internal Course(bool wait, bool counting, bool serverSend = false)
             {
                 Wait = wait;
                 Counting = counting;
+                ServerSend = serverSend;
                 Members = ImmutableArray<ProcessRef>.Empty;
                 Details = ImmutableArray<CommandDetail>.Empty;
             }
@@ -1057,6 +1107,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool ReadingFailed { get; set; }
             internal bool Undecided { get; set; }
             internal bool Counting { get; }
+            internal bool ServerSend { get; }
             internal bool CountObserved { get; set; }
             internal bool RequestUnobservable { get; set; }
             internal IssueStatus? IssueAnswer { get; set; }

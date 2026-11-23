@@ -1,6 +1,7 @@
 //◆ Scope: Resolves authored intent, classification and timeout meaning before command admission.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
@@ -264,7 +265,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               requests refuse.
         private static bool SingleObservation(CommandIntent intent, bool currentPoint, bool requested)
         {
-            if (intent == CommandIntent.ObserveValue) return true;
+            if (intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckAnswer) return true;
             if (requested && intent == CommandIntent.VerifyProperty) return true;
             return currentPoint && (intent == CommandIntent.VerifyProperty
                 || intent == CommandIntent.VerifyCollection);
@@ -275,7 +276,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static string Digest(AuthoredLine line)
         {
             if (line.Intent == CommandIntent.SendRequest)
-                return ValueDigest.Of(ImmutableArray.Create(ServerMethod(line.ServerMethod), line.Target, line.ProtectedValue));
+                return ValueDigest.Of(ImmutableArray.Create(((int)line.ServerMethod).ToString(CultureInfo.InvariantCulture),
+                    line.Target, line.ProtectedValue));
             if (line.Intent == CommandIntent.EndSession)
                 return ValueDigest.Of(ImmutableArray<string>.Empty);
             if (line.Intent == CommandIntent.EstablishSession)
