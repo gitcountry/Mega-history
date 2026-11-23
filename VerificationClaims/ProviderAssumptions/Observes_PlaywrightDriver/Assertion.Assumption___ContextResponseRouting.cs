@@ -68,6 +68,27 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         }
 
         [Fact]
+        public void BrowserApiContext_SharesCookiesAndClosesHeldSends_WithoutFollowingOrResending()
+        {
+            Check(ContextResponseRouting.SharedApiArm, record =>
+            {
+                Assert.Equal("307", record.Read("sharedStatus"));
+                Assert.Equal("mock response", record.Read("sharedBody"));
+                Assert.Equal("true", record.Read("responseDisposed"));
+                Assert.Equal("true", record.Read("browserCookieReachedApi"));
+                Assert.Equal("true", record.Read("apiCookieReachedBrowser"));
+                Assert.Equal("0", record.Read("sharedBrowserRoutes"));
+                Assert.Equal("POST", record.Read("sharedSendMethod"));
+                Assert.Equal("1", record.Read("sharedSendCount"));
+                Assert.Equal("0", record.Read("redirectFollowCount"));
+                Assert.Equal("401", record.Read("challengeStatus"));
+                Assert.Equal("1", record.Read("challengeCount"));
+                Assert.Equal("1", record.Read("heldApiCount"));
+                Assert.Equal("true", record.Read("heldApiClosed"));
+            });
+        }
+
+        [Fact]
         public void HeldRoute_SettlesAfterContextCloseAndExplicitRelease_AndLeavesAFreshContextUsable()
         {
             Check(ContextResponseRouting.CloseArm, record =>

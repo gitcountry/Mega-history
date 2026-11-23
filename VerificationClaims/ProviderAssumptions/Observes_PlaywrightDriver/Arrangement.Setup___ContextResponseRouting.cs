@@ -15,6 +15,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     {
         internal const string BlockArm = "context-routing-block";
         internal const string ApiArm = "context-routing-api";
+        internal const string SharedApiArm = "context-routing-shared-api";
         internal const string CloseArm = "context-routing-close";
         internal const string HostFenceArm = "context-routing-host-fence";
         internal const string HostControlArm = "context-routing-host-control";
@@ -22,7 +23,10 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         private const int ObserveMs = 15000;
 
         internal static bool IsArm(string arm)
-        { return arm == BlockArm || arm == ApiArm || arm == CloseArm || arm == HostFenceArm || arm == HostControlArm || arm == HostHttpArm; }
+        {
+            return arm == BlockArm || arm == ApiArm || arm == SharedApiArm || arm == CloseArm
+                || arm == HostFenceArm || arm == HostControlArm || arm == HostHttpArm;
+        }
 
         internal static string BrowserArguments(string arm)
         {
@@ -50,6 +54,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
                 if (arm == HostHttpArm) Http(record, browser, server);
                 else if (arm == BlockArm) Block(record, browser, server);
                 else if (arm == ApiArm) Api(record, driver, browser, server);
+                else if (arm == SharedApiArm) SharedApi(record, browser, server);
                 else if (arm == CloseArm) Close(record, browser, server);
                 else if (arm == HostFenceArm || arm == HostControlArm) HostFence(record, browser, server);
                 else throw new ArgumentException("unknown routing arm");
@@ -265,6 +270,76 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
             });
             Put(record, "apiBrowserRoutes", browserRoutes);
             Put(record, "isolatedBackendRequests", server.Requests().Count(r => r.Path == "/api-isolated"));
+        }
+
+        private static void SharedApi(StringBuilder record, IBrowser browser, LoopbackHttpServer server)
+        {
+            server.Answer("/sign-in", new LoopbackHttpAnswer(200, "<link rel='icon' href='data:,'>", "text/html",
+                setCookie: "session=fixture; Path=/; HttpOnly"));
+            server.Answer("/send", new LoopbackHttpAnswer(307, "mock response", setCookie: "issued=fixture; Path=/; HttpOnly",
+                location: "/follow"));
+            server.Answer("/challenge", new LoopbackHttpAnswer(401, authenticate: "Basic realm=\"owned loopback\""));
+            LoopbackAnswerGate held = server.CreateAnswerGate();
+            server.Answer("/hold-api", new LoopbackHttpAnswer(200, "held", gate: held));
+            int routes = 0;
+            Context(browser, null, context =>
+            {
+                IPage page = context.NewPageAsync().GetAwaiter().GetResult();
+                page.GotoAsync(server.Origin + "/sign-in").GetAwaiter().GetResult();
+                context.RouteAsync("**/send", (Func<IRoute, Task>)(route =>
+                {
+                    Interlocked.Increment(ref routes);
+                    return route.AbortAsync("blockedbyclient");
+                })).GetAwaiter().GetResult();
+                IAPIRequestContext api = context.APIRequest;
+                var options = new APIRequestContextOptions
+                {
+                    MaxRedirects = 0, MaxRetries = 0, Timeout = ObserveMs, FailOnStatusCode = false
+                };
+                IAPIResponse sent = api.PostAsync(server.Origin + "/send", options).GetAwaiter().GetResult();
+                try
+                {
+                    Put(record, "sharedStatus", sent.Status);
+                    Put(record, "sharedBody", sent.TextAsync().GetAwaiter().GetResult());
+                }
+                finally { sent.DisposeAsync().GetAwaiter().GetResult(); }
+                try { sent.BodyAsync().GetAwaiter().GetResult(); Put(record, "responseDisposed", false); }
+                catch (PlaywrightException) { Put(record, "responseDisposed", true); }
+
+                var cookies = context.CookiesAsync().GetAwaiter().GetResult();
+                Put(record, "apiCookieReachedBrowser", cookies.Any(cookie => cookie.Name == "issued" && cookie.HttpOnly));
+                IAPIResponse challenge = api.PostAsync(server.Origin + "/challenge", options).GetAwaiter().GetResult();
+                try { Put(record, "challengeStatus", challenge.Status); }
+                finally { challenge.DisposeAsync().GetAwaiter().GetResult(); }
+
+                Task<IAPIResponse> sending = api.PostAsync(server.Origin + "/hold-api",
+                    new APIRequestContextOptions { MaxRedirects = 0, MaxRetries = 0, Timeout = 4 * ObserveMs });
+                try
+                {
+                    Await(() => server.Requests().Any(request => request.Path == "/hold-api"), "held API call did not arrive");
+                    if (sending.IsCompleted) throw new InvalidOperationException("held API call already settled");
+                    Task closing = context.CloseAsync();
+                    Task joined = Task.WhenAll(closing, sending);
+                    if (Task.WhenAny(joined, Task.Delay(ObserveMs)).GetAwaiter().GetResult() != joined)
+                        throw new InvalidOperationException("the context or its held API call did not settle before the gate opened");
+                    _ = joined.Exception;
+                    closing.GetAwaiter().GetResult();
+                    IAPIResponse finished = null;
+                    try { finished = sending.GetAwaiter().GetResult(); }
+                    catch (PlaywrightException) { }
+                    Put(record, "heldApiClosed", finished == null);
+                    if (finished != null) finished.DisposeAsync().GetAwaiter().GetResult();
+                }
+                finally { held.Release(); }
+            });
+            LoopbackHttpRequest[] requests = server.Requests().ToArray();
+            Put(record, "sharedBrowserRoutes", routes);
+            Put(record, "sharedSendCount", requests.Count(request => request.Path == "/send"));
+            Put(record, "sharedSendMethod", requests.Single(request => request.Path == "/send").Method);
+            Put(record, "browserCookieReachedApi", requests.Single(request => request.Path == "/send").CookieNames.Contains("session"));
+            Put(record, "redirectFollowCount", requests.Count(request => request.Path == "/follow"));
+            Put(record, "challengeCount", requests.Count(request => request.Path == "/challenge"));
+            Put(record, "heldApiCount", requests.Count(request => request.Path == "/hold-api"));
         }
 
         //◆ BoundInference:

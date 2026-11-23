@@ -15,7 +15,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
     {
         public LoopbackHttpAnswer(int status, string body = "", string contentType = "text/plain; charset=utf-8",
             TimeSpan delay = default(TimeSpan), string setCookie = null, string location = null,
-            LoopbackAnswerGate gate = null)
+            LoopbackAnswerGate gate = null, string authenticate = null)
         {
             if (status < 100 || status > 599) throw new ArgumentOutOfRangeException(nameof(status));
             if (delay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delay));
@@ -26,6 +26,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             SetCookie = setCookie;
             Location = location;
             Gate = gate;
+            Authenticate = authenticate;
         }
 
         public int Status { get; }
@@ -34,6 +35,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
         public TimeSpan Delay { get; }
         public string SetCookie { get; }
         public string Location { get; }
+        public string Authenticate { get; }
         //◆ Invariant:    A gate holds this answer after any delay. Only its release owes the answer; the server
         //◆               stopping or the gate's own bound ends the hold with no answer at all.
         public LoopbackAnswerGate Gate { get; }
@@ -319,6 +321,7 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
             text.Append("Content-Length: ").Append(body.Length.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
             if (answer.SetCookie != null) text.Append("Set-Cookie: ").Append(answer.SetCookie).Append("\r\n");
             if (answer.Location != null) text.Append("Location: ").Append(answer.Location).Append("\r\n");
+            if (answer.Authenticate != null) text.Append("WWW-Authenticate: ").Append(answer.Authenticate).Append("\r\n");
             text.Append("Cache-Control: no-store\r\nConnection: close\r\n\r\n");
             byte[] start = Encoding.ASCII.GetBytes(text.ToString());
             stream.Write(start, 0, start.Length);
