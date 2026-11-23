@@ -826,28 +826,24 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         [Fact]
-        public void ReadRetirement_AnAcceptedStop_IsStopAcceptedOnlyOnceEveryRemainingEntryIsAnUnpendingJobPin()
+        public void ReadRetirement_AnAcceptedStop_IsWithheldUntilTheAdmittedJobRootFinishesAcquisition()
         {
             var o = _case.Controlled();
             ContainmentJob job = ScriptedProcessHost.NewJob();
             PinnedProcess rootPin = o.Host.NewProcess();
-            o.Host.OnCreateContained = (spec, cut, token) => ScriptedProcessHost.Contained(job, rootPin);
-            o.LaunchContainedNow();
-            LaunchResult outside = o.LaunchNow();
             OwnedProcessRegistry registry = o.Composed.Registry;
-            Reservation pending = registry.BeginAcquisition(o.Scope);
+            Reservation pending = registry.BeginContainedAcquisition(o.Scope, out _);
             ImmutableArray<PinnedProcess> claims = ImmutableArray<PinnedProcess>.Empty;
             try
             {
+                Assert.NotNull(pending);
+                Assert.True(registry.TryAdmitContained(pending, rootPin, job));
                 claims = registry.ClaimRetirement(o.Scope);
-                PinnedProcess outsidePin = claims.Single(pin => pin.Pid == outside.Process.Pid);
-                Assert.True(registry.OutsideOwnedJob(outsidePin));
+                Assert.Same(rootPin, Assert.Single(claims));
                 Assert.False(registry.OutsideOwnedJob(rootPin));
                 Assert.True(registry.NoteContainmentStop(o.Scope, job));
 
-                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "an uncontained pin still owned was read as StopAccepted");
-                registry.FinishRetirement(outsidePin, true);
-                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "a pending acquisition was read as StopAccepted");
+                Assert.False(registry.ReadRetirement(o.Scope).StopAccepted, "the admitted Job root has not finished its acquisition");
                 registry.EndAcquisition(pending);
                 RetireOwnedResult ledger = registry.ReadRetirement(o.Scope);
 
@@ -863,7 +859,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             finally
             {
                 //◆ Invariant:    Finished claims no longer match. Return remaining claims without asserting release.
-                registry.EndAcquisition(pending);
+                if (pending != null) registry.EndAcquisition(pending);
                 foreach (PinnedProcess pin in claims) registry.FinishRetirement(pin, false);
             }
         }
