@@ -64,9 +64,23 @@ function Write-MegaNativeTestReport(
     [void]$suites[$assembly].AppendChild($case)
   }
   $settings = [Xml.XmlWriterSettings]::new(); $settings.Indent = $true; $settings.Encoding = [Text.UTF8Encoding]::new($false)
-  $writer = [Xml.XmlWriter]::Create($ReportPath, $settings)
-  try { $report.Save($writer) } finally { $writer.Dispose() }
-  return [ordered]@{ path = $ReportPath; sha256 = Get-MegaHash $ReportPath; cases = $seen.Count
+  # Publish the qualified file only after the writer closes and the whole file hashes.
+  $pending = $ReportPath + '.' + [Guid]::NewGuid().ToString('N')
+  try {
+    $writer = [Xml.XmlWriter]::Create($pending, $settings)
+    try { $report.Save($writer) } finally { $writer.Dispose() }
+    $sha256 = Get-MegaHash $pending
+    [IO.File]::Move($pending, $ReportPath)
+  } catch [IO.IOException], [UnauthorizedAccessException] {
+    $reason = $_.Exception.Message
+    if ([IO.File]::Exists($pending)) {
+      try { [IO.File]::Delete($pending) }
+      catch [IO.IOException], [UnauthorizedAccessException] { $reason += ' Temporary output cleanup failed: ' + $_.Exception.Message }
+    }
+    return [ordered]@{ export = $null; failure = $reason }
+  }
+  $export = [ordered]@{ path = $ReportPath; sha256 = $sha256; cases = $seen.Count
     trxSha256 = $top.GetAttribute('trxSha256'); definitionsSha256 = $top.GetAttribute('definitionsSha256')
     buildProvenanceSha256 = $top.GetAttribute('buildProvenanceSha256'); sourceVersion = $top.GetAttribute('sourceVersion') }
+  return [ordered]@{ export = $export; failure = $null }
 }

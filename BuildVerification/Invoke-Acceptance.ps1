@@ -246,9 +246,12 @@ foreach($issue in @(CheckBuildBinding $afterHashes)){$failures.Add($issue)}
 
 # The export uses only this run's fresh TRX; its hash is bound by the receipt below.
 $nativeResults = $null
+$nativeResultsFailure = $null
 if ($doc) {
   try {
-    $nativeResults = Write-MegaNativeTestReport $doc $out $trx (Join-Path $run 'test-results.xml') $RunName $assemblyPath
+    $export = Write-MegaNativeTestReport $doc $out $trx (Join-Path $run 'test-results.xml') $RunName $assemblyPath
+    $nativeResults = $export.export
+    $nativeResultsFailure = $export.failure
   } catch { $failures.Add('native result export failed: ' + $_.Exception.Message) }
 }
 $finished = (Get-Date).ToUniversalTime()
@@ -264,11 +267,14 @@ $receipt = [ordered]@{
   inputs = $before
   parallel = [bool]$Parallel
   nativeResults = $nativeResults
+  nativeResultsFailure = $nativeResultsFailure
   windows = if ($windows) { @($windows.Keys | Sort-Object | ForEach-Object { [ordered]@{ assembly = $_; start = $windows[$_][0].ToString('o'); end = $windows[$_][1].ToString('o') } }) } else { @() }
 }
 ($receipt | ConvertTo-Json -Depth 7) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')
 $md = @("# Acceptance $RunName : $verdict", '', "expected $($expected.Count), executed $($executed.Count), not passed $($notPassed.Count), wall $($receipt.wallSeconds) s") + @($failures | ForEach-Object { "- $_" })
+if ($nativeResultsFailure) { $md += "Native result XML unavailable: $nativeResultsFailure" }
 [IO.File]::WriteAllLines((Join-Path $run 'receipt.md'), [string[]]$md)
+if ($nativeResultsFailure) { Write-Output "Native result XML unavailable: $nativeResultsFailure" }
 Write-Output "$verdict $RunName expected=$($expected.Count) executed=$($executed.Count) notPassed=$($notPassed.Count) wall=$($receipt.wallSeconds)s"
 foreach ($f in $failures) { Write-Output "  $f" }
 if ($verdict -eq 'PASS') { exit 0 } else { exit 1 }

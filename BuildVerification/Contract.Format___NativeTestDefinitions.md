@@ -28,4 +28,8 @@ Consumers must retain the assembly and full type/member identities, distinguish 
 
 The result root has `format=mega-native-results-v1`, `scope=selected-executions`, the run name, source version, supplied finish time and SHA-256 values for the original TRX, build definitions and build provenance. Cases retain source positions and hashes from the definitions, plus the runner's raw outcome, test ID, supplied times and error message. `Passed`, `Failed` and `NotExecuted` are outer-runner words, separate from an inner MEGA execution's `Succeeded`, `Failed` and `Interrupted`.
 
-The acceptance receipt's `nativeResults` binds the result export's exact bytes and records its lineage. Exporting results does not change a failed acceptance into a pass. All existing failure, expected-membership, source-binding and owned-process cleanup checks still decide that receipt. Hashes provide an integrity comparison; a copied XML file alone is not authenticated Record evidence or a whole-release certificate.
+The acceptance receipt's `nativeResults` binds the result export's exact bytes and records its lineage. An I/O or access failure while writing, hashing or publishing the derived XML leaves `nativeResults` null and records the reason in `nativeResultsFailure`. The final export name is published only after the complete sibling file is closed and hashed. Consumers that require a result export check the bound artifact separately.
+
+Exporting results does not change a failed acceptance into a pass. All existing failure, expected-membership, source-binding and owned-process cleanup checks still decide that receipt. Hashes provide an integrity comparison; a copied XML file alone is not authenticated Record evidence or a whole-release certificate.
+
+Run `BuildVerification/Test-NativeTestReports.ps1 -Folder <scratch>` to exercise exact output binding, a conflicting compiled identity and a refused output destination.
