@@ -1064,7 +1064,15 @@ function Render($Model,[string]$Root) {
    if($item['standing'] -cne 'Complete'){
     [void]$body.Append('recorded standing '+(Html $item['standing'])+'. ')
    }
+   $present=$item['present']
+   $presentCount=0L
+   # Match native ReviewOutput.WriteOverviewText for a produced video with no stated shortage.
    if($item['reason']){[void]$body.Append((Html $item['reason']))}
+   elseif($null -eq $item['reason'] -and $item['standing'] -ceq 'Complete' -and
+      $present -is [string] -and $present -cmatch '^[1-9][0-9]{0,18}\z' -and
+      [long]::TryParse($present,[ref]$presentCount)){
+    [void]$body.Append('Requested footage: no uncovered intervals recorded.')
+   }
    else{[void]$body.Append('No requested footage coverage statement was recorded.')}
    [void]$body.Append('</p>')
   }

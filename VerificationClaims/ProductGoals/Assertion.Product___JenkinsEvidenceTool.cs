@@ -500,6 +500,37 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        [Fact]
+        public void Report_DistinguishesNoRecordedFootageGapsFromUnestablishedCoverage()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject established = FootageOverview("exec-kept", "act-kept", "Known window", "Complete", null);
+                established["answer"]["overview"]["completeness"]["items"][0]["present"] = "1";
+                JsonObject unknown = FootageOverview("exec-unknown", "act-unknown", "Unknown window", "Complete", null);
+                JsonObject missing = FootageOverview("exec-missing", "act-missing", "Missing window", "Missing", null);
+                missing["answer"]["overview"]["completeness"]["items"][0]["present"] = "1";
+                string manifest = Path.Combine(work, "coverage-manifest.json");
+                WriteJson(manifest, Manifest(FullContext("run-coverage", "1", "job-coverage"),
+                    Occurrence("kept", "Known window", "profile-human", "Failed", "1",
+                        "exec-kept", "act-kept", new JsonArray(WriteExportAndRead(work, "kept.json", established))),
+                    Occurrence("unknown", "Unknown window", "profile-human", "Failed", "1",
+                        "exec-unknown", "act-unknown", new JsonArray(WriteExportAndRead(work, "unknown.json", unknown))),
+                    Occurrence("missing", "Missing window", "profile-human", "Failed", "1",
+                        "exec-missing", "act-missing", new JsonArray(WriteExportAndRead(work, "missing.json", missing)))));
+                string output = Directory.CreateDirectory(Path.Combine(work, "coverage-out")).FullName;
+                RunReportExpectSuccess(manifest, output, work);
+
+                string occurrences = Path.Combine(output, "run", "run-coverage", "occurrences");
+                Assert.Contains("Requested footage: no uncovered intervals recorded.",
+                    File.ReadAllText(Path.Combine(occurrences, "kept", "index.html")));
+                Assert.Contains("No requested footage coverage statement was recorded.",
+                    File.ReadAllText(Path.Combine(occurrences, "unknown", "index.html")));
+                Assert.Contains("recorded standing Missing. No requested footage coverage statement was recorded.",
+                    File.ReadAllText(Path.Combine(occurrences, "missing", "index.html")));
+            });
+        }
+
         private static JsonObject FootageOverview(string executionId, string activationId, string testName,
             string standing, string reason)
         {

@@ -226,7 +226,15 @@ if($Course -eq 'LocalHttp'){
    $lines=@(
     foreach($item in $overview.answer.overview.completeness.items){
      if($item.source -cne 'FailureVideo'){continue}
+     $present=if($item.PSObject.Properties['present']){$item.present}else{$null}
+     $presentCount=0L
+     # Match native ReviewOutput.WriteOverviewText for a produced video with no stated shortage.
      $reason=if($item.reason -is [string] -and -not [string]::IsNullOrWhiteSpace($item.reason)){$item.reason}
+         elseif($null -eq $item.reason -and $item.standing -ceq 'Complete' -and
+             $present -is [string] -and $present -cmatch '^[1-9][0-9]{0,18}\z' -and
+             [long]::TryParse($present,[ref]$presentCount)){
+          'Requested footage: no uncovered intervals recorded.'
+         }
          else{'No requested footage coverage statement was recorded.'}
      $standing=if($item.standing -cne 'Complete'){'recorded standing '+(HtmlText $item.standing)+'. '}else{''}
      '<p>Failure video ('+(HtmlText $item.triggerClass)+'): '+$standing+(HtmlText $reason)+'</p>'
