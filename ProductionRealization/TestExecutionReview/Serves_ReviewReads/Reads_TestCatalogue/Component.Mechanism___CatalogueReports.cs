@@ -139,6 +139,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (reruns > 0)
                     foreach (CatalogueAttempt attempt in firstFailures)
                         attempts.Add(new CatalogueAttempt(attempts.Count + 1, attempt.RawOutcome, attempt.Message));
+                retryFailures.Reverse();
                 foreach (CatalogueAttempt attempt in retryFailures)
                     attempts.Add(new CatalogueAttempt(attempts.Count + 1, attempt.RawOutcome, attempt.Message));
                 if (flakes > 0) attempts.Add(new CatalogueAttempt(attempts.Count + 1, "testcase", null));
