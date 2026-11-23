@@ -1042,7 +1042,8 @@ function Render($Model,[string]$Root) {
   if($occurrence['evidence'].Count -eq 0){[void]$body.Append('<li>No video or still was listed in this archive.</li>')}
   [void]$body.Append('</ul>')
   if($stills['units'].Length -gt 0){
-   [void]$body.Append('<h2>Verification stills</h2>')
+   $stillTiming = '<p>A verification still can use a browser capture frame received by the row''s recorded end, or a screenshot taken after that end. The picture can show a different page state from the one the row read. See the row for its expected and observed values.</p>'
+   [void]$body.Append('<h2>Verification stills</h2>' + $stillTiming)
    if($stills['paged']){
     [void]$body.Append('<nav aria-label="Still pages"><ul>')
     for($i=0;$i -lt $stills['pages'].Length;$i++){
@@ -1051,7 +1052,7 @@ function Render($Model,[string]$Root) {
      $navigation=Still-PageNavigation $stills['pages'] $i
      $page=(Page-Start ($name+' - stills '+($i+1)+' of '+$stills['pages'].Length) '../../mega-viewer.css')+
       '<p>Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>'+
-      $navigation+(Render-StillUnits $pageUnits -Paged)+$navigation+'</main></div></div>'
+      $stillTiming+$navigation+(Render-StillUnits $pageUnits -Paged)+$navigation+'</main></div></div>'
      Write-New (Relative-Path $Root ('occurrences/'+$occurrence['occurrenceId']+'/'+$pageName)) $page
     }
     [void]$body.Append('</ul></nav>')
