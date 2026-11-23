@@ -280,7 +280,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             }
             if (ScriptRowFields.Is(command, "CheckAnswer"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckAnswer, WaitIntent.NotAWait, null,
-                    null, "", ImmutableArray.Create(target), null, ScriptRowFields.Selection(BrowserReadKind.None));
+                    null, "", Tail(cells, 1), null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EstablishSession"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, cells.Length == 3 ? cells[2] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EndSession"))

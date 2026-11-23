@@ -1,4 +1,4 @@
-//◆ Scope: Require bounded frozen profile reads and retirement of their exact native work before browser launch.
+//◆ Scope: Require contained profile and answer schema reads and retirement of their exact native work.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -16,6 +16,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   All bytes returned and handles closed before the original cut and cancellation check.
         //◆   LeavesOpen: Whether a file changed after its bytes were captured; this is not a global file snapshot.
         ResponseProfileReadAnswer Read(string directory, string name, MonotonicCut cut, CancellationToken cancellation);
+
+        //◆ Invariant: One literal schema below the admitted directory. Null carries no established capture.
+        AnswerSchemaCapture ReadAnswerSchema(string directory, string name, MonotonicCut cut,
+            CancellationToken cancellation);
 
         //◆ Duty:
         //◆   Actor:      Profile reader.

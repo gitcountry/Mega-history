@@ -1,4 +1,4 @@
-//◆ Scope: Read strict bounded response profiles, freeze their bytes and retain every unfinished native file duty.
+//◆ Scope: Capture contained response profiles and answer schemas, retaining every unfinished native file duty.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Identifies_DeploymentFiles;
 using Microsoft.Win32.SafeHandles;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
@@ -36,18 +37,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         public ResponseProfileReadAnswer Read(string directory, string name, MonotonicCut cut, CancellationToken cancellation)
         {
-            ResponseProfileReadStatus status = End(cut, cancellation);
+            ResponseProfileReadStatus status = Begin(cut, cancellation);
             if (status != ResponseProfileReadStatus.Frozen) return Failure(status,
                 status == ResponseProfileReadStatus.Refused ? "the profile reader is retired" : "the profile read cut ended");
-            lock (this.gate)
-            {
-                if (this.closed) return Failure(ResponseProfileReadStatus.Refused, "the profile reader is retired");
-                this.acting++;
-            }
             string currentRule = null;
             try
             {
-                if (!Name(name) || string.IsNullOrEmpty(directory) || !Path.IsPathRooted(directory))
+                if (!DeploymentFileName.IsLiteral(name) || string.IsNullOrEmpty(directory) || !Path.IsPathRooted(directory))
                     return Failure(ResponseProfileReadStatus.Refused, "a profile needs an admitted absolute directory and a literal name");
                 string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 var captured = new Dictionary<string, CapturedFile>(StringComparer.Ordinal);
@@ -77,7 +73,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (status != ResponseProfileReadStatus.Frozen) return Failure(status, "the profile read cut ended");
                         Keys(rule, "id", "method", "url", "status", "headers", "body", "bodyFile", "delayMs");
                         string id = Text(rule, "id"), method = Text(rule, "method"), url = Text(rule, "url");
-                        if (!Name(id) || !ids.Add(id)) throw new FormatException("rule ids must be unique literal names");
+                        if (!DeploymentFileName.IsLiteral(id) || !ids.Add(id)) throw new FormatException("rule ids must be unique literal names");
                         currentRule = id;
                         if (!Method(method)) throw new FormatException("the response method is unsupported");
                         bool prefix = url.EndsWith("*", StringComparison.Ordinal);
@@ -136,6 +132,38 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (IOException) { return Unavailable(cut, cancellation); }
             catch (UnauthorizedAccessException) { return Unavailable(cut, cancellation); }
             finally { lock (this.gate) this.acting--; }
+        }
+
+        public AnswerSchemaCapture ReadAnswerSchema(string directory, string name, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (Begin(cut, cancellation) != ResponseProfileReadStatus.Frozen) return null;
+            try
+            {
+                if (!DeploymentFileName.IsLiteral(name) || string.IsNullOrEmpty(directory)
+                    || !Path.IsPathRooted(directory)) return null;
+                string root = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var captured = new Dictionary<string, CapturedFile>(StringComparer.Ordinal);
+                int total = 0;
+                CapturedFile file = Capture(root, "schemas/" + name + ".json", 64 * 1024, captured, ref total, cut, cancellation);
+                return file == null ? null : new AnswerSchemaCapture(file.Bytes, file.Sha256);
+            }
+            catch (Exception error) when (error is FormatException || error is ArgumentException
+                || error is IOException || error is NotSupportedException || error is UnauthorizedAccessException)
+            { return null; }
+            finally { lock (this.gate) this.acting--; }
+        }
+
+        private ResponseProfileReadStatus Begin(MonotonicCut cut, CancellationToken cancellation)
+        {
+            ResponseProfileReadStatus status = End(cut, cancellation);
+            if (status != ResponseProfileReadStatus.Frozen) return status;
+            lock (this.gate)
+            {
+                if (this.closed) return ResponseProfileReadStatus.Refused;
+                this.acting++;
+                return ResponseProfileReadStatus.Frozen;
+            }
         }
 
         public bool Retire(MonotonicCut cut, CancellationToken cancellation)
@@ -274,13 +302,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 headers.Add(new ResponseProfileHeader(header.Name, value));
             }
             return headers.ToImmutable();
-        }
-        private static bool Name(string value)
-        {
-            if (string.IsNullOrEmpty(value) || value.Length > 64) return false;
-            foreach (char c in value)
-                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_')) return false;
-            return true;
         }
         private static void Keys(JsonElement value, params string[] allowed)
         {

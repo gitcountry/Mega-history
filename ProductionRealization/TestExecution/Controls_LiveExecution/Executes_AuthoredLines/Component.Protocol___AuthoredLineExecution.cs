@@ -411,7 +411,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             else if (server)
             {
-                if (meaning.OriginalFields.IsDefault || meaning.OriginalFields.Length != 2
+                if (meaning.OriginalFields.IsDefault || (meaning.OriginalFields.Length != 2 && meaning.OriginalFields.Length != 3)
                     || cell.ProtectedExpected != meaning.OriginalFields[1]) return null;
             }
             else if (!SameHttpCheck(detail.Identity, meaning.OriginalTarget, detail.Stage == "no-status"))
@@ -487,6 +487,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             switch (code)
             {
+                case "server-answer:schema-mismatch": return "the server answer does not conform to the selected schema";
+                case "server-answer:schema-body-invalid": return "the server answer is invalid or ambiguous JSON";
+                case "server-answer:schema-contract-unavailable": return "the selected answer schema is unavailable";
+                case "server-answer:schema-contract-invalid": return "the selected answer schema is invalid or unsupported";
+                case "server-answer:schema-body-too-large": return "the server answer body exceeds the comparison limit";
+                case "server-answer:schema-body-unavailable": return "the server answer body is unavailable";
+                case "server-answer:schema-evaluation-unavailable": return "the server answer cannot be evaluated within the supported schema bounds";
                 case "target-duplicate":
                 case "read:target-duplicate": return "the target matched more than one element";
                 case "target-missing-at-lapse": return "the target was not found before the operation deadline";

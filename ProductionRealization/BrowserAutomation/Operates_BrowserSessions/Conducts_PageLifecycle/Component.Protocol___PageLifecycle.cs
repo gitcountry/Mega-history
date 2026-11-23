@@ -7,6 +7,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_DeploymentFiles;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -366,7 +367,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (request.Intent == CommandIntent.CheckHttpStatus && course.FinalSucceeded)
                 JudgeCheck(course, request, outcome.Checked);
             if (request.Intent == CommandIntent.SendRequest && course.FinalSucceeded)
-                JudgeServerAnswer(course, null, outcome.Checked);
+                JudgeServerAnswer(course, null, outcome.Checked, null);
             return ConcludedEffect(course, cut, cancellation);
         }
 
@@ -387,18 +388,28 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut = request.Cut;
             if (!AdmitProviderUse(operation, course) || !RecordStartObservation(course))
                 return DecideEffect(course, cut, cancellation);
-            ProviderOperationOutcome outcome = page.Execute(request.Intent, null, null, cut, operation.Token);
+            string schemaName = request.ExpectedValues.Length == 2 ? request.ExpectedValues[1] : null;
+            AnswerSchemaCapture schema = schemaName == null ? null
+                : _responseProfiles?.ReadAnswerSchema(_launch.ResponseProfilesDirectory, schemaName, cut, operation.Token)
+                    ?? new AnswerSchemaCapture(default, null);
+            ProviderOperationOutcome outcome = page.Execute(request.Intent, null, null, cut, operation.Token, answerSchema: schema);
             SettleCall(course, request.Session, outcome);
-            if (course.FinalSucceeded) JudgeServerAnswer(course, request.ExpectedValues[0], outcome.Checked);
+            if (course.FinalSucceeded) JudgeServerAnswer(course, request.ExpectedValues[0], outcome.Checked, schemaName);
             return ConcludedEffect(course, cut, cancellation);
         }
 
-        private static void JudgeServerAnswer(Course course, string expected, HttpStatusCheckFacts facts)
+        private static void JudgeServerAnswer(Course course, string expected, HttpStatusCheckFacts facts, string schemaName)
         {
-            course.Details = ResponseProfileEvidence.WithOrigin(HttpStatusCheck.ServerDetail(expected, facts),
-                facts?.ResponseProfile);
+            CommandDetail status = HttpStatusCheck.ServerDetail(expected, facts);
+            CommandDetail schema = schemaName == null ? null : HttpStatusCheck.SchemaDetail(schemaName, status.Identity, facts?.Schema);
+            course.Details = ResponseProfileEvidence.WithOrigin(status, facts?.ResponseProfile, schema);
             if (facts == null) course.RequestUnobservable = true;
             else if (expected != null && !HttpStatusCheck.Equal(expected, facts)) course.Settled(true, false, true);
+            if (schema == null || facts == null) return;
+            course.ProviderCode = "server-answer:" + schema.Stage;
+            if (schema.Stage == "schema-matches" || !course.FinalSucceeded) return;
+            if (schema.Observation == Disposition.Observed) course.Settled(true, false, true);
+            else course.RequestUnobservable = true;
         }
 
         //◆ Invariant:    Only a completed check's own answer decides, and it records one status detail. An equal status
@@ -824,7 +835,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (request.Intent == CommandIntent.CheckAnswer)
                 return request.Attempt == null && request.SingleObservation && request.PollInterval == TimeSpan.Zero
                     && request.AuthoredTarget == null && string.IsNullOrEmpty(request.Value)
-                    && request.ExpectedValues.Length == 1 && HttpStatusCheck.CanonicalStatus(request.ExpectedValues[0]);
+                    && (request.ExpectedValues.Length == 1 || request.ExpectedValues.Length == 2
+                        && DeploymentFileName.IsLiteral(request.ExpectedValues[1]))
+                    && HttpStatusCheck.CanonicalStatus(request.ExpectedValues[0]);
             if (Issued(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             if (!readOnly || request.Attempt != null) return false;

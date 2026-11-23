@@ -1,4 +1,4 @@
-//◆ Scope: The checked origin, answer status and optional frozen response-profile provenance.
+//◆ Scope: Carry the checked origin, answer status, profile provenance and safe schema verdict.
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
@@ -11,17 +11,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal sealed class HttpStatusCheckFacts
     {
         internal HttpStatusCheckFacts(string origin, int status, CommandDetail responseProfile = null,
-            string serverAdmissionId = null)
+            string serverAdmissionId = null, AnswerSchemaVerdict schema = null)
         {
             Origin = origin;
             Status = status;
             ResponseProfile = responseProfile;
             ServerAdmissionId = serverAdmissionId;
+            Schema = schema;
         }
 
         internal string Origin { get; }
         internal int Status { get; }
         internal CommandDetail ResponseProfile { get; }
         internal string ServerAdmissionId { get; }
+        internal AnswerSchemaVerdict Schema { get; }
     }
 }

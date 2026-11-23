@@ -144,7 +144,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
                 MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
-                ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null)
+                ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
+                AnswerSchemaCapture answerSchema = null)
             {
                 if (intent == CommandIntent.SendRequest)
                     lock (_owner._gate) _serverAnswer = null;
@@ -153,6 +154,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (intent != CommandIntent.SendRequest
                     && (serverMethod != ServerRequestMethod.None || serverAdmissionId != null))
                     return Outcome(ProviderOperationStatus.Failed, false, "server-send:unsupported");
+                if (intent != CommandIntent.CheckAnswer && answerSchema != null)
+                    return Outcome(ProviderOperationStatus.Failed, false, "server-answer:unsupported-schema");
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Outcome(lost, false, "lost-before-call");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
@@ -199,7 +202,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     case CommandIntent.SendRequest:
                         return SendServerRequest(serverMethod, authoredTarget, value, serverAdmissionId, cut, cancellation);
                     case CommandIntent.CheckAnswer:
-                        return ObserveServerAnswer();
+                        return ObserveServerAnswer(answerSchema, cut, cancellation);
                     default:
                         return Outcome(ProviderOperationStatus.Failed, false, "unsupported:" + intent.ToString());
                 }

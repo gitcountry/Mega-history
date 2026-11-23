@@ -1,6 +1,7 @@
 //◆ Scope: Reads HTTP observation, send and answer check fields from authored FitSharp rows.
 using System;
 using System.Collections.Immutable;
+using Mega.SharedPrimitives.Identifies_DeploymentFiles;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
@@ -72,10 +73,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 
         internal static string AnswerRefusal(ImmutableArray<string> cells, string command)
         {
-            if (cells.Length == 3 && Status(cells[1]) >= 0) return "schema comparison is unavailable";
-            string shape = ScriptRowFields.Exactly(cells, 2, command);
-            if (shape != null) return shape;
-            return Status(cells[1]) < 0 ? "malformed Status field for " + command : null;
+            if (cells.Length != 2 && cells.Length != 3) return command + " expects Status and an optional Schema";
+            if (Status(cells[1]) < 0) return "malformed Status field for " + command;
+            return cells.Length == 3 && !DeploymentFileName.IsLiteral(cells[2])
+                ? "malformed Schema field for " + command : null;
         }
 
         private static bool RootedPath(string path)

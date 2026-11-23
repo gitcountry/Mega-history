@@ -29,11 +29,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 (configured ? "configured-" : "") + origin + (statusObserved ? "-status-observed" : "-no-status"));
         }
 
-        internal static ImmutableArray<CommandDetail> WithOrigin(CommandDetail root, CommandDetail origin)
+        internal static ImmutableArray<CommandDetail> WithOrigin(CommandDetail root, CommandDetail origin,
+            CommandDetail compared = null)
         {
-            return origin == null ? ImmutableArray.Create(root) : ImmutableArray.Create(root,
-                new CommandDetail(origin.Identity, root.Identity, origin.Stage, origin.Observation,
-                    origin.Observed, origin.Cells));
+            if (origin == null) return compared == null ? ImmutableArray.Create(root) : ImmutableArray.Create(root, compared);
+            var attributed = new CommandDetail(origin.Identity, root.Identity, origin.Stage, origin.Observation,
+                origin.Observed, origin.Cells);
+            return compared == null ? ImmutableArray.Create(root, attributed) : ImmutableArray.Create(root, attributed, compared);
         }
 
         private static CommandDetail Detail(string identity, string parent, string stage)

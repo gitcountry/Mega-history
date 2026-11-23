@@ -105,11 +105,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            private ProviderOperationOutcome ObserveServerAnswer()
+            private ProviderOperationOutcome ObserveServerAnswer(AnswerSchemaCapture schema, MonotonicCut cut,
+                CancellationToken cancellation)
             {
+                ServerAnswer answer;
+                lock (_owner._gate) answer = _serverAnswer;
+                HttpStatusCheckFacts facts = answer?.Facts;
+                if (facts != null && schema != null)
+                {
+                    AnswerSchemaVerdict verdict;
+                    //◆ Invariant: A third-party evaluation or binding failure establishes no comparison.
+                    try { verdict = EvaluateAnswer(answer, schema); }
+                    catch (Exception error) when (!(error is OutOfMemoryException))
+                    { verdict = new AnswerSchemaVerdict(AnswerSchemaStatus.EvaluationUnavailable, schema.Sha256); }
+                    facts = new HttpStatusCheckFacts(facts.Origin, facts.Status, facts.ResponseProfile,
+                        facts.ServerAdmissionId, verdict);
+                }
+                //◆ Invariant: Evaluation leaves the gate free. Only the same still-admitted answer may be observed.
                 lock (_owner._gate)
+                {
+                    ProviderOperationStatus admitted = Admitted(cut, cancellation);
+                    if (admitted != ProviderOperationStatus.Completed)
+                        return Outcome(admitted, false, "server-answer:cut-ended");
+                    if (!ReferenceEquals(answer, _serverAnswer) || _closing || _contextClosed)
+                        facts = null;
                     return Outcome(ProviderOperationStatus.Completed, false, "server-answer:observed",
-                        checkedStatus: _serverAnswer?.Facts);
+                        checkedStatus: facts);
+                }
             }
 
             private async Task<ServerAnswer> FetchServer(string method, string address, string origin, string body,

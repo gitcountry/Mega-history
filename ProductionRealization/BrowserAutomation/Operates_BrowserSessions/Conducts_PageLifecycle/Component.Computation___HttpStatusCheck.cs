@@ -41,6 +41,52 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return StatusDetail(identity, expected, facts);
         }
 
+        internal static CommandDetail SchemaDetail(string name, string parent, AnswerSchemaVerdict verdict)
+        {
+            string identity = "answer-schema:" + name;
+            if (verdict?.Sha256 != null) identity += ":sha256:" + verdict.Sha256;
+            string stage = SchemaStage(verdict);
+            bool match = stage == "schema-matches";
+            bool seen = verdict != null && (verdict.Status == AnswerSchemaStatus.Evaluated
+                || verdict.Status == AnswerSchemaStatus.InvalidJson);
+            Disposition disposition = seen ? Disposition.Observed : Disposition.Unavailable;
+            string outcome = match ? "conforms" : verdict?.Status == AnswerSchemaStatus.Evaluated
+                ? ViolationText(verdict.Violations) : seen ? "invalid or ambiguous JSON" : null;
+            return new CommandDetail(identity, parent, stage, disposition, null,
+                ImmutableArray.Create(new ComparisonCell(0, "answerSchema", "conforms", disposition,
+                    outcome, "answer-schema/2020-12", match)));
+        }
+
+        private static string SchemaStage(AnswerSchemaVerdict verdict)
+        {
+            if (verdict == null) return "schema-no-answer";
+            switch (verdict.Status)
+            {
+                case AnswerSchemaStatus.ContractUnavailable: return "schema-contract-unavailable";
+                case AnswerSchemaStatus.InvalidContract: return "schema-contract-invalid";
+                case AnswerSchemaStatus.BodyUnavailable: return "schema-body-unavailable";
+                case AnswerSchemaStatus.BodyTooLarge: return "schema-body-too-large";
+                case AnswerSchemaStatus.InvalidJson: return "schema-body-invalid";
+                case AnswerSchemaStatus.Evaluated:
+                    return verdict.Violations == AnswerSchemaViolation.None ? "schema-matches" : "schema-mismatch";
+                default: return "schema-evaluation-unavailable";
+            }
+        }
+
+        private static string ViolationText(AnswerSchemaViolation violations)
+        {
+            string text = "";
+            if ((violations & AnswerSchemaViolation.Required) != 0) text = AddViolation(text, "missing required property");
+            if ((violations & AnswerSchemaViolation.Type) != 0) text = AddViolation(text, "incorrect type");
+            if ((violations & AnswerSchemaViolation.Enum) != 0) text = AddViolation(text, "disallowed value");
+            if ((violations & AnswerSchemaViolation.Additional) != 0) text = AddViolation(text, "unexpected property");
+            if ((violations & AnswerSchemaViolation.Other) != 0) text = AddViolation(text, "other schema violation");
+            return text;
+        }
+
+        private static string AddViolation(string text, string finding)
+        { return text.Length == 0 ? finding : text + ", " + finding; }
+
         private static CommandDetail StatusDetail(string identity, string expected, HttpStatusCheckFacts facts)
         {
             bool answered = facts != null;

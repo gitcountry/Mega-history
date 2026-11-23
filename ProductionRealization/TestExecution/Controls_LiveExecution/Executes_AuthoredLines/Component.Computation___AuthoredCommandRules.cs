@@ -3,6 +3,7 @@ using System;
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
+using Mega.SharedPrimitives.Identifies_DeploymentFiles;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 
 
@@ -118,10 +119,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             {
                 publicCommand = "CheckAnswer";
                 publicTarget = null;
-                string expected = line.ExpectedValues.IsDefault || line.ExpectedValues.Length != 1 ? null : line.ExpectedValues[0];
+                int count = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
+                string expected = count == 1 || count == 2 ? line.ExpectedValues[0] : null;
                 bool status = ServerStatus(expected);
-                publicFields = status ? ImmutableArray.Create(publicCommand, expected) : ImmutableArray.Create(publicCommand);
-                if (!ServerRow(line, publicCommand) || !status || line.Target != null
+                bool schema = count != 2 || DeploymentFileName.IsLiteral(line.ExpectedValues[1]);
+                publicFields = !status ? ImmutableArray.Create(publicCommand)
+                    : count == 2 && schema ? ImmutableArray.Create(publicCommand, expected, line.ExpectedValues[1])
+                    : ImmutableArray.Create(publicCommand, expected);
+                if (!ServerRow(line, publicCommand) || !status || !schema || line.Target != null
                     || line.ServerMethod != ServerRequestMethod.None || !string.IsNullOrEmpty(line.ProtectedValue))
                     refusal = RefusalExplanation.Invalid;
             }

@@ -1,7 +1,10 @@
 //◆ Scope: Check isolated status requests and authenticated sends through the stock runner, server and Record.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Mega.Tests.TestFacilities.Serves_LoopbackHttp;
@@ -183,6 +186,98 @@ namespace Mega.Tests.ProductGoals
                 {
                     Assert.DoesNotContain(run.Answers, answer => answer != null && answer.Contains(marker));
                     Assert.DoesNotContain(timeline, record => record.GetRawText().Contains(marker));
+                }
+            }
+        }
+
+        [Fact]
+        public void StockRunner_EvaluatesNamedAnswerSchema_AndRecordsOnlySafeFindings()
+        {
+            const string page = "NamedServerAnswer", group = "Server", attempt = "schema-attempt";
+            const string answerMarker = "private-response-value", keyMarker = "private-response-key";
+            const string schema = "{\"type\":\"object\",\"required\":[\"id\",\"state\"],\"properties\":{"
+                + "\"id\":{\"type\":\"integer\"},\"state\":{\"type\":\"string\",\"enum\":[\"ready\"]},"
+                + "\"note\":{\"type\":[\"string\",\"null\"]}}}";
+            using (var server = new LoopbackHttpServer())
+            {
+                server.Answer("/form", new LoopbackHttpAnswer(200, Page, "text/html"));
+                server.Answer("/matched", new LoopbackHttpAnswer(201, "{\"id\":7,\"state\":\"ready\",\"note\":null,\""
+                    + keyMarker + "\":\"" + answerMarker + "\"}"));
+                server.Answer("/missing", new LoopbackHttpAnswer(201, "{\"state\":\"ready\"}"));
+                server.Answer("/type", new LoopbackHttpAnswer(201, "{\"id\":\"" + answerMarker + "\",\"state\":\"ready\"}"));
+                server.Answer("/enum", new LoopbackHttpAnswer(201, "{\"id\":7,\"state\":\"" + answerMarker + "\"}"));
+                var runner = StockRunnerCase.OwnStage();
+                const string suffix = ".evidence.settings";
+                Assert.EndsWith(suffix, runner.SettingsFile);
+                string directory = runner.SettingsFile.Substring(0, runner.SettingsFile.Length - suffix.Length)
+                    + ".response-profiles/schemas";
+                Directory.CreateDirectory(directory);
+                byte[] bytes = Encoding.UTF8.GetBytes(schema);
+                File.WriteAllBytes(Path.Combine(directory, "order.json"), bytes);
+                string hash;
+                using (SHA256 sha256 = SHA256.Create())
+                    hash = BitConverter.ToString(sha256.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+
+                string Row(int number, string command, string fields) => StockRunnerCase.Step("call", "ExecuteAuthoredRow",
+                    page, number.ToString(CultureInfo.InvariantCulture), group, command, fields);
+                SlimRun run = runner.Run(
+                    StockRunnerCase.Step("make"),
+                    StockRunnerCase.Step("call", "BeginExecution", attempt, "schema-invocation", "schema-runner", "schema-script"),
+                    Row(1, "EstablishSession", server.Origin + "/form"),
+                    Row(2, "SendRequest", "GET\t/matched"), Row(3, "CheckAnswer", "201\torder"),
+                    Row(4, "CheckAnswer", "200\torder"),
+                    Row(5, "SendRequest", "GET\t/missing"), Row(6, "CheckAnswer", "201\torder"),
+                    Row(7, "SendRequest", "GET\t/type"), Row(8, "CheckAnswer", "201\torder"),
+                    Row(9, "SendRequest", "GET\t/enum"), Row(10, "CheckAnswer", "201\torder"),
+                    Row(11, "CheckAnswer", "201\tabsent"),
+                    StockRunnerCase.Step("call", "EndExecution"), StockRunnerCase.Step("call", "Dispose"));
+
+                Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+                Assert.Equal("0", run.RunnerExit);
+                Assert.Equal(PassedRow, run.Answers[4]);
+                Assert.Equal("FailedContinue: expected HTTP status 200, observed 201", Thrown(run.Answers[5]));
+                foreach (int index in new[] { 7, 9, 11 })
+                    Assert.Equal("FailedContinue: the server answer does not conform to the selected schema",
+                        Thrown(run.Answers[index]));
+                Assert.StartsWith("Unestablished: the selected answer schema is unavailable", Thrown(run.Answers[12]));
+                Assert.Equal("Released: Failed", run.Answers[13]);
+                Assert.Equal(4, server.Requests().Count(request => request.Path == "/matched"
+                    || request.Path == "/missing" || request.Path == "/type" || request.Path == "/enum"));
+
+                Dictionary<string, string> environment = runner.CompleteEnvironment();
+                StockRunnerReview.Locate(runner, environment, "schema-runner", "schema-script", attempt,
+                    out string executionId, out string activationId);
+                StockRunnerReview.FinalWait(runner, environment, attempt, executionId, activationId);
+                List<JsonElement> timeline = StockRunnerReview.ReadTimeline(runner, environment, executionId, activationId);
+                string[] observed = { "conforms", "conforms", "missing required property", "incorrect type", "disallowed value" };
+                int[] checks = { 3, 4, 6, 8, 10 };
+                for (int at = 0; at < checks.Length; at++)
+                {
+                    JsonElement check = StockRunnerReview.FindCommand(timeline, page, group,
+                        checks[at].ToString(CultureInfo.InvariantCulture));
+                    JsonElement result = check.GetProperty("result");
+                    Assert.Equal(at == 0 ? "Succeeded" : "Failed", result.GetProperty("kind").GetString());
+                    JsonElement[] details = result.GetProperty("observations").GetProperty("details").EnumerateArray().ToArray();
+                    Assert.Equal(2, details.Length);
+                    Assert.StartsWith("server-answer:", details[0].GetProperty("identity").GetString());
+                    Assert.Equal(details[0].GetProperty("identity").GetString(), details[1].GetProperty("parentIdentity").GetString());
+                    Assert.Equal("answer-schema:order:sha256:" + hash, details[1].GetProperty("identity").GetString());
+                    JsonElement cell = Assert.Single(details[1].GetProperty("cells").EnumerateArray());
+                    Assert.Equal("answerSchema", cell.GetProperty("column").GetString());
+                    Assert.Equal(observed[at], cell.GetProperty("protectedObserved").GetString());
+                    Assert.Equal(at <= 1, cell.GetProperty("matched").GetBoolean());
+                }
+                JsonElement absent = StockRunnerReview.FindCommand(timeline, page, group, "11").GetProperty("result");
+                Assert.Equal("Unobservable", absent.GetProperty("kind").GetString());
+                JsonElement[] unavailable = absent.GetProperty("observations").GetProperty("details").EnumerateArray().ToArray();
+                Assert.True(Assert.Single(unavailable[0].GetProperty("cells").EnumerateArray()).GetProperty("matched").GetBoolean());
+                Assert.Equal("answer-schema:absent", unavailable[1].GetProperty("identity").GetString());
+                Assert.Equal("schema-contract-unavailable", unavailable[1].GetProperty("stage").GetString());
+                Assert.Equal("Unavailable", unavailable[1].GetProperty("observation").GetString());
+                foreach (string marker in new[] { answerMarker, keyMarker })
+                {
+                    Assert.DoesNotContain(run.Answers, answer => answer != null && answer.Contains(marker));
+                    Assert.DoesNotContain(timeline, fact => fact.GetRawText().Contains(marker));
                 }
             }
         }

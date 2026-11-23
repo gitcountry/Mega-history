@@ -782,14 +782,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void CheckAnswer_CarriesOneStatusAndReservesTheOptionalSchemaCell()
+        public void CheckAnswer_CarriesTheStatusAndOnlyOneLiteralSchemaName()
         {
             AuthoredLine line = Accepted("CheckAnswer", "401");
             Assert.Equal(CommandIntent.CheckAnswer, line.Intent);
             Assert.Equal(new[] { "401" }, line.ExpectedValues);
             Assert.Equal(ServerRequestMethod.None, line.ServerMethod);
             Assert.Null(line.Target);
-            Assert.Equal("schema comparison is unavailable", FitSharpVocabulary.Refusal(Row("CheckAnswer", "401", "result")));
+            AuthoredLine named = Accepted("CheckAnswer", "401", "result_2");
+            Assert.Equal(new[] { "401", "result_2" }, named.ExpectedValues);
+            Refused("CheckAnswer", "401", "../result");
+            Refused("CheckAnswer", "401", "result.json");
+            Refused("CheckAnswer", "401", "");
+            Refused("CheckAnswer", "401", "result", "other");
             Refused("CheckAnswer", "0401");
             Refused("CheckAnswer", "600");
         }

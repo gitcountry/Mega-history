@@ -164,10 +164,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   When:       The intent is SendRequest or CheckAnswer.
         //◆   Actor:      Provider
         //◆   Do:         The send uses the exact session's cookie context after profile admission. Invalidate its
-        //◆               predecessor before dispatch. CheckAnswer observes only the latest established send.
+        //◆               predecessor before dispatch. CheckAnswer observes only the latest established send and
+        //◆               evaluates a supplied schema without exposing the answer's contents.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
             MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
-            ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null);
+            ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
+            AnswerSchemaCapture answerSchema = null);
         //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.
         //◆ BoundInference:
         //◆   From:       Observed attribute
