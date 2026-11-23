@@ -714,6 +714,32 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 TimeSpan.FromSeconds(10), "src", currentPoint: false).Refusal);
         }
 
+        [Fact]
+        public void Prepare_RebuildsPublicSendFields_AndKeepsPrivateInputsDistinctForReplay()
+        {
+            const string body = "{\"only-private\":1}";
+            CommandPreparation Prepare(ServerRequestMethod method, string value, string path = "/api/save")
+            {
+                var line = new AuthoredLine("send", 2, "SendRequest", CommandIntent.SendRequest, WaitIntent.NotAWait,
+                    null, path, value, ImmutableArray<string>.Empty, "group", "page",
+                    ImmutableArray.Create("SendRequest", "unsafe incoming fields", path, value), null,
+                    BrowserReadSelection.None, serverMethod: method);
+                return AuthoredCommandRules.Prepare(line, "s", TimeSpan.FromSeconds(10), "ambient", currentPoint: false);
+            }
+
+            CommandPreparation first = Prepare(ServerRequestMethod.Post, body);
+            Assert.Equal(RefusalExplanation.None, first.Refusal);
+            Assert.Equal(EffectiveClassification.Blocking, first.Classification);
+            Assert.Equal(new[] { "SendRequest", "POST", "/api/save", "[body withheld]" }, first.Meaning.OriginalFields);
+            Assert.True(AuthoredCommandRules.SameRequest(first.Meaning, Prepare(ServerRequestMethod.Post, body).Meaning));
+            Assert.False(AuthoredCommandRules.SameRequest(first.Meaning, Prepare(ServerRequestMethod.Put, body).Meaning));
+            Assert.False(AuthoredCommandRules.SameRequest(first.Meaning, Prepare(ServerRequestMethod.Post, "{}").Meaning));
+            CommandPreparation refused = Prepare(ServerRequestMethod.Post, body, "/api/save?sensitive=example");
+            Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+            Assert.Null(refused.Meaning.OriginalTarget);
+            Assert.DoesNotContain(refused.Meaning.OriginalFields, field => field.Contains("sensitive") || field.Contains("only-private"));
+        }
+
         //◆ BoundInference:
         //◆   From:       Property-verification twins that vary one input or ambient point.
         //◆   Warrants:   Only supported input affects preparation. Refused input remains frozen, and either the

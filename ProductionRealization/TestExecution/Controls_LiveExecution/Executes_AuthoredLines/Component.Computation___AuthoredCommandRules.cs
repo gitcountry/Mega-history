@@ -96,18 +96,48 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.ExpectedRequest != null && !Declarable(line.Intent, line.ExpectedRequest, effectiveTimeout))
                 refusal = RefusalExplanation.Invalid;
 
+            string publicCommand = line.Command;
+            string publicTarget = line.Target;
+            ImmutableArray<string> publicFields = line.OriginalFields;
+            if (line.Intent == CommandIntent.SendRequest)
+            {
+                publicCommand = "SendRequest";
+                string method = ServerMethod(line.ServerMethod);
+                publicTarget = ServerPath(line.Target) ? line.Target : null;
+                bool hasBody = !string.IsNullOrEmpty(line.ProtectedValue);
+                publicFields = hasBody
+                    ? ImmutableArray.Create(publicCommand, method ?? "[method refused]", publicTarget ?? "[path refused]", "[body withheld]")
+                    : ImmutableArray.Create(publicCommand, method ?? "[method refused]", publicTarget ?? "[path refused]");
+                if (!ServerRow(line, publicCommand) || method == null || publicTarget == null || !line.ExpectedValues.IsDefaultOrEmpty
+                    || hasBody && (line.ProtectedValue.Length > 8192 || line.ServerMethod == ServerRequestMethod.Get
+                        || line.ServerMethod == ServerRequestMethod.Head))
+                    refusal = RefusalExplanation.Invalid;
+            }
+            else if (line.Intent == CommandIntent.CheckAnswer)
+            {
+                publicCommand = "CheckAnswer";
+                publicTarget = null;
+                string expected = line.ExpectedValues.IsDefault || line.ExpectedValues.Length != 1 ? null : line.ExpectedValues[0];
+                bool status = ServerStatus(expected);
+                publicFields = status ? ImmutableArray.Create(publicCommand, expected) : ImmutableArray.Create(publicCommand);
+                if (!ServerRow(line, publicCommand) || !status || line.Target != null
+                    || line.ServerMethod != ServerRequestMethod.None || !string.IsNullOrEmpty(line.ProtectedValue))
+                    refusal = RefusalExplanation.Invalid;
+            }
+            else if (line.ServerMethod != ServerRequestMethod.None) refusal = RefusalExplanation.Invalid;
+
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
                 line.Row,
                 line.Intent,
-                line.Command,
-                line.Target,
+                publicCommand,
+                publicTarget,
                 line.Group,
                 ConsumedSession(line.Intent, currentSessionId),
                 Digest(line),
                 line.WaitIntent,
                 line.Page,
-                line.OriginalFields,
+                publicFields,
                 line.CollectionRowKey,
                 effectiveTimeout,
                 effectiveTimeoutSource,
@@ -119,6 +149,44 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.ExpectedRequest);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
+        }
+
+        private static bool ServerRow(AuthoredLine line, string command)
+        {
+            return line.Command == command && line.WaitIntent == WaitIntent.NotAWait && !line.OperationTimeout.HasValue
+                && line.CollectionRowKey == null && line.ExpectedRequest == null && line.ExpectedPatternFlags.IsDefault
+                && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.None;
+        }
+
+        private static string ServerMethod(ServerRequestMethod method)
+        {
+            switch (method)
+            {
+                case ServerRequestMethod.Get: return "GET";
+                case ServerRequestMethod.Head: return "HEAD";
+                case ServerRequestMethod.Post: return "POST";
+                case ServerRequestMethod.Put: return "PUT";
+                case ServerRequestMethod.Patch: return "PATCH";
+                case ServerRequestMethod.Delete: return "DELETE";
+                default: return null;
+            }
+        }
+
+        private static bool ServerPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path[0] != '/' || path.Length > 1 && path[1] == '/') return false;
+            for (int at = 0; at < path.Length; at++)
+            {
+                char unit = path[at];
+                if (unit <= ' ' || unit == '\u007f' || unit == '?' || unit == '#' || unit == '\\') return false;
+            }
+            return true;
+        }
+
+        private static bool ServerStatus(string status)
+        {
+            return status != null && status.Length == 3 && status[0] >= '1' && status[0] <= '5'
+                && status[1] >= '0' && status[1] <= '9' && status[2] >= '0' && status[2] <= '9';
         }
 
         private static bool Declarable(CommandIntent intent, ExpectedRequest declared, TimeSpan budget)
@@ -184,7 +252,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     ? EffectiveClassification.Neutral
                     : EffectiveClassification.ContinuationPermitted;
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
-                || intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckHttpStatus)
+                || intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckHttpStatus
+                || intent == CommandIntent.CheckAnswer)
                 return EffectiveClassification.ContinuationPermitted;
             //◆ Invariant:    Field replacement remains a Blocking state change.
             return EffectiveClassification.Blocking;
@@ -205,6 +274,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               empty distinct. Omitted establishment profiles and EndSession use the empty sequence.
         private static string Digest(AuthoredLine line)
         {
+            if (line.Intent == CommandIntent.SendRequest)
+                return ValueDigest.Of(ImmutableArray.Create(ServerMethod(line.ServerMethod), line.Target, line.ProtectedValue));
             if (line.Intent == CommandIntent.EndSession)
                 return ValueDigest.Of(ImmutableArray<string>.Empty);
             if (line.Intent == CommandIntent.EstablishSession)
