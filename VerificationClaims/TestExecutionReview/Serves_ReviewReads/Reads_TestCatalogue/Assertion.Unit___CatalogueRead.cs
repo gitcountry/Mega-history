@@ -147,6 +147,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 files.Text("wiki/Orders/Save/Arrangement_Setup___Persists.wiki", document);
                 files.Text("wiki/Orders/Save/UsesDefault.wiki", document);
                 files.Text("wiki/Orders/Save/Assertion_Box___More___Parts.wiki", document);
+                files.Text("wiki/Orders/Save/___EmptyRole.wiki", document);
+                files.Text("wiki/Orders/Save/EmptyRule___.wiki", document);
                 files.Text("wiki/selected.xml", "<testsuite name='Orders'><testcase name='Orders.Save.Assertion_Box___Persists' assertions='1'/>"
                     + "<testcase name='Orders.Save.Arrangement_Setup___Persists' assertions='1'><failure message='row failed'/></testcase></testsuite>");
                 string homes = files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"wiki\",\"root\":\"wiki\","
@@ -161,7 +163,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 {
                     TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
                     Assert.Equal(CatalogueReadStatus.Established, answer.Status);
-                    Assert.Equal(4, answer.Document.Tests.Length);
+                    Assert.Equal(6, answer.Document.Tests.Length);
                     CatalogueTest recordedPass = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.Assertion_Box___Persists");
                     CatalogueTest recordedFailure = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.Arrangement_Setup___Persists");
                     Assert.Equal("Orders/Save/Persists", recordedPass.Metadata.Rule);
@@ -170,8 +172,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     Assert.Equal(CatalogueOutcome.Fail, recordedFailure.Result.Outcome);
                     CatalogueTest plain = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.UsesDefault");
                     Assert.Equal("Orders/Save/UsesDefault", plain.Metadata.Rule);
-                    CatalogueFinding invalidName = Assert.Single(answer.Document.Findings.Where(finding => finding.Kind == CatalogueFindingKind.RuleName));
-                    Assert.Equal("Orders.Save.Assertion_Box___More___Parts", invalidName.Test.Member);
+                    Assert.Equal(new[]
+                    {
+                        "Orders.Save.Assertion_Box___More___Parts",
+                        "Orders.Save.EmptyRule___",
+                        "Orders.Save.___EmptyRole"
+                    }, answer.Document.Findings.Where(finding => finding.Kind == CatalogueFindingKind.RuleName)
+                        .Select(finding => finding.Test.Member).OrderBy(name => name, StringComparer.Ordinal));
                 }
                 finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
             }

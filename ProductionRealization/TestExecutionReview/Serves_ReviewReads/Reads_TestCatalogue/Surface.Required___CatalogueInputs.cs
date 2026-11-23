@@ -18,6 +18,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         CatalogueParsedReport Report(string text, CatalogueReportKind kind, bool results, int maximumTests);
         ImmutableArray<CatalogueMarker> Markers(string text, CatalogueMarkers syntax, bool native);
         CataloguePage Page(string name, string text, string legacyProperties, CatalogueMarkers markers);
+
+        //◆ Invariant: ruleLeaf is null for a plain leaf, empty for malformed syntax, and the rule segment otherwise.
         ImmutableArray<string> Tokens(string className, string member, string separator, string leafSeparator, out string ruleLeaf);
         ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }

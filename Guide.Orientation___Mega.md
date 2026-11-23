@@ -61,6 +61,8 @@ record that folder cleanup in public Review; inspect the owned `TEMP` root itsel
 
 Read the generic test catalogue with `--mega-review catalogue --homes ABSOLUTE-HOMES-FILE`. The [homes format](ProductionRealization/TestExecutionReview/Serves_ReviewReads/Reads_TestCatalogue/Contract.Format___CatalogueInputs.md) selects supported MEGA, FitNesse and JUnit inputs. Inventory and authoring findings are distinct from supplied execution results; the static viewer preserves that distinction.
 
+A suite can supply its own authoring rules. A bad selected rules file stops the whole catalogue read. To inspect an unaffected home, select just that home with `--home NAME`.
+
 For controlled HTTP replies, put a named profile and its body files in `<stage>.response-profiles/` and select the profile in the third `EstablishSession` cell. The execution freezes its first selection and captured bytes. See the [response-profile format](ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Contract.Format___ResponseProfiles.md) for strict unmatched-request refusal, explicit live-host grants and provenance limits. Existing unprofiled scripts need no profile file. Company endpoints, rules and setup belong to the consuming repository.
 
 ## Develop Mega

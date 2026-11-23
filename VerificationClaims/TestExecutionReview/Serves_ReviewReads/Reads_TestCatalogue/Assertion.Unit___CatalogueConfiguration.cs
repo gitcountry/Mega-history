@@ -59,6 +59,46 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         [Fact]
+        public void Decode_RefusesIncompatibleLeafAndRulesDeclarations()
+        {
+            const string afterParts = "\"nameSeparator\":";
+            string fitnesse = Home.Replace("\"kind\":\"junit\"", "\"kind\":\"fitnesse\"")
+                .Replace("\"definitions\":[\"inventory.xml\"],", "");
+            Assert.Null(Decode(fitnesse.Replace(afterParts, "\"leafSeparator\":\"___\"," + afterParts)).Reason);
+            foreach (string home in new[]
+            {
+                Home.Replace(afterParts, "\"leafSeparator\":\"___\"," + afterParts),
+                fitnesse.Replace("\"nameSeparator\":\".\"", "\"nameSeparator\":\"_\",\"leafSeparator\":\"___\""),
+                fitnesse.Replace(afterParts, "\"leafSeparator\":\"\"," + afterParts),
+                fitnesse.Replace(afterParts, "\"leafSeparator\":\"123456789\"," + afterParts),
+                fitnesse.Replace(afterParts, "\"leafSeparator\":\"._\"," + afterParts)
+            })
+            {
+                CatalogueConfigurationAnswer answer = Decode(home);
+                Assert.Contains("leafSeparator", answer.Reason);
+                Assert.Empty(answer.Homes);
+            }
+
+            const string inlineMarkers = "\"markers\":{\"prefix\":\"//\",\"scope\":\"Scope:\","
+                + "\"source\":\"Source:\",\"costReason\":\"Because:\"},";
+            const string inlineLevels = "\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}],";
+            const string selectedRules = "\"rulesFile\":\"rules.json\",";
+            Assert.Null(Decode(fitnesse.Replace(inlineMarkers, selectedRules).Replace(inlineLevels, "")).Reason);
+            foreach (string home in new[]
+            {
+                fitnesse.Replace(inlineMarkers, selectedRules),
+                fitnesse.Replace(inlineLevels, selectedRules),
+                fitnesse.Replace(inlineMarkers, "\"rulesFile\":\"\",").Replace(inlineLevels, ""),
+                fitnesse.Replace(inlineMarkers, "\"rulesFile\":\"C:/outside.json\",").Replace(inlineLevels, "")
+            })
+            {
+                CatalogueConfigurationAnswer answer = Decode(home);
+                Assert.Contains("rulesFile", answer.Reason);
+                Assert.Empty(answer.Homes);
+            }
+        }
+
+        [Fact]
         public void Decode_RequiresBothSourceLocatorParts_WithoutInventingALanguageParser()
         {
             CatalogueConfigurationAnswer missing = Decode(Home.Replace("\"definitions\":", "\"sourcePrefix\":\"src\",\"definitions\":"));
