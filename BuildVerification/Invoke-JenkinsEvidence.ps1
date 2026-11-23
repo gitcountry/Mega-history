@@ -1006,6 +1006,7 @@ function Render($Model,[string]$Root) {
   $resultClass=if($status -ceq 'Failed'){' class="viewer-failed"'}else{''}
   $policyCauses=Policy-Causes $occurrence
   [void]$body.Append('<p><strong'+$resultClass+'>'+(Html $status)+'</strong> &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+'</p>')
+  if($occurrence['artifactLimits'].Count -gt 0){[void]$body.Append('<p>This attempt has evidence or cleanup limits. See Technical details.</p>')}
   if($status -ceq 'Failed'){
    [void]$body.Append('<h2>What failed</h2>')
    if($occurrence['assertion']['failures'].Count -eq 0 -and [string]::IsNullOrEmpty($policyCauses)){[void]$body.Append('<p>No failure detail was recorded.</p>')}
@@ -1116,6 +1117,7 @@ function Render($Model,[string]$Root) {
   [void]$index.Append('<h2><a href="'+$relative+'">'+(Html $testName)+'</a></h2><ul>')
   foreach($occurrence in $group){
    $label=(Html $occurrence['assertion']['status'])+' &middot; Runner '+(Html $occurrence['runnerId'])+' &middot; Iteration '+(Html $occurrence['iteration'])+' &middot; Attempt '+(Html $occurrence['attemptId'])+' &middot; Result '+(Html $occurrence['occurrenceId'])
+   if($occurrence['artifactLimits'].Count -gt 0){$label+=' &middot; limits recorded'}
    [void]$index.Append('<li><a href="'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
    [void]$body.Append('<li><a href="../../'+(Html $occurrence['dossierPath'])+'">'+$label+'</a></li>')
   }
