@@ -12,14 +12,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (profile == null || string.IsNullOrEmpty(method) || address == null)
                 return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
+            foreach (string allowed in profile.LiveHosts)
+                if (string.Equals(address.Host, allowed, StringComparison.Ordinal))
+                    return new ResponseProfileRouteAnswer(ResponseProfileRoute.Live, null);
             foreach (ResponseProfileRule response in profile.Responses)
                 if (string.Equals(method, response.Method, StringComparison.Ordinal)
                     && (response.Prefix ? address.Url.StartsWith(response.Url, StringComparison.Ordinal)
                         : string.Equals(address.Url, response.Url, StringComparison.Ordinal)))
                     return new ResponseProfileRouteAnswer(ResponseProfileRoute.Fake, response);
-            foreach (string allowed in profile.LiveHosts)
-                if (string.Equals(address.Host, allowed, StringComparison.Ordinal))
-                    return new ResponseProfileRouteAnswer(ResponseProfileRoute.Live, null);
             return new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
         }
     }
