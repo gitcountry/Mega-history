@@ -132,7 +132,7 @@ namespace Mega.Tests.ProductGoals
         //◆ Scope:        Observes retained pixels and row timing on ordinary Chrome pages.
         //◆               Select the repainting delayed-token cell for the separately witnessed load run.
         [Fact]
-        public void VerificationStillTiming_RecordsTheRetainedPixelsAcrossOrdinaryPaintAndTokenOrderings()
+        public void VerificationStillTiming_RecordsWhetherAScreenshotShowsALaterPaintPhase()
         {
             const string page = "VerificationStillPaintLab";
             const string group = "Session";
@@ -142,7 +142,7 @@ namespace Mega.Tests.ProductGoals
             foreach (bool animation in new[] { true })
             foreach (bool delayed in new[] { true })
             {
-                string label = (animation ? "repainting" : "quiet") + (delayed ? "-page-confirmed" : "-same-task");
+                const string label = "repainting-later-phase";
                 var runner = StockRunnerCase.OwnStage();
                 var settings = new List<string>(StockRunnerCase.EvidenceSettings);
                 settings.Insert(settings.Count - 1, "obligation=VerificationStills,Optional,run");
@@ -163,11 +163,15 @@ namespace Mega.Tests.ProductGoals
                     for (int epoch = 1; epoch <= 20; epoch++)
                     {
                         string token = epoch.ToString(CultureInfo.InvariantCulture);
+                        string target = "#token[data-epoch='" + token + "']";
                         steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page,
-                            (epoch * 2 + 1).ToString(CultureInfo.InvariantCulture), group, "ActivateTarget", "#advance"));
+                            (epoch * 3).ToString(CultureInfo.InvariantCulture), group, "ActivateTarget", "#advance"));
                         steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page,
-                            (epoch * 2 + 2).ToString(CultureInfo.InvariantCulture), group,
-                            "VerifyProperty", "#token[data-epoch='" + token + "']\ttext\t" + token));
+                            (epoch * 3 + 1).ToString(CultureInfo.InvariantCulture), group,
+                            "WaitCondition", target + "\tNeutral\ttext_equals\t" + token));
+                        steps.Add(StockRunnerCase.Step("call", "ExecuteAuthoredRow", page,
+                            (epoch * 3 + 2).ToString(CultureInfo.InvariantCulture), group,
+                            "VerifyProperty", target + "\tdata-paint-phase\tContains\t" + token + "-"));
                     }
                     steps.Add(StockRunnerCase.Step("call", "EndExecution"));
                     steps.Add(StockRunnerCase.Step("call", "Dispose"));
@@ -192,23 +196,29 @@ namespace Mega.Tests.ProductGoals
                         List<JsonElement> timeline = answer.GetProperty("timeline").EnumerateArray().ToList();
                         JsonElement[] stills = answer.GetProperty("index").EnumerateArray().Where(item =>
                             item.GetProperty("role").GetString() == "AdmittedStill").ToArray();
-                        report.WriteLine("cell,epoch,route,pixelEpoch,r,g,b,relation,receiptTicksFromStart,receiptTicksFromEnd,file,execution,activation");
+                        report.WriteLine("cell,epoch,route,readPhase,pixelEpoch,pixelPhase,r,g,b,receiptTicksFromStart,receiptTicksFromEnd,file,execution,activation");
                         for (int epoch = 1; epoch <= 20; epoch++)
                         {
-                            int ordinal = epoch * 2 + 2;
+                            int ordinal = epoch * 3 + 2;
                             Assert.StartsWith("Passed: ", run.Answers[1 + ordinal]);
                             JsonElement command = StockRunnerReview.FindCommand(timeline, page, group,
                                 ordinal.ToString(CultureInfo.InvariantCulture));
                             JsonElement admission = command.GetProperty("admission");
                             string id = admission.GetProperty("reference").GetProperty("admissionId").GetString();
-                            JsonElement end = command.GetProperty("result").GetProperty("observations").GetProperty("observed");
+                            JsonElement observations = command.GetProperty("result").GetProperty("observations");
+                            string observedValue = observations.GetProperty("details").EnumerateArray().Single()
+                                .GetProperty("cells").EnumerateArray().Single().GetProperty("protectedObserved").GetString();
+                            string token = epoch.ToString(CultureInfo.InvariantCulture);
+                            Assert.Contains(observedValue, new[] { token + "-early", token + "-later" });
+                            string readPhase = observedValue.Substring(token.Length + 1);
+                            JsonElement end = observations.GetProperty("observed");
                             JsonElement start = admission.GetProperty("started");
                             var candidates = stills.Where(item => item.GetProperty("rawFrame").ValueKind != JsonValueKind.Null
                                 && item.GetProperty("commands").EnumerateArray().Any(c => c.GetProperty("admissionId").GetString() == id))
                                 .ToArray();
                             if (candidates.Length == 0)
                             {
-                                report.WriteLine("{0},{1},none,,,,,no-selected-still,,,,{2},{3}", label, epoch, execution, activation);
+                                report.WriteLine("{0},{1},none,{2},,,,,,,,,{3},{4}", label, epoch, readPhase, execution, activation);
                                 continue;
                             }
 
@@ -237,12 +247,14 @@ namespace Mega.Tests.ProductGoals
                             using (var image = new Bitmap(stream))
                             {
                                 Color sample = image.GetPixel(image.Width / 2, image.Height / 2);
-                                int pixelEpoch = PaintEpoch(sample);
-                                string relation = pixelEpoch == epoch ? "current" :
-                                    pixelEpoch >= 0 && pixelEpoch < epoch ? "earlier" : "unknown";
-                                report.WriteLine("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}", label, epoch,
-                                    screenshot ? "screenshot" : "borrowed", pixelEpoch, sample.R, sample.G, sample.B,
-                                    relation, ReceiptTick(how) - ReceiptTick(start), fromEnd, relative, execution, activation);
+                                int early = PaintEpoch(sample);
+                                int later = PaintEpoch(Color.FromArgb(sample.R, sample.G, Math.Max(0, sample.B - 32)));
+                                int pixelEpoch = early >= 0 && later < 0 ? early : later >= 0 && early < 0 ? later : -1;
+                                string pixelPhase = pixelEpoch < 0 ? "unknown" : early >= 0 ? "early" : "later";
+                                report.WriteLine("{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13}", label, epoch,
+                                    screenshot ? "screenshot" : "borrowed", readPhase, pixelEpoch, pixelPhase,
+                                    sample.R, sample.G, sample.B, ReceiptTick(how) - ReceiptTick(start), fromEnd, relative,
+                                    execution, activation);
                             }
                         }
                     }
@@ -265,7 +277,9 @@ namespace Mega.Tests.ProductGoals
                 + "document.querySelector('#advance').onclick=()=>{const n=++epoch;setTimeout(()=>{"
                 + "const c=[48+64*(n%3),48+64*(Math.floor(n/3)%3),48+64*Math.floor(n/9)];"
                 + "document.body.style.background='rgb('+c.join(',')+')';"
-                + "const show=()=>{token.dataset.epoch=n;token.textContent=String(n);};"
+                + "const show=()=>{token.dataset.epoch=n;token.textContent=String(n);token.dataset.paintPhase=n+'-early';"
+                + "setTimeout(()=>{if(token.dataset.epoch!==String(n))return;c[2]+=32;"
+                + "document.body.style.background='rgb('+c.join(',')+')';token.dataset.paintPhase=n+'-later';},75);};"
                 + (delayed ? "requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(show,100)));" : "show();")
                 + "},350);};</script>";
         }
