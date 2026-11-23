@@ -328,6 +328,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(Codec.DecodeExecute(Cut(bytes.ToArray(), bytes.Length - 1), "id"));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitCondition, options))).IsDefault);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitUntil, null))).IsDefault);
+
+            var zeroRefresh = new WaitUntilOptions(options.Limit, options.FailureTarget, TimeSpan.Zero);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitUntil, zeroRefresh))).IsDefault);
         }
 
         [Fact]

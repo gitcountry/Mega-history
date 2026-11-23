@@ -598,6 +598,29 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(8), world.Effects.Requests().Last().Cut.Bound);
         }
 
+        [Fact]
+        public void Run_ExecutionExpiryDuringAnExplicitLongWaitDoesNotBecomeAWaitFailure()
+        {
+            World world = NewWorld(TimeSpan.FromSeconds(20));
+            GiveSession(world, "S1", 1);
+            world.Clock.Advance(TimeSpan.FromSeconds(12));
+            world.Effects.ElapseOnPerform(world.Clock, TimeSpan.FromSeconds(8));
+            world.Effects.Script(new EffectFacts(EffectStatus.Concluded, ObjectiveResultKind.WaitExpired, false,
+                true, "wait-until:elapsed", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray.Create(new PollRecord(1, false, At(410))), At(409), At(411), BrowserRefusal.None,
+                null, null, 0, budgetExpired: true));
+            var wait = new AuthoredLine("2", 2, "WaitUntil", CommandIntent.WaitUntil, WaitIntent.Verification,
+                null, "#ready", null, ImmutableArray<string>.Empty, "g", "p", ImmutableArray<string>.Empty, null,
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                waitUntil: new WaitUntilOptions(TimeSpan.FromSeconds(105), null, null));
+
+            Assert.Equal(LineStatus.Unestablished, world.Run("r-long-wait", wait).Status);
+            Assert.Equal(TimeSpan.FromSeconds(8), Assert.Single(world.Effects.Requests()).Cut.Bound);
+            Assert.Single(world.Facts.Results());
+            Assert.Empty(world.Capture.PromisedFailureWindows());
+        }
+
         private static AuthoredLine Overriding(AuthoredLine line, TimeSpan stated)
         {
             return new AuthoredLine(line.AuthoredId, line.Row, line.Command, line.Intent, line.WaitIntent,

@@ -130,7 +130,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         else if (line.ServerMethod != ServerRequestMethod.None) return default(ImmutableArray<byte>);
                         if (line.Intent == CommandIntent.WaitUntil)
                         {
-                            if (line.WaitUntil == null) return default(ImmutableArray<byte>);
+                            if (line.WaitUntil == null || line.WaitUntil.RefreshInterval?.Ticks == 0L)
+                                return default(ImmutableArray<byte>);
                             WriteLong(s, w, line.WaitUntil.Limit.Ticks);
                             WriteText(s, w, line.WaitUntil.FailureTarget);
                             WriteLong(s, w, line.WaitUntil.RefreshInterval?.Ticks ?? 0L);
