@@ -65,7 +65,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 }
                 ProviderOperationOutcome established = Send("/large", "large", CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, established.Status);
-                Assert.Equal("server-send:body-unavailable", established.ProviderCode);
+                Assert.Equal("server-send:body-too-large", established.ProviderCode);
                 Assert.Equal(202, established.Checked.Status);
                 using (var withdrawal = new CancellationTokenSource())
                 {

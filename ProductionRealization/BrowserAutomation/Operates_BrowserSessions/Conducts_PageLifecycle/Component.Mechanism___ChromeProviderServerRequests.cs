@@ -21,9 +21,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private sealed class ServerAnswer
             {
-                internal ServerAnswer(HttpStatusCheckFacts facts, byte[] body) { Facts = facts; Body = body; }
+                internal ServerAnswer(HttpStatusCheckFacts facts, byte[] body, bool bodyOverBound = false)
+                {
+                    Facts = facts;
+                    BodyOverBound = bodyOverBound || body != null && body.Length > MaximumServerBodyBytes;
+                    Body = BodyOverBound ? null : body;
+                }
                 internal HttpStatusCheckFacts Facts { get; }
                 internal byte[] Body { get; }
+                internal bool BodyOverBound { get; }
             }
 
             //◆ Invariant: The caller alone can publish the answer. Late tasks only observe and dispose their response.
@@ -58,9 +64,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         ResponseProfileRule rule = choice.Response;
                         _owner.Pause(TimeSpan.FromMilliseconds(rule.DelayMilliseconds), cut, cancellation);
-                        return EstablishServerAnswer(origin, admissionId, rule.Status,
-                            rule.Body.Length <= MaximumServerBodyBytes ? rule.Body.ToArray() : null,
-                            ResponseProfileEvidence.Origin(_owner._responseProfile, choice, true), false, cut, cancellation);
+                        bool overBound = rule.Body.Length > MaximumServerBodyBytes;
+                        var facts = new HttpStatusCheckFacts(origin, rule.Status,
+                            ResponseProfileEvidence.Origin(_owner._responseProfile, choice, true), admissionId);
+                        var local = new ServerAnswer(facts, overBound ? null : rule.Body.ToArray(), overBound);
+                        return EstablishServerAnswer(local, false, cut, cancellation);
                     }
                 }
 
@@ -74,13 +82,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return Outcome(ProviderOperationStatus.CompletionUnknown, false, "server-send:withdrawn");
                 if (sending.Status != TaskStatus.RanToCompletion)
                     return Outcome(ProviderOperationStatus.CompletionUnknown, false, "server-send:unestablished");
-                ServerAnswer answer = sending.Result;
-                return EstablishServerAnswer(origin, admissionId, answer.Facts.Status, answer.Body,
-                    answer.Facts.ResponseProfile, true, cut, cancellation);
+                return EstablishServerAnswer(sending.Result, true, cut, cancellation);
             }
 
-            private ProviderOperationOutcome EstablishServerAnswer(string origin, string admissionId, int status,
-                byte[] body, CommandDetail profile, bool delivered, MonotonicCut cut, CancellationToken cancellation)
+            private ProviderOperationOutcome EstablishServerAnswer(ServerAnswer answer, bool delivered,
+                MonotonicCut cut, CancellationToken cancellation)
             {
                 lock (_owner._gate)
                 {
@@ -90,12 +96,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     if (admitted != Ended.Completed || _closing || _contextClosed
                         || _owner._responseAdmissionClosed || _owner.ResponseFaulted())
                         return Outcome(ProviderOperationStatus.CompletionUnknown, delivered, "server-send:unestablished");
-                    if (status < 100 || status > 599)
+                    if (answer.Facts.Status < 100 || answer.Facts.Status > 599)
                         return Outcome(ProviderOperationStatus.CompletionUnknown, delivered, "server-send:no-status");
-                    var facts = new HttpStatusCheckFacts(origin, status, profile, admissionId);
-                    _serverAnswer = new ServerAnswer(facts, body);
-                    return Outcome(ProviderOperationStatus.Completed, delivered,
-                        body == null ? "server-send:body-unavailable" : "server-send:answered", checkedStatus: facts);
+                    _serverAnswer = answer;
+                    string code = answer.BodyOverBound ? "server-send:body-too-large"
+                        : answer.Body == null ? "server-send:body-unavailable" : "server-send:answered";
+                    return Outcome(ProviderOperationStatus.Completed, delivered, code, checkedStatus: answer.Facts);
                 }
             }
 
@@ -138,7 +144,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     }
                     return new ServerAnswer(new HttpStatusCheckFacts(origin, response.Status,
                         _owner.ResponseOrigin(method, address, true, configured: false), admissionId),
-                        bytes != null && bytes.Length <= MaximumServerBodyBytes ? bytes : null);
+                        bytes);
                 }
                 finally { await response.DisposeAsync().ConfigureAwait(false); }
             }
