@@ -245,6 +245,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 CatalogueMarkers markerSyntax = home.Markers;
                 ImmutableArray<CatalogueLevel> levels = home.Levels;
                 if (home.RulesFile != null && !ReadRules(home, out markerSyntax, out levels)) return;
+                if (markerSyntax.Level != null && home.DefinitionsKind == CatalogueReportKind.Mega)
+                { Stop(CatalogueReadStatus.Refused, "native MEGA definitions use path levels"); return; }
                 Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home, markerSyntax) : new Candidates();
                 if (!Check()) return;
                 bool unavailable = candidates.Unavailable, partial = candidates.Partial;
@@ -319,7 +321,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     CatalogueFile source = location != null && location.Path != null
                         ? File(home.Name, CatalogueInputRole.Source, location.Path, home.Root, null, this.request.MaximumBytes) : null;
                     if (!Check()) return;
-                    CatalogueText scope, citation;
+                    CatalogueText scope, citation, sourceLevel = null;
                     string costReason = null;
                     if (source == null || source.Status != CatalogueReadStatus.Established)
                     { scope = Unknown(CatalogueTextStanding.Unavailable, declaration.File); citation = Unknown(CatalogueTextStanding.Unavailable, declaration.File); }
@@ -352,11 +354,19 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         citation = SourceMarkers.Select(parsed, CatalogueMarkerKind.Source, source.Path, own, spans, native);
                         CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans, native);
                         if (because.Standing == CatalogueTextStanding.Present) costReason = because.Value;
+                        if (markerSyntax.Level != null)
+                            sourceLevel = SourceMarkers.Select(parsed, CatalogueMarkerKind.Level, source.Path, own, spans);
                     }
-                    CatalogueLevel level = CatalogueLevels.Select(location == null ? null : location.Relative, levels);
-                    if (level == null)
-                        Finding(CatalogueFindingKind.LevelUnknown, home.Name, identity, declaration.File, 0, "the test has no declared path level");
-                    else if (CatalogueLevels.NeedsReason(level, levels) && string.IsNullOrEmpty(costReason))
+                    CatalogueLevel level;
+                    if (markerSyntax.Level == null)
+                    {
+                        level = CatalogueLevels.Select(location == null ? null : location.Relative, levels);
+                        if (level == null)
+                            Finding(CatalogueFindingKind.LevelUnknown, home.Name, identity, declaration.File, 0,
+                                "the test has no declared path level");
+                    }
+                    else level = MarkerLevel(identity, sourceLevel, levels);
+                    if (CatalogueLevels.NeedsReason(level, levels) && string.IsNullOrEmpty(costReason))
                         Finding(CatalogueFindingKind.ExpensiveLevelReason, home.Name, identity, declaration.File, declaration.FirstLine,
                             "the most expensive declared level has no located reason for needing it");
                     var metadata = new CatalogueMetadata(rule.Rule, level == null ? null : level.Name,
@@ -504,6 +514,28 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     }
                     after = page.After;
                 } while (Check());
+            }
+
+            private CatalogueLevel MarkerLevel(CatalogueIdentity identity, CatalogueText marker,
+                ImmutableArray<CatalogueLevel> levels)
+            {
+                if (marker == null || marker.Standing == CatalogueTextStanding.Unavailable)
+                    Finding(CatalogueFindingKind.LevelUnavailable, identity.Home, identity, identity.File, 0,
+                        "the catalogue could not locate readable source for this test's level");
+                else if (marker.Standing == CatalogueTextStanding.Missing)
+                    Finding(CatalogueFindingKind.LevelMissing, identity.Home, identity, identity.File, 0,
+                        "the test has no level marker");
+                else if (marker.Standing == CatalogueTextStanding.Ambiguous)
+                    Finding(CatalogueFindingKind.LevelDuplicate, identity.Home, identity, identity.File, 0,
+                        "the test declares more than one level marker");
+                else
+                {
+                    CatalogueLevel level = CatalogueLevels.Named(marker.Value, levels);
+                    if (level != null) return level;
+                    Finding(CatalogueFindingKind.LevelUnknown, identity.Home, identity, marker.File, marker.FirstLine,
+                        "the test's level marker names no declared level");
+                }
+                return null;
             }
 
             private bool ReadRules(CatalogueHomeConfiguration home, out CatalogueMarkers markers,

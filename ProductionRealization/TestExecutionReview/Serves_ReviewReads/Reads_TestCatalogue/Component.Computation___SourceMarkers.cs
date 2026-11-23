@@ -19,7 +19,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 foreach (CatalogueSpan span in spans)
                     if (span.FirstLine > 0 && marker.FirstLine >= span.FirstLine && marker.LastLine <= span.LastLine)
                         matched = true;
-                if (!matched && marker.Kind == CatalogueMarkerKind.Source && spans.Length == 1 && spans[0].FirstLine <= 0)
+                if (!matched && FileAssociation(marker.Kind) && spans.Length == 1 && spans[0].FirstLine <= 0)
                     matched = true;
                 if (!matched) { kept[at] = true; count++; }
             }
@@ -41,7 +41,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (marker.Kind != kind) continue;
                 exists = true;
                 bool inside = positioned && marker.FirstLine >= own.FirstLine && marker.LastLine <= own.LastLine;
-                if (!inside && !(!native && kind == CatalogueMarkerKind.Source && !positioned && spans.Length == 1)) continue;
+                if (!inside && !(!native && FileAssociation(kind) && !positioned && spans.Length == 1)) continue;
                 selected = marker; count++;
             }
             CatalogueTextOrigin origin = CatalogueTextOrigin.Test;
@@ -62,6 +62,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
             if (count == 0)
             {
+                if (kind == CatalogueMarkerKind.Level && !positioned && spans.Length != 1)
+                    return new CatalogueText(null, CatalogueTextOrigin.None, CatalogueTextStanding.Unavailable, file, 0, 0);
                 bool ambiguous = !native && exists && kind == CatalogueMarkerKind.Source && !positioned && spans.Length > 1;
                 return new CatalogueText(null, CatalogueTextOrigin.None,
                     ambiguous ? CatalogueTextStanding.Ambiguous : CatalogueTextStanding.Missing, file, 0, 0);
@@ -76,5 +78,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 valid ? CatalogueTextStanding.Present : CatalogueTextStanding.Malformed,
                 file, selected.FirstLine, selected.LastLine);
         }
+
+        private static bool FileAssociation(CatalogueMarkerKind kind)
+        { return kind == CatalogueMarkerKind.Source || kind == CatalogueMarkerKind.Level; }
     }
 }

@@ -14,7 +14,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public enum CatalogueFindingKind
     {
         RuleName, LevelUnknown, ExpensiveLevelReason, DuplicateIdentity, UnmatchedMarker, UnmatchedResult,
-        UnsupportedInput, InputUnavailable
+        UnsupportedInput, InputUnavailable, LevelMissing, LevelDuplicate, LevelUnavailable
     }
 
     public sealed class TestCatalogueRequest

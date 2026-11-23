@@ -268,6 +268,55 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         //◇ CiteReliedOnFact:
         //◇   Source: MEGA.CatalogueRead@1
+        //◇   Fact: An opted-in home requires each test to declare its own level, even when peers share its folder.
+        [Fact]
+        public void Read_ExplicitLevelsKeepIndependentResultsAndSkeletons()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                const string page = "---\nTest\n---\n";
+                const string body = "\n|not executed|\n";
+                files.Text("wiki/Orders/Save/Fast.wiki", page + "# Level: unit" + body);
+                files.Text("wiki/Orders/Save/Browser.wiki", page + "# Level: browser\n# Because: real browser only" + body);
+                files.Text("wiki/Orders/Save/Missing.wiki", page + "# Source: orders@1" + body);
+                files.Text("wiki/Orders/Save/Duplicate.wiki", page + "# Level: unit\n# Level: unit" + body);
+                files.Text("wiki/Orders/Save/Unknown.wiki", page + "# Level: unsupported" + body);
+                files.Text("wiki/Orders/Save/Skeleton.wiki", page + "# Level: unit\n");
+                files.Text("wiki/results.xml", "<testsuite name='Orders'><testcase name='Orders.Save.Missing' assertions='1'>"
+                    + "<failure message='the row failed'/></testcase></testsuite>");
+                string homes = files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"wiki\",\"root\":\"wiki\","
+                    + "\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,2],"
+                    + "\"markers\":{\"prefix\":\"#\",\"scope\":\"Scope:\",\"source\":\"Source:\","
+                    + "\"costReason\":\"Because:\",\"level\":\"Level:\"},"
+                    + "\"levels\":[{\"name\":\"unit\",\"cost\":0},{\"name\":\"browser\",\"cost\":1}],"
+                    + "\"result\":{\"path\":\"results.xml\",\"kind\":\"fitnesse\",\"run\":\"r2-levels\"}}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(6, answer.Document.Tests.Length);
+                    var byPage = answer.Document.Tests.ToDictionary(test => test.Identity.Member);
+                    Assert.Equal("unit", byPage["Orders.Save.Fast"].Metadata.Level);
+                    Assert.Equal("browser", byPage["Orders.Save.Browser"].Metadata.Level);
+                    Assert.True(byPage["Orders.Save.Skeleton"].Metadata.Skeleton);
+                    Assert.Equal("unit", byPage["Orders.Save.Skeleton"].Metadata.Level);
+                    Assert.Equal(CatalogueOutcome.Fail, byPage["Orders.Save.Missing"].Result.Outcome);
+                    foreach (string name in new[] { "Missing", "Duplicate", "Unknown" })
+                    {
+                        Assert.Null(byPage["Orders.Save." + name].Metadata.Level);
+                        Assert.Contains(answer.Document.Findings, finding =>
+                            finding.Kind.ToString() == "Level" + name && finding.Test.Member == "Orders.Save." + name);
+                    }
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueRead@1
         //◇   Fact: Bad UTF-8 still consumes captured bytes; several unavailable sources cannot bypass a request bound.
         [Fact]
         public void Read_BadSourceBytesStillConsumeTheBudget_AndARefusalReturnsNoPartialMatrix()

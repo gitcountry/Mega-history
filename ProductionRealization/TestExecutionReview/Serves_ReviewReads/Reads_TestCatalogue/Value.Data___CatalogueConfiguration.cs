@@ -8,12 +8,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
     internal sealed class CatalogueMarkers
     {
-        internal CatalogueMarkers(string prefix, string scope, string source, string costReason)
-        { Prefix = prefix; Scope = scope; Source = source; CostReason = costReason; }
+        internal CatalogueMarkers(string prefix, string scope, string source, string costReason, string level = null)
+        { Prefix = prefix; Scope = scope; Source = source; CostReason = costReason; Level = level; }
         internal string Prefix { get; }
         internal string Scope { get; }
         internal string Source { get; }
         internal string CostReason { get; }
+        internal string Level { get; }
     }
 
     internal sealed class CatalogueLevel

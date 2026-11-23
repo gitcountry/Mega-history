@@ -1,7 +1,7 @@
 //◆ Scope: Carry literal source markers and reported test spans for unambiguous attribution.
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
-    internal enum CatalogueMarkerKind { Scope, Source, CostReason }
+    internal enum CatalogueMarkerKind { Scope, Source, CostReason, Level }
 
     internal sealed class CatalogueMarker
     {

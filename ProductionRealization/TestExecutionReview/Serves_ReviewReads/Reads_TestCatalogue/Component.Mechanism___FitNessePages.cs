@@ -77,7 +77,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         string value = line.Substring(markers.Prefix.Length).TrimStart();
                         if (value.StartsWith(markers.Scope, StringComparison.Ordinal)
                             || value.StartsWith(markers.Source, StringComparison.Ordinal)
-                            || value.StartsWith(markers.CostReason, StringComparison.Ordinal)) continue;
+                            || value.StartsWith(markers.CostReason, StringComparison.Ordinal)
+                            || markers.Level != null && value.StartsWith(markers.Level, StringComparison.Ordinal)) continue;
                     }
                     skeleton = false;
                 }

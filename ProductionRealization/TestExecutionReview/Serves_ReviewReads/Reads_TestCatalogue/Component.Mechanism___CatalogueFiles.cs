@@ -143,22 +143,30 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             out ImmutableArray<CatalogueLevel> levels)
         {
             JsonElement syntax = policy.GetProperty("markers");
-            Keys(syntax, "prefix", "scope", "source", "costReason");
+            Keys(syntax, "prefix", "scope", "source", "costReason", "level");
+            string levelMarker = syntax.TryGetProperty("level", out _) ? Text(syntax, "level") : null;
             markers = new CatalogueMarkers(Text(syntax, "prefix"), Text(syntax, "scope"),
-                Text(syntax, "source"), Text(syntax, "costReason"));
+                Text(syntax, "source"), Text(syntax, "costReason"), levelMarker);
+            if (levelMarker != null)
+                foreach (string other in new[] { markers.Scope, markers.Source, markers.CostReason })
+                    if (levelMarker.StartsWith(other, StringComparison.Ordinal) || other.StartsWith(levelMarker, StringComparison.Ordinal))
+                        throw new FormatException("the level marker overlaps another marker");
             JsonElement mappings = policy.GetProperty("levels");
             if (mappings.ValueKind != JsonValueKind.Array || mappings.GetArrayLength() < 1 || mappings.GetArrayLength() > 64)
                 throw new FormatException("levels needs between one and 64 mappings");
             var parsed = ImmutableArray.CreateBuilder<CatalogueLevel>();
-            var paths = new HashSet<string>(StringComparer.Ordinal);
+            var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonElement level in mappings.EnumerateArray())
             {
-                Keys(level, "prefix", "name", "cost");
-                string path = Text(level, "prefix", true).Replace('\\', '/');
-                if (!paths.Add(path)) throw new FormatException("a level path prefix is declared more than once");
+                if (levelMarker == null) Keys(level, "prefix", "name", "cost");
+                else Keys(level, "name", "cost");
+                string name = Text(level, "name");
+                string path = levelMarker == null ? Text(level, "prefix", true).Replace('\\', '/') : null;
+                if (!keys.Add(path ?? name)) throw new FormatException(levelMarker == null
+                    ? "a level path prefix is declared more than once" : "a level name is declared more than once");
                 int cost = Integer(level.GetProperty("cost"));
                 if (cost < 0) throw new FormatException("a level cost cannot be negative");
-                parsed.Add(new CatalogueLevel(path, Text(level, "name"), cost));
+                parsed.Add(new CatalogueLevel(path, name, cost));
             }
             levels = parsed.ToImmutable();
         }

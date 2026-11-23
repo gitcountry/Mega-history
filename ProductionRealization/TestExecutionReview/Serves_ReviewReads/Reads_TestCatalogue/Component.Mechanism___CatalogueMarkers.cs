@@ -63,6 +63,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         found[count++] = new CatalogueMarker(CatalogueMarkerKind.Source, value.Substring(syntax.Source.Length).Trim(), at + 1, at + 1, Citation(value.Substring(syntax.Source.Length).Trim()));
                     else if (value.StartsWith(syntax.CostReason, StringComparison.Ordinal))
                         found[count++] = new CatalogueMarker(CatalogueMarkerKind.CostReason, value.Substring(syntax.CostReason.Length).Trim(), at + 1, at + 1);
+                    else if (syntax.Level != null && value.StartsWith(syntax.Level, StringComparison.Ordinal))
+                        found[count++] = new CatalogueMarker(CatalogueMarkerKind.Level, value.Substring(syntax.Level.Length).Trim(), at + 1, at + 1);
                 }
             }
             var markers = new CatalogueMarker[count];

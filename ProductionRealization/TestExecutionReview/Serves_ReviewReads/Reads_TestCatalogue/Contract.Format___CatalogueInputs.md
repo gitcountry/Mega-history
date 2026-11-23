@@ -47,6 +47,8 @@ A FitNesse home that uses the dot hierarchy may declare `leafSeparator`, a nonem
 
 A home may supply `rulesFile` in place of both inline `markers` and `levels`. The relative file must resolve inside the admitted home. Its strict UTF-8 JSON has exactly `version: 1`, `markers` and `levels`, with the same fields and bounds as the inline form and at most 256 KiB. The catalogue captures it as a Rules input and discloses its hash. A missing, unreadable or invalid selected file stops the read with its reason.
 
+Non-native homes may opt into per-test levels by declaring one nonoverlapping literal `markers.level` label and unique, case-sensitive `levels` entries with `name` and `cost`. In this form a test needs exactly one readable, located marker naming a declared level. Missing, duplicate, unknown and unavailable levels leave the test unassigned and produce findings without changing its result. There is no path fallback for opted-in homes. Native MEGA definitions and existing homes using path levels keep their folder rules. A FitNesse test containing only its declared markers is still a skeleton.
+
 `sourcePrefix` and `sourceExtension` are optional together. They provide a declared locator where the report supplies no file. They do not install or imply a Java, C# or other language parser. Foreign line positions are reported associations, not compiler-verified positions. Native definitions carry exact captured source hashes; changed source cannot retain a verified association to its old span.
 
 In native `mega` mode, file Scope is the actual line-1 header. A test-span Scope can override it; later class/helper
