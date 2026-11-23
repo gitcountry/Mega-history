@@ -288,6 +288,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
+        //◆ Invariant:    While the ending owner moves the physical extent, an execution-boundary snapshot cannot
+        //◆               borrow either description as confirmed. The original stays owned for keyed settlement.
+        internal bool BeginProtectionMove(string key, ProtectionSpec current)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (at < 0 || !_endingKeys.Contains(key)) return false;
+                HeldProtection held = _protections[at];
+                if (!held.Accepted || !ReferenceEquals(held.Spec, current)) return false;
+                _protections[at] = new HeldProtection(key, current, false);
+                return true;
+            }
+        }
+
+        internal void FinishProtectionMove(string key, ProtectionSpec current, ProtectionSpec confirmed)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (at >= 0 && ReferenceEquals(_protections[at].Spec, current))
+                    _protections[at] = new HeldProtection(key, confirmed, true);
+            }
+        }
+
         //◆ BoundInference:
         //◆   From:       ProtectionOf returns an extent.
         //◆   Warrants:   This owner retains the rule-issued extent for that command.

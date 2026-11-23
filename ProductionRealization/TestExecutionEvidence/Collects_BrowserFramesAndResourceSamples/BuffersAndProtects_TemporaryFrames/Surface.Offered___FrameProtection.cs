@@ -16,6 +16,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         //◆ Invariant:    Hold the newest eligible retained prior image, if any, until the extent ends. Extending the
         //◆               failure tail keeps that same identity.
         ProtectionAnswer Protect(CommandReference command, ProtectionSpec protection);
+        //◆ Invariant:    Move the command's own same-domain extent forward to the terminal lead-in and keep its
+        //◆               new prior image. Refusal leaves the old extent intact. EvictionClosed permits stable reads.
+        ProtectionAnswer ReanchorFailure(CommandReference command, WindowDecision terminal);
         //◆ Invariant:    Extend only the command's standing same-domain extent by at most the frozen tail beyond
         //◆               its original cap. Leave one pool slot free. A refusal changes no extent.
         ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd);

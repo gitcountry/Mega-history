@@ -223,8 +223,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             ClockReading arrival = _state.PendingArrival;
 
             bool verification = Verification(line);
+            TimeSpan? captureBudget = line.Intent == CommandIntent.WaitUntil
+                && prepared.Refusal == RefusalExplanation.None ? lineCut.Bound : (TimeSpan?)null;
             RecordBoundary(reference, BoundaryPhase.Start, null, verification, arrival.Observed, lineCut,
-                cancellation);
+                cancellation, captureBudget);
 
             LineWork work = Work(binding, line, prepared, reference, lineCut, arrival, cancellation);
             TimeSpan executionRemaining = storageCut.Remaining(_time.GetElapsedTime(storageCut.EntryTimestamp, arrival.Timestamp));
@@ -962,12 +964,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               original settlement or attribution.
         private CaptureAnswer RecordBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? trigger,
             bool verification, ObservationTime observed, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, TimeSpan? admittedOperationBudget = null)
         {
             try
             {
                 return _capture.RecordCommandBoundary(command, phase, trigger, verification, observed, cut,
-                    cancellation);
+                    cancellation, admittedOperationBudget);
             }
             //◆ Invariant:    Only the capture call is guarded. Capture cancellation is contained. Exhausted-memory
             //◆               failure propagates, and the filter makes no claim about fatal CLR failures.

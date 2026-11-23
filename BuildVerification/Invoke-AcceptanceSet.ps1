@@ -70,6 +70,7 @@ $Rows = @(
   @{ Set = 'timing'; Tag = 'cost'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('EvidenceCostComparisonProductTest') }
   @{ Set = 'long-capture'; Tag = 'Q7-longcapture'; Assembly = $PG; Timeout = 3600; Console = '437'
      Fact = 'EvidenceCostComparisonProductTest.LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows' }
+  @{ Set = 'long-capture'; Tag = 'late-wait'; Assembly = $PG; Timeout = 360; Console = '437'; Classes = @('LateWaitFootageProductTest') }
   # Driven by the Jenkins campaign route, not by this script: their Facts stay pending until those receipts exist. Route is
   # printed as is, with {0} the build and {1} the P5b receipt.
   @{ Set = 'campaigns'; Tag = 'jenkins'; Assembly = $PG; Classes = @('JenkinsCourseProductTest'); Print = $true
@@ -123,9 +124,9 @@ $SetInfo = [ordered]@{
   'timing'       = @{ Covers = 'P5b (real encodes beside a successor execution), the four-runner Fact, and the other cost and deadline Facts of EvidenceCostComparisonProductTest but Q7 together; each invocation alone after a 15 s machine sample; quiet machine'
                       Measured = '3 receipts, 12.61 min elapsed, 11.07 min inside the test runner. Longest was P5b at 388.6 s.'
                       When = 'encoding, encode admission or priority, Record hand-over to a successor, capture and frame buffering cost, execution deadlines, concurrent runners' }
-  'long-capture' = @{ Covers = 'Q7, the one long physical capture Fact, alone with a 15 s machine sample; quiet machine'
-                      Measured = '1 receipt, 22.17 min elapsed, 20.57 min inside the test runner. This physically captures about 20 minutes.'
-                      When = 'the frame buffer, eviction or spool, the capture lifecycle, Record growth over a long execution; and every release' }
+  'long-capture' = @{ Covers = 'Q7 physical 20-minute capture and the published late WaitUntil video. Each runs alone on a quiet machine.'
+                      Measured = 'Q7 previously took 22.17 min elapsed. The focused late-wait receipt took 130.6 s.'
+                      When = 'the frame buffer, eviction or spool, the capture lifecycle, long-wait failure footage, Record growth over a long execution; and every release' }
   'campaigns'    = @{ Covers = 'JenkinsCourseProductTest (LocalHttp course on a stage, with the unrelated-failure control) and GigaWalkingCourseProductTest (Giga course on the verified whole build and the external GIGA checkout); not run here: it names their pending Facts and each route'
                       Measured = 'Controller runs with ServeSeconds 30 took 210 s for LocalHttp, 112.3 s for the unrelated-failure control and 183.73 s for GIGA.'
                       When = 'the Jenkins scripts, Stage-ShippingFolders.ps1, Initialize-GigaJenkinsDemo.ps1, the shipping layout or the GIGA course; and every release' }

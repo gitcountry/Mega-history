@@ -586,7 +586,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, TimeSpan? admittedOperationBudget = null)
         { return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null); }
 
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut, CancellationToken cancellation)

@@ -1,4 +1,5 @@
 //◆ Scope: Records line capture boundaries and answers on the caller's original cut.
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -47,7 +48,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, TimeSpan? admittedOperationBudget = null)
         {
             RecordedBoundary attempted = new RecordedBoundary(command, phase, triggerClass, verification,
                 observed, cut);

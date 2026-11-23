@@ -59,7 +59,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _beforeExecutionBoundaryAnswer = other;
         }
 
-        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor)
+        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor,
+            TimeSpan? admittedOperationBudget)
         {
             LeadInFloors.Add(leadInFloor);
             OperationStarts.Add(operationStart);

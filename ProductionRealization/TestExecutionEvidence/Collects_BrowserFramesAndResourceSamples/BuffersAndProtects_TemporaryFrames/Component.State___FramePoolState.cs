@@ -351,6 +351,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
+        internal ProtectionStanding ReanchorFailure(string key, string clockDomain, long fromTick, long toTick)
+        {
+            lock (_gate)
+            {
+                int at = IndexOfProtection(key);
+                if (!_started || at < 0) return ProtectionStanding.Refused;
+                ProtectedExtent old = _protections[at];
+                if (old.Domain != clockDomain || fromTick < old.From || toTick <= old.BaseTo)
+                    return ProtectionStanding.Refused;
+                if (_nativeRetired) return ProtectionStanding.EvictionClosed;
+                if (_closed) return ProtectionStanding.Refused;
+                FrameReference prior = Prior(clockDomain, fromTick, long.MaxValue, false);
+                _protections[at] = new ProtectedExtent(key, clockDomain, fromTick, toTick, null, prior?.Identity);
+                return ProtectionStanding.Protected;
+            }
+        }
+
         internal bool HoldFailureTail(string key, ObservationTime requestedEnd, long maximumTail, int maxExtents)
         {
             lock (_gate)

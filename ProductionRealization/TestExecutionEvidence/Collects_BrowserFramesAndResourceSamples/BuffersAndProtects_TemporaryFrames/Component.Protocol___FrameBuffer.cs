@@ -214,6 +214,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _state.ReleaseOptional(frames);
         }
 
+        public ProtectionAnswer ReanchorFailure(CommandReference command, WindowDecision terminal)
+        {
+            string key = Key(command);
+            CaptureTerms terms = _state.Terms;
+            if (key == null || terms == null || terminal == null || terminal.Kind != WindowDecisionKind.Window
+                || !terminal.EndAnchored || terminal.Clamped || terminal.From == null || terminal.To == null
+                || string.IsNullOrEmpty(terminal.From.ClockDomain)
+                || terminal.From.ClockDomain != terminal.To.ClockDomain)
+                return Refused("the failure names no comparable terminal window");
+            long from = terminal.From.ReceiptTick;
+            long to = terminal.To.ReceiptTick;
+            if (to <= from || (ulong)to - (ulong)from > (ulong)terms.LeadIn.Ticks)
+                return Refused("the terminal window exceeds the frozen lead-in");
+            ProtectionStanding standing = _state.ReanchorFailure(key, terminal.From.ClockDomain, from, to);
+            return new ProtectionAnswer(standing, null);
+        }
+
         public ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd)
         {
             string key = Key(command);

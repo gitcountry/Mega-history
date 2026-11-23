@@ -122,7 +122,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             BoundaryPhase phase,
             TriggerClass? triggerClass,
             bool verification, ObservationTime observed, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, TimeSpan? admittedOperationBudget = null)
         {
             string key = Key(command);
             if (key == null) return Refused("the boundary names no command");
@@ -131,7 +131,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (ended != null) return ended;
             try
             {
-                if (phase == BoundaryPhase.Start) return BeginProtection(command, key, observed);
+                if (phase == BoundaryPhase.Start)
+                    return BeginProtection(command, key, observed, admittedOperationBudget);
                 return EndBoundary(command, key, phase, triggerClass, verification, observed, cut, cancellation);
             }
             catch (System.IO.IOException) { return Contained(); }
@@ -568,13 +569,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         //◆ Invariant:    Retain the command's first extent before asking the pool. A duplicate touches no pool, and
         //◆               refusal drops the unconfirmed row.
-        private CaptureAnswer BeginProtection(CommandReference command, string key, ObservationTime observed)
+        private CaptureAnswer BeginProtection(CommandReference command, string key, ObservationTime observed,
+            TimeSpan? admittedOperationBudget)
         {
             if (!_state.FramesStarted)
                 return Started("no frame source runs for this capture, so this boundary protects nothing");
             ObservationTime floor = _stream.TryReadFirstFrameActivity(_state.Activation.Binding,
                 out ObservationTime first) ? first ?? observed : null;
-            ProtectionSpec protection = _bounds.OnStart(_state.Terms, observed, floor);
+            ProtectionSpec protection = _bounds.OnStart(_state.Terms, observed, floor, admittedOperationBudget);
             if (protection == null || protection.From == null)
                 return Degraded("the window rule established no protected extent for this command");
             if (!_state.RetainProtection(key, protection))
@@ -639,6 +641,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 if (!EndExtent(command, key, ProtectionStanding.Released, protection)) return Unended();
                 return Degraded("no protected frame source stands for this command, so none was promised");
             }
+            ProtectionSpec original = protection;
+            WindowDecision basis = protection.PermitsTerminalWindow && phase == BoundaryPhase.EndFailed
+                ? _bounds.OnEnd(_state.Terms, protection, phase, observed) : null;
+            bool late = basis?.EndAnchored == true;
+            ProtectionStanding moved = late ? MoveFailureProtection(command, key, basis, ref protection)
+                : ProtectionStanding.Protected;
+            bool selectable = moved == ProtectionStanding.Protected || moved == ProtectionStanding.EvictionClosed;
+            ObservationTime cutoff = null;
+            bool stopped = late && _state.TryReadFrameStop(out cutoff);
+            if (stopped && (cutoff == null || cutoff.ClockDomain != basis.To.ClockDomain))
+                selectable = false;
+
             FrameAdmissionSnapshot mark = _stream.ReadAdmission(_state.Activation.Binding);
             bool appended = false;
             bool unknown = false;
@@ -648,30 +662,36 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             {
                 bool withTail = (triggerClass == TriggerClass.ContinuedFailure
                     || triggerClass == TriggerClass.BlockingFailure) && _state.Terms.FailureTail > TimeSpan.Zero;
-                WindowDecision extent = _bounds.OnEnd(_state.Terms, protection, phase, observed, withTail);
-                ObservationTime availableThrough = null;
-                string tailShortfall = null;
+                WindowDecision extent = !withTail && basis != null ? basis
+                    : _bounds.OnEnd(_state.Terms, original, phase, observed, withTail);
+                ObservationTime availableThrough = cutoff;
+                string tailShortfall = cutoff != null ? "frame capture stopped before this window ended" : null;
                 if (withTail && IsWindow(extent) && observed != null && extent.To.ReceiptTick > observed.ReceiptTick)
                 {
-                    tailHeld = !extent.Clamped && HoldFailureTail(command, key, triggerClass.Value, footage,
-                        observed, extent);
+                    tailHeld = selectable && !stopped && moved == ProtectionStanding.Protected
+                        && !extent.Clamped && HoldFailureTail(command, key, triggerClass.Value, footage, observed, extent);
                     if (!tailHeld)
                     {
-                        WindowDecision basis = _bounds.OnEnd(_state.Terms, protection, phase, observed);
-                        availableThrough = IsWindow(basis) ? basis.To : observed;
-                        tailShortfall = extent.Clamped ? "the active protection bound ended before the failure tail"
-                            : "the failure tail could not retain the command's frame protection";
+                        basis = basis ?? _bounds.OnEnd(_state.Terms, original, phase, observed);
+                        ObservationTime baseEnd = IsWindow(basis) ? basis.To : observed;
+                        if (availableThrough == null || availableThrough.ReceiptTick > baseEnd.ReceiptTick)
+                        {
+                            availableThrough = baseEnd;
+                            tailShortfall = extent.Clamped ? "the active protection bound ended before the failure tail"
+                                : "the failure tail could not retain the command's frame protection";
+                        }
                     }
                 }
                 if (!tailHeld)
                     shortfall = PromiseWindow(command, triggerClass.Value, footage, observed, extent, mark, cut,
-                        cancellation, ref appended, ref unknown, availableThrough, tailShortfall);
+                        cancellation, ref appended, ref unknown, availableThrough, tailShortfall, selectable);
             }
             VerificationStillNeed stillNeed = null;
             if (stills != null)
             {
                 string still = PromiseStill(command, protection, stills, phase, observed, mark, cut, cancellation,
-                    ref appended, ref unknown, out stillNeed);
+                    ref appended, ref unknown, out stillNeed, selectable && (!stopped
+                        || cutoff.ReceiptTick >= observed.ReceiptTick));
                 if (shortfall == null) shortfall = still;
             }
             if (tailHeld) return new CaptureAnswer(CaptureStanding.Owed, null,
@@ -688,6 +708,28 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (!ended) return Unended();
             return new CaptureAnswer(appended ? CaptureStanding.Recorded : CaptureStanding.Degraded,
                 null, RecordFault.None, shortfall, stillNeed);
+        }
+
+        private ProtectionStanding MoveFailureProtection(CommandReference command, string key,
+            WindowDecision terminal, ref ProtectionSpec protection)
+        {
+            ProtectionSpec original = protection;
+            var terminalSpec = new ProtectionSpec(terminal.From,
+                TimeSpan.FromTicks(terminal.To.ReceiptTick - terminal.From.ReceiptTick));
+            if (!_state.BeginProtectionMove(key, original)) return ProtectionStanding.Refused;
+            ProtectionStanding standing = ProtectionStanding.Refused;
+            try
+            {
+                standing = _protection.ReanchorFailure(command, terminal)?.Standing ?? ProtectionStanding.Refused;
+                if (standing == ProtectionStanding.Protected || standing == ProtectionStanding.EvictionClosed)
+                    protection = terminalSpec;
+                return standing;
+            }
+            finally
+            {
+                _state.FinishProtectionMove(key, original,
+                    standing == ProtectionStanding.Protected ? terminalSpec : original);
+            }
         }
 
         private bool HoldFailureTail(CommandReference command, string key, TriggerClass trigger,
@@ -770,20 +812,20 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   From:       An unresolved selection.
         //◆   Warrants:   Membership is empty and the full request is visibly missing. This shortage creates neither
         //◆               a replacement frame nor a separate gap.
-        //◆ Invariant:    Promise the request established at command start. A later selection cannot erase a gap
-        //◆               inside that request, even when its first usable frame arrives later.
+        //◆ Invariant:    Promise the rule's full request. A later selection cannot erase a gap inside it, even
+        //◆               when its first usable frame arrives later.
         private string PromiseWindow(CommandReference command, TriggerClass triggerClass, EvidenceObligation obligation,
             ObservationTime observed, WindowDecision extent, FrameAdmissionSnapshot mark, MonotonicCut cut,
             CancellationToken cancellation, ref bool appended, ref bool unknown,
-            ObservationTime availableThrough = null, string tailShortfall = null)
+            ObservationTime availableThrough = null, string tailShortfall = null, bool selectable = true)
         {
             if (!IsWindow(extent)) return "the window rule established no window for this boundary";
             bool shortened = availableThrough != null && availableThrough.ClockDomain == extent.To.ClockDomain
                 && availableThrough.ReceiptTick < extent.To.ReceiptTick;
             WindowDecision available = shortened
                 ? new WindowDecision(WindowDecisionKind.Window, extent.From, availableThrough, extent.Clamped) : extent;
-            WindowFrames selected = shortened && available.To.ReceiptTick < available.From.ReceiptTick
-                ? null : _frames.Select(available, mark, cut, cancellation);
+            WindowFrames selected = selectable && (!shortened || available.To.ReceiptTick >= available.From.ReceiptTick)
+                ? _frames.Select(available, mark, cut, cancellation) : null;
             bool borrowed = selected != null && selected.Standing == ProtectionStanding.Selected
                 && !selected.Frames.IsDefault;
             var window = new WindowFact(WindowId(command, triggerClass), command, triggerClass, obligation,
@@ -870,16 +912,18 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Warrants:   Capture appends no still and invents no coordinate or separate event.
         private string PromiseStill(CommandReference command, ProtectionSpec protection,
             EvidenceObligation obligation, BoundaryPhase phase, ObservationTime observed, FrameAdmissionSnapshot mark, MonotonicCut cut,
-            CancellationToken cancellation, ref bool appended, ref bool unknown, out VerificationStillNeed stillNeed)
+            CancellationToken cancellation, ref bool appended, ref bool unknown, out VerificationStillNeed stillNeed,
+            bool selectable)
         {
             stillNeed = null;
             if (protection.From == null || observed == null)
                 return "this verification still has no comparable extent";
             var extent = new WindowDecision(WindowDecisionKind.Window, protection.From, observed, false);
-            WindowFrames selected = _frames.Select(extent, mark, cut, cancellation);
-            if (selected == null || selected.Standing != ProtectionStanding.Selected || selected.Frames.IsDefault)
+            WindowFrames selected = selectable ? _frames.Select(extent, mark, cut, cancellation) : null;
+            if (selectable && (selected == null || selected.Standing != ProtectionStanding.Selected
+                || selected.Frames.IsDefault))
                 return "frame selection for this verification still is unestablished";
-            if (selected.Frames.Length > 0 && EndingCovered(selected, observed))
+            if (selected != null && selected.Frames.Length > 0 && EndingCovered(selected, observed))
             {
                 FrameReference nearest = selected.Frames[selected.Frames.Length - 1];
                 if (nearest.Represented != null && nearest.Represented.ReceiptTick >= protection.From.ReceiptTick)

@@ -233,6 +233,51 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
+        //◆ Scope: Moving a command's extent preserves its new prior image and permits its existing tail.
+        [Fact]
+        public void ReanchorFailure_HoldsTheNewPriorAndTail_AndMakesTheOldExtentEvictable()
+        {
+            var arranged = new FramePoolArrangement("as-of-reanchored");
+            arranged.Run(() =>
+            {
+                arranged.Pool(new FramingRules(), out IFrameSink sink, out IFrameProtection protection,
+                    out IWindowFrames windows, out IFramePoolRetirement retirement);
+                Assert.Equal(ProtectionStanding.Protected, protection.Begin(arranged.Activation(3, 120L, 400, 100L,
+                    2, failureTail: System.TimeSpan.FromTicks(500L)), arranged.Cut()).Standing);
+                var command = arranged.Command("long-failure");
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.Protect(command, arranged.Protection(1000L, 1000L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(1L, 11L, 1000L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(2L, 22L, 2500L, 40)));
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(3L, 33L, 3500L, 40)));
+
+                var backward = new WindowDecision(WindowDecisionKind.Window, arranged.Derived(500L),
+                    arranged.Derived(4000L), false, true);
+                Assert.Equal(ProtectionStanding.Refused, protection.ReanchorFailure(command, backward).Standing);
+                WindowFrames original = windows.Select(arranged.Window(1000L, 2000L),
+                    new FrameAdmissionSnapshot(3L, false), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(1L, Assert.Single(original.Frames).Sequence);
+
+                var terminal = new WindowDecision(WindowDecisionKind.Window, arranged.Derived(3000L),
+                    arranged.Derived(4000L), false, true);
+                Assert.Equal(ProtectionStanding.Protected, protection.ReanchorFailure(command, terminal).Standing);
+                Assert.Equal(ProtectionStanding.Protected,
+                    protection.HoldFailureTail(command, arranged.Derived(4500L)).Standing);
+                Assert.Equal(SinkAnswer.Accepted, sink.Offer(arranged.Frame(4L, 44L, 4500L, 40)));
+                Assert.False(System.IO.File.Exists(arranged.FramePath(1L)));
+                WindowFrames late = windows.Select(arranged.Window(3000L, 4500L),
+                    new FrameAdmissionSnapshot(4L, false), arranged.Cut(), CancellationToken.None);
+                Assert.Equal(new long[] { 2L, 3L, 4L }, late.Frames.Select(frame => frame.Sequence));
+                Assert.Empty(late.Missing);
+                Assert.Equal(CaptureStanding.Retired,
+                    retirement.Finish(arranged.Cut(), CancellationToken.None).Standing);
+                var afterRetirement = new WindowDecision(WindowDecisionKind.Window, arranged.Derived(4200L),
+                    arranged.Derived(5100L), false, true);
+                Assert.Equal(ProtectionStanding.EvictionClosed,
+                    protection.ReanchorFailure(command, afterRetirement).Standing);
+            });
+        }
+
         //◆ Scope:        Extending a failure tail preserves the exact prior image under later eviction pressure.
         [Fact]
         public void HoldFailureTail_KeepsItsPriorIdentity_WhenLaterOffersForceEviction()

@@ -12,14 +12,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
     {
         //◆ Invariant:    Lead-in is a maximum. A same-domain floor can move From up to the action start.
         //◆               The active protection cap still ends at the original action start plus its maximum.
-        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor)
+        public ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor,
+            TimeSpan? admittedOperationBudget)
         {
             long start = operationStart.ReceiptTick;
             long fromTick = start - terms.LeadIn.Ticks;
             if (leadInFloor != null && leadInFloor.ClockDomain == operationStart.ClockDomain)
                 fromTick = Math.Max(fromTick, Math.Min(start, leadInFloor.ReceiptTick));
             TimeSpan cap = terms.ActiveProtectionMaximum + TimeSpan.FromTicks(start - fromTick);
-            return new ProtectionSpec(Derived(operationStart, fromTick), cap);
+            return new ProtectionSpec(Derived(operationStart, fromTick), cap,
+                admittedOperationBudget.HasValue && admittedOperationBudget.Value > terms.ActiveProtectionMaximum);
         }
 
         //◆ BoundInference:
@@ -27,8 +29,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
         //◆   Warrants:   Release.
         //◆ BoundInference:
         //◆   From:       EndFailed or NotPerformed with comparable bounds.
-        //◆   Warrants:   Without a tail, the request ends at the lesser of the actual end and From plus Cap. A tail
-        //◆               extends the request from the actual end and does not erase a base protection clamp.
+        //◆   Warrants:   The ordinary request ends at the earlier of actual end and From plus Cap. An admitted
+        //◆               longer operation that fails beyond the cap requests the recent lead-in at actual end.
+        //◆               A clamp discloses an end cut by the cap. A tail extends the request from the actual end.
         //◆               Derived endpoints retain domain, shape and precision, without claiming source or UTC.
         //◆ BoundInference:
         //◆   From:       Missing or incomparable coordinates or unrepresentable addition.
@@ -55,16 +58,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             if (overflow) return Unestablished(protection);
             long cappedTick = from.ReceiptTick + capTicks;
             bool capBinds = cappedTick < end.ReceiptTick;
-            ObservationTime to = capBinds ? Derived(from, cappedTick) : end;
+            bool endAnchored = capBinds && protection.PermitsTerminalWindow && phase == BoundaryPhase.EndFailed;
+            ObservationTime to = capBinds && !endAnchored ? Derived(from, cappedTick) : end;
             if (phase == BoundaryPhase.EndSucceeded)
                 return new WindowDecision(WindowDecisionKind.Release, from, to, capBinds);
+            if (endAnchored)
+            {
+                WindowDecision terminal = OnExecutionBoundary(terms, ImmutableArray<ProtectionSpec>.Empty, end, null);
+                if (terminal.Kind != WindowDecisionKind.Window) return Unestablished(protection);
+                from = terminal.From;
+            }
             if (includeFailureTail && terms.FailureTail > TimeSpan.Zero)
             {
                 long tail = terms.FailureTail.Ticks;
                 if (end.ReceiptTick > long.MaxValue - tail) return Unestablished(protection);
                 to = Derived(end, end.ReceiptTick + tail);
             }
-            return new WindowDecision(WindowDecisionKind.Window, from, to, capBinds);
+            return new WindowDecision(WindowDecisionKind.Window, from, to, capBinds && !endAnchored, endAnchored);
         }
 
         //◆ BoundInference:

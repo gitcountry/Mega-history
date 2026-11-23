@@ -27,13 +27,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     {
         public ProtectionSpec(
             ObservationTime from,
-            TimeSpan cap)
+            TimeSpan cap, bool permitsTerminalWindow = false)
         {
             From = from;
             Cap = cap;
+            PermitsTerminalWindow = permitsTerminalWindow;
         }
         public ObservationTime From { get; }
         public TimeSpan Cap { get; }
+        public bool PermitsTerminalWindow { get; }
     }
 
     public sealed class WindowDecision
@@ -42,17 +44,19 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
             WindowDecisionKind kind,
             ObservationTime from,
             ObservationTime to,
-            bool clamped)
+            bool clamped, bool endAnchored = false)
         {
             Kind = kind;
             From = from;
             To = to;
             Clamped = clamped;
+            EndAnchored = endAnchored;
         }
         public WindowDecisionKind Kind { get; }
         public ObservationTime From { get; }
         public ObservationTime To { get; }
         public bool Clamped { get; }
+        public bool EndAnchored { get; }
     }
 
     public sealed class VerificationStillImage

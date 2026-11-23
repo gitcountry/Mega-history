@@ -1,4 +1,5 @@
 //◆ Scope: Own capture start, command boundaries, nonblocking source stop and actual bounded retirement.
+using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -24,9 +25,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆ Precondition:
         //◆   Requires:   Serialize command boundaries with RetireCapture.
         //◆   By:         The caller.
+        //◆ Precondition: Supply the admitted explicit wait budget only at the Start boundary.
         CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase, TriggerClass? triggerClass,
             bool verification, ObservationTime observed, MonotonicCut cut,
-            CancellationToken cancellation);
+            CancellationToken cancellation, TimeSpan? admittedOperationBudget = null);
         //◆ Duty:
         //◆   Actor:      The row owner
         //◆   Do:         Complete the requested still once before permitting the next authored action.

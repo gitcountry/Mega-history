@@ -120,6 +120,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void RefuseFailureTail() { _refuseFailureTail = true; }
 
+        private ProtectionStanding _reanchor = ProtectionStanding.Protected;
+        internal List<WindowDecision> TerminalMoves { get; } = new List<WindowDecision>();
+
+        internal void AnswerReanchor(ProtectionStanding standing) { _reanchor = standing; }
+
+        public ProtectionAnswer ReanchorFailure(CommandReference command, WindowDecision terminal)
+        {
+            TerminalMoves.Add(terminal);
+            _journal.Note("pool.reanchor");
+            return new ProtectionAnswer(_reanchor, null);
+        }
+
         public ProtectionAnswer HoldFailureTail(CommandReference command, ObservationTime requestedEnd)
         {
             _journal.Note("pool.hold-tail");

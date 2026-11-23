@@ -13,7 +13,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         //◆   From:       A comparable first frame activity or the start itself when none has reached ingress.
         //◆   Warrants:   The lead-in may shrink. The protected action and the absolute protection end stay whole.
         //◆               An absent or incomparable bound leaves the full lead-in.
-        ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor = null);
+        ProtectionSpec OnStart(CaptureTerms terms, ObservationTime operationStart, ObservationTime leadInFloor = null,
+            TimeSpan? admittedOperationBudget = null);
         //◆ BoundInference:
         //◆   From:       An authored ending.
         //◆   Warrants:   EndFailed and NotPerformed yield a candidate Window. EndSucceeded yields Release.

@@ -98,6 +98,33 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
+        public void OnEnd_KeepsTheLateFailureMomentOnlyForAWaitAdmittedBeyondTheCap()
+        {
+            const long Second = TimeSpan.TicksPerSecond;
+            var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1500));
+            var rules = Bounds();
+            ObservationTime start = Time("proc-1", 20 * Second);
+            ObservationTime lateFailure = Time("proc-1", 125 * Second);
+            ProtectionSpec ordinary = rules.OnStart(terms, start, admittedOperationBudget: TimeSpan.FromSeconds(90));
+            ProtectionSpec longWait = rules.OnStart(terms, start, admittedOperationBudget: TimeSpan.FromSeconds(110));
+
+            WindowDecision late = rules.OnEnd(terms, longWait, BoundaryPhase.EndFailed, lateFailure, true);
+            Assert.True(late.EndAnchored);
+            Assert.False(late.Clamped);
+            Assert.Equal(115 * Second, late.From.ReceiptTick);
+            Assert.Equal(lateFailure.ReceiptTick + TimeSpan.FromMilliseconds(1500).Ticks, late.To.ReceiptTick);
+            Assert.Equal(ordinary.From.ReceiptTick, rules.OnEnd(terms, ordinary, BoundaryPhase.EndFailed, lateFailure).From.ReceiptTick);
+            Assert.Equal(110 * Second, rules.OnEnd(terms, ordinary, BoundaryPhase.EndFailed, lateFailure).To.ReceiptTick);
+
+            ObservationTime earlyFailure = Time("proc-1", 60 * Second);
+            WindowDecision early = rules.OnEnd(terms, longWait, BoundaryPhase.EndFailed, earlyFailure);
+            Assert.False(early.EndAnchored);
+            Assert.False(early.Clamped);
+            Assert.Equal(ordinary.From.ReceiptTick, early.From.ReceiptTick);
+            Assert.Equal(earlyFailure.ReceiptTick, early.To.ReceiptTick);
+        }
+
+        [Fact]
         public void OnEnd_PreservesFailureTailWhenObservationFollowsTheLineTimeout()
         {
             var terms = Terms(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), TimeSpan.FromMilliseconds(1500));

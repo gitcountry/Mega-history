@@ -272,7 +272,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
 
         public CaptureAnswer RecordCommandBoundary(CommandReference command, BoundaryPhase phase,
             TriggerClass? triggerClass, bool verification, ObservationTime observed,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, TimeSpan? admittedOperationBudget = null)
         { Interlocked.Increment(ref _calls); return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.None, null); }
 
         public CaptureAnswer RecordExecutionBoundary(LifecycleFact cause, MonotonicCut cut,
