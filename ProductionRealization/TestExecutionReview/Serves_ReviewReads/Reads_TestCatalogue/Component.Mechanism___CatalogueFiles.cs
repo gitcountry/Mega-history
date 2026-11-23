@@ -1,4 +1,4 @@
-//◆ Scope: Decode closed catalogue-home declarations and their explicit file locations.
+//◆ Scope: Decode closed catalogue homes and authoring rules, and resolve declared file locations.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -47,7 +47,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         private static CatalogueHomeConfiguration Home(JsonElement home, string folder)
         {
-            Keys(home, "name", "root", "kind", "prefix", "nameSeparator", "leafSeparator", "parts", "markers", "levels",
+            Keys(home, "name", "root", "kind", "prefix", "nameSeparator", "leafSeparator", "parts", "markers", "levels", "rulesFile",
                 "definitions", "definitionsKind", "definitionVersion", "result", "sourcePrefix", "sourceExtension");
             string name = Text(home, "name");
             string location = Location(folder, Text(home, "root"));
@@ -65,23 +65,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 throw new FormatException("parts needs exactly three token indexes");
             var parts = ImmutableArray.CreateBuilder<int>();
             foreach (JsonElement part in selections.EnumerateArray()) parts.Add(Integer(part));
-            JsonElement syntax = home.GetProperty("markers");
-            Keys(syntax, "prefix", "scope", "source", "costReason");
-            var markers = new CatalogueMarkers(Text(syntax, "prefix"), Text(syntax, "scope"),
-                Text(syntax, "source"), Text(syntax, "costReason"));
-            JsonElement levels = home.GetProperty("levels");
-            if (levels.ValueKind != JsonValueKind.Array || levels.GetArrayLength() < 1 || levels.GetArrayLength() > 64)
-                throw new FormatException("levels needs between one and 64 mappings");
-            var mappings = ImmutableArray.CreateBuilder<CatalogueLevel>();
-            var paths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (JsonElement level in levels.EnumerateArray())
+            CatalogueMarkers markers = null;
+            ImmutableArray<CatalogueLevel> levels = ImmutableArray<CatalogueLevel>.Empty;
+            string rulesFile = Optional(home, "rulesFile");
+            if (rulesFile == null) ReadRuleFields(home, out markers, out levels);
+            else
             {
-                Keys(level, "prefix", "name", "cost");
-                string path = Text(level, "prefix", true).Replace('\\', '/');
-                if (!paths.Add(path)) throw new FormatException("a level path prefix is declared more than once");
-                int cost = Integer(level.GetProperty("cost"));
-                if (cost < 0) throw new FormatException("a level cost cannot be negative");
-                mappings.Add(new CatalogueLevel(path, Text(level, "name"), cost));
+                if (rulesFile.Length == 0 || Path.IsPathRooted(rulesFile))
+                    throw new FormatException("rulesFile needs a relative file inside the home");
+                if (home.TryGetProperty("markers", out _) || home.TryGetProperty("levels", out _))
+                    throw new FormatException("rulesFile and inline authoring rules are mutually exclusive");
             }
             JsonElement value;
             var definitions = ImmutableArray.CreateBuilder<string>();
@@ -121,8 +114,53 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 throw new FormatException("the source extension is unsupported");
             return new CatalogueHomeConfiguration(name, location,
                 kind == "fitnesse" ? CatalogueHomeKind.FitNesse : CatalogueHomeKind.JUnit,
-                prefix, separator, leafSeparator, parts.ToImmutable(), markers, mappings.ToImmutable(), definitions.ToImmutable(),
+                prefix, separator, leafSeparator, parts.ToImmutable(), markers, levels, rulesFile, definitions.ToImmutable(),
                 definitionsKind, Optional(home, "definitionVersion"), result, sourcePrefix, extension);
+        }
+
+        public string Rules(string text, out CatalogueMarkers markers, out ImmutableArray<CatalogueLevel> levels)
+        {
+            markers = null;
+            levels = ImmutableArray<CatalogueLevel>.Empty;
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 32 }))
+                {
+                    JsonElement rules = document.RootElement;
+                    Keys(rules, "version", "markers", "levels");
+                    if (Integer(rules.GetProperty("version")) != 1) return "the authoring rules version is unsupported";
+                    ReadRuleFields(rules, out markers, out levels);
+                    return null;
+                }
+            }
+            catch (JsonException) { return "the authoring rules are not supported strict JSON"; }
+            catch (InvalidOperationException) { return "an authoring rule string or key has invalid Unicode"; }
+            catch (FormatException failure) { return failure.Message; }
+            catch (KeyNotFoundException) { return "a required authoring rules field is missing"; }
+        }
+
+        private static void ReadRuleFields(JsonElement policy, out CatalogueMarkers markers,
+            out ImmutableArray<CatalogueLevel> levels)
+        {
+            JsonElement syntax = policy.GetProperty("markers");
+            Keys(syntax, "prefix", "scope", "source", "costReason");
+            markers = new CatalogueMarkers(Text(syntax, "prefix"), Text(syntax, "scope"),
+                Text(syntax, "source"), Text(syntax, "costReason"));
+            JsonElement mappings = policy.GetProperty("levels");
+            if (mappings.ValueKind != JsonValueKind.Array || mappings.GetArrayLength() < 1 || mappings.GetArrayLength() > 64)
+                throw new FormatException("levels needs between one and 64 mappings");
+            var parsed = ImmutableArray.CreateBuilder<CatalogueLevel>();
+            var paths = new HashSet<string>(StringComparer.Ordinal);
+            foreach (JsonElement level in mappings.EnumerateArray())
+            {
+                Keys(level, "prefix", "name", "cost");
+                string path = Text(level, "prefix", true).Replace('\\', '/');
+                if (!paths.Add(path)) throw new FormatException("a level path prefix is declared more than once");
+                int cost = Integer(level.GetProperty("cost"));
+                if (cost < 0) throw new FormatException("a level cost cannot be negative");
+                parsed.Add(new CatalogueLevel(path, Text(level, "name"), cost));
+            }
+            levels = parsed.ToImmutable();
         }
 
         private static CatalogueReportKind Report(string word)

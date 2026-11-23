@@ -1,5 +1,6 @@
 //◆ Scope: Check the offered catalogue read across two declared inventories, outcomes, metadata and document bounds.
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -171,6 +172,95 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     Assert.Equal("Orders/Save/UsesDefault", plain.Metadata.Rule);
                     CatalogueFinding invalidName = Assert.Single(answer.Document.Findings.Where(finding => finding.Kind == CatalogueFindingKind.RuleName));
                     Assert.Equal("Orders.Save.Assertion_Box___More___Parts", invalidName.Test.Member);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueRead@1
+        //◇   Fact: Each home applies its own declaration to the source it captures.
+        [Fact]
+        public void Read_SuiteOwnedRulesControlOnlyTheirHome()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                const string page = "---\nTest\n---\n";
+                const string body = "\n|not executed|\n";
+                files.Text("suite/Orders/Save/Persists.wiki", page + "# Cite: supplier@1" + body);
+                files.Text("suite/Orders/Save/Rejects.wiki", page + "# Source: supplier@1" + body);
+                files.Text("legacy/Orders/Save/Persists.wiki", page + "# Source: supplier@1" + body);
+                string rules = files.Text("suite/authoring.json", "{\"version\":1,\"markers\":{\"prefix\":\"#\","
+                    + "\"scope\":\"Scope:\",\"source\":\"Cite:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"policy\",\"cost\":0}]}");
+                string homes = files.Text("homes.json", "{\"version\":1,\"homes\":["
+                    + "{\"name\":\"suite\",\"root\":\"suite\",\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,2],"
+                    + "\"rulesFile\":\"authoring.json\"},"
+                    + "{\"name\":\"legacy\",\"root\":\"legacy\",\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,2],"
+                    + "\"markers\":{\"prefix\":\"#\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"legacy\",\"cost\":0}]}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(3, answer.Document.Tests.Length);
+                    CatalogueTest suitePass = answer.Document.Tests.Single(test =>
+                        test.Identity.Home == "suite" && test.Identity.Member == "Orders.Save.Persists");
+                    CatalogueTest suiteFail = answer.Document.Tests.Single(test =>
+                        test.Identity.Home == "suite" && test.Identity.Member == "Orders.Save.Rejects");
+                    CatalogueTest legacy = answer.Document.Tests.Single(test => test.Identity.Home == "legacy");
+                    Assert.Equal(CatalogueFilter.None, suitePass.Filters & CatalogueFilter.Unsourced);
+                    Assert.Equal(CatalogueFilter.Unsourced, suiteFail.Filters & CatalogueFilter.Unsourced);
+                    Assert.Equal(CatalogueFilter.None, legacy.Filters & CatalogueFilter.Unsourced);
+                    Assert.Equal("policy", suitePass.Metadata.Level);
+                    Assert.Equal("legacy", legacy.Metadata.Level);
+                    Assert.Equal(suitePass.Metadata.Rule, legacy.Metadata.Rule);
+                    CatalogueInput input = Assert.Single(answer.Document.Inputs.Where(item => item.Role == CatalogueInputRole.Rules));
+                    Assert.Equal("suite", input.Home);
+                    Assert.Equal(Path.GetFullPath(rules), input.Path, ignoreCase: true);
+                    Assert.Matches("^[a-f0-9]{64}$", input.Sha256);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.CatalogueRead@1
+        //◇   Fact: A selected rules file must be admitted and decoded before source findings are projected.
+        [Fact]
+        public void Read_SelectedRulesDoNotFallBackWhenUnavailableOrInvalid()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("suite/Orders/Save/Persists.wiki", "---\nTest\n---\n|not executed|\n");
+                files.Text("suite/invalid.json", "{\"version\":2}");
+                files.Text("outside.json", "{\"version\":1,\"markers\":{\"prefix\":\"#\","
+                    + "\"scope\":\"Scope:\",\"source\":\"Cite:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"policy\",\"cost\":0}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    var cases = new[]
+                    {
+                        new { File = "missing.json", Status = CatalogueReadStatus.Unavailable },
+                        new { File = "invalid.json", Status = CatalogueReadStatus.Refused },
+                        new { File = "../outside.json", Status = CatalogueReadStatus.Refused }
+                    };
+                    for (int at = 0; at < cases.Length; at++)
+                    {
+                        string homes = files.Text("homes" + at + ".json", "{\"version\":1,\"homes\":["
+                            + "{\"name\":\"suite\",\"root\":\"suite\",\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,2],"
+                            + "\"rulesFile\":\"" + cases[at].File + "\"}]}");
+                        TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                        Assert.Equal(cases[at].Status, answer.Status);
+                        Assert.Contains("authoring rules", answer.Reason);
+                        Assert.Null(answer.Document);
+                    }
                 }
                 finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
             }

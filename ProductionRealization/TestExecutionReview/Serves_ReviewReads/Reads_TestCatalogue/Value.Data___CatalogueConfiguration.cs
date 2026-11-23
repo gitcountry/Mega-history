@@ -40,11 +40,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     {
         internal CatalogueHomeConfiguration(string name, string root, CatalogueHomeKind kind,
             ImmutableArray<string> prefix, string nameSeparator, string leafSeparator, ImmutableArray<int> parts, CatalogueMarkers markers,
-            ImmutableArray<CatalogueLevel> levels, ImmutableArray<string> definitions, CatalogueReportKind definitionsKind,
+            ImmutableArray<CatalogueLevel> levels, string rulesFile, ImmutableArray<string> definitions, CatalogueReportKind definitionsKind,
             string definitionVersion, CatalogueResultInput result, string sourcePrefix, string sourceExtension)
         {
             Name = name; Root = root; Kind = kind; Prefix = prefix; NameSeparator = nameSeparator; LeafSeparator = leafSeparator; Parts = parts;
-            Markers = markers; Levels = levels; Definitions = definitions; DefinitionsKind = definitionsKind;
+            Markers = markers; Levels = levels; RulesFile = rulesFile; Definitions = definitions; DefinitionsKind = definitionsKind;
             DefinitionVersion = definitionVersion; Result = result; SourcePrefix = sourcePrefix; SourceExtension = sourceExtension;
         }
         internal string Name { get; }
@@ -56,6 +56,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal ImmutableArray<int> Parts { get; }
         internal CatalogueMarkers Markers { get; }
         internal ImmutableArray<CatalogueLevel> Levels { get; }
+        internal string RulesFile { get; }
         internal ImmutableArray<string> Definitions { get; }
         internal CatalogueReportKind DefinitionsKind { get; }
         internal string DefinitionVersion { get; }

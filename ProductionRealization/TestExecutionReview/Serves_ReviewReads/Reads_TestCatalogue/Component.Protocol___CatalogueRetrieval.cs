@@ -242,7 +242,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
             private void ReadHome(CatalogueHomeConfiguration home)
             {
-                Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home) : new Candidates();
+                CatalogueMarkers markerSyntax = home.Markers;
+                ImmutableArray<CatalogueLevel> levels = home.Levels;
+                if (home.RulesFile != null && !ReadRules(home, out markerSyntax, out levels)) return;
+                Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home, markerSyntax) : new Candidates();
                 if (!Check()) return;
                 bool unavailable = candidates.Unavailable, partial = candidates.Partial;
                 foreach (string path in home.Definitions)
@@ -328,7 +331,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         ImmutableArray<CatalogueMarker> parsed;
                         if (!this.markers.TryGetValue(key, out parsed))
                         {
-                            parsed = this.inputs.Markers(source.Text, home.Markers, home.DefinitionsKind == CatalogueReportKind.Mega);
+                            parsed = this.inputs.Markers(source.Text, markerSyntax, home.DefinitionsKind == CatalogueReportKind.Mega);
                             this.markers.Add(key, parsed);
                             if (home.DefinitionsKind != CatalogueReportKind.Mega)
                                 foreach (CatalogueMarker unmatched in SourceMarkers.Unmatched(parsed, candidates.Spans(source.Path)))
@@ -350,10 +353,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         CatalogueText because = SourceMarkers.Select(parsed, CatalogueMarkerKind.CostReason, source.Path, own, spans, native);
                         if (because.Standing == CatalogueTextStanding.Present) costReason = because.Value;
                     }
-                    CatalogueLevel level = CatalogueLevels.Select(location == null ? null : location.Relative, home.Levels);
+                    CatalogueLevel level = CatalogueLevels.Select(location == null ? null : location.Relative, levels);
                     if (level == null)
                         Finding(CatalogueFindingKind.LevelUnknown, home.Name, identity, declaration.File, 0, "the test has no declared path level");
-                    else if (CatalogueLevels.NeedsReason(level, home.Levels) && string.IsNullOrEmpty(costReason))
+                    else if (CatalogueLevels.NeedsReason(level, levels) && string.IsNullOrEmpty(costReason))
                         Finding(CatalogueFindingKind.ExpensiveLevelReason, home.Name, identity, declaration.File, declaration.FirstLine,
                             "the most expensive declared level has no located reason for needing it");
                     var metadata = new CatalogueMetadata(rule.Rule, level == null ? null : level.Name,
@@ -503,7 +506,33 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 } while (Check());
             }
 
-            private Candidates PageDefinitions(CatalogueHomeConfiguration home)
+            private bool ReadRules(CatalogueHomeConfiguration home, out CatalogueMarkers markers,
+                out ImmutableArray<CatalogueLevel> levels)
+            {
+                markers = null;
+                levels = ImmutableArray<CatalogueLevel>.Empty;
+                CataloguePath path = Resolve(home.Root, home.RulesFile, true);
+                if (!Check()) return false;
+                if (path == null || path.Path == null || path.Directory == true)
+                {
+                    Stop(path != null && path.Status == CatalogueReadStatus.Refused ? CatalogueReadStatus.Refused
+                        : CatalogueReadStatus.Unavailable, "the selected authoring rules file is unavailable inside its home");
+                    return false;
+                }
+                const int maximumRulesBytes = 262144;
+                CatalogueFile file = File(home.Name, CatalogueInputRole.Rules, path.Path, home.Root, null, maximumRulesBytes);
+                if (file == null) return false;
+                if (file.Status != CatalogueReadStatus.Established)
+                { Stop(file.Status, "the selected authoring rules file is unreadable: " + file.Reason); return false; }
+                if (file.Length > maximumRulesBytes)
+                { Stop(CatalogueReadStatus.Refused, "the selected authoring rules file exceeds its byte bound"); return false; }
+                string reason = this.inputs.Rules(file.Text, out markers, out levels);
+                if (reason == null) return Check();
+                Stop(CatalogueReadStatus.Refused, "invalid authoring rules: " + reason);
+                return false;
+            }
+
+            private Candidates PageDefinitions(CatalogueHomeConfiguration home, CatalogueMarkers markerSyntax)
             {
                 var candidates = new Candidates();
                 var pages = new PageInventory();
@@ -574,7 +603,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                             continue;
                         }
                         CataloguePage page = this.inputs.Page(legacy ? folder.Name : entry.Name, file.Text,
-                            legacy ? properties : null, home.Markers);
+                            legacy ? properties : null, markerSyntax);
                         if (page.Reason != null)
                         {
                             candidates.Partial = true;
@@ -611,7 +640,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         if (!Check()) return candidates;
                         PageItem suite = pages.Named(parent.Key);
                         if (suite == null || !suite.Page.Suite) continue;
-                        ImmutableArray<CatalogueMarker> parsed = this.inputs.Markers(suite.File.Text, home.Markers, false);
+                        ImmutableArray<CatalogueMarker> parsed = this.inputs.Markers(suite.File.Text, markerSyntax, false);
                         CatalogueText scope = SourceMarkers.Select(parsed, CatalogueMarkerKind.Scope, suite.File.Path,
                             new CatalogueSpan(0, 0), ImmutableArray<CatalogueSpan>.Empty);
                         if (scope.Standing == CatalogueTextStanding.Missing) continue;
