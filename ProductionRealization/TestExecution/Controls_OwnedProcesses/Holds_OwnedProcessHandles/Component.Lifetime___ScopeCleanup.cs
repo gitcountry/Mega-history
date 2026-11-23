@@ -302,7 +302,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     continue;
                 }
-                if (observed.Status == NativeExitStatus.Exited && Settle(pin)) finished++;
+                if ((observed.Status == NativeExitStatus.Exited || observed.Status == NativeExitStatus.StillRunning) && Settle(pin)) finished++;
             }
             return finished;
         }
