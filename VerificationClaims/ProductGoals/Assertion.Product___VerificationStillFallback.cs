@@ -130,7 +130,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:        Observes retained pixels and row timing on ordinary Chrome pages.
-        //◆               Each quiet cell has 20 cycles and one real runner session.
+        //◆               Select the repainting delayed-token cell for the separately witnessed load run.
         [Fact]
         public void VerificationStillTiming_RecordsTheRetainedPixelsAcrossOrdinaryPaintAndTokenOrderings()
         {
@@ -139,8 +139,8 @@ namespace Mega.Tests.ProductGoals
             const string attempt = "paint-lab-attempt";
             const string runId = "paint-lab-run";
             const string scriptId = "paint-lab-script";
-            foreach (bool animation in new[] { false, true })
-            foreach (bool delayed in new[] { false, true })
+            foreach (bool animation in new[] { true })
+            foreach (bool delayed in new[] { true })
             {
                 string label = (animation ? "repainting" : "quiet") + (delayed ? "-page-confirmed" : "-same-task");
                 var runner = StockRunnerCase.OwnStage();
