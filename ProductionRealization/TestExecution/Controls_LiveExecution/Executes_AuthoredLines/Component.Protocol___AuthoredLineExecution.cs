@@ -487,6 +487,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             switch (code)
             {
+                case "wait-until:elapsed": return "the ready condition was not established before the wait limit";
+                case "wait-until:failure-visible": return "the named failure condition became visible";
                 case "server-answer:schema-mismatch": return "the server answer does not conform to the selected schema";
                 case "server-answer:schema-body-invalid": return "the server answer is invalid or ambiguous JSON";
                 case "server-answer:schema-contract-unavailable": return "the selected answer schema is unavailable";
@@ -706,7 +708,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CancellationToken cancellation)
         {
             bool singleObservation = meaning.SingleObservation;
-            bool readOnly = ReadOnly(line.Intent);
+            bool readOnly = ReadOnly(line.Intent)
+                || line.Intent == CommandIntent.WaitUntil && line.WaitUntil?.RefreshInterval == null;
             string attemptId = readOnly ? null : Attempt(reference);
             EffectAttempt attempt = readOnly
                 ? null : new EffectAttempt(reference, attemptId, EffectReason.First, FirstAttempt);
@@ -715,7 +718,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
                 lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
-                meaning.ExpectedPatternFlags, meaning.ExpectedRequest, line.ServerMethod), cancellation);
+                meaning.ExpectedPatternFlags, meaning.ExpectedRequest, line.ServerMethod, line.WaitUntil), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,
@@ -1163,6 +1166,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static bool Verification(AuthoredLine line)
         {
             return line.Intent == CommandIntent.VerifyProperty || line.Intent == CommandIntent.VerifyCollection
+                || line.Intent == CommandIntent.WaitUntil
                 || (line.Intent == CommandIntent.WaitCondition && line.WaitIntent == WaitIntent.Verification);
         }
 

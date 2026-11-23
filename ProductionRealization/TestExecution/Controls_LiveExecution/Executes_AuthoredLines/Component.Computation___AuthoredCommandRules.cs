@@ -71,6 +71,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 effectiveTimeout = DefaultOperationTimeout;
                 effectiveTimeoutSource = line.AuthoredId;
             }
+            else if (line.Intent == CommandIntent.WaitUntil && line.WaitUntil != null)
+            {
+                effectiveTimeout = line.WaitUntil.Limit;
+                effectiveTimeoutSource = line.AuthoredId;
+            }
             else if (Overriding(line))
             {
                 //◆ Invariant:    Freeze the requested line-local timeout even on refusal. The ambient setting stays
@@ -131,6 +136,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     refusal = RefusalExplanation.Invalid;
             }
             else if (line.ServerMethod != ServerRequestMethod.None) refusal = RefusalExplanation.Invalid;
+            if (line.Intent == CommandIntent.WaitUntil)
+            {
+                if (!ValidWaitUntil(line)) refusal = RefusalExplanation.Invalid;
+            }
+            else if (line.WaitUntil != null) refusal = RefusalExplanation.Invalid;
 
             ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(
                 line.AuthoredId,
@@ -162,6 +172,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return line.Command == command && line.WaitIntent == WaitIntent.NotAWait && !line.OperationTimeout.HasValue
                 && line.CollectionRowKey == null && line.ExpectedRequest == null && line.ExpectedPatternFlags.IsDefault
                 && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.None;
+        }
+
+        private static bool ValidWaitUntil(AuthoredLine line)
+        {
+            WaitUntilOptions options = line.WaitUntil;
+            if (options == null || line.Command != "WaitUntil" || line.WaitIntent != WaitIntent.Verification
+                || line.OperationTimeout.HasValue || !string.IsNullOrEmpty(line.ProtectedValue)
+                || !line.ExpectedValues.IsDefaultOrEmpty || line.CollectionRowKey != null || line.ExpectedRequest != null
+                || !line.ExpectedPatternFlags.IsDefault || line.ReadSelection?.Kind != BrowserReadKind.Visibility
+                || string.IsNullOrEmpty(line.Target) || line.Target.Length > WaitUntilOptions.MaximumTargetLength
+                || options.FailureTarget != null && (options.FailureTarget.Length == 0
+                    || options.FailureTarget.Length > WaitUntilOptions.MaximumTargetLength)) return false;
+            long limit = options.Limit.Ticks;
+            if (limit % TimeSpan.TicksPerMillisecond != 0
+                || limit < WaitUntilOptions.MinimumMilliseconds * TimeSpan.TicksPerMillisecond
+                || limit > WaitUntilOptions.MaximumMilliseconds * TimeSpan.TicksPerMillisecond) return false;
+            long? refresh = options.RefreshInterval?.Ticks;
+            return !refresh.HasValue || refresh.Value % TimeSpan.TicksPerMillisecond == 0
+                && refresh.Value >= WaitUntilOptions.MinimumRefreshMilliseconds * TimeSpan.TicksPerMillisecond
+                && refresh.Value < limit;
         }
 
         private static string ServerMethod(ServerRequestMethod method)
@@ -259,7 +289,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     : EffectiveClassification.ContinuationPermitted;
             if (intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection
                 || intent == CommandIntent.ObserveValue || intent == CommandIntent.CheckHttpStatus
-                || intent == CommandIntent.CheckAnswer)
+                || intent == CommandIntent.CheckAnswer || intent == CommandIntent.WaitUntil)
                 return EffectiveClassification.ContinuationPermitted;
             //◆ Invariant:    Field replacement remains a Blocking state change.
             return EffectiveClassification.Blocking;
@@ -283,6 +313,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.Intent == CommandIntent.SendRequest)
                 return ValueDigest.Of(ImmutableArray.Create(((int)line.ServerMethod).ToString(CultureInfo.InvariantCulture),
                     line.Target, line.ProtectedValue));
+            if (line.Intent == CommandIntent.WaitUntil && line.WaitUntil != null)
+                return ValueDigest.Of(ImmutableArray.Create(line.WaitUntil.FailureTarget,
+                    line.WaitUntil.RefreshInterval?.Ticks.ToString(CultureInfo.InvariantCulture),
+                    line.WaitUntil.Limit.Ticks.ToString(CultureInfo.InvariantCulture)));
             if (line.Intent == CommandIntent.EndSession)
                 return ValueDigest.Of(ImmutableArray<string>.Empty);
             if (line.Intent == CommandIntent.EstablishSession)

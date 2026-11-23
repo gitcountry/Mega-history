@@ -49,6 +49,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "CheckHttpStatus")) return RequestDeclaration.CheckRefusal(cells, command);
             if (ScriptRowFields.Is(command, "SendRequest")) return RequestDeclaration.SendRefusal(cells, command);
             if (ScriptRowFields.Is(command, "CheckAnswer")) return RequestDeclaration.AnswerRefusal(cells, command);
+            if (ScriptRowFields.Is(command, "WaitUntil")) return WaitUntilFields.Refusal(cells);
             if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
                 string shape = Unused(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
@@ -281,6 +282,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "CheckAnswer"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckAnswer, WaitIntent.NotAWait, null,
                     null, "", Tail(cells, 1), null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "WaitUntil"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.WaitUntil, WaitIntent.Verification, null,
+                    target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.Visibility),
+                    waitUntil: WaitUntilFields.Translate(cells));
             if (ScriptRowFields.Is(command, "EstablishSession"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, cells.Length == 3 ? cells[2] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EndSession"))

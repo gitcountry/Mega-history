@@ -449,6 +449,22 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void Execute_ExtendsOnlyTheNamedWaitExchangeForItsReply()
+        {
+            var c = new Case();
+            c.Activated();
+            var standard = TimeSpan.FromSeconds(120);
+            c.Answer(new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            c.Answer(new LineAnswer(LineStatus.Passed, null, ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            c.Subject.Execute(new ScriptRowRequest(1, ImmutableArray.Create("WaitUntil", "#ready", "110000"),
+                "g", "p", standard), CancellationToken.None);
+            c.Subject.Execute(new ScriptRowRequest(2, ImmutableArray.Create("RequireVisibleWithin", "#ready", "90000"),
+                "g", "p", standard), CancellationToken.None);
+            Assert.Equal(new[] { TimeSpan.FromSeconds(140), standard },
+                c.Channel.SendCuts.Skip(1).Select(cut => cut.Bound));
+        }
+
+        [Fact]
         public void Activate_WithAMalformedOverride_FailsNamingTheField_BeforeAnyFrameOrGateChange()
         {
             foreach (var shape in new[] { Tuple.Create("1.5", (string)null, "DurationOverride"), Tuple.Create("-1", (string)null, "DurationOverride"), Tuple.Create("", (string)null, "DurationOverride"), Tuple.Create((string)null, "x", "SoftMaximumOverride"), Tuple.Create((string)null, "99999999999", "SoftMaximumOverride") })

@@ -273,9 +273,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 PayloadVectors.ExecuteIntentOffset, 15), "id");
             Assert.NotNull(codeDecoded);
             Assert.Equal(CommandIntent.CheckHttpStatus, codeDecoded.Line.Intent);
-            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)18, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)19, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
-            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 18),
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 19),
                 "id"));
         }
 
@@ -307,6 +307,27 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 null, null, "", ImmutableArray.Create("200"), null, null, default(ImmutableArray<string>), null,
                 BrowserReadSelection.None, serverMethod: ServerRequestMethod.Post);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", wrong)).IsDefault);
+        }
+
+        [Fact]
+        public void Execute_CarriesWaitTermsOnlyForWaitUntil_AndRefusesATruncatedRefresh()
+        {
+            var options = new WaitUntilOptions(TimeSpan.FromSeconds(110), "#failure", TimeSpan.FromSeconds(3));
+            AuthoredLine Line(CommandIntent intent, WaitUntilOptions terms) => new AuthoredLine("a", 2, "WaitUntil",
+                intent, WaitIntent.Verification, null, "#ready", "", ImmutableArray<string>.Empty, "g", "p",
+                ImmutableArray.Create("WaitUntil", "#ready", "110000", "#failure", "3000"), null,
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                waitUntil: terms);
+
+            ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitUntil, options)));
+            Assert.False(bytes.IsDefault);
+            WaitUntilOptions copy = Codec.DecodeExecute(bytes, "id").Line.WaitUntil;
+            Assert.Equal(options.Limit, copy.Limit);
+            Assert.Equal(options.FailureTarget, copy.FailureTarget);
+            Assert.Equal(options.RefreshInterval, copy.RefreshInterval);
+            Assert.Null(Codec.DecodeExecute(Cut(bytes.ToArray(), bytes.Length - 1), "id"));
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitCondition, options))).IsDefault);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", Line(CommandIntent.WaitUntil, null))).IsDefault);
         }
 
         [Fact]

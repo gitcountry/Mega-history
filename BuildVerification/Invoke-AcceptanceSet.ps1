@@ -53,7 +53,7 @@ $Rows = @(
   @{ Set = 'product'; Tag = 'P2-offline'; Assembly = $PG; Timeout = 900; Console = '437'
      Classes = @('ReviewTimelineProductTest', 'CatalogueEntryProductTest', 'ShippingRuntimeCommandSetupTest', 'StockRunnerProgressToolTest', 'RecoveryProcessAccountingToolTest', 'JenkinsEvidenceToolProductTest') }
   @{ Set = 'product'; Tag = 'P4a-browser'; Assembly = $PG; Timeout = 1500; Console = '437'
-     Classes = @('StockRunnerBrowserSessionProductTest', 'BrowserReadSelectionProductTest', 'ExpectedRequestProductTest', 'HttpStatusCheckProductTest', 'ResponseProfileProductTest', 'VerificationStillFallbackProductTest') }
+     Classes = @('StockRunnerBrowserSessionProductTest', 'BrowserReadSelectionProductTest', 'ExpectedRequestProductTest', 'HttpStatusCheckProductTest', 'ResponseProfileProductTest', 'VerificationStillFallbackProductTest', 'WaitUntilProductTest') }
   @{ Set = 'product'; Tag = 'P4b-tools'; Assembly = $PG; Timeout = 900; Console = '437'; Classes = @('DriverClockObservationToolTest', 'LiveSuccessorMarkerBarrierToolTest', 'ConcurrentBrowserReadinessToolTest', 'GigaLocateResultToolTest', 'GigaCourseTranscriptToolTest') }
   @{ Set = 'product'; Tag = 'P5a-video'; Assembly = $PG; Timeout = 1200; Console = '437'
      Classes = @('AcceptedVideoWorkerLossProductTest', 'BrowserLossVideoProductTest', 'BoundaryProcessIdentityProductTest', 'FailureVideoTailProductTest', 'TransferAcceptanceTest') }

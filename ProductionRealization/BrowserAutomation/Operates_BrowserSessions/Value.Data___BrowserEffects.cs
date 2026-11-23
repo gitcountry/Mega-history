@@ -27,8 +27,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
             ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut,
             BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
-            ExpectedRequest expectedRequest = null, ServerRequestMethod serverMethod = ServerRequestMethod.None)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; ExpectedRequest = expectedRequest; ServerMethod = serverMethod; }
+            ExpectedRequest expectedRequest = null, ServerRequestMethod serverMethod = ServerRequestMethod.None,
+            WaitUntilOptions waitUntil = null)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; ExpectedRequest = expectedRequest; ServerMethod = serverMethod; WaitUntil = waitUntil; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
@@ -51,6 +52,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public ExpectedRequest ExpectedRequest { get; }
         //◆ Invariant: A method other than None belongs only to a SendRequest with an effect attempt.
         public ServerRequestMethod ServerMethod { get; }
+        public WaitUntilOptions WaitUntil { get; }
         public TimeSpan PollInterval { get; }
         //◆ Invariant:    Keep the one cut stamped at line arrival unchanged.
         public MonotonicCut Cut { get; }

@@ -800,6 +800,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
+        public void WaitUntil_PreservesItsOwnLimitFailureTargetAndFixedRefresh()
+        {
+            AuthoredLine plain = Accepted("WaitUntil", "#ready", "100");
+            Assert.Equal(CommandIntent.WaitUntil, plain.Intent);
+            Assert.Equal(WaitIntent.Verification, plain.WaitIntent);
+            Assert.Null(plain.OperationTimeout);
+            Assert.Null(plain.WaitUntil.FailureTarget);
+            Assert.Null(plain.WaitUntil.RefreshInterval);
+
+            AuthoredLine timed = Accepted("WaitUntil", "#ready", "110000", "#failure", "2000");
+            Assert.Equal(BrowserReadKind.Visibility, timed.ReadSelection.Kind);
+            Assert.Equal(TimeSpan.FromSeconds(110), timed.WaitUntil.Limit);
+            Assert.Equal("#failure", timed.WaitUntil.FailureTarget);
+            Assert.Equal(TimeSpan.FromSeconds(2), timed.WaitUntil.RefreshInterval);
+            Assert.Null(Accepted("WaitUntil", "#ready", "5000", "", "1000").WaitUntil.FailureTarget);
+            Refused("WaitUntil", "#ready", "110001");
+            Refused("WaitUntil", "#ready", "99");
+            Refused("WaitUntil", "#ready", "5000", "#failure", "999");
+            Refused("WaitUntil", "#ready", "5000", "#failure", "5000");
+            Refused("WaitUntil", "#ready", "5000", "", "1000", "extra");
+        }
+
+        [Fact]
         public void OnlyExactCurrentSpellingsCross_NoAliasNumericFormOrMissingCell()
         {
             Refused("navigate", "https://app.example/page");

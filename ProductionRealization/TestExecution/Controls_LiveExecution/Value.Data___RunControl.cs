@@ -124,7 +124,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             bool negated = false,
             ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
             ExpectedRequest expectedRequest = null,
-            ServerRequestMethod serverMethod = ServerRequestMethod.None)
+            ServerRequestMethod serverMethod = ServerRequestMethod.None, WaitUntilOptions waitUntil = null)
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -145,6 +145,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             ExpectedPatternFlags = expectedPatternFlags;
             ExpectedRequest = expectedRequest;
             ServerMethod = serverMethod;
+            WaitUntil = waitUntil;
             }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -177,6 +178,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExpectedRequest ExpectedRequest { get; }
         //◆ Invariant: Only SendRequest carries a server method and a protected request body.
         public ServerRequestMethod ServerMethod { get; }
+        public WaitUntilOptions WaitUntil { get; }
     }
 
     public sealed class ExecuteRequest

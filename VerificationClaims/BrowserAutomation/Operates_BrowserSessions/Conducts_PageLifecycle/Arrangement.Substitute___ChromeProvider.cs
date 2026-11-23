@@ -377,6 +377,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return outcome;
         }
 
+        internal string RefreshAddress { get; set; }
+        public string WaitRefreshAddress() => RefreshAddress;
+
         public VerificationImageAnswer CaptureVerificationImage(MonotonicCut cut,
             CancellationToken cancellation)
         {

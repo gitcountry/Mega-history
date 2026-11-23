@@ -33,9 +33,26 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             //◆               It reads no response body, header or field, and observes nothing the page itself sent.
             CheckHttpStatus,
             SendRequest,
-            CheckAnswer }
+            CheckAnswer,
+            WaitUntil }
 
     public enum ServerRequestMethod { None, Get, Head, Post, Put, Patch, Delete }
+
+    //◆ Scope: Carry the authored visibility failure target and fixed optional refresh under one wait limit.
+    public sealed class WaitUntilOptions
+    {
+        public const int MinimumMilliseconds = 100;
+        public const int MaximumMilliseconds = 110000;
+        public const int MinimumRefreshMilliseconds = 1000;
+        public const int MaximumTargetLength = 2048;
+
+        public WaitUntilOptions(TimeSpan limit, string failureTarget, TimeSpan? refreshInterval)
+        { Limit = limit; FailureTarget = failureTarget; RefreshInterval = refreshInterval; }
+
+        public TimeSpan Limit { get; }
+        public string FailureTarget { get; }
+        public TimeSpan? RefreshInterval { get; }
+    }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 

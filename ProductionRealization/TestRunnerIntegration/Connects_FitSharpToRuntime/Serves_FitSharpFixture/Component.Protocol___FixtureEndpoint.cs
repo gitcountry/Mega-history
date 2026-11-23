@@ -291,8 +291,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (refusal != null) answer = Stop(LineStatus.Refused, refusal);
             else
             {
-                MonotonicCut cut = Stamp(request.Budget);
-                answer = SendLine(FitSharpVocabulary.Translate(request), cut, cancellation);
+                AuthoredLine line = FitSharpVocabulary.Translate(request);
+                TimeSpan budget = request.Budget;
+                //◆ Invariant: Give this explicit wait the same reply headroom as the ambient 90-second ceiling.
+                if (line.WaitUntil != null)
+                {
+                    TimeSpan withReply = line.WaitUntil.Limit + TimeSpan.FromSeconds(30);
+                    if (withReply > budget) budget = withReply;
+                }
+                MonotonicCut cut = Stamp(budget);
+                answer = SendLine(line, cut, cancellation);
             }
             if (_rowStop == RowStopOrigin.None) return answer;
             _stoppingCall = call;

@@ -87,11 +87,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         //◆ Invariant:    REQ-022 keeps Command, OriginalFields and coordinates from the authored row, independently of
         //◆               the supplied typed intent, target and value. A send substitutes public cells for its body.
         internal static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>), ExpectedRequest expectedRequest = null,
-            ServerRequestMethod serverMethod = ServerRequestMethod.None, ImmutableArray<string> publicFields = default(ImmutableArray<string>))
+            ServerRequestMethod serverMethod = ServerRequestMethod.None, ImmutableArray<string> publicFields = default(ImmutableArray<string>),
+            WaitUntilOptions waitUntil = null)
         {
             return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page,
                 publicFields.IsDefault ? row.Cells : publicFields, rowKey, selection,
-                expectedPatternFlags: expectedPatternFlags, expectedRequest: expectedRequest, serverMethod: serverMethod);
+                expectedPatternFlags: expectedPatternFlags, expectedRequest: expectedRequest, serverMethod: serverMethod,
+                waitUntil: waitUntil);
         }
     }
 }

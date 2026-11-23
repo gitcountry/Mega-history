@@ -922,7 +922,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, (int)CommandIntent.CheckAnswer);
+            var intent = (CommandIntent)TakeCode(reader, (int)CommandIntent.WaitUntil);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);

@@ -15,7 +15,7 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    internal sealed class PageLifecycle : IBrowserSessions, IBrowserEffects
+    internal sealed partial class PageLifecycle : IBrowserSessions, IBrowserEffects
     {
         private readonly IHostObservation _observation;
         private readonly IFrameSubscription _subscription;
@@ -169,7 +169,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (!Valid(request)) return RefusedEffect(new Course(false, false), BrowserRefusal.Invalid);
             bool issued = Issued(request.Intent);
-            var course = new Course(request.Intent == CommandIntent.WaitCondition, Counting(request.ReadSelection),
+            var course = new Course(request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.WaitUntil,
+                Counting(request.ReadSelection),
                 request.Intent == CommandIntent.SendRequest);
             ExecutionBinding binding;
             PageAdmission found = _pages.FindBinding(request.Session, out binding);
@@ -189,6 +190,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     course.Page = page;
                     course.Append(page.BeginOperationSpan());
+                    if (request.Intent == CommandIntent.WaitUntil)
+                        return WaitUntil(binding, request, operation, page, course, cancellation);
                     if (issued) return Act(binding, request, operation, page, course, cancellation);
                     if (request.Intent == CommandIntent.CheckAnswer) return CheckAnswer(request, operation, page, course, cancellation);
                     return Observe(request, operation, page, course, cancellation);
@@ -832,6 +835,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && request.ServerMethod != ServerRequestMethod.Get && request.ServerMethod != ServerRequestMethod.Head)
                     && Valid(request.Attempt) && !string.IsNullOrEmpty(request.Attempt.Command.AdmissionId);
             if (request.ServerMethod != ServerRequestMethod.None) return false;
+            if (request.Intent == CommandIntent.WaitUntil)
+                return WaitUntilEvidence.Admits(request) && (request.WaitUntil.RefreshInterval.HasValue
+                    ? Valid(request.Attempt) : request.Attempt == null);
+            if (request.WaitUntil != null) return false;
             if (request.Intent == CommandIntent.CheckAnswer)
                 return request.Attempt == null && request.SingleObservation && request.PollInterval == TimeSpan.Zero
                     && request.AuthoredTarget == null && string.IsNullOrEmpty(request.Value)
@@ -890,6 +897,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
                         && read.Kind != BrowserReadKind.SelectorMatchCount && read.Kind != BrowserReadKind.DisabledState
                         || request.ExpectedValues.Length != 1) return false;
+                }
+                else if (request.Intent == CommandIntent.WaitUntil)
+                {
+                    if (read.Kind != BrowserReadKind.Visibility || request.ExpectedValues.Length != 0) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitCondition)
                 {

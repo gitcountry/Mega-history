@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.CheckAnswer);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.WaitUntil);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -128,6 +128,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                             WriteEnum(s, w, (int)line.ServerMethod, (int)ServerRequestMethod.Delete);
                         }
                         else if (line.ServerMethod != ServerRequestMethod.None) return default(ImmutableArray<byte>);
+                        if (line.Intent == CommandIntent.WaitUntil)
+                        {
+                            if (line.WaitUntil == null) return default(ImmutableArray<byte>);
+                            WriteLong(s, w, line.WaitUntil.Limit.Ticks);
+                            WriteText(s, w, line.WaitUntil.FailureTarget);
+                            WriteLong(s, w, line.WaitUntil.RefreshInterval?.Ticks ?? 0L);
+                        }
+                        else if (line.WaitUntil != null) return default(ImmutableArray<byte>);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -152,7 +160,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.CheckAnswer);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.WaitUntil);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());
@@ -175,9 +183,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                             method = (ServerRequestMethod)ReadEnum(r, (int)ServerRequestMethod.Delete);
                             if (method == ServerRequestMethod.None) return null;
                         }
+                        WaitUntilOptions waitUntil = null;
+                        if (intent == CommandIntent.WaitUntil)
+                        {
+                            TimeSpan limit = new TimeSpan(r.ReadInt64());
+                            string failure = ReadText(s, r);
+                            long refresh = r.ReadInt64();
+                            waitUntil = new WaitUntilOptions(limit, failure, refresh == 0L ? (TimeSpan?)null : new TimeSpan(refresh));
+                        }
                         line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target,
                             protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested,
-                            match, negated, patternFlags, declared, method);
+                            match, negated, patternFlags, declared, method, waitUntil);
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);

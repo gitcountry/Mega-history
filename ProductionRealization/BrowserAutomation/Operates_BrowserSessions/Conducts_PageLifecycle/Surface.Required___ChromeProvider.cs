@@ -170,6 +170,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
             ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
             AnswerSchemaCapture answerSchema = null);
+        //◆ Invariant: Refresh snapshots this page's HTTP(S) address once, with query and no credentials or fragment.
+        string WaitRefreshAddress();
         //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.
         //◆ BoundInference:
         //◆   From:       Observed attribute

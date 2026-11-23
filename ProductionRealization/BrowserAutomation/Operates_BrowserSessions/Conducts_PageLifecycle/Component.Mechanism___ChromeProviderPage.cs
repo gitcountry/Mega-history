@@ -465,6 +465,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return true;
             }
 
+            public string WaitRefreshAddress()
+            {
+                string url = _page.Url;
+                if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out Uri address)
+                    || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps)
+                    || address.UserInfo.Length != 0) return null;
+                return address.GetLeftPart(UriPartial.Query);
+            }
+
             private static bool Matches(IRequest request, string method, string origin, string path)
             {
                 if (request == null || !string.Equals(request.Method, method, StringComparison.Ordinal)) return false;
