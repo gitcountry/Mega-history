@@ -66,7 +66,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
         //◆ BoundInference:
-        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 9.
+        //◆   From:       ReplyKindOf returning Result for tags 129–132, or Timeout for tag 144, under version 10.
         //◆   Warrants:   The header carries that reply kind. Other versions or tags return null.
         //◆   LeavesOpen: Whether the body is valid and matches the outstanding request.
         //◆ Duty:

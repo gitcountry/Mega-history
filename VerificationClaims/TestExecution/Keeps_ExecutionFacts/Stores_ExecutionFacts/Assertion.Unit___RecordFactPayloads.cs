@@ -119,7 +119,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◇   Choice:     Keep the older status check and exercise both added HTTP intents in the same fact layout.
         //◇   Because:    Each intent changes only its admitted code. The first code above the new range refuses.
         [Fact]
-        public void HttpIntents_RoundTrip_AndAnIntentCodeBeyondThisLayoutsRangeIsRefused()
+        public void AppendedCommandIntents_RoundTrip_AndAnIntentCodeBeyondTheLayoutIsRefused()
         {
             var arrangement = new RecordCourseArrangement("format-status-check");
             arrangement.Run(() =>
@@ -140,7 +140,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(replacing.Length, checkedStatus.Length);
                 Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L).Valid);
 
-                foreach (CommandIntent intent in new[] { CommandIntent.SendRequest, CommandIntent.CheckAnswer })
+                foreach (CommandIntent intent in new[] { CommandIntent.SendRequest, CommandIntent.CheckAnswer,
+                    CommandIntent.WaitUntil })
                 {
                     ImmutableArray<byte> carried = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health", intent));
                     Assert.Equal(checkedStatus.Length, carried.Length);
@@ -150,7 +151,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 }
 
                 ImmutableArray<byte> beyond = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health",
-                    (CommandIntent)(CommandIntent.CheckAnswer + 1)));
+                    (CommandIntent)(CommandIntent.WaitUntil + 1)));
                 Assert.Equal(checkedStatus.Length, beyond.Length);
                 Assert.False(RecordFactPayloads.DecodeCommand(beyond, 1L).Valid);
             });

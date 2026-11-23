@@ -245,10 +245,66 @@ function Effective-Observations($Command) {
  if($null -ne $Command['result']){return $Command['result']['observations']}
  return $Command['observations']
 }
+# Summarize only the status and schema cells that the authored server commands own.
+function Server-RowSummary($Intent,$Details) {
+ if(-not (In-Tokens $Intent @('SendRequest','CheckAnswer'))){return ''}
+ $answers=@($Details | Where-Object {
+  $null -ne $_ -and $_['identity'] -is [string] -and $_['identity'] -cmatch '\Aserver-answer(?::[^\r\n]+)?\z'
+ })
+ if($answers.Count -ne 1){return ''}
+ $answer=$answers[0]
+ $status=@($answer['cells'] | Where-Object { $null -ne $_ -and (Is-Token $_['column'] 'httpStatus') })
+ if($status.Count -ne 1){return ''}
+ $cell=$status[0]
+ $expected=$cell['protectedExpected'];$observed=$cell['protectedObserved']
+ $expectedText=if($Intent -ceq 'CheckAnswer' -and $expected -is [string] -and $expected -cmatch '\A[1-5][0-9]{2}\z'){
+  'Expected '+$expected+' &middot; '
+ }else{''}
+ $statusText=if((Is-Token $cell['observation'] 'Observed') -and $observed -is [string] -and $observed -cmatch '\A[1-5][0-9]{2}\z'){
+  'Observed '+$observed
+ }else{'Status unavailable'}
+ $summary='<p>HTTP answer &middot; '+$expectedText+$statusText+'.</p>'
+ if($Intent -ceq 'SendRequest'){return $summary}
+ $schemas=@($Details | Where-Object {
+  $null -ne $_ -and (Is-Token $_['parentIdentity'] $answer['identity']) -and
+  $_['identity'] -is [string] -and $_['identity'].StartsWith('answer-schema:',[StringComparison]::Ordinal)
+ })
+ if($schemas.Count -ne 1 -or $schemas[0]['identity'] -cnotmatch '\Aanswer-schema:([A-Za-z0-9_-]{1,64})(?::sha256:[0-9a-f]{64})?\z'){
+  return $summary
+ }
+ $name=$Matches[1];$schema=$schemas[0]
+ $comparison=@($schema['cells'] | Where-Object { $null -ne $_ -and (Is-Token $_['column'] 'answerSchema') })
+ if($schema['stage'] -isnot [string] -or $comparison.Count -ne 1 -or
+  -not (Is-Token $comparison[0]['matcher'] 'answer-schema/2020-12')){return $summary}
+ $found=$comparison[0]['protectedObserved']
+ $seen=Is-Token $comparison[0]['observation'] 'Observed'
+ $outcome=switch -CaseSensitive ($schema['stage']){
+  'schema-matches' { if($seen -and (Is-Token $found 'conforms')){'conforms'} }
+  'schema-mismatch' {
+   if($seen -and $found -is [string]){
+    $known=@('missing required property','incorrect type','disallowed value','unexpected property','other schema violation')
+    $findings=$found -csplit ', ',6
+    if($findings.Count -le 5 -and @($findings | Where-Object {$_ -cnotin $known}).Count -eq 0){$found}
+   }
+  }
+  'schema-body-invalid' { if($seen){'invalid or ambiguous JSON'} }
+  'schema-no-answer' {'no answer available'}
+  'schema-contract-unavailable' {'schema file unavailable'}
+  'schema-contract-invalid' {'unsupported or invalid schema file'}
+  'schema-body-unavailable' {'answer body unavailable'}
+  'schema-body-too-large' {'answer body exceeds the supported size'}
+  'schema-evaluation-unavailable' {'comparison unavailable'}
+ }
+ if($outcome){$summary+='<p>Schema <code>'+(Html $name)+'</code> &middot; '+(Html $outcome)+'.</p>'}
+ return $summary
+}
+
 # Human origin summaries use only a kept result. Uncertain fragments remain in the raw row.
 function Response-RowSummary($Command) {
  if($null -eq $Command['result'] -or $null -eq $Command['result']['observations']){return ''}
  $observations=$Command['result']['observations'];$summary=[Text.StringBuilder]::new()
+ $meaning=$Command['admission']['meaning']
+ if($null -ne $meaning){[void]$summary.Append((Server-RowSummary $meaning['intent'] $observations['details']))}
  foreach($detail in $observations['details']){
   if($null -eq $detail){continue};$identity=$detail['identity'];$stage=$detail['stage']
   if($identity -isnot [string]){continue}

@@ -110,6 +110,90 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        [Fact]
+        public void Report_ShowsAcceptedServerAnswers_AndSummarizesOnlyNamedAndRecognizedSchemaFacts()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject Row(int row, string intent, string stage, params JsonObject[] details)
+                {
+                    string number = row.ToString(CultureInfo.InvariantCulture);
+                    var observations = new JsonObject { ["details"] = new JsonArray(details), ["diagnostics"] = null };
+                    string outcome = intent == "SendRequest" ? "Succeeded" : "Failed";
+                    JsonObject command = CommandPhase("exec-schema", "admission-" + number, number, stage,
+                        stage == "Completed" ? new JsonObject { ["kind"] = outcome, ["observations"] = observations } : null);
+                    command["admission"]["meaning"] = new JsonObject { ["intent"] = intent };
+                    if (stage == "Uncertain")
+                    {
+                        command["uncertainty"] = "CompletionUnobserved";
+                        command["observations"] = observations;
+                    }
+                    return command;
+                }
+
+                JsonObject Http(string value, string expected)
+                {
+                    JsonObject detail = ResponseViewerDetail("server-answer:f5", expected == null ? "answered" : "status-equal",
+                        "Observed", value);
+                    detail["cells"][0]["protectedExpected"] = expected;
+                    return detail;
+                }
+
+                JsonObject Schema(string name, string stage, string observed, string parent = "server-answer:f5")
+                {
+                    JsonObject detail = ResponseViewerDetail("answer-schema:" + name + ":sha256:" + new string('a', 64),
+                        stage, observed == null ? "Unavailable" : "Observed", observed);
+                    detail["parentIdentity"] = parent;
+                    detail["cells"][0]["column"] = "answerSchema";
+                    detail["cells"][0]["matcher"] = "answer-schema/2020-12";
+                    return detail;
+                }
+
+                const string unsafeValue = "private<&payload";
+                JsonObject[] commands =
+                {
+                    Row(1, "SendRequest", "Completed", Http("201", null)),
+                    Row(2, "CheckAnswer", "Completed", Http("201", "201"),
+                        Schema("orders", "schema-mismatch", "missing required property, incorrect type")),
+                    Row(3, "CheckAnswer", "Completed", Http("201", "201"),
+                        Schema("orders", "schema-contract-unavailable", null)),
+                    Row(4, "CheckAnswer", "Completed", Http(unsafeValue, "201"),
+                        Schema("orders", "schema-mismatch", unsafeValue)),
+                    Row(5, "CheckAnswer", "Completed", Http("201", "201"),
+                        Schema("orders", "schema-matches", "conforms", "server-answer:foreign")),
+                    Row(6, "CheckAnswer", "Uncertain", Http("201", "201"),
+                        Schema("orders", "schema-matches", "conforms")),
+                    Row(7, "VerifyProperty", "Completed", Http("201", "201"),
+                        Schema("orders", "schema-matches", "conforms")),
+                };
+                JsonObject rows = CommandRowsEnvelope("exec-schema", "act-schema", commands);
+                JsonObject occurrence = Occurrence("occ-schema", "Server checks", "profile-schema", "Failed",
+                    "1", "exec-schema", "act-schema", new JsonArray(WriteExportAndRead(work, "rows.json", rows)));
+                string input = Path.Combine(work, "manifest.json");
+                string output = Path.Combine(work, "output");
+                WriteJson(input, Manifest(FullContext("run-schema", "1", "job-schema"), occurrence));
+                RunReportExpectSuccess(input, output, work);
+                string page = File.ReadAllText(Path.Combine(output, "run", "run-schema", "occurrences",
+                    "occ-schema", "index.html"));
+                MatchCollection summaries = Regex.Matches(page,
+                    "<h3 id=\"row-[^\"]+\">Row [0-9]+</h3>(.*?)<details><summary>Recorded values and source</summary>",
+                    RegexOptions.Singleline);
+                Assert.Equal(commands.Length, summaries.Count);
+                const string status = "<p>HTTP answer &middot; Expected 201 &middot; Observed 201.</p>";
+                Assert.Equal("<p>HTTP answer &middot; Observed 201.</p>", summaries[0].Groups[1].Value);
+                Assert.Equal(status + "<p>Schema <code>orders</code> &middot; missing required property, incorrect type.</p>",
+                    summaries[1].Groups[1].Value);
+                Assert.Equal(status + "<p>Schema <code>orders</code> &middot; schema file unavailable.</p>",
+                    summaries[2].Groups[1].Value);
+                Assert.Equal("<p>HTTP answer &middot; Expected 201 &middot; Status unavailable.</p>",
+                    summaries[3].Groups[1].Value);
+                Assert.Equal(status, summaries[4].Groups[1].Value);
+                Assert.Empty(summaries[5].Groups[1].Value);
+                Assert.Empty(summaries[6].Groups[1].Value);
+                Assert.Contains("Original public rows export", page);
+            });
+        }
+
         private static JsonObject ResponseViewerDetail(string identity, string stage,
             string observation = null, string actual = null)
         {
