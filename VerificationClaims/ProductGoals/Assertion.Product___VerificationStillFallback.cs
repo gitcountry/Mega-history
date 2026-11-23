@@ -129,8 +129,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(File.Exists(published));
         }
 
-        //◆ Scope:        Lab-only observation of selected still pixels and their row timing on ordinary Chrome pages.
-        //◆               Each cell holds 20 cycles and one real runner session. A quiet sample cannot certify loaded timing.
+        //◆ Scope:        Observes retained pixels and row timing on ordinary Chrome pages.
+        //◆               Each quiet cell has 20 cycles and one real runner session.
         [Fact]
         public void VerificationStillTiming_RecordsTheRetainedPixelsAcrossOrdinaryPaintAndTokenOrderings()
         {
