@@ -116,12 +116,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Record the status check and a replacement with otherwise identical meaning, then one intent
-        //◇               code above the check.
-        //◇   Because:    The check's code is the highest this layout admits, so its neighbour above it is the exact
-        //◇               boundary and its bytes are otherwise equal.
+        //◇   Choice:     Keep the older status check and exercise both added HTTP intents in the same fact layout.
+        //◇   Because:    Each intent changes only its admitted code. The first code above the new range refuses.
         [Fact]
-        public void CheckHttpStatus_RoundTrips_AndAnIntentCodeBeyondThisLayoutsRangeIsRefused()
+        public void HttpIntents_RoundTrip_AndAnIntentCodeBeyondThisLayoutsRangeIsRefused()
         {
             var arrangement = new RecordCourseArrangement("format-status-check");
             arrangement.Run(() =>
@@ -142,8 +140,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Equal(replacing.Length, checkedStatus.Length);
                 Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L).Valid);
 
+                foreach (CommandIntent intent in new[] { CommandIntent.SendRequest, CommandIntent.CheckAnswer })
+                {
+                    ImmutableArray<byte> carried = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health", intent));
+                    Assert.Equal(checkedStatus.Length, carried.Length);
+                    RecordedCommandDecode roundTrip = RecordFactPayloads.DecodeCommand(carried, 1L);
+                    Assert.True(roundTrip.Valid);
+                    Assert.Equal(intent, roundTrip.Fact.Command.Admission.Meaning.Intent);
+                }
+
                 ImmutableArray<byte> beyond = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health",
-                    (CommandIntent)(CommandIntent.CheckHttpStatus + 1)));
+                    (CommandIntent)(CommandIntent.CheckAnswer + 1)));
                 Assert.Equal(checkedStatus.Length, beyond.Length);
                 Assert.False(RecordFactPayloads.DecodeCommand(beyond, 1L).Valid);
             });

@@ -19,7 +19,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆               reads, extends or writes. Every other authenticated version of this family is refused
         //◆               without reading a row, appending, truncating or rewriting a byte, and a field or code
         //◆               beyond this layout is damage.
-        internal const string FormatId = FormatFamily + "8";
+        internal const string FormatId = FormatFamily + "9";
         //◆ Invariant:    Evidence and Commands use separate code bands.
         private const int EvidenceCodeBase = 1000;
         //◆ Invariant:    Session diagnostics requires this schema tag before Identity. A payload without it is
@@ -922,7 +922,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (!reader.ReadBoolean()) return null;
             string authoredId = TakeText(reader, cap);
             int row = reader.ReadInt32();
-            var intent = (CommandIntent)TakeCode(reader, (int)CommandIntent.CheckHttpStatus);
+            var intent = (CommandIntent)TakeCode(reader, (int)CommandIntent.CheckAnswer);
             string originalCommand = TakeText(reader, cap);
             string originalTarget = TakeText(reader, cap);
             string group = TakeText(reader, cap);

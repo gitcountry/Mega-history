@@ -293,6 +293,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             var arrangement = new RecordCourseArrangement("format-version");
             arrangement.Run(() =>
             {
+                Assert.Equal("mega-record-frames/v9", RecordFactPayloads.FormatId);
                 ImmutableArray<byte> current = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
                     RecordStream.Commands);
                 Assert.True(RecordFactPayloads.DecodeStreamHead(current).Valid);
@@ -309,7 +310,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 //◆   From:       Every single-digit neighbour of the current version.
                 //◆   Warrants:   No other version of this family decodes, and each is reported as a recognized
                 //◆               family at an unsupported version rather than as unreadable bytes.
-                foreach (char version in new[] { '2', '3', '4', '5', '6', '7', '9' })
+                foreach (char version in new[] { '2', '3', '4', '5', '6', '7', '8' })
                 {
                     other[lastCharAt] = (byte)version;
                     StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other));
@@ -319,7 +320,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 other[lastCharAt] = (byte)'x';
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other)).Valid);
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other)).UnsupportedFormat);
-                other[lastCharAt] = (byte)'7';
+                other[lastCharAt] = (byte)'8';
 
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
