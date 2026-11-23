@@ -364,7 +364,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 {
                     if (!SameScope(entry.Scope, scope)) continue;
                     owed = true;
-                    if (!entry.Contained || entry.Pending) inJob = false;
+                    if (entry.Pending) inJob = false;
                     if (entry.Process != null && entry.Process.StartTime != null) stillOwned.Add(Reference(entry));
                 }
                 return new RetireOwnedResult(owed ? RetireOwnedStatus.Owed : RetireOwnedStatus.Retired, ImmutableArray.Create(stillOwned.ToArray()), owed && inJob);
