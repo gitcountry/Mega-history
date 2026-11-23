@@ -9,7 +9,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal static string OutsideScopeReason(int count)
         { return count == 0 ? null : "tests outside the declared prefix: " + count.ToString(System.Globalization.CultureInfo.InvariantCulture); }
         internal static RuleResolution Resolve(ImmutableArray<string> tokens, ImmutableArray<string> prefix,
-            ImmutableArray<int> parts)
+            ImmutableArray<int> parts, string ruleLeaf = null)
         {
             if (tokens.IsDefault || prefix.IsDefault || parts.IsDefault || parts.Length != 3)
                 return new RuleResolution(RuleResolutionStatus.Invalid, null,
@@ -24,13 +24,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     return new RuleResolution(RuleResolutionStatus.OutsidePrefix, null, "the test is outside the declared prefix");
 
             int count = tokens.Length - prefix.Length;
+            if (ruleLeaf == "")
+                return new RuleResolution(RuleResolutionStatus.Invalid, null, "the page leaf needs one separator between its role and rule");
+
             var selected = new string[3];
             for (int at = 0; at < selected.Length; at++)
             {
                 int index = parts[at] < 0 ? count + parts[at] : parts[at];
                 if (index < 0 || index >= count)
                     return new RuleResolution(RuleResolutionStatus.Invalid, null, "a rule selection is outside the remaining tokens");
-                string part = tokens[prefix.Length + index];
+                int token = prefix.Length + index;
+                string part = token == tokens.Length - 1 && ruleLeaf != null ? ruleLeaf : tokens[token];
                 if (!PascalSegment(part))
                     return new RuleResolution(RuleResolutionStatus.Invalid, null, "each rule segment must be ASCII PascalCase letters and digits");
                 selected[at] = part;

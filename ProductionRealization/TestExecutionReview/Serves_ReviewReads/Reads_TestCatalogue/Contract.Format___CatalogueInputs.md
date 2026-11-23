@@ -43,6 +43,8 @@ Strict UTF-8 JSON has `version: 1` and one to 64 `homes`. Unknown or repeated fi
 
 `prefix` is an ordinal token prefix. Remove it, then select exactly three `parts`; negative indexes count from the end of the remaining tokens. Each selected rule segment must match ASCII `[A-Z][A-Za-z0-9]*`. No aliases, guessed naming repairs or regular-expression language are supported. `nameSeparator` is a literal optional separator, at most eight characters. Level prefixes are relative paths, normalized to `/`; names and nonnegative cost order are declared by the home.
 
+A FitNesse home that uses the dot hierarchy may declare `leafSeparator`, a nonempty ordinal literal of up to eight non-dot characters. It applies to the final page-name token after prefix matching. A leaf containing it needs one separator between a nonempty role and the rule segment. The suffix supplies the rule token, subject to the same PascalCase check. The full page path remains the test identity and result key. Undecorated leaves use the usual rule selection.
+
 `sourcePrefix` and `sourceExtension` are optional together. They provide a declared locator where the report supplies no file. They do not install or imply a Java, C# or other language parser. Foreign line positions are reported associations, not compiler-verified positions. Native definitions carry exact captured source hashes; changed source cannot retain a verified association to its old span.
 
 In native `mega` mode, file Scope is the actual line-1 header. A test-span Scope can override it; later class/helper

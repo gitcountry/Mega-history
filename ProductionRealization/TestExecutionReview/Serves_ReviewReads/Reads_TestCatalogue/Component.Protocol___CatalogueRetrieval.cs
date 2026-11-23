@@ -300,8 +300,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     if (!Check()) return;
                     Candidate candidate = candidates.At(at);
                     CatalogueReportedCase declaration = candidate.Declaration;
-                    RuleResolution rule = RulePaths.Resolve(this.inputs.Tokens(declaration.ClassName, declaration.Member,
-                        candidate.Native != null && !candidate.Definition ? "." : home.NameSeparator), home.Prefix, home.Parts);
+                    string ruleLeaf;
+                    ImmutableArray<string> tokens = this.inputs.Tokens(declaration.ClassName, declaration.Member,
+                        candidate.Native != null && !candidate.Definition ? "." : home.NameSeparator, home.LeafSeparator, out ruleLeaf);
+                    RuleResolution rule = RulePaths.Resolve(tokens, home.Prefix, home.Parts, ruleLeaf);
                     if (rule.Status == RuleResolutionStatus.OutsidePrefix) { outside++; continue; }
                     if (this.tests.Count >= this.request.MaximumTests)
                     { Stop(CatalogueReadStatus.Refused, "the catalogue exceeds the test bound"); return; }

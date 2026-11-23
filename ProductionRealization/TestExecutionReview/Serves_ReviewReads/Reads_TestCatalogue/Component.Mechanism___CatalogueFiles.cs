@@ -47,7 +47,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         private static CatalogueHomeConfiguration Home(JsonElement home, string folder)
         {
-            Keys(home, "name", "root", "kind", "prefix", "nameSeparator", "parts", "markers", "levels",
+            Keys(home, "name", "root", "kind", "prefix", "nameSeparator", "leafSeparator", "parts", "markers", "levels",
                 "definitions", "definitionsKind", "definitionVersion", "result", "sourcePrefix", "sourceExtension");
             string name = Text(home, "name");
             string location = Location(folder, Text(home, "root"));
@@ -56,6 +56,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             ImmutableArray<string> prefix = Strings(home.GetProperty("prefix"));
             string separator = Optional(home, "nameSeparator") ?? (kind == "fitnesse" ? "." : "");
             if (separator.Length > 8) throw new FormatException("the literal name separator is too long");
+            string leafSeparator = Optional(home, "leafSeparator");
+            if (leafSeparator != null && (kind != "fitnesse" || separator != "." || leafSeparator.Length == 0
+                || leafSeparator.Length > 8 || leafSeparator.IndexOf('.') >= 0))
+                throw new FormatException("leafSeparator needs a FitNesse home with dot hierarchy and a nonempty literal of up to eight non-dot characters");
             JsonElement selections = home.GetProperty("parts");
             if (selections.ValueKind != JsonValueKind.Array || selections.GetArrayLength() != 3)
                 throw new FormatException("parts needs exactly three token indexes");
@@ -117,7 +121,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 throw new FormatException("the source extension is unsupported");
             return new CatalogueHomeConfiguration(name, location,
                 kind == "fitnesse" ? CatalogueHomeKind.FitNesse : CatalogueHomeKind.JUnit,
-                prefix, separator, parts.ToImmutable(), markers, mappings.ToImmutable(), definitions.ToImmutable(),
+                prefix, separator, leafSeparator, parts.ToImmutable(), markers, mappings.ToImmutable(), definitions.ToImmutable(),
                 definitionsKind, Optional(home, "definitionVersion"), result, sourcePrefix, extension);
         }
 

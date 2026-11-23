@@ -136,6 +136,46 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        [Fact]
+        public void Read_FitNesseLeafSeparatorKeepsTheWholePageIdentity()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                const string document = "---\nTest\n---\n!comment Source: supplier@1\n|not executed|\n";
+                files.Text("wiki/Orders/Save/Assertion_Box___Persists.wiki", document);
+                files.Text("wiki/Orders/Save/Arrangement_Setup___Persists.wiki", document);
+                files.Text("wiki/Orders/Save/UsesDefault.wiki", document);
+                files.Text("wiki/Orders/Save/Assertion_Box___More___Parts.wiki", document);
+                files.Text("wiki/selected.xml", "<testsuite name='Orders'><testcase name='Orders.Save.Assertion_Box___Persists' assertions='1'/>"
+                    + "<testcase name='Orders.Save.Arrangement_Setup___Persists' assertions='1'><failure message='row failed'/></testcase></testsuite>");
+                string homes = files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"wiki\",\"root\":\"wiki\","
+                    + "\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,-1],\"leafSeparator\":\"___\","
+                    + "\"markers\":{\"prefix\":\"!comment\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"acceptance\",\"cost\":0}],"
+                    + "\"result\":{\"path\":\"selected.xml\",\"kind\":\"fitnesse\",\"run\":\"native-shape\"}}]}");
+                ITestCatalogueRead reader;
+                IReviewRetirement retirement;
+                UnitFactory.Create(null, null, null, TimeProvider.System, out reader, out retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(4, answer.Document.Tests.Length);
+                    CatalogueTest recordedPass = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.Assertion_Box___Persists");
+                    CatalogueTest recordedFailure = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.Arrangement_Setup___Persists");
+                    Assert.Equal("Orders/Save/Persists", recordedPass.Metadata.Rule);
+                    Assert.Equal(recordedPass.Metadata.Rule, recordedFailure.Metadata.Rule);
+                    Assert.Equal(CatalogueOutcome.Pass, recordedPass.Result.Outcome);
+                    Assert.Equal(CatalogueOutcome.Fail, recordedFailure.Result.Outcome);
+                    CatalogueTest plain = answer.Document.Tests.Single(test => test.Identity.Member == "Orders.Save.UsesDefault");
+                    Assert.Equal("Orders/Save/UsesDefault", plain.Metadata.Rule);
+                    CatalogueFinding invalidName = Assert.Single(answer.Document.Findings.Where(finding => finding.Kind == CatalogueFindingKind.RuleName));
+                    Assert.Equal("Orders.Save.Assertion_Box___More___Parts", invalidName.Test.Member);
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
         //◇ CiteReliedOnFact:
         //◇   Source: MEGA.CatalogueRead@1
         //◇   Fact: Bad UTF-8 still consumes captured bytes; several unavailable sources cannot bypass a request bound.

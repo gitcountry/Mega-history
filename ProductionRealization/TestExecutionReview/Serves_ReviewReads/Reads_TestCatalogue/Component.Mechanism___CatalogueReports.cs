@@ -11,12 +11,24 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
     internal sealed partial class CatalogueFiles
     {
         private sealed class ReportCapacity : FormatException { }
-        public ImmutableArray<string> Tokens(string className, string member, string separator)
+        public ImmutableArray<string> Tokens(string className, string member, string separator, string leafSeparator, out string ruleLeaf)
         {
             var tokens = ImmutableArray.CreateBuilder<string>();
             if (!string.IsNullOrEmpty(className)) tokens.AddRange(className.Split('.'));
             if (string.IsNullOrEmpty(separator)) tokens.Add(member);
             else tokens.AddRange(member.Split(new[] { separator }, StringSplitOptions.None));
+            ruleLeaf = null;
+            if (leafSeparator != null)
+            {
+                string leaf = tokens[tokens.Count - 1];
+                int split = leaf.IndexOf(leafSeparator, StringComparison.Ordinal);
+                if (split >= 0)
+                {
+                    int ruleStart = split + leafSeparator.Length;
+                    ruleLeaf = split == 0 || ruleStart == leaf.Length || leaf.LastIndexOf(leafSeparator, StringComparison.Ordinal) != split
+                        ? "" : leaf.Substring(ruleStart);
+                }
+            }
             return tokens.ToImmutable();
         }
 
