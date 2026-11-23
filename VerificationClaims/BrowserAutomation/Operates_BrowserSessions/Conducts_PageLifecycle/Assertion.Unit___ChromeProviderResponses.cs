@@ -78,6 +78,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("server-send:invalid-json", invalid.ProviderCode);
                 Assert.Null(Read().Checked);
 
+                Assert.Equal(ProviderOperationStatus.Completed, Send("/api", ServerRequestMethod.Get).Status);
+                var watch = new ProviderRequestWatch("GET", server.Origin, "/api", TimeSpan.FromSeconds(1));
+                ProviderOperationOutcome unsupported = page.Page.Execute(CommandIntent.SendRequest, "/api", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None, watch,
+                    ServerRequestMethod.Get, "fixture-watch");
+                Assert.Equal("watch:unsupported", unsupported.ProviderCode);
+                Assert.Null(Read().Checked);
+
+                Assert.Equal(ProviderOperationStatus.Completed, Send("/api", ServerRequestMethod.Get).Status);
                 ProviderOperationOutcome denied = Send("/not-permitted", ServerRequestMethod.Get);
                 Assert.Equal("server-send:profile-denied", denied.ProviderCode);
                 Assert.Null(Read().Checked);

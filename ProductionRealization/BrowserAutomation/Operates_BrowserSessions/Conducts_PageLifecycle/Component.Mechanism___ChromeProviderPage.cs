@@ -146,13 +146,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
                 ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null)
             {
+                if (intent == CommandIntent.SendRequest)
+                    lock (_owner._gate) _serverAnswer = null;
                 if (watch != null && intent != CommandIntent.ActivateTarget)
                     return Outcome(ProviderOperationStatus.Failed, false, "watch:unsupported");
                 if (intent != CommandIntent.SendRequest
                     && (serverMethod != ServerRequestMethod.None || serverAdmissionId != null))
                     return Outcome(ProviderOperationStatus.Failed, false, "server-send:unsupported");
-                if (intent == CommandIntent.SendRequest)
-                    lock (_owner._gate) _serverAnswer = null;
                 ProviderOperationStatus lost = Lost();
                 if (lost != ProviderOperationStatus.Completed) return Outcome(lost, false, "lost-before-call");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
