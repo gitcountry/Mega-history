@@ -31,7 +31,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             //◆   Warrants:   One read-only GET of one rooted path on the page's own origin, sent once with no
             //◆               redirect, retry, cookie, added header or body, and its answer's status alone.
             //◆               It reads no response body, header or field, and observes nothing the page itself sent.
-            CheckHttpStatus }
+            CheckHttpStatus,
+            SendRequest,
+            CheckAnswer }
+
+    public enum ServerRequestMethod { None, Get, Head, Post, Put, Patch, Delete }
 
     public enum WaitIntent { NotAWait, Neutral, Verification }
 

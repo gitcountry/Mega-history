@@ -30,14 +30,20 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 
         private static AuthoredLine Crosses(params string[] cells)
         {
+            AuthoredLine line = Accepted(cells);
+            Assert.Equal(cells[1], line.Target);
+            Assert.Equal(cells, line.OriginalFields.ToArray());
+            return line;
+        }
+
+        private static AuthoredLine Accepted(params string[] cells)
+        {
             ScriptRowRequest row = Row(cells);
             Assert.Null(FitSharpVocabulary.Refusal(row));
             AuthoredLine line = FitSharpVocabulary.Translate(row);
-            Assert.Equal(cells[1], line.Target);
             Assert.Equal("7", line.AuthoredId);
             Assert.Equal(7, line.Row);
             Assert.Equal(cells[0], line.Command);
-            Assert.Equal(cells, line.OriginalFields.ToArray());
             Assert.Equal("group-g", line.Group);
             Assert.Equal("page-p", line.Page);
             return line;
@@ -752,6 +758,40 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
                 Refused("CheckHttpStatus", path, "200");
             foreach (string status in new[] { "", "99", "600", "0200", "20x", "-1", " 200", "2000" })
                 Refused("CheckHttpStatus", "/api/health", status);
+        }
+
+        [Fact]
+        public void SendRequest_ProtectsItsBodyAndRefusesAnAddressOutsideTheCurrentOrigin()
+        {
+            const string body = "{\"example\":\"private-body-sentinel\"}";
+            AuthoredLine line = Accepted("SendRequest", "POST", "/api/save", body);
+            Assert.Equal("SendRequest", line.Intent.ToString());
+            Assert.Equal(ServerRequestMethod.Post, line.ServerMethod);
+            Assert.Equal(WaitIntent.NotAWait, line.WaitIntent);
+            Assert.Equal("/api/save", line.Target);
+            Assert.Equal(body, line.ProtectedValue);
+            Assert.Equal(new[] { "SendRequest", "POST", "/api/save", "[body withheld]" }, line.OriginalFields);
+            Assert.Equal("", Accepted("SendRequest", "GET", "/api/save").ProtectedValue);
+
+            Refused("SendRequest", "POST", "https://example.invalid/api", body);
+            Refused("SendRequest", "POST", "//elsewhere/path", body);
+            Refused("SendRequest", "POST", "/api/save?filter=1", body);
+            Refused("SendRequest", "GET", "/api/save", body);
+            Refused("SendRequest", "POST", "/api/save", new string('a', 8193));
+            Refused("SendRequest", "post", "/api/save", body);
+        }
+
+        [Fact]
+        public void CheckAnswer_CarriesOneStatusAndReservesTheOptionalSchemaCell()
+        {
+            AuthoredLine line = Accepted("CheckAnswer", "401");
+            Assert.Equal(CommandIntent.CheckAnswer, line.Intent);
+            Assert.Equal(new[] { "401" }, line.ExpectedValues);
+            Assert.Equal(ServerRequestMethod.None, line.ServerMethod);
+            Assert.Null(line.Target);
+            Assert.Equal("schema comparison is unavailable", FitSharpVocabulary.Refusal(Row("CheckAnswer", "401", "result")));
+            Refused("CheckAnswer", "0401");
+            Refused("CheckAnswer", "600");
         }
 
         [Fact]

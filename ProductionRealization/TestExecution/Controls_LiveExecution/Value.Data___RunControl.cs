@@ -123,7 +123,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
             MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false,
             ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
-            ExpectedRequest expectedRequest = null)
+            ExpectedRequest expectedRequest = null,
+            ServerRequestMethod serverMethod = ServerRequestMethod.None)
         { AuthoredId = authoredId;
             Row = row;
             Command = command;
@@ -143,6 +144,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
             Negated = negated;
             ExpectedPatternFlags = expectedPatternFlags;
             ExpectedRequest = expectedRequest;
+            ServerMethod = serverMethod;
             }
         public string AuthoredId { get; }
         public int Row { get; }
@@ -173,6 +175,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //◆ Invariant:    Null unless the row declares one browser request. Only an ActivateTarget line may carry one;
         //◆               any other line that does refuses before dispatch.
         public ExpectedRequest ExpectedRequest { get; }
+        //◆ Invariant: Only SendRequest carries a server method and a protected request body.
+        public ServerRequestMethod ServerMethod { get; }
     }
 
     public sealed class ExecuteRequest

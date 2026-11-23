@@ -8,7 +8,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
 {
     //◆ Invariant:    Refusal defines exact admitted shapes. Translation preserves authored command, cells and
     //◆               coordinates (REQ-022). Representable durations outside the product range still cross for runtime
-    //◆               admission.
+    //◆               admission. SendRequest withholds its private body from the preserved cells.
     //◆ Invariant:    Five-cell VerifyProperty comparison asks for one observation under either polarity. Its probe
     //◆               variant uses separate value and text under ambient verification. Only VerifyCollectionMatches
     //◆               interprets REGEX(p). Blank literal expectations stay equality.
@@ -47,6 +47,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 return ScriptRowFields.Required(target, command)
                     ?? (cells.Length == 2 ? null : RequestDeclaration.Refusal(cells, command));
             if (ScriptRowFields.Is(command, "CheckHttpStatus")) return RequestDeclaration.CheckRefusal(cells, command);
+            if (ScriptRowFields.Is(command, "SendRequest")) return RequestDeclaration.SendRefusal(cells, command);
+            if (ScriptRowFields.Is(command, "CheckAnswer")) return RequestDeclaration.AnswerRefusal(cells, command);
             if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
                 string shape = Unused(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
@@ -268,6 +270,17 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (ScriptRowFields.Is(command, "CheckHttpStatus"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null,
                     target, "", ImmutableArray.Create(cells[2]), null, ScriptRowFields.Selection(BrowserReadKind.None));
+            if (ScriptRowFields.Is(command, "SendRequest"))
+            {
+                bool hasBody = cells.Length == 4;
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.SendRequest, WaitIntent.NotAWait, null,
+                    cells[2], hasBody ? cells[3] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None),
+                    serverMethod: RequestDeclaration.SendMethod(cells[1]),
+                    publicFields: hasBody ? ImmutableArray.Create(command, cells[1], cells[2], "[body withheld]") : cells);
+            }
+            if (ScriptRowFields.Is(command, "CheckAnswer"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckAnswer, WaitIntent.NotAWait, null,
+                    null, "", ImmutableArray.Create(target), null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EstablishSession"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, cells.Length == 3 ? cells[2] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "EndSession"))

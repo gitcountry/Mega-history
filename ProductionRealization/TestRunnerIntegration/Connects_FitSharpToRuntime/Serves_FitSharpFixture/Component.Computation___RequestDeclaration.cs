@@ -1,4 +1,4 @@
-//◆ Scope: Reads the request cells of an ActivateTarget row's declared request and of a CheckHttpStatus row.
+//◆ Scope: Reads HTTP observation, send and answer check fields from authored FitSharp rows.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Keeps_ExecutionFacts;
@@ -37,6 +37,45 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (shape != null) return shape;
             if (!RootedPath(cells[1])) return "malformed Path field for " + command;
             return Status(cells[2]) < 0 ? "malformed Status field for " + command : null;
+        }
+
+        internal static string SendRefusal(ImmutableArray<string> cells, string command)
+        {
+            if (cells.Length != 4)
+            {
+                string shape = ScriptRowFields.Exactly(cells, 3, command);
+                if (shape != null) return shape;
+            }
+            ServerRequestMethod method = SendMethod(cells[1]);
+            if (method == ServerRequestMethod.None) return "unsupported Method field for " + command;
+            string path = cells[2];
+            if (!RootedPath(path) || path.Length > 1 && path[1] == '/') return "malformed Path field for " + command;
+            if (cells.Length == 4 && (method == ServerRequestMethod.Get || method == ServerRequestMethod.Head
+                || ScriptRowFields.XmlBlank(cells[3]) || cells[3].Length > 8192))
+                return "invalid Body field for " + command;
+            return null;
+        }
+
+        internal static ServerRequestMethod SendMethod(string method)
+        {
+            switch (method)
+            {
+                case "GET": return ServerRequestMethod.Get;
+                case "HEAD": return ServerRequestMethod.Head;
+                case "POST": return ServerRequestMethod.Post;
+                case "PUT": return ServerRequestMethod.Put;
+                case "PATCH": return ServerRequestMethod.Patch;
+                case "DELETE": return ServerRequestMethod.Delete;
+                default: return ServerRequestMethod.None;
+            }
+        }
+
+        internal static string AnswerRefusal(ImmutableArray<string> cells, string command)
+        {
+            if (cells.Length == 3 && Status(cells[1]) >= 0) return "schema comparison is unavailable";
+            string shape = ScriptRowFields.Exactly(cells, 2, command);
+            if (shape != null) return shape;
+            return Status(cells[1]) < 0 ? "malformed Status field for " + command : null;
         }
 
         private static bool RootedPath(string path)
