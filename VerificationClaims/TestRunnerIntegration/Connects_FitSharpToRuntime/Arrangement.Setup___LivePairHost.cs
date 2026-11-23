@@ -45,7 +45,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Action<BoundaryObservationRequest, ObservationAnswer> observeBoundary = null,
             Func<IHostObservation, IHostObservation> arrangeClock = null,
             Action<CommandAdmission> beforeCommandAdmission = null,
-            Func<IRecordRead, IRecordRead> arrangeRead = null)
+            Func<IRecordRead, IRecordRead> arrangeRead = null,
+            Action<LifecycleFact, FactWriteAnswer> afterLifecycleWrite = null)
         {
             _time = time;
             _base = Path.Combine(Path.GetTempPath(), "mi31-live-pair", caseName + "-" + Guid.NewGuid().ToString("N"));
@@ -70,8 +71,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                     frameLossSource, Clock, Processes, new NoFrameBytes()).Control;
             }
             IRecordCommands commands = beforeLifecycleWrite == null && beforeCommandAdmission == null
+                && afterLifecycleWrite == null
                 ? _facts.Commands
-                : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite, beforeCommandAdmission);
+                : new HeldLifecycleWrite(_facts.Commands, beforeLifecycleWrite, beforeCommandAdmission,
+                    afterLifecycleWrite);
             IHostObservation observed = arrangeClock == null ? Clock : arrangeClock(Clock);
             IRecordRead lifecycleRead = arrangeRead == null ? _facts.Read : arrangeRead(_facts.Read);
             Served = new ObservedRunControl(LiveExecutionBox.Create(Root, time, Opens, commands, _facts.Capture,
@@ -475,20 +478,25 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly IRecordCommands _real;
         private readonly Action<LifecycleFact> _beforeWrite;
         private readonly Action<CommandAdmission> _beforeAdmission;
+        private readonly Action<LifecycleFact, FactWriteAnswer> _afterWrite;
 
         internal HeldLifecycleWrite(IRecordCommands real, Action<LifecycleFact> beforeWrite,
-            Action<CommandAdmission> beforeAdmission = null)
+            Action<CommandAdmission> beforeAdmission,
+            Action<LifecycleFact, FactWriteAnswer> afterWrite)
         {
             _real = real;
             _beforeWrite = beforeWrite;
             _beforeAdmission = beforeAdmission;
+            _afterWrite = afterWrite;
         }
 
         public FactWriteAnswer RecordLifecycle(LifecycleFact fact, TerminalProposal terminal,
             MonotonicCut cut, CancellationToken cancellation)
         {
             if (_beforeWrite != null) _beforeWrite(fact);
-            return _real.RecordLifecycle(fact, terminal, cut, cancellation);
+            FactWriteAnswer written = _real.RecordLifecycle(fact, terminal, cut, cancellation);
+            _afterWrite?.Invoke(fact, written);
+            return written;
         }
 
         public IssueAnswer Issue(CommandReference command, OperationBinding operation, string attemptId,

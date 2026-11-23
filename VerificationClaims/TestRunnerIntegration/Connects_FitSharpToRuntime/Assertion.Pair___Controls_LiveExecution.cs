@@ -686,6 +686,98 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
 
         //◆ Scope:
+        //◆   Covers:     A real pipe break while the lifecycle has yet to receive an already committed ending write.
+        //◆   Excludes:   A pending native file write and shipping-process timing.
+        [Fact]
+        public void EndExecution_KeepsThePredecessorUnreleased_WhenTheChannelBreaksAfterACommittedEndingWrite()
+        {
+            using (var committed = new ManualResetEventSlim())
+            using (var lossObserved = new ManualResetEventSlim())
+            using (var deliver = new ManualResetEventSlim())
+            {
+                var hosts = new List<LivePairHost>();
+                Exception primary = null;
+                try
+                {
+                    ChannelPairings.With(pairings =>
+                    {
+                        RunnerScope runner = FitSharpToRuntimeBox.CreateRunnerScope();
+                        FactWriteAnswer written = null;
+                        LifecycleFact normalEnd = null;
+                        ObservationAnswer lossAnswer = default;
+                        var original = new LivePairHost("held-committed-ending", ChannelPairing.SelfIdentity(),
+                            TimeProvider.System, observeBoundary: (request, answer) =>
+                            {
+                                if (request.Boundary != BoundaryKind.Runner
+                                    || request.Observation != BoundaryObservationKind.Disconnected) return;
+                                lossAnswer = answer;
+                                lossObserved.Set();
+                            },
+                            afterLifecycleWrite: (fact, answer) =>
+                            {
+                                if (fact.Kind != LifecycleFactKind.NormalEnd) return;
+                                normalEnd = fact;
+                                written = answer;
+                                committed.Set();
+                                if (!deliver.Wait(Budget)) throw new TimeoutException("The ending acknowledgement did not release");
+                            });
+                        hosts.Add(original);
+                        ChannelPairing first = pairings.Create(runner, original.Served, original.Clock);
+                        Assert.Equal(StartRuntimeStatus.Started, first.Start().Status);
+                        AssertTheRuntimeActivated(first.Fixture.Activate(Activation(Opening, null),
+                            CancellationToken.None), original, Opening);
+                        ExecutionBinding binding = original.Binding(Opening);
+                        Task<ScriptEndAnswer> ending = Task.Run(() => first.Fixture.EndExecution(
+                            new ScriptEndRequest(TimeSpan.FromSeconds(3)), CancellationToken.None));
+                        try
+                        {
+                            Assert.True(committed.Wait(Budget), "The real Record did not return an ending write");
+                            Assert.Equal(FactWriteStatus.Committed, written.Status);
+                            var durable = original.ReadCommandFacts(Opening);
+                            Assert.Single(durable, fact => fact.Lifecycle?.Identity == normalEnd.Identity);
+                            Assert.DoesNotContain(durable, fact => fact.Kind == CommandFactKind.Handoff);
+
+                            Assert.True(lossObserved.Wait(Budget), "The live server did not observe the pipe break");
+                            Assert.True(ending.Wait(Budget), "The fixture End did not return");
+                            Assert.Equal(ScriptEndStatus.Expired, ending.Result.Status);
+                            Assert.False(ending.Result.OutcomeKnown);
+                            Assert.Equal(ObservationAnswer.Owed, lossAnswer);
+                            ReleaseAnswer before = original.Served.AwaitRelease(
+                                new AwaitReleaseRequest(binding, null, original.Cut()), CancellationToken.None);
+                            Assert.Equal(ReleaseStatus.Owed, before.Status);
+
+                            LivePairHost blocked = Host(hosts, "held-committed-successor");
+                            ChannelPairing next = pairings.Create(runner, blocked.Served);
+                            Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
+                            Assert.Equal(ScriptActivateStatus.PredecessorUnsettled,
+                                next.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
+                            Assert.Equal(0, blocked.Opens.OpenCalls);
+                        }
+                        finally
+                        {
+                            deliver.Set();
+                            if (!ending.Wait(Budget)) throw new TimeoutException("The fixture End activity did not join");
+                        }
+
+                        Assert.True(SpinWait.SpinUntil(() => original.Served.AwaitRelease(
+                            new AwaitReleaseRequest(binding, null, original.Cut()), CancellationToken.None).Status
+                            == ReleaseStatus.Released, Budget), "The original lifecycle did not release after acknowledgement");
+                        Assert.Single(original.ReadCommandFacts(Opening),
+                            fact => fact.Lifecycle?.Identity == normalEnd.Identity);
+
+                        ReleaseRead released = original.ReadReleasedHandoff(Opening);
+                        Assert.Equal(ReleaseReadStatus.WriterExcluded, released.Status);
+                        Assert.NotNull(released.Handoff);
+                        Assert.Equal(normalEnd.Identity, released.Handoff.Terminal.FactId);
+                        Assert.Equal(ObservedEffect.Observed, released.Handoff.ForegroundCleanup);
+                    });
+                }
+                catch (Exception error) { primary = error; }
+                DisposeHosts(hosts, primary);
+            }
+        }
+
+        //◆ Scope:
         //◆   Covers:     The fixture, codec, gate, authenticated pipe and lifecycle. A valid numeric twin opens Record,
         //◆               while malformed duration dispatches nothing and cannot disturb the acknowledged predecessor. A
         //◆               healthy successor follows the predecessor's release.
