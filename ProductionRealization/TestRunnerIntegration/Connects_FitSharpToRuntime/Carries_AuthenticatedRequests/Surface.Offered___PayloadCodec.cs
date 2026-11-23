@@ -5,7 +5,7 @@ using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    A payload starts with version byte 9 and one tag byte, then exactly the fields listed here for
+    //◆ Invariant:    A payload starts with version byte 10 and one tag byte, then exactly the fields listed here for
     //◆               that tag. A changed wire format needs a new version. Value constructor order has no effect. A
     //◆               question mark denotes a presence byte (0 absent, 1 present). A bracketed condition states when a
     //◆               field is carried.
@@ -17,8 +17,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a table
     //◆               row] KeyElement, [Kind is a text probe] ProbeValue, ProbeText), SingleObservationRequested, Match,
     //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count), [Intent is
-    //◆               ActivateTarget] ExpectedRequest?(Method, Origin, Path, Status, CloseAfter)). Intent reaches
-    //◆               CheckHttpStatus without adding another field.
+    //◆               ActivateTarget] ExpectedRequest?(Method, Origin, Path, Status, CloseAfter), [Intent is
+    //◆               SendRequest] ServerMethod). SendRequest carries its private body in ProtectedValue. Its
+    //◆               method cannot be None.
     //◆               3 End: Binding?(Binding), SupportedCompletionFailed.
     //◆               4 AwaitRelease: Binding?(Binding), TerminalIdentity.
     //◆               129 ActivationAnswer: Status, Binding?(Binding), Policy?(FrozenPolicyKind), Refusal.

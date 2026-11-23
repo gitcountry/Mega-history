@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 9;
+        private const byte Version = 10;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -105,7 +105,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteText(s, w, line.AuthoredId);
                         WriteInt(s, w, line.Row);
                         WriteText(s, w, line.Command);
-                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.CheckHttpStatus);
+                        WriteEnum(s, w, (int)line.Intent, (int)CommandIntent.CheckAnswer);
                         WriteEnum(s, w, (int)line.WaitIntent, (int)WaitIntent.Verification);
                         WriteFlag(s, w, line.OperationTimeout.HasValue);
                         if (line.OperationTimeout.HasValue) WriteLong(s, w, line.OperationTimeout.Value.Ticks);
@@ -122,6 +122,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         WriteFlag(s, w, line.Negated);
                         WritePatternFlags(s, w, line.ExpectedValues, line.ExpectedPatternFlags);
                         WriteDeclaredRequest(s, w, line.Intent, line.ExpectedRequest);
+                        if (line.Intent == CommandIntent.SendRequest)
+                        {
+                            if (line.ServerMethod == ServerRequestMethod.None) return default(ImmutableArray<byte>);
+                            WriteEnum(s, w, (int)line.ServerMethod, (int)ServerRequestMethod.Delete);
+                        }
+                        else if (line.ServerMethod != ServerRequestMethod.None) return default(ImmutableArray<byte>);
                     }
                     return ImmutableArray.Create(s.ToArray());
                 }
@@ -146,7 +152,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         string authoredId = ReadText(s, r);
                         int row = r.ReadInt32();
                         string command = ReadText(s, r);
-                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.CheckHttpStatus);
+                        var intent = (CommandIntent)ReadEnum(r, (int)CommandIntent.CheckAnswer);
                         var waitIntent = (WaitIntent)ReadEnum(r, (int)WaitIntent.Verification);
                         TimeSpan? timeout = null;
                         if (ReadFlag(r)) timeout = new TimeSpan(r.ReadInt64());
@@ -163,7 +169,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                         bool negated = ReadFlag(r);
                         ImmutableArray<bool> patternFlags = ReadPatternFlags(r, expected);
                         ExpectedRequest declared = ReadDeclaredRequest(s, r, intent);
-                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target, protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested, match, negated, patternFlags, declared);
+                        ServerRequestMethod method = ServerRequestMethod.None;
+                        if (intent == CommandIntent.SendRequest)
+                        {
+                            method = (ServerRequestMethod)ReadEnum(r, (int)ServerRequestMethod.Delete);
+                            if (method == ServerRequestMethod.None) return null;
+                        }
+                        line = new AuthoredLine(authoredId, row, command, intent, waitIntent, timeout, target,
+                            protectedValue, expected, group, page, original, rowKey, selection, singleObservationRequested,
+                            match, negated, patternFlags, declared, method);
                     }
                     if (s.Position != s.Length) return null;
                     return new ExecuteRequest(binding, requestId, line);

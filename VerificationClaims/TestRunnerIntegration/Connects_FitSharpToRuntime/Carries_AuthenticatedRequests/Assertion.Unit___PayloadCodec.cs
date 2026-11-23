@@ -159,9 +159,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x08), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0A), ReceiverCut));
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x08), "r"));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x09), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0B), ReceiverCut));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x09), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -171,18 +171,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Execute_ProfileNameCrossesVersionNine_AndVersionEightCannotSilentlyIgnoreIt()
+        public void Execute_ProfileNameCrossesCurrentVersion_AndOlderPayloadsAreRefused()
         {
             var line = new AuthoredLine("a", 1, "EstablishSession", CommandIntent.EstablishSession,
                 WaitIntent.NotAWait, null, "https://start.example/", "sample", ImmutableArray<string>.Empty,
                 null, null, ImmutableArray.Create("EstablishSession", "https://start.example/", "sample"),
                 null, BrowserReadSelection.None);
             ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "sent", line));
-            Assert.Equal(9, bytes[0]);
+            Assert.Equal(10, bytes[0]);
             ExecuteRequest received = Codec.DecodeExecute(bytes, "received");
             Assert.Equal("sample", received.Line.ProtectedValue);
             Assert.Equal(line.OriginalFields.ToArray(), received.Line.OriginalFields.ToArray());
-            Assert.Null(Codec.DecodeExecute(Changed(bytes.ToArray(), 0, 8), "received"));
+            Assert.Null(Codec.DecodeExecute(Changed(bytes.ToArray(), 0, 9), "received"));
         }
 
         [Fact]
@@ -253,8 +253,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇   Choice:     Compare ReplaceText, the status check and the typing intent with otherwise identical
             //◇               input.
             //◇   Because:    Each admitted intent changes only its code and length remains equal. The status check's
-            //◇               code is the replacing code plus one, and the first code above it is refused in both
-            //◇               directions.
+            //◇               code is the replacing code plus one. A code above all declared intents refuses.
             var replacing = new AuthoredLine("a", 7, "c", CommandIntent.ReplaceText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             var typing = new AuthoredLine("a", 7, "c", CommandIntent.EnterText, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             var checking = new AuthoredLine("a", 7, "c", CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
@@ -274,9 +273,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 PayloadVectors.ExecuteIntentOffset, 15), "id");
             Assert.NotNull(codeDecoded);
             Assert.Equal(CommandIntent.CheckHttpStatus, codeDecoded.Line.Intent);
-            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)16, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)18, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
-            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 16),
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 18),
                 "id"));
         }
 
@@ -284,6 +283,32 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇   Choice:     Use a literal with three nondefault verification inputs and corrupt their known offsets.
         //◇   Because:    Both directions must agree on field order, Match range and flag validity. An encoder-derived
         //◇               oracle could share the same bug.
+        [Fact]
+        public void Execute_ServerMethodCrossesOnlyForASend_AndRequiresAClosedNonemptyCode()
+        {
+            const string body = "{\"fixture\":1}";
+            var send = new AuthoredLine("a", 2, "SendRequest", CommandIntent.SendRequest, WaitIntent.NotAWait,
+                null, "/api/save", body, ImmutableArray<string>.Empty, null, null,
+                ImmutableArray.Create("SendRequest", "POST", "/api/save", "[body withheld]"), null,
+                BrowserReadSelection.None, serverMethod: ServerRequestMethod.Post);
+            ImmutableArray<byte> payload = Codec.EncodeExecute(new ExecuteRequest(null, "id", send));
+            Assert.False(payload.IsDefault);
+            Assert.Equal(10, (int)payload[0]);
+            AuthoredLine copy = Codec.DecodeExecute(payload, "id").Line;
+            Assert.Equal(ServerRequestMethod.Post, copy.ServerMethod);
+            Assert.Equal(body, copy.ProtectedValue);
+            Assert.Equal(send.OriginalFields.ToArray(), copy.OriginalFields.ToArray());
+
+            byte[] bytes = payload.ToArray();
+            Assert.Null(Codec.DecodeExecute(Cut(bytes, bytes.Length - 4), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(bytes, bytes.Length - 4, 0), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(bytes, bytes.Length - 4, 7), "id"));
+            var wrong = new AuthoredLine("b", 3, "CheckAnswer", CommandIntent.CheckAnswer, WaitIntent.NotAWait,
+                null, null, "", ImmutableArray.Create("200"), null, null, default(ImmutableArray<string>), null,
+                BrowserReadSelection.None, serverMethod: ServerRequestMethod.Post);
+            Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", wrong)).IsDefault);
+        }
+
         [Fact]
         public void Execute_CarriesTheVerificationInputsAtTheirExactPlaces_AndBoundsTheRuleOnBothSides()
         {
@@ -690,7 +715,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x09, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x0A, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);
