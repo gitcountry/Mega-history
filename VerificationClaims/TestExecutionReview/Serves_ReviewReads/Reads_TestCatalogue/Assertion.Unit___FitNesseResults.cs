@@ -1,4 +1,4 @@
-//◆ Scope: Check native page result identity, mixed error/failure precedence and unestablished zero-assertion outcomes.
+//◆ Scope: Check native page identity, reported timing and distinct established or unestablished outcome bases.
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue;
 using Xunit;
@@ -49,26 +49,18 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         [Fact]
         public void ExactPageXml_UsesSameOutcomeRulesAndRefusesAnAggregateOrConflictingIdentity()
         {
-            string Source(int right, int wrong, int errors)
-            {
-                string counts = $"<right>{right}</right><wrong>{wrong}</wrong><ignores>0</ignores><exceptions>{errors}</exceptions>";
-                return "<testResults><FitNesseVersion>v20260313</FitNesseVersion><rootPath>Orders.Save.PageTest</rootPath>"
-                    + "<result><relativePageName>PageTest</relativePageName><date>2026-11-23T22:59:40-05:00</date>"
-                    + "<content>raw witness text</content><counts>" + counts + "</counts></result>"
-                    + "<finalCounts><right>1</right><wrong>0</wrong><ignores>0</ignores><exceptions>0</exceptions></finalCounts>"
-                    + "</testResults>";
-            }
+
             CatalogueParsedReport Read(string source) { return CatalogueFiles.DecodeReport(source, CatalogueReportKind.FitNesse, true, 10); }
             CatalogueOutcome Outcome(string source) { return ReportedOutcomes.Project(Assert.Single(Read(source).Cases), CatalogueReportKind.FitNesse).Outcome; }
-            string green = Source(3, 0, 0);
+            string green = NativePage(3, 0, 0);
             CatalogueReportedCase passed = Assert.Single(Read(green).Cases);
             Assert.Equal("Orders.Save.PageTest", passed.Member);
             Assert.Equal("right assertions: 3", passed.Message);
             Assert.Null(Read(green).Version);
             Assert.Equal(CatalogueOutcome.Pass, Outcome(green));
-            Assert.Equal(CatalogueOutcome.None, Outcome(Source(0, 0, 0)));
-            Assert.Equal(CatalogueOutcome.Broken, Outcome(Source(2, 0, 1)));
-            Assert.Equal(CatalogueOutcome.Fail, Outcome(Source(2, 1, 1)));
+            Assert.Equal(CatalogueOutcome.None, Outcome(NativePage(0, 0, 0)));
+            Assert.Equal(CatalogueOutcome.Broken, Outcome(NativePage(2, 0, 1)));
+            Assert.Equal(CatalogueOutcome.Fail, Outcome(NativePage(2, 1, 1)));
             foreach (string invalid in new[] { green.Replace("v20260313", "vOther"),
                 green.Replace("</result>", "</result><result/>"), green.Replace(">PageTest<", ">OtherTest<"),
                 green.Replace("<counts><right>3", "<counts><right>-3") })
@@ -78,6 +70,45 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 Assert.NotNull(refused.Reason);
             }
             Assert.Empty(Read("<testsuite name='Orders.Save.PageTest' tests='0' failures='0'/>").Cases);
+        }
+
+        [Fact]
+        public void ExactPageXml_TakesOneDirectPageTime_WithoutUsingTotalsOrChangingTheOutcome()
+        {
+            CatalogueReportedCase Read(string time)
+            {
+                CatalogueParsedReport report = CatalogueFiles.DecodeReport(NativePage(1, 0, 0, time),
+                    CatalogueReportKind.FitNesse, true, 10);
+                return Assert.Single(report.Cases);
+            }
+
+            Assert.Equal(2653, Read("<runTimeInMillis>2653</runTimeInMillis>").ReportedPageElapsedMilliseconds);
+            Assert.Equal(0, Read("<runTimeInMillis>0</runTimeInMillis>").ReportedPageElapsedMilliseconds);
+            Assert.Equal(int.MaxValue, Read("<runTimeInMillis>2147483647</runTimeInMillis>").ReportedPageElapsedMilliseconds);
+            foreach (string time in new[] { "", "<runTimeInMillis/>", "<runTimeInMillis>-1</runTimeInMillis>",
+                "<runTimeInMillis> 1 </runTimeInMillis>", "<runTimeInMillis>2147483648</runTimeInMillis>",
+                "<runTimeInMillis>1</runTimeInMillis><runTimeInMillis>2</runTimeInMillis>",
+                "<runTimeInMillis><number>2</number></runTimeInMillis>",
+                "<n:runTimeInMillis xmlns:n='urn:foreign'>2</n:runTimeInMillis>",
+                "<runTimeInMillis unit='ms'>2</runTimeInMillis>",
+                "<runTimeInMillis>1</runTimeInMillis><n:runTimeInMillis xmlns:n='urn:foreign'>2</n:runTimeInMillis>",
+                "<history><runTimeInMillis>2530</runTimeInMillis></history>" })
+            {
+                CatalogueReportedCase page = Read(time);
+                Assert.Null(page.ReportedPageElapsedMilliseconds);
+                Assert.Equal(CatalogueOutcome.Pass, ReportedOutcomes.Project(page, CatalogueReportKind.FitNesse).Outcome);
+            }
+            Assert.Null(Page("assertions='1'", "").ReportedPageElapsedMilliseconds);
+        }
+
+        private static string NativePage(int right, int wrong, int errors, string elapsed = "")
+        {
+            string counts = $"<right>{right}</right><wrong>{wrong}</wrong><ignores>0</ignores><exceptions>{errors}</exceptions>";
+            return "<testResults><FitNesseVersion>v20260313</FitNesseVersion><rootPath>Orders.Save.PageTest</rootPath>"
+                + "<result><relativePageName>PageTest</relativePageName><date>2026-11-23T22:59:40-05:00</date>"
+                + elapsed + "<content>raw witness text</content><counts>" + counts + "</counts></result>"
+                + "<finalCounts><right>1</right><wrong>0</wrong><ignores>0</ignores><exceptions>0</exceptions></finalCounts>"
+                + "<totalRunTimeInMillis>4512</totalRunTimeInMillis></testResults>";
         }
 
         private static CatalogueReportedCase Page(string count, string children)

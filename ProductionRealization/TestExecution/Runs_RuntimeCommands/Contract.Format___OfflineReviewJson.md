@@ -65,7 +65,7 @@ persisted provenance, not the current physical location of a portable copy.
 
 The `catalogue` view uses the same envelope and scalar rules. Its request contains `homesFile`, optional `home`,
 `maximumTests`, `maximumFiles` and `maximumBytes` (Int64 text). Its answer contains `status`, `reason` and `document`.
-Only Established carries a document. That document contains `homes`, `tests`, `findings` and `inputs` arrays.
+Only Established carries a document. That document contains `homes`, `tests`, `findings` and `inputs` arrays. An optional `authoring` object contains `dimensionPages` and `scenarios`.
 This is inventory/result visibility, not code coverage or an automation outcome.
 
 Each home names its Definitions, PartialDefinitions, ResultsOnly or Unavailable inventory and any limitation.
@@ -74,7 +74,7 @@ located `scope` and `source`, `skeleton`, `costReason`), result standing and int
 (1 skeleton, 2 unsourced, 4 failing, 8 multiple levels). Located text keeps its origin, standing, file and line span.
 
 A non-null result retains `run`, nullable `observedAt`, `rawOutcome`, projected `outcome`, `message`, opaque
-`attemptLabel`, optional accepted `nativeTerminal`, actual supported `attempts`, and optional `evidence` pointer.
+`attemptLabel`, optional accepted `nativeTerminal`, actual supported `attempts`, optional `evidence` pointer and `reportedPageElapsedMilliseconds`. The reported page elapsed time is null or an Int32 JSON number from 0 through 2,147,483,647. It describes the page in the declared FitNesse XML and stays null for a contradictory result.
 Attempt arrays contain only supported ordered reporter facts: ordinal, raw outcome and message. Native labels never
 manufacture an ordered history. Evidence holds an exact `nativeBinding` and/or an explicitly supplied `externalUri`;
 neither is artifact qualification. NoResult, Unmapped, Contradictory and Incomplete stay distinct from an established

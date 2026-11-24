@@ -1,4 +1,4 @@
-//◆ Scope: Carry decoded report identities, original outcome elements and explicitly supported attempt facts.
+//◆ Scope: Carry bounded report identities, outcome elements, attempt facts and reported page elapsed time.
 using System;
 using System.Collections.Immutable;
 
@@ -9,13 +9,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal CatalogueReportedCase(string container, string className, string member, string file,
             int firstLine, int lastLine, string sourceHash, bool skeleton, bool hasResult, bool contradictory,
             string rawOutcome, string message, ImmutableArray<CatalogueAttempt> attempts, int? assertions = null,
-            int declarationLine = 0)
+            int declarationLine = 0, int? reportedPageElapsedMilliseconds = null)
         {
             Container = container; ClassName = className; Member = member; File = file;
             FirstLine = firstLine; LastLine = lastLine; DeclarationLine = declarationLine;
             SourceHash = sourceHash; Skeleton = skeleton;
             HasResult = hasResult; Contradictory = contradictory; RawOutcome = rawOutcome;
             Message = message; Attempts = attempts; Assertions = assertions;
+            ReportedPageElapsedMilliseconds = reportedPageElapsedMilliseconds;
         }
         internal string Container { get; }
         internal string ClassName { get; }
@@ -32,6 +33,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         internal string Message { get; }
         internal ImmutableArray<CatalogueAttempt> Attempts { get; }
         internal int? Assertions { get; }
+        internal int? ReportedPageElapsedMilliseconds { get; }
     }
 
     internal sealed class CatalogueParsedReport

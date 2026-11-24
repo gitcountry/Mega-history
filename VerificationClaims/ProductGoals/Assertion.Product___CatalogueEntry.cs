@@ -163,6 +163,23 @@ namespace Mega.Tests.ProductGoals
                 File.WriteAllText(homes, home + ",\"result\":{\"path\":\"../result.xml\",\"kind\":\"fitnesse\","
                     + "\"run\":\"slice-run\",\"selection\":\"../prepared/selection.json\"}}]}");
                 Assert.Equal(new[] { "Selected", "NotRun", "Selected" }, ReadSliceSelection(command, homes));
+
+                File.WriteAllText(Path.Combine(command.Root, "result.xml"),
+                    "<testResults><FitNesseVersion>v20260313</FitNesseVersion><rootPath>Slice.Orders.Save.Chosen</rootPath>"
+                    + "<result><relativePageName>Chosen</relativePageName><date>2026-11-24T11:25:21-05:00</date>"
+                    + "<runTimeInMillis>2653</runTimeInMillis><counts><right>2</right><wrong>0</wrong><ignores>0</ignores>"
+                    + "<exceptions>0</exceptions></counts></result><totalRunTimeInMillis>4512</totalRunTimeInMillis></testResults>");
+                CommandRun timed = command.Run(command.CompleteEnvironment(), 30000, "--mega-review", "catalogue",
+                    "--homes", homes, "--format", "json");
+                Assert.True(timed.Launch.NormalCompletion && timed.Launch.ExitCode == 0, timed.Describe());
+                using (JsonDocument json = JsonDocument.Parse(timed.Output))
+                {
+                    JsonElement test = Assert.Single(json.RootElement.GetProperty("answer").GetProperty("document")
+                        .GetProperty("tests").EnumerateArray());
+                    Assert.Equal("Pass", test.GetProperty("result").GetProperty("outcome").GetString());
+                    Assert.Equal(2653, test.GetProperty("result").GetProperty("reportedPageElapsedMilliseconds").GetInt32());
+                }
+
                 File.WriteAllText(page, source + "\r\n");
                 Assert.Equal(new string[] { null, null, null }, ReadSliceSelection(command, homes));
 

@@ -69,8 +69,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 bool skeleton = true;
                 for (int at = first; at < lines.Length; at++)
                 {
-                    string line = lines[at].Trim();
-                    if (line.Length == 0 || line.Equals("todo", StringComparison.OrdinalIgnoreCase)
+                    string authored = lines[at];
+                    string line = authored.Trim();
+                    //◇ CiteReliedOnFact:
+                    //◇   Source: FitNesse.MarkupComments@20260313
+                    //◇   Fact: A # as the first character makes the whole line a comment.
+                    if (line.Length == 0 || authored[0] == '#' || line.Equals("todo", StringComparison.OrdinalIgnoreCase)
                         || line.Equals("fixme", StringComparison.OrdinalIgnoreCase)) continue;
                     if (line.StartsWith(markers.Prefix, StringComparison.Ordinal))
                     {
@@ -81,6 +85,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                             || markers.Level != null && value.StartsWith(markers.Level, StringComparison.Ordinal)) continue;
                     }
                     skeleton = false;
+                    break;
                 }
                 return new CataloguePage(name, isTest, isSuite, pruned, skeleton, first + 1, null, lines.Length);
             }
