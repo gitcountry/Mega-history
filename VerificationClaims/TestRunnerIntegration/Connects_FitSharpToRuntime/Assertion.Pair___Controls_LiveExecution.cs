@@ -582,7 +582,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
 
         //◆ Scope:
-        //◆   Covers:     A real pipe break while the live lifecycle's ending Record call is held at its port.
+        //◆   Covers:     A real pipe break during a held ending Record call, exact predecessor refusal, and the
+        //◆               accepted ending and loss after the hold is released.
         //◆   Excludes:   Native write latency or shipping-process timing. The test owns hold and release.
         [Fact]
         public void EndExecution_KeepsThePredecessorUnreleased_WhenTheChannelBreaksDuringTheEndingRecordCall()
@@ -647,12 +648,18 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                                 new AwaitReleaseRequest(binding, null, original.Cut()), CancellationToken.None);
                             Assert.Equal(ReleaseStatus.Owed, heldRelease.Status);
                             Assert.Empty(heldRelease.Blockers);
+                            Assert.Null(heldRelease.Terminal);
 
                             LivePairHost blocked = Host(hosts, "held-ending-successor");
                             ChannelPairing next = pairings.Create(runner, blocked.Served);
                             Assert.Equal(StartRuntimeStatus.Started, next.Start().Status);
                             Assert.Equal(ScriptActivateStatus.PredecessorUnsettled,
                                 next.Fixture.Activate(Activation(Blocked, null), CancellationToken.None).Status);
+                            RunnerPredecessor predecessor = Assert.Single(blocked.Served.Activations).Predecessor;
+                            Assert.Equal(PredecessorStanding.Unreleased, predecessor.Standing);
+                            Assert.Equal(Opening, predecessor.InvocationId);
+                            Assert.Equal(binding.ExecutionId, predecessor.Execution.ExecutionId);
+                            Assert.Equal(binding.ActivationId, predecessor.Execution.ActivationId);
                             Assert.Equal(0, blocked.Opens.OpenCalls);
                         }
                         finally
@@ -672,9 +679,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         LifecycleFact ended = facts.Single(fact => fact.Lifecycle?.Identity == endingIdentity).Lifecycle;
                         LifecycleFact disconnected = facts.Single(fact => fact.Lifecycle?.Observation
                             == BoundaryObservationKind.Disconnected).Lifecycle;
+                        Assert.Equal(BoundaryKind.Runner, disconnected.Boundary);
+                        Assert.Equal(ObservedEffect.Unknown, disconnected.Effect);
+                        Assert.Equal(TerminalDeliveryStanding.None, disconnected.Delivery);
+                        Assert.Null(disconnected.Command);
                         Assert.Equal(loss.Participant.Pid, disconnected.Participant.Pid);
                         Assert.Equal(loss.Participant.StartTime, disconnected.Participant.StartTime);
                         Assert.Equal(loss.Observed.ReceiptTick, disconnected.Observed.ReceiptTick);
+                        ReleaseRead accepted = original.ReadReleasedHandoff(Opening);
+                        Assert.Equal(ReleaseReadStatus.WriterExcluded, accepted.Status);
+                        Assert.Equal(ended.Identity, accepted.Handoff.Terminal.FactId);
+                        Assert.Equal(ended.Identity, release.Terminal.Basis.FactId);
                         Assert.True(facts.IndexOf(facts.Single(fact => fact.Lifecycle == ended))
                             < facts.IndexOf(facts.Single(fact => fact.Lifecycle == disconnected)));
                     });
