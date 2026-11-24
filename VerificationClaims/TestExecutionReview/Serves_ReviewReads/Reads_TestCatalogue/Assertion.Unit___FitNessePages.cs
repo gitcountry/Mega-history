@@ -50,6 +50,26 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: FitNesse.MarkupComments@20260313
+        //◇   Fact: A leading # makes the line a comment. The first row of a table is handled differently.
+        [Fact]
+        public void NativeComments_KeepMarkerOnlyPagesSkeleton_WhileExecutableLinesRemainVisible()
+        {
+            const string comments = "#◆ Scope: saves\n#◇ CiteReliedOnFact:\n#◇   Source: orders@1\n"
+                + "#◇   Fact: receipt lookup\n#◆ Invariant: no dispatch";
+            Assert.True(Page("PriceTest", comments + "\nfixme").Skeleton);
+            Assert.False(Page("PriceTest", comments + "\n#|script|\n|check|total|1|").Skeleton);
+            Assert.False(Page("PriceTest", "  # This prefix is not at the start of its line.").Skeleton);
+
+            var directiveLabels = new CatalogueMarkers("!", "Scope:", "Source:", "Because:");
+            Assert.False(CatalogueFiles.DecodePage("PriceTest", "!include .PriceRules", null, directiveLabels).Skeleton);
+            Assert.False(CatalogueFiles.DecodePage("PriceTest", "!define TARGET {Price}", null, directiveLabels).Skeleton);
+
+            var tableLabels = new CatalogueMarkers("|", "Scope:", "Source:", "Because:");
+            Assert.False(CatalogueFiles.DecodePage("PriceTest", "|check|total|1|", null, tableLabels).Skeleton);
+        }
+
         private static CataloguePage Page(string name, string text)
         { return CatalogueFiles.DecodePage(name, text, null, Markers); }
     }

@@ -153,7 +153,9 @@ Home, rule, skeleton, unsourced, failing and multiple-level views are ordinary s
 selected tests for that rule; a filter view says that its scope is across homes. This is a map of declared tests
 and selected reports, not code coverage or proof all behavior has tests.
 
-Test pages show the original and projected outcome, Scope/Source standing, reported message and actual supported
+Each declared dimension has a rule grid and linked case rows. The grid shows cases written, cases explicitly selected and distinct page outcomes. Unknown selection remains visible. Excluded cases count as written. An excluded case alone contributes no page outcome. The grid links to the existing Skeleton view. The scenario index shows each definition's source location.
+
+Test pages show the original and projected outcome, reported FitNesse page time when supplied, Scope/Source standing, reported message and actual supported
 attempt history. A level name never manufactures screenshots, video, steps, comparisons or a backend answer.
 Native bindings are review pointers only; declared external links stay unverified and unsupported schemes do not
 become links. Native execution evidence continues to use the existing qualified execution viewer and its offline
