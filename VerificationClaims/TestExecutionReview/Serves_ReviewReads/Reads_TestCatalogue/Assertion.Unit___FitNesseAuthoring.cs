@@ -36,6 +36,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             foreach (string malformed in new[] {
                 table + "\n!|other case|\n|arg|\n|x|\n",
                 table + "\n!include .Shared\n",
+                "{{{\n" + table + "}}}\n",
+                "!define sample {\n" + table + "}\n",
+                "!-\n" + table + "-!\n",
                 "!|case\n|input|#@report|\n|one|A|\n",
                 "!|case|\n|input|#@report\n|one|A|\n",
                 "!|case|\n|input|#@report|\n|one|A|\n|two|B\n|three|A|\n",
@@ -78,6 +81,20 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         [Fact]
+        public void Scenarios_CapitalizedCheckKeepsTheMethodAndAcceptsAuthoredArgumentLabels()
+        {
+            const string body = "!|scenario|expect _|wiki text|\n|Check|value|first|\n";
+            FitNesseScenario original = Assert.Single(CatalogueFiles.DecodeAuthoring(body, 1, false, 3).Scenarios);
+            FitNesseScenario sameMethod = Assert.Single(CatalogueFiles.DecodeAuthoring(
+                body.Replace("|first|", "|second|"), 1, false, 3).Scenarios);
+            FitNesseScenario otherMethod = Assert.Single(CatalogueFiles.DecodeAuthoring(
+                body.Replace("|value|", "|description|"), 1, false, 3).Scenarios);
+            Assert.Equal("wiki text", Assert.Single(original.Inputs));
+            Assert.Equal(original.LiteralShape, sameMethod.LiteralShape);
+            Assert.NotEqual(original.LiteralShape, otherMethod.LiteralShape);
+        }
+
+        [Fact]
         public void Read_BindsSliceToTheSameSourceAndRun_WithoutLabellingAnyUnverifiedSelection()
         {
             const string page = "---\nTest\n---\n!|case|\n|input|#@report|\n|alpha|Keep|\n|beta|Drop|\n";
@@ -115,6 +132,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 files.Text("wiki/selection.json", receipt);
                 files.Text("wiki/result.xml", result.Replace("</testsuite>",
                     "<testcase name='Orders.Save.Excludes' assertions='1'/></testsuite>"));
+                AssertNoSelection(Read(files, true));
+                files.Text("wiki/result.xml", result.Replace("</testsuite>",
+                    "<testcase name='Orders.Save.NoCaseTable' assertions='1'/></testsuite>"));
                 AssertNoSelection(Read(files, true));
             }
         }

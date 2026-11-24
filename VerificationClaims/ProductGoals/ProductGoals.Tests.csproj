@@ -27,6 +27,10 @@
       <Link>Catalogue-Evidence.ps1</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\BuildVerification\New-FitNesseSlice.ps1">
+      <Link>New-FitNesseSlice.ps1</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\BuildVerification\mega-offline-player.js">
       <Link>mega-offline-player.js</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

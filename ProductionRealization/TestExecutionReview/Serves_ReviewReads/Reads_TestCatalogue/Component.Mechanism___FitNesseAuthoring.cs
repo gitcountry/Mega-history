@@ -32,10 +32,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             string[] lines = text.Split('\n');
             int dimensionEntries = 0;
             bool anotherCaseTable = false;
-            bool includes = false;
             for (int start = bodyFirstLine - 1; start < lines.Length;)
             {
-                if (lines[start].TrimStart().StartsWith("!include", StringComparison.Ordinal)) includes = true;
                 bool marked = isTest && start + 1 < lines.Length && PipeStart(lines[start]) >= 0
                     && MarkedHeader(lines[start + 1]);
                 if (!TableLine(lines[start], out _))
@@ -80,10 +78,29 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 }
                 start = end;
             }
-            if (output.DimensionLine != 0 && (anotherCaseTable || includes))
-                output.DimensionReason = "a sliceable page cannot include another case table or an explicit wiki include";
+            if (output.DimensionLine != 0 && (anotherCaseTable || HasUnsupportedSliceContext(lines, bodyFirstLine - 1)))
+                output.DimensionReason = "a sliceable page cannot contain another case table, an explicit include or multiline wiki markup";
             if (output.DimensionReason != null) output.Dimensions = ImmutableArray<CatalogueDimensionRow>.Empty;
             return output.Answer();
+        }
+
+        private static bool HasUnsupportedSliceContext(string[] lines, int first)
+        {
+            for (int at = first; at < lines.Length; at++)
+            {
+                string line = lines[at].TrimStart();
+                if (line.StartsWith("!include", StringComparison.OrdinalIgnoreCase)
+                    || Unclosed(line, "{{{", "}}}") || Unclosed(line, "!-", "-!")
+                    || (line.StartsWith("!define", StringComparison.OrdinalIgnoreCase)
+                        && (Unclosed(line, "{", "}") || Unclosed(line, "(", ")") || Unclosed(line, "[", "]")))) return true;
+            }
+            return false;
+        }
+
+        private static bool Unclosed(string line, string open, string close)
+        {
+            int at = line.LastIndexOf(open, StringComparison.Ordinal);
+            return at >= 0 && line.IndexOf(close, at + open.Length, StringComparison.Ordinal) < 0;
         }
 
         private static void RefuseMalformedTable(AuthoringScan output, int start)

@@ -1,8 +1,10 @@
 //◆ Scope: Exercise bounded catalogue output and optional native context through the shipping command and owned exit.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -110,6 +112,94 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("", malformed.Output);
                 Assert.Equal("invalid invocation: unknown catalogue option", malformed.Error.Trim());
             });
+        }
+
+        [Fact]
+        public void DimensionSlice_PreparePreservesSourceAndJoinsItsOwnReceipt_OrRefusesBeforeLaunch()
+        {
+            ShippingRuntimeCommand.WithRoots("catalogue", command =>
+            {
+                string wiki = Path.Combine(command.Root, "wiki");
+                string folder = Path.Combine(wiki, "Slice", "Orders", "Save");
+                Directory.CreateDirectory(folder);
+                string page = Path.Combine(folder, "Chosen.wiki");
+                const string excluded = "|middle|Drop|\r\n";
+                const string source = "---\r\nTest\r\n---\r\n!|case|\r\n|input|#@report|\r\n"
+                    + "|first|Keep|\r\n" + excluded + "|last|Keep|";
+                File.WriteAllText(page, source);
+                string homes = Path.Combine(command.Root, "homes.json");
+                const string home = "{\"version\":1,\"homes\":[{\"name\":\"fit\",\"root\":\"wiki\",\"kind\":\"fitnesse\","
+                    + "\"prefix\":[\"Slice\"],\"parts\":[0,1,-1],\"markers\":{\"prefix\":\"!comment\",\"scope\":\"Scope:\","
+                    + "\"source\":\"Source:\",\"costReason\":\"Because:\"},\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}]";
+                File.WriteAllText(homes, home + "}]}");
+                string prepared = Path.Combine(command.Root, "prepared");
+                CommandRun success = PrepareSlice(command, homes, wiki, "report=Keep", prepared);
+                Assert.Equal(0, success.Launch.ExitCode);
+                using (JsonDocument selected = JsonDocument.Parse(success.Output))
+                {
+                    Assert.Equal("Prepared", selected.RootElement.GetProperty("standing").GetString());
+                    Assert.Equal("Slice.Orders.Save.Chosen", Assert.Single(selected.RootElement.GetProperty("pages").EnumerateArray()).GetString());
+                }
+                Assert.Equal(source, File.ReadAllText(page));
+                Assert.Equal(source.Replace(excluded, ""), File.ReadAllText(Path.Combine(prepared,
+                    "FitNesseRoot", "Slice", "Orders", "Save", "Chosen.wiki")));
+
+                string empty = Path.Combine(command.Root, "empty");
+                CommandRun noMatch = PrepareSlice(command, homes, wiki, "report=Absent", empty);
+                Assert.Equal(3, noMatch.Launch.ExitCode);
+                Assert.Contains("NoTestsRun", noMatch.Output);
+                Assert.False(Directory.Exists(Path.Combine(empty, "FitNesseRoot")));
+                string unknown = Path.Combine(command.Root, "unknown");
+                Assert.Contains("dimension is not declared", PrepareSlice(command, homes, wiki, "unknown=Keep", unknown).Error);
+                Assert.False(Directory.Exists(unknown));
+                string nested = Path.Combine(wiki, "nested");
+                Assert.Contains("fresh destination outside", PrepareSlice(command, homes, wiki, "report=Keep", nested).Error);
+                Assert.False(Directory.Exists(nested));
+
+                File.WriteAllText(Path.Combine(command.Root, "result.xml"), "<testsuite name='Slice'>"
+                    + "<testcase name='Slice.Orders.Save.Chosen' assertions='1'/></testsuite>");
+                File.WriteAllText(homes, home + ",\"result\":{\"path\":\"../result.xml\",\"kind\":\"fitnesse\","
+                    + "\"run\":\"slice-run\",\"selection\":\"../prepared/selection.json\"}}]}");
+                Assert.Equal(new[] { "Selected", "NotRun", "Selected" }, ReadSliceSelection(command, homes));
+                File.WriteAllText(page, source + "\r\n");
+                Assert.Equal(new string[] { null, null, null }, ReadSliceSelection(command, homes));
+
+                File.WriteAllText(homes, home + "}]}");
+                File.WriteAllText(page, source + "\r\n!include .Other\r\n");
+                string unsupported = Path.Combine(command.Root, "unsupported");
+                Assert.Contains("unsupported case page", PrepareSlice(command, homes, wiki, "report=Keep", unsupported).Error);
+                Assert.False(Directory.Exists(unsupported));
+            });
+        }
+
+        private static string[] ReadSliceSelection(ShippingRuntimeCommand command, string homes)
+        {
+            CommandRun run = command.Run(command.CompleteEnvironment(), 30000, "--mega-review", "catalogue", "--homes", homes, "--format", "json");
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == 0, run.Describe());
+            using (JsonDocument output = JsonDocument.Parse(run.Output))
+            {
+                JsonElement authoring = output.RootElement.GetProperty("answer").GetProperty("document").GetProperty("authoring");
+                JsonElement page = Assert.Single(authoring.GetProperty("dimensionPages").EnumerateArray());
+                return page.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("selection").GetString()).ToArray();
+            }
+        }
+
+        private static CommandRun PrepareSlice(ShippingRuntimeCommand command, string homes, string wiki, string filter, string destination)
+        {
+            string system = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0");
+            string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "New-FitNesseSlice.ps1");
+            string line = string.Join(" ", new[] { Path.Combine(system, "powershell.exe"), "-NoProfile", "-NonInteractive",
+                "-ExecutionPolicy", "Bypass", "-File", script, "-RuntimeEntry", ShippingRuntimeCommand.ExecutablePath,
+                "-HomesFile", homes, "-Home", "fit", "-WikiRoot", wiki, "-Run", "slice-run", "-Where", filter,
+                "-Destination", destination }.Select(JobLaunch.Quote));
+            Dictionary<string, string> environment = command.CompleteEnvironment();
+            environment["PSModulePath"] = Path.Combine(system, "Modules");
+            string output = Path.Combine(command.Root, "slice.out");
+            string error = Path.Combine(command.Root, "slice.err");
+            JobLaunchResult launch = JobLaunch.RunWithEnvironment(line, command.Root, environment, output, error, 30000);
+            var result = new CommandRun(launch, File.ReadAllText(output), File.ReadAllText(error));
+            Assert.True(launch.NormalCompletion, result.Describe());
+            return result;
         }
 
         private static string Inputs(ShippingRuntimeCommand command)

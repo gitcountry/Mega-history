@@ -54,10 +54,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                     rows.Add(new CatalogueDimensionRow(row.Line, row.Dimensions,
                         matches ? CatalogueSliceSelection.Selected : CatalogueSliceSelection.NotRun));
                 }
-                if (matching != selected.Lines.Count || (matching == 0 && results.Contains(page.Page))) return default;
+                if (matching != selected.Lines.Count) return default;
+                if (matching != 0) results.Remove(page.Page);
                 bound.Add(new CatalogueDimensionPage(page.Home, page.Page, page.File, page.SourceSha256, rows.ToImmutable()));
             }
-            return knownKey ? bound.ToImmutable() : default;
+            return knownKey && results.Count == 0 ? bound.ToImmutable() : default;
         }
 
         private static CatalogueSelection ReadSelection(string source, int maximumEntries)

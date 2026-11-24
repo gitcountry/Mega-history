@@ -43,6 +43,40 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             Assert.Equal(CatalogueOutcome.Pass, ReportedOutcomes.Project(passed, CatalogueReportKind.FitNesse).Outcome);
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: FitNesse.TestResponder@20260313
+        //◇   Fact: The exact-page XML carries one full root path, leaf, counts and matching final totals.
+        [Fact]
+        public void ExactPageXml_UsesSameOutcomeRulesAndRefusesAnAggregateOrConflictingIdentity()
+        {
+            string Source(int right, int wrong, int errors)
+            {
+                string counts = $"<right>{right}</right><wrong>{wrong}</wrong><ignores>0</ignores><exceptions>{errors}</exceptions>";
+                return "<testResults><FitNesseVersion>v20260313</FitNesseVersion><rootPath>Orders.Save.PageTest</rootPath>"
+                    + "<result><relativePageName>PageTest</relativePageName><date>2026-11-23T22:59:40-05:00</date>"
+                    + "<content>raw witness text</content><counts>" + counts + "</counts></result><finalCounts>" + counts
+                    + "</finalCounts></testResults>";
+            }
+            CatalogueParsedReport Read(string source) { return CatalogueFiles.DecodeReport(source, CatalogueReportKind.FitNesse, true, 10); }
+            CatalogueOutcome Outcome(string source) { return ReportedOutcomes.Project(Assert.Single(Read(source).Cases), CatalogueReportKind.FitNesse).Outcome; }
+            string green = Source(1, 0, 0);
+            CatalogueReportedCase passed = Assert.Single(Read(green).Cases);
+            Assert.Equal("Orders.Save.PageTest", passed.Member);
+            Assert.Equal("right assertions: 1", passed.Message);
+            Assert.Equal(CatalogueOutcome.Pass, Outcome(green));
+            Assert.Equal(CatalogueOutcome.None, Outcome(Source(0, 0, 0)));
+            Assert.Equal(CatalogueOutcome.Broken, Outcome(Source(2, 0, 1)));
+            Assert.Equal(CatalogueOutcome.Fail, Outcome(Source(2, 1, 1)));
+            foreach (string invalid in new[] { green.Replace("v20260313", "vOther"),
+                green.Replace("</result>", "</result><result/>"), green.Replace(">PageTest<", ">OtherTest<"),
+                green.Replace("<finalCounts><right>1", "<finalCounts><right>2") })
+            {
+                CatalogueParsedReport refused = Read(invalid);
+                Assert.Empty(refused.Cases);
+                Assert.NotNull(refused.Reason);
+            }
+        }
+
         private static CatalogueReportedCase Page(string count, string children)
         {
             CatalogueParsedReport report = CatalogueFiles.DecodeReport("<testsuite name='SuiteNative' disabled='1'>"

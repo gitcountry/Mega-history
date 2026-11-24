@@ -80,7 +80,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 string parameter = raw.Trim();
                 bool output = parameter.EndsWith("?", StringComparison.Ordinal);
                 string label = output ? parameter.Substring(0, parameter.Length - 1) : parameter;
-                if (!SelectorName(label) || !seen.Add(label)) return null;
+                if (!ArgumentLabel(label) || !seen.Add(label)) return null;
                 if (output) outputs.Add(label);
                 else inputs.Add(label);
             }
@@ -101,9 +101,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 outputs.ToImmutable(), ValueDigest.Of(body.ToImmutable()), known ? ValueDigest.Of(shape.ToImmutable()) : null);
         }
 
+        private static bool ArgumentLabel(string label)
+        {
+            if (label.Length > 64) return false;
+            foreach (string word in label.Split(' ')) if (!SelectorName(word)) return false;
+            return true;
+        }
+
         private static bool AddShape(ImmutableArray<string>.Builder shape, string[] row)
         {
-            string head = row[0];
+            string head = row[0].ToLowerInvariant();
             bool comment = head.Length == 0 || head == "note" || head[0] == '#' || head[0] == '*';
             int command = head == "check" || head == "check not" || head == "show" || head == "ensure"
                 || head == "reject" || head == "start" || (head.StartsWith("$", StringComparison.Ordinal)
@@ -112,6 +119,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 || row[command].IndexOfAny(new[] { '@', '$', '{', '}' }) >= 0)) return false;
             bool rest = !comment && (head == "start" || row[command].EndsWith(";", StringComparison.Ordinal));
             bool check = head == "check" || head == "check not";
+            if (check && row.Length <= command + 1) return false;
             shape.Add("row");
             for (int at = 0; at < row.Length; at++)
             {

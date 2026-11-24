@@ -19,7 +19,7 @@ function Ordinary([string]$Path) {
  $current=Get-Item -LiteralPath $Path -Force
  while($null -ne $current){
   if(($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'A slice path is a reparse point.'}
-  $current=if($current.PSIsContainer){$current.Parent}else{$current.Directory}
+  $current=if($current -is [IO.DirectoryInfo]){$current.Parent}else{$current.Directory}
  }
 }
 function Below([string]$Path,[string]$Root){

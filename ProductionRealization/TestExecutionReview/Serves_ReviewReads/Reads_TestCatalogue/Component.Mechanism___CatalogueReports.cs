@@ -1,7 +1,8 @@
-//◆ Scope: Decode bounded JUnit-shaped declarations and selected result dialects without external XML resolution.
+//◆ Scope: Decode bounded JUnit and exact-page FitNesse XML without external XML resolution.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Xml;
@@ -44,6 +45,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 using (var source = new StringReader(text))
                 using (XmlReader reader = XmlReader.Create(source, settings)) document.Load(reader);
                 XmlElement root = document.DocumentElement;
+                if (kind == CatalogueReportKind.FitNesse && results && root?.Name == "testResults" && root.NamespaceURI.Length == 0)
+                    return ReadFitNessePageResult(root, maximumTests);
                 if (root == null || root.NamespaceURI.Length != 0
                     || (root.Name != "testsuites" && root.Name != "testsuite"))
                     return BadReport("the report root is not a supported JUnit shape");
@@ -60,6 +63,49 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
         private static CatalogueParsedReport BadReport(string reason)
         { return new CatalogueParsedReport(ImmutableArray<CatalogueReportedCase>.Empty, null, null, reason); }
+
+        private static CatalogueParsedReport ReadFitNessePageResult(XmlElement root, int maximum)
+        {
+            if (maximum < 1) throw new ReportCapacity();
+            const string unsupported = "the native FitNesse result does not establish exactly one page and its counts";
+            string version = OneElement(root, "FitNesseVersion").InnerText;
+            if (version != "v20260313") return BadReport("the native FitNesse result version is unsupported");
+            string name = OneElement(root, "rootPath").InnerText;
+            XmlElement result = OneElement(root, "result");
+            string leaf = name.Substring(name.LastIndexOf('.') + 1);
+            if (name.Length == 0 || name.Length > 512 || name.Trim() != name
+                || leaf != OneElement(result, "relativePageName").InnerText) return BadReport(unsupported);
+            XmlElement counts = OneElement(result, "counts");
+            XmlElement totals = OneElement(root, "finalCounts");
+            int right = FitNesseCount(counts, totals, "right");
+            int wrong = FitNesseCount(counts, totals, "wrong");
+            int errors = FitNesseCount(counts, totals, "exceptions");
+            FitNesseCount(counts, totals, "ignores");
+            string raw = wrong > 0 ? (errors > 0 ? "failure+error" : "failure") : errors > 0 ? "error" : "testcase";
+            string message = "right assertions: " + right.ToString(CultureInfo.InvariantCulture);
+            if (wrong > 0) message += "\nwrong assertions: " + wrong.ToString(CultureInfo.InvariantCulture);
+            if (errors > 0) message += "\nexceptions: " + errors.ToString(CultureInfo.InvariantCulture);
+            var page = new CatalogueReportedCase(name, "", name, null, 0, 0, null, false, true, false, raw, message,
+                ImmutableArray<CatalogueAttempt>.Empty, right);
+            return new CatalogueParsedReport(ImmutableArray.Create(page), version, null, null, null,
+                ReportTime(OneElement(result, "date").InnerText));
+        }
+
+        private static XmlElement OneElement(XmlElement parent, string name)
+        {
+            XmlNodeList matches = parent.SelectNodes(name);
+            if (matches.Count != 1) throw new FormatException("the native FitNesse result needs exactly one " + name);
+            return (XmlElement)matches[0];
+        }
+
+        private static int FitNesseCount(XmlElement counts, XmlElement totals, string name)
+        {
+            string word = OneElement(counts, name).InnerText;
+            if (word != OneElement(totals, name).InnerText || !int.TryParse(word, NumberStyles.None,
+                CultureInfo.InvariantCulture, out int value) || value < 0)
+                throw new FormatException("the native FitNesse page and final counts disagree");
+            return value;
+        }
 
         private static void ReadSuite(XmlElement suite, CatalogueReportKind kind, bool results, int maximum, int depth,
             ImmutableArray<CatalogueReportedCase>.Builder cases)
