@@ -233,7 +233,20 @@ namespace Mega.Tests.TestFacilities.Serves_LoopbackHttp
                 {
                     if (!_answers.TryGetValue(request.Path, out answer)) answer = new LoopbackHttpAnswer(404);
                 }
-                if (answer.Delay > TimeSpan.Zero && _stopping.WaitOne(answer.Delay)) return;
+                if (answer.Delay > TimeSpan.Zero)
+                {
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Recheck the response delay after an unsignaled wait.
+                    //◇   Because:    The Windows timer can return before the monotonic delay has elapsed.
+                    var delayClock = Stopwatch.StartNew();
+                    TimeSpan remaining = answer.Delay;
+                    while (remaining > TimeSpan.Zero)
+                    {
+                        var wait = TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds));
+                        if (_stopping.WaitOne(wait)) return;
+                        remaining = answer.Delay - delayClock.Elapsed;
+                    }
+                }
                 if (answer.Gate != null && !answer.Gate.AwaitRelease(GateBound)) return;
                 Write(stream, answer, string.Equals(request.Method, "HEAD", StringComparison.Ordinal));
             }
