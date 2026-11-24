@@ -9,7 +9,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 {
-    internal sealed class CatalogueRetrieval : ITestCatalogueRead, IReviewRetirement
+    internal sealed partial class CatalogueRetrieval : ITestCatalogueRead, IReviewRetirement
     {
         private readonly ICatalogueInputs inputs;
         private readonly TimeProvider time;
@@ -171,7 +171,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             }
         }
 
-        private sealed class Course
+        private sealed partial class Course
         {
             private readonly ICatalogueInputs inputs;
             private readonly TimeProvider time;
@@ -237,7 +237,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (!Check()) return Answer();
                 return new TestCatalogueAnswer(CatalogueReadStatus.Established, null,
                     new TestCatalogueDocument(ImmutableArray.Create(this.homes.ToArray()), ImmutableArray.Create(this.tests.ToArray()),
-                        ImmutableArray.Create(this.findings.ToArray()), ImmutableArray.Create(this.provenance.ToArray())));
+                        ImmutableArray.Create(this.findings.ToArray()), ImmutableArray.Create(this.provenance.ToArray()),
+                        ImmutableArray.Create(this.dimensionPages.ToArray()), ImmutableArray.Create(this.scenarios.ToArray())));
             }
 
             private void ReadHome(CatalogueHomeConfiguration home)
@@ -247,6 +248,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 if (home.RulesFile != null && !ReadRules(home, out markerSyntax, out levels)) return;
                 if (markerSyntax.Level != null && home.DefinitionsKind == CatalogueReportKind.Mega)
                 { Stop(CatalogueReadStatus.Refused, "native MEGA definitions use path levels"); return; }
+                int firstDimensionPage = this.dimensionPages.Count;
                 Candidates candidates = home.Kind == CatalogueHomeKind.FitNesse ? PageDefinitions(home, markerSyntax) : new Candidates();
                 if (!Check()) return;
                 bool unavailable = candidates.Unavailable, partial = candidates.Partial;
@@ -299,6 +301,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         item.Declaration.ClassName, home.SourcePrefix, home.SourceExtension);
                     if (!Check()) return;
                 }
+                ApplySelection(home, candidates, firstDimensionPage);
+                if (!Check()) return;
                 int outside = 0;
                 for (int at = 0; at < candidates.Count; at++)
                 {
@@ -680,6 +684,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         break;
                     }
                 }
+                ReadAuthoring(home, pages);
                 return candidates;
             }
 

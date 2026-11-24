@@ -63,9 +63,61 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     Emit(",\"observedAt\":"); if (input.ObservedAt.HasValue) JDto(input.ObservedAt.Value); else Emit("null");
                     Emit(",\"note\":"); JStr(input.Note); Emit("}");
                 }
-                Emit("]}");
+                Emit("]");
+                JCatalogueAuthoring(doc);
+                Emit("}");
             }
             Emit("}}\n");
+        }
+
+        private void JCatalogueAuthoring(TestCatalogueDocument document)
+        {
+            if (document.DimensionPages.IsEmpty && document.Scenarios.IsEmpty) return;
+            Emit(",\"authoring\":{\"dimensionPages\":[");
+            for (int at = 0; at < document.DimensionPages.Length; at++)
+            {
+                if (at > 0) Emit(",");
+                CatalogueDimensionPage page = document.DimensionPages[at];
+                Emit("{\"home\":"); JStr(page.Home);
+                Emit(",\"page\":"); JStr(page.Page);
+                Emit(",\"file\":"); JStr(page.File);
+                Emit(",\"sourceSha256\":"); JStr(page.SourceSha256);
+                Emit(",\"reason\":"); JStr(page.Reason);
+                Emit(",\"rows\":[");
+                for (int rowAt = 0; rowAt < page.Rows.Length; rowAt++)
+                {
+                    if (rowAt > 0) Emit(",");
+                    CatalogueDimensionRow row = page.Rows[rowAt];
+                    Emit("{\"line\":"); JI32(row.Line);
+                    Emit(",\"selection\":"); JStr(row.Selection.HasValue ? row.Selection.Value.ToString() : null);
+                    Emit(",\"dimensions\":[");
+                    for (int col = 0; col < row.Dimensions.Length; col++)
+                    {
+                        if (col > 0) Emit(",");
+                        CatalogueDimensionValue dimension = row.Dimensions[col];
+                        Emit("{\"name\":"); JStr(dimension.Name);
+                        Emit(",\"value\":"); JStr(dimension.Value); Emit("}");
+                    }
+                    Emit("]}");
+                }
+                Emit("]}");
+            }
+            Emit("],\"scenarios\":[");
+            for (int at = 0; at < document.Scenarios.Length; at++)
+            {
+                if (at > 0) Emit(",");
+                CatalogueScenario scenario = document.Scenarios[at];
+                Emit("{\"home\":"); JStr(scenario.Home);
+                Emit(",\"page\":"); JStr(scenario.Page);
+                Emit(",\"file\":"); JStr(scenario.File);
+                Emit(",\"line\":"); JI32(scenario.Line);
+                Emit(",\"depth\":"); JI32(scenario.Depth);
+                Emit(",\"name\":"); JStr(scenario.Name);
+                Emit(",\"inputs\":"); JStringArray(scenario.Inputs);
+                Emit(",\"outputs\":"); JStringArray(scenario.Outputs);
+                Emit(",\"bodySha256\":"); JStr(scenario.BodySha256); Emit("}");
+            }
+            Emit("]}");
         }
 
         private void JCatalogueIdentity(CatalogueIdentity identity)
@@ -148,6 +200,21 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("  Scope: " + test.Metadata.Scope.Standing + " " + TextOrDash(test.Metadata.Scope.Value)
                     + "\n  Source: " + test.Metadata.Source.Standing + " " + TextOrDash(test.Metadata.Source.Value) + "\n");
             }
+            foreach (CatalogueDimensionPage page in answer.Document.DimensionPages)
+            {
+                Emit("dimension page: " + page.Home + ":" + page.Page + "\n");
+                foreach (CatalogueDimensionRow row in page.Rows)
+                {
+                    Emit("  line " + row.Line.ToString(CultureInfo.InvariantCulture));
+                    foreach (CatalogueDimensionValue dimension in row.Dimensions)
+                        Emit(" " + dimension.Name + "=" + dimension.Value);
+                    if (row.Selection.HasValue) Emit(" " + row.Selection.Value);
+                    Emit("\n");
+                }
+            }
+            foreach (CatalogueScenario scenario in answer.Document.Scenarios)
+                Emit("scenario: " + scenario.Home + ":" + scenario.Page + " " + scenario.Name
+                    + " body: " + scenario.BodySha256 + "\n");
             foreach (CatalogueFinding finding in answer.Document.Findings)
                 Emit("finding: " + finding.Kind + " " + finding.Home + " " + finding.Message + "\n");
         }

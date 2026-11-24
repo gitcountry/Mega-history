@@ -14,7 +14,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public enum CatalogueFindingKind
     {
         RuleName, LevelUnknown, ExpensiveLevelReason, DuplicateIdentity, UnmatchedMarker, UnmatchedResult,
-        UnsupportedInput, InputUnavailable, LevelMissing, LevelDuplicate, LevelUnavailable
+        UnsupportedInput, InputUnavailable, LevelMissing, LevelDuplicate, LevelUnavailable,
+        DimensionTableUnsupported, SliceSelectionMismatch, ScenarioUnsupported, ScenarioNameRepeated,
+        ScenarioBodyRepeated, ScenarioLiteralVariants
     }
 
     public sealed class TestCatalogueRequest
@@ -46,11 +48,23 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public TestCatalogueDocument(ImmutableArray<CatalogueHome> homes, ImmutableArray<CatalogueTest> tests,
             ImmutableArray<CatalogueFinding> findings, ImmutableArray<CatalogueInput> inputs)
-        { Homes = homes; Tests = tests; Findings = findings; Inputs = inputs; }
+            : this(homes, tests, findings, inputs, ImmutableArray<CatalogueDimensionPage>.Empty,
+                ImmutableArray<CatalogueScenario>.Empty) { }
+
+        public TestCatalogueDocument(ImmutableArray<CatalogueHome> homes, ImmutableArray<CatalogueTest> tests,
+            ImmutableArray<CatalogueFinding> findings, ImmutableArray<CatalogueInput> inputs,
+            ImmutableArray<CatalogueDimensionPage> dimensionPages, ImmutableArray<CatalogueScenario> scenarios)
+        {
+            Homes = homes; Tests = tests; Findings = findings; Inputs = inputs;
+            DimensionPages = dimensionPages.IsDefault ? ImmutableArray<CatalogueDimensionPage>.Empty : dimensionPages;
+            Scenarios = scenarios.IsDefault ? ImmutableArray<CatalogueScenario>.Empty : scenarios;
+        }
         public ImmutableArray<CatalogueHome> Homes { get; }
         public ImmutableArray<CatalogueTest> Tests { get; }
         public ImmutableArray<CatalogueFinding> Findings { get; }
         public ImmutableArray<CatalogueInput> Inputs { get; }
+        public ImmutableArray<CatalogueDimensionPage> DimensionPages { get; }
+        public ImmutableArray<CatalogueScenario> Scenarios { get; }
     }
 
     public sealed class CatalogueHome

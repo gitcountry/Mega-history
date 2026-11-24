@@ -25,7 +25,8 @@ function Catalogue-Check($Envelope) {
  $established=Is-Token $answer['status'] 'Established'
  if((Number $Envelope['entryExit']) -ne $(if($established){0}else{2}) -or ($established -eq ($null -eq $answer['document']))){Fail 'catalogue-envelope-standing-mismatch'}
  if(-not $established){return}
- $doc=$answer['document'];Keys $doc @('homes','tests','findings','inputs')
+ $doc=$answer['document'];Keys $doc @('homes','tests','findings','inputs') @('authoring')
+ if($doc.ContainsKey('authoring')){Catalogue-CheckAuthoring $doc['authoring']}
  $homes=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  foreach($catalogueHome in (Array-Value $doc['homes'])){
   Keys $catalogueHome @('name','inventory','reason');$name=Text $catalogueHome['name'];if(-not $homes.Add($name)){Fail 'duplicate-catalogue-home'}
@@ -61,6 +62,110 @@ function Catalogue-Check($Envelope) {
   foreach($key in @('home','role','path','sourceVersion','observedAt','note')){[void](Text $catalogueInput[$key] -Nullable)}
   if($null -ne $catalogueInput['length']){[void](Decimal-Text $catalogueInput['length'])};if($null -ne $catalogueInput['sha256']){Check-Hash $catalogueInput['sha256']}
  }
+}
+function Catalogue-CheckAuthoring($Authoring) {
+ Keys $Authoring @('dimensionPages','scenarios')
+ foreach($page in (Array-Value $Authoring['dimensionPages'])){
+  Keys $page @('home','page','file','sourceSha256','reason','rows')
+  foreach($key in @('home','page','file')){[void](Text $page[$key])}
+  Check-Hash $page['sourceSha256'];[void](Text $page['reason'] -Nullable)
+  $rows=Array-Value $page['rows']
+  if(($null -ne $page['reason']) -eq ($rows.Length -ne 0)){Fail 'catalogue-case-page-standing-mismatch'}
+  $last=0
+  foreach($row in $rows){
+   Keys $row @('line','dimensions','selection')
+   $last=Number $row['line'] ($last+1)
+   if($null -ne $row['selection']){Catalogue-Token $row['selection'] @('Selected','NotRun')}
+   $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+   foreach($dimension in (Array-Value $row['dimensions'])){
+    Keys $dimension @('name','value')
+    $name=Text $dimension['name']; $value=Text $dimension['value']
+    if($name -cnotmatch '^[A-Za-z][A-Za-z0-9_-]{0,63}\z' -or $value.Length -lt 1 -or
+       $value.Length -gt 128 -or -not $names.Add($name)){Fail 'invalid-catalogue-dimension'}
+   }
+   if($names.Count -eq 0){Fail 'catalogue-case-row-has-no-dimensions'}
+  }
+ }
+ foreach($scenario in (Array-Value $Authoring['scenarios'])){
+  Keys $scenario @('home','page','file','line','depth','name','inputs','outputs','bodySha256')
+  foreach($key in @('home','page','file','name')){[void](Text $scenario[$key])}
+  [void](Number $scenario['line'] 1);[void](Number $scenario['depth'] 1)
+  foreach($key in @('inputs','outputs')){foreach($parameter in (Array-Value $scenario[$key])){[void](Text $parameter)}}
+  Check-Hash $scenario['bodySha256']
+ }
+}
+function Catalogue-AuthoringPages($Authoring,$Tests,[string]$Stage) {
+ $links=''
+ $lookup=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+ for($i=0;$i -lt $Tests.Length;$i++){
+  $id=$Tests[$i]['identity']
+  $key=(Text $id['home'])+[char]0+(Text $id['member'])
+  if($lookup.ContainsKey($key)){$lookup[$key]=-1}else{$lookup.Add($key,$i)}
+ }
+ $dimensions=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+ foreach($page in $Authoring['dimensionPages']){
+  $homeName=Text $page['home'];$name=Text $page['page'];$key=$homeName+[char]0+$name
+  $testIndex=-1
+  if($lookup.ContainsKey($key)){$testIndex=$lookup[$key]}
+  foreach($row in $page['rows']){
+   foreach($value in $row['dimensions']){
+    $dimension=Text $value['name']
+    if(-not $dimensions.Contains($dimension)){$dimensions.Add($dimension,[Collections.Generic.List[object]]::new())}
+    $dimensions[$dimension].Add(@{value=(Text $value['value']);home=$homeName;page=$name;line=$row['line'];selection=$row['selection'];test=$testIndex})
+   }
+  }
+ }
+ if($dimensions.Count -gt 0){$links+='<h2>Dimensions</h2><ul>'}
+ foreach($dimension in $dimensions.Keys){
+  $prefix='dimension-'+(Name-Key $dimension)
+  $links+='<li><a href="'+$prefix+'-1.html">'+(Html $dimension)+'</a></li>'
+  $rows=@($dimensions[$dimension]|Sort-Object -CaseSensitive -Property @{Expression={$_.value}},@{Expression={$_.home}},@{Expression={$_.page}},@{Expression={$_.line}})
+  $pages=[int][Math]::Ceiling($rows.Length/40.0)
+  for($page=1;$page -le $pages;$page++){
+   $body=(Page-Start ('Dimension: '+$dimension))+(Catalogue-Nav)
+   $body+='<p>Selection describes which case rows were included. The verdict belongs to the FitNesse page.</p>'
+   $body+='<div class="catalogue-scroll" role="region" aria-label="Dimension cases" tabindex="0"><table class="catalogue-matrix"><thead><tr><th scope="col">Value</th><th scope="col">Case</th><th scope="col">Slice selection</th><th scope="col">Page result</th></tr></thead><tbody>'
+   for($i=($page-1)*40;$i -lt [Math]::Min($page*40,$rows.Length);$i++){
+    $row=$rows[$i]
+    $label=(Html $row.home)+' &middot; '+(Html $row.page)
+    if($row.test -ge 0){$label='<a href="test-'+$row.test.ToString('00000')+'.html">'+$label+'</a>'}
+    $selection='';$standing=''
+    if(Is-Token $row.selection 'NotRun'){$selection='Not Run'}
+    else{
+     if(Is-Token $row.selection 'Selected'){$selection='Selected'}
+     if($row.test -ge 0){$standing=Html (Catalogue-Standing $Tests[$row.test])}
+    }
+    $body+='<tr><th scope="row">'+(Html $row.value)+'</th><td>'+$label+' &middot; row '+$row.line+'</td><td>'+$selection+'</td><td>'+$standing+'</td></tr>'
+   }
+   $body+='</tbody></table></div>'+(Catalogue-AuthoringNav $prefix $page $pages)
+   Catalogue-Write $Stage ($prefix+'-'+$page+'.html') ($body+(Catalogue-PageEnd))
+  }
+ }
+ if($dimensions.Count -gt 0){$links+='</ul>'}
+ $scenarios=$Authoring['scenarios']
+ if($scenarios.Length -gt 0){
+  $links+='<h2>Scenarios</h2><p><a href="scenarios-1.html">Scenario index</a></p>'
+  $pages=[int][Math]::Ceiling($scenarios.Length/40.0)
+  for($page=1;$page -le $pages;$page++){
+   $body=(Page-Start 'Scenario index')+(Catalogue-Nav)+'<p>Authored definitions by page. See Authoring findings for repeated definitions.</p><ul class="viewer-assets">'
+   for($i=($page-1)*40;$i -lt [Math]::Min($page*40,$scenarios.Length);$i++){
+    $item=$scenarios[$i]
+    $body+='<li><strong>'+(Catalogue-Html $item['name'])+'</strong><p>'+(Catalogue-Html $item['home'])+' &middot; '+(Catalogue-Html $item['page'])+' &middot; depth '+$item['depth']+'</p>'
+    $body+='<p>'+(Catalogue-Html $item['file'])+':'+$item['line']+'</p>'
+    $body+='<p>Inputs: '+(Html (($item['inputs']|ForEach-Object {Display-Text $_}) -join ', '))+' &middot; Outputs: '+(Html (($item['outputs']|ForEach-Object {Display-Text $_}) -join ', '))+'</p>'
+    $body+='<p>Body SHA-256: <code>'+(Html $item['bodySha256'])+'</code></p></li>'
+   }
+   $body+='</ul>'+(Catalogue-AuthoringNav 'scenarios' $page $pages)
+   Catalogue-Write $Stage ('scenarios-'+$page+'.html') ($body+(Catalogue-PageEnd))
+  }
+ }
+ return $links
+}
+function Catalogue-AuthoringNav([string]$Prefix,[int]$Page,[int]$Pages) {
+ $nav='<nav class="viewer-page-nav" aria-label="Pages">'
+ if($Page -gt 1){$nav+='<a href="'+$Prefix+'-'+($Page-1)+'.html">Previous</a>'}
+ if($Page -lt $Pages){$nav+='<a href="'+$Prefix+'-'+($Page+1)+'.html">Next</a>'}
+ return $nav+'</nav>'
 }
 function Catalogue-Write([string]$Root,[string]$Name,[string]$Body) {
  $script:CataloguePages++;$script:CatalogueBytes+=$Utf8.GetByteCount($Body)
@@ -177,6 +282,7 @@ function Catalogue-Report($Envelope,[byte[]]$Captured) {
    foreach($filter in @(@('skeleton',1),@('unsourced',2),@('failing',4),@('multiple',8))){$indexes=@(for($i=0;$i -lt $tests.Length;$i++){if(($tests[$i]['filters'] -band $filter[1]) -ne 0){$i}});Catalogue-Matrix $tests $indexes ('Across all homes: '+$filter[0]) $filter[0] $stage}
    for($i=0;$i -lt $tests.Length;$i++){Catalogue-Write $stage ('test-'+$i.ToString('00000')+'.html') (Catalogue-TestPage $tests[$i])}
    Catalogue-RulePages $tests $stage
+   if($doc.ContainsKey('authoring')){$body+=Catalogue-AuthoringPages $doc['authoring'] $tests $stage}
    $findings=$doc['findings'];$pages=[Math]::Max(1,[int][Math]::Ceiling($findings.Length/40.0))
    for($page=1;$page -le $pages;$page++){
     $fbody=(Page-Start 'Authoring findings')+(Catalogue-Nav)+'<p>Authoring findings are independent of the test outcome.</p><ol start="'+(($page-1)*40+1)+'">'

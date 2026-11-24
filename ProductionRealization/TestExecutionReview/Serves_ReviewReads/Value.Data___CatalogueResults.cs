@@ -8,7 +8,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public enum CatalogueOutcome { None, Pass, Fail, Skip, Skeleton, Flaky, Broken }
     public enum CatalogueResultStanding { Established, NoResult, Unmapped, Contradictory, Incomplete }
-    public enum CatalogueInputRole { Homes, Definitions, Results, Source, Rules }
+    public enum CatalogueInputRole { Homes, Definitions, Results, Source, Rules, Selection }
 
     public sealed class CatalogueResult
     {

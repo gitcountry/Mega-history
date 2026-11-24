@@ -17,6 +17,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         string Rules(string text, out CatalogueMarkers markers, out ImmutableArray<CatalogueLevel> levels);
         CatalogueParsedReport Report(string text, CatalogueReportKind kind, bool results, int maximumTests);
         ImmutableArray<CatalogueMarker> Markers(string text, CatalogueMarkers syntax, bool native);
+        FitNesseAuthoringPage Authoring(string text, int bodyFirstLine, bool isTest, int maximumEntries);
+        ImmutableArray<CatalogueFinding> ScenarioFindings(ImmutableArray<FitNesseScenarioOccurrence> scenarios);
+        ImmutableArray<CatalogueDimensionPage> BindSelection(string text, string home, string run,
+            ImmutableArray<CatalogueDimensionPage> pages, ImmutableArray<string> reportedPages, int maximumEntries);
         CataloguePage Page(string name, string text, string legacyProperties, CatalogueMarkers markers);
 
         //◆ Invariant: ruleLeaf is null for a plain leaf, empty for malformed syntax, and the rule segment otherwise.

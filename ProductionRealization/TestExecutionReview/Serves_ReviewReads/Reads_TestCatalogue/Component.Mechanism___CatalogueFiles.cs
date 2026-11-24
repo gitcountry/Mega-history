@@ -89,9 +89,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             CatalogueResultInput result = null;
             if (home.TryGetProperty("result", out value))
             {
-                Keys(value, "path", "kind", "run", "sourceVersion", "attempt");
+                Keys(value, "path", "kind", "run", "sourceVersion", "attempt", "selection");
                 CatalogueReportKind report = Report(Text(value, "kind"));
                 string run = Optional(value, "run"), attempt = Optional(value, "attempt");
+                string selection = Optional(value, "selection");
+                if (selection != null && (selection.Length == 0 || kind != "fitnesse"
+                    || report != CatalogueReportKind.FitNesse || string.IsNullOrEmpty(run)))
+                    throw new FormatException("a slice selection receipt needs a FitNesse home and explicitly named FitNesse result");
                 if (report == CatalogueReportKind.Record)
                 {
                     JsonElement ignored;
@@ -104,7 +108,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 {
                     if (attempt != null) throw new FormatException("an attempt selector applies only to Records");
                     result = new CatalogueResultInput(Location(location, Text(value, "path")),
-                        report, run, Optional(value, "sourceVersion"));
+                        report, run, Optional(value, "sourceVersion"), null, selection == null ? null : Location(location, selection));
                 }
             }
             string sourcePrefix = Optional(home, "sourcePrefix");

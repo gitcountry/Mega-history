@@ -152,6 +152,62 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
+        [Fact]
+        public void CatalogueReport_GroupsDimensions_WithoutApplyingThePageVerdictToNotRunCases()
+        {
+            RunInOwnedWork(work =>
+            {
+                JsonObject envelope = CatalogueViewerInput();
+                envelope["answer"]["document"]["authoring"] = new JsonObject
+                {
+                    ["dimensionPages"] = new JsonArray(new JsonObject
+                    {
+                        ["home"] = "browser", ["page"] = "Case1", ["file"] = "checks.wiki",
+                        ["sourceSha256"] = new string('a', 64), ["reason"] = null,
+                        ["rows"] = new JsonArray(
+                            DimensionViewerRow(12, "Selected", "Chosen"),
+                            DimensionViewerRow(13, "NotRun", "Omitted"),
+                            DimensionViewerRow(14, null, "<unknown>")),
+                    }),
+                    ["scenarios"] = new JsonArray(new JsonObject
+                    {
+                        ["home"] = "browser", ["page"] = "ScenarioLibrary", ["file"] = "ScenarioLibrary.wiki",
+                        ["name"] = "example <alias>", ["depth"] = 1, ["line"] = 3,
+                        ["inputs"] = new JsonArray("input"), ["outputs"] = new JsonArray(),
+                        ["bodySha256"] = new string('b', 64)
+                    }),
+                };
+                string input = Path.Combine(work, "catalogue-input.json");
+                string output = Path.Combine(work, "output");
+                WriteJson(input, envelope);
+                using (RunTool(work, "-Mode Report " + Arg("InputFile", input) + " "
+                    + Arg("OutputDirectory", output) + " " + JsonAssetArgs(work), true)) { }
+                string root = Path.Combine(output, "catalogue");
+                string view = File.ReadAllText(Assert.Single(Directory.GetFiles(root, "dimension-*-1.html")));
+                string selected = Regex.Match(view, "<tr><th scope=\"row\">Chosen.*?</tr>").Value;
+                string excluded = Regex.Match(view, "<tr><th scope=\"row\">Omitted.*?</tr>").Value;
+                string unbound = Regex.Match(view, "<tr><th scope=\"row\">&lt;unknown&gt;.*?</tr>").Value;
+                Assert.Contains("Page result", view);
+                Assert.Contains("Selected", selected);
+                Assert.Contains("Pass", selected);
+                Assert.Contains("Not Run", excluded);
+                Assert.DoesNotContain("Pass", excluded);
+                Assert.NotEmpty(unbound);
+                Assert.DoesNotContain("Selected", unbound);
+                Assert.DoesNotContain("Not Run", unbound);
+                Assert.Contains("example &lt;alias&gt;", File.ReadAllText(Path.Combine(root, "scenarios-1.html")));
+            });
+        }
+
+        private static JsonObject DimensionViewerRow(int line, string selection, string value)
+        {
+            return new JsonObject
+            {
+                ["line"] = line, ["selection"] = selection,
+                ["dimensions"] = new JsonArray(new JsonObject { ["name"] = "report", ["value"] = value })
+            };
+        }
+
         private static JsonObject CatalogueViewerText(string text)
         { return new JsonObject { ["value"] = text, ["origin"] = text == null ? "None" : "Test",
             ["standing"] = text == null ? "Missing" : "Present", ["file"] = "checks.txt",

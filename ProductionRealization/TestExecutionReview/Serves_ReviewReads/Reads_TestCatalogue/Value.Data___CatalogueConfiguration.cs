@@ -28,13 +28,14 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
 
     internal sealed class CatalogueResultInput
     {
-        internal CatalogueResultInput(string path, CatalogueReportKind kind, string run, string sourceVersion, string attempt = null)
-        { Path = path; Kind = kind; Run = run; SourceVersion = sourceVersion; Attempt = attempt; }
+        internal CatalogueResultInput(string path, CatalogueReportKind kind, string run, string sourceVersion, string attempt = null, string selection = null)
+        { Path = path; Kind = kind; Run = run; SourceVersion = sourceVersion; Attempt = attempt; Selection = selection; }
         internal string Path { get; }
         internal CatalogueReportKind Kind { get; }
         internal string Run { get; }
         internal string SourceVersion { get; }
         internal string Attempt { get; }
+        internal string Selection { get; }
     }
 
     internal sealed class CatalogueHomeConfiguration
