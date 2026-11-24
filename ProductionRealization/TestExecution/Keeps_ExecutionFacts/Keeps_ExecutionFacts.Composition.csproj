@@ -4,7 +4,7 @@
   <ItemGroup><Compile Include="Wiring.Composition___*.cs" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="Keeps_ExecutionFacts.csproj" />
-    <ProjectReference Include="Stores_ExecutionFacts\Stores_ExecutionFacts.csproj" />
+    <ProjectReference Include="Appends_ExecutionRecord\Appends_ExecutionRecord.csproj" />
     <ProjectReference Include="Decides_ExecutionOutcome\Decides_ExecutionOutcome.csproj" />
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
   </ItemGroup>

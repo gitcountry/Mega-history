@@ -32,21 +32,21 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
     //◇   Because:    Stock FitSharp replaces fixture objects between tests.
     public sealed class RunnerScope
     {
-        internal RunnerScope(Serves_FitSharpFixture.IRunnerGate gate) { Gate = gate; }
-        internal Serves_FitSharpFixture.IRunnerGate Gate { get; }
+        internal RunnerScope(Translates_FixtureCalls.IRunnerGate gate) { Gate = gate; }
+        internal Translates_FixtureCalls.IRunnerGate Gate { get; }
     }
 
     public static class FitSharpToRuntimeBox
     {
         public static RunnerScope CreateRunnerScope()
         {
-            return new RunnerScope(Serves_FitSharpFixture.UnitFactory.CreateGate());
+            return new RunnerScope(Translates_FixtureCalls.UnitFactory.CreateGate());
         }
 
         public static IScriptExecution CreateFixture(FixtureOptions options, IOwnedProcessControl processes, IOwnedProcessRead read, RunnerScope runner)
         {
             TimeProvider time = options.Time;
-            return Serves_FitSharpFixture.UnitFactory.CreateFixture(
+            return Translates_FixtureCalls.UnitFactory.CreateFixture(
                 Carries_AuthenticatedRequests.UnitFactory.CreateClient(options.MaxFrameBytes, time),
                 Launches_PrivateRuntimeHost.UnitFactory.Create(processes, read, options.HostImage, time),
                 Carries_AuthenticatedRequests.UnitFactory.CreateCodec(options.MaxFrameBytes),

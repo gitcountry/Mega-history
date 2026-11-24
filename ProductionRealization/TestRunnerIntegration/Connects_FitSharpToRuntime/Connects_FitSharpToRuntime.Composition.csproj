@@ -13,7 +13,7 @@
     <ProjectReference Include="Carries_AuthenticatedRequests\Carries_AuthenticatedRequests.csproj" />
     <ProjectReference Include="Connects_FitSharpToRuntime.csproj" />
     <ProjectReference Include="Launches_PrivateRuntimeHost\Launches_PrivateRuntimeHost.csproj" />
-    <ProjectReference Include="Serves_FitSharpFixture\Serves_FitSharpFixture.csproj" />
+    <ProjectReference Include="Translates_FixtureCalls\Translates_FixtureCalls.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

@@ -252,7 +252,7 @@ dependency, not as two independently chosen numbers.
 ### Changing Mega versions
 
 Change builds between executions, after the old run has stopped and its
-writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Stores_ExecutionFacts/Component.Computation___RecordFactPayloads.cs)
+writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Appends_ExecutionRecord/Component.Computation___RecordFactPayloads.cs)
 names the one format this build reads, extends and writes: V8.
 
 An authenticated head naming another version of this family is refused before

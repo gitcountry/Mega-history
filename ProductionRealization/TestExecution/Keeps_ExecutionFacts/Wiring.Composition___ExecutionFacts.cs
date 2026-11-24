@@ -29,11 +29,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             IRecordCapture capture;
             IRecordWork work;
             IRecordRead read;
-            Stores_ExecutionFacts.UnitFactory.Create(time, maximumRowBytes, out control, out commands, out capture,
+            Appends_ExecutionRecord.UnitFactory.Create(time, maximumRowBytes, out control, out commands, out capture,
                 out work, out read);
             return new ExecutionFactsOffer(control, commands, capture, work, read,
                 Decides_ExecutionOutcome.UnitFactory.Create(),
-                Stores_ExecutionFacts.UnitFactory.CreateCourseFactory(time, maximumRowBytes));
+                Appends_ExecutionRecord.UnitFactory.CreateCourseFactory(time, maximumRowBytes));
         }
     }
 }

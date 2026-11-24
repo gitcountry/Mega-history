@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup><AssemblyName>Mega.Tests.TestExecution.Settles_ExecutionObligations.Recovers_Executions</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="*.cs" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Settles_ExecutionObligations\Recovers_Executions\Recovers_Executions.csproj" />
+    <!-- VerifiedVideoCandidate is an input of the IWorkFiles contract under test; the production unit already
+         references this producer, so this adds no new box edge. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Encodes_EvidenceVideos\Encodes_EvidenceVideos.csproj" />
+    <!-- RepresentationRules declares the only admitted Jpeg/Mp4 qualification rule ids, which the staged payload
+         copy admits against; the production unit already references this producer. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
+    <!-- ExecutionRecovery's constructor names these surfaces, so constructing it binds their types even where
+         this increment supplies none. Each is already a production reference of the same unit. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionReview\Serves_ReviewReads\Serves_ReviewReads.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
+    <!-- WindowFact's own TriggerClass and EvidenceObligation are declared by this producer, which the evidence
+         fold's cases construct; it is already a production reference of the same unit. -->
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+  </ItemGroup>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
+</Project>

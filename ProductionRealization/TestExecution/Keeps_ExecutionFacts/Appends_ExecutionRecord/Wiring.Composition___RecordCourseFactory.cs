@@ -1,0 +1,21 @@
+//◆ Scope: Construct independent unopened record courses over the same frozen clock and legal row bound.
+using System;
+
+namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
+{
+    internal sealed class RecordCourseFactory : IRecordCourseFactory
+    {
+        private readonly TimeProvider _time;
+        private readonly long _maximumRowBytes;
+        internal RecordCourseFactory(TimeProvider time, long maximumRowBytes)
+        { _time = time; _maximumRowBytes = maximumRowBytes; }
+        public void Create(out IRecordControl control, out IRecordCommands commands, out IRecordCapture capture,
+            out IRecordWork work)
+        {
+            var files = new RecordFiles(_time);
+            var state = new RecordCourseState();
+            var course = new ExecutionFactRecord(files, state, _time, _maximumRowBytes);
+            control = course; commands = course; capture = course; work = course;
+        }
+    }
+}

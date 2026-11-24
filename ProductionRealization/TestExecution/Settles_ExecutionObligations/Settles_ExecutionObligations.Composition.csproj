@@ -6,7 +6,7 @@
     <ProjectReference Include="Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="Observes_LiveRelease\Observes_LiveRelease.csproj" />
     <ProjectReference Include="Dispatches_OwedWork\Dispatches_OwedWork.csproj" />
-    <ProjectReference Include="Reconciles_ExecutionsAsLaterWriter\Reconciles_ExecutionsAsLaterWriter.csproj" />
+    <ProjectReference Include="Recovers_Executions\Recovers_Executions.csproj" />
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />

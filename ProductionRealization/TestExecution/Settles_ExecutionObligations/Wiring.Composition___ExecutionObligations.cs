@@ -73,7 +73,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             IQualificationRetirement qualificationRetirement, IEvidenceCompleteness completeness,
             IOwnedProcessRead processRead, IHostObservation observation)
         {
-            IRecovery recovery = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(options.Root, courses, read,
+            IRecovery recovery = Recovers_Executions.UnitFactory.Create(options.Root, courses, read,
                 outcomes, union, cleanup, video, videoRetirement, qualifier, qualificationRetirement, completeness,
                 processRead, observation, options.PublicationDestination, options.Time);
             IWorkDispatch dispatch;
