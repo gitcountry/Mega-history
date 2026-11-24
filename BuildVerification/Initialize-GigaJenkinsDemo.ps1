@@ -279,12 +279,18 @@ function Prepare-Restore([string]$dotnetExe,[object[]]$declared,[string]$package
 }
 if(-not $CheckOnly){
  if(-not(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)){throw 'git.exe must already resolve on PATH for the controller'}
- $importRoot=& git -C $root rev-parse --show-toplevel 2>$null
- if($LASTEXITCODE -ne 0 -or -not $importRoot -or [IO.Path]::GetFullPath($importRoot) -ine $root){
+ $errorPreference=$ErrorActionPreference
+ try {
+  $ErrorActionPreference='Continue'
+  $importRoot=& git -C $root rev-parse --show-toplevel 2>$null
+  $importExit=$LASTEXITCODE
+  $commit=& git -C $root rev-parse --verify HEAD 2>$null
+  $commitExit=$LASTEXITCODE
+ } finally {$ErrorActionPreference=$errorPreference}
+ if($importExit -ne 0 -or -not $importRoot -or [IO.Path]::GetFullPath($importRoot) -ine $root){
   throw 'The Jenkins course needs a Git checkout at this source root. Import an extracted GitHub ZIP into a fresh local Git repository and commit its exact files before running the course.'
  }
- $commit=& git -C $root rev-parse --verify HEAD 2>$null
- if($LASTEXITCODE -ne 0 -or -not $commit){throw 'Commit the imported source files before running the Jenkins course.'}
+ if($commitExit -ne 0 -or -not $commit){throw 'Commit the imported source files before running the Jenkins course.'}
 }
 Stage 'resolve tools'
 [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null
