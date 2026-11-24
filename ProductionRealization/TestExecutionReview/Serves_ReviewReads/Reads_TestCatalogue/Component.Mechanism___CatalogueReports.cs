@@ -76,18 +76,17 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (name.Length == 0 || name.Length > 512 || name.Trim() != name
                 || leaf != OneElement(result, "relativePageName").InnerText) return BadReport(unsupported);
             XmlElement counts = OneElement(result, "counts");
-            XmlElement totals = OneElement(root, "finalCounts");
-            int right = FitNesseCount(counts, totals, "right");
-            int wrong = FitNesseCount(counts, totals, "wrong");
-            int errors = FitNesseCount(counts, totals, "exceptions");
-            FitNesseCount(counts, totals, "ignores");
+            int right = FitNesseCount(counts, "right");
+            int wrong = FitNesseCount(counts, "wrong");
+            int errors = FitNesseCount(counts, "exceptions");
+            FitNesseCount(counts, "ignores");
             string raw = wrong > 0 ? (errors > 0 ? "failure+error" : "failure") : errors > 0 ? "error" : "testcase";
             string message = "right assertions: " + right.ToString(CultureInfo.InvariantCulture);
             if (wrong > 0) message += "\nwrong assertions: " + wrong.ToString(CultureInfo.InvariantCulture);
             if (errors > 0) message += "\nexceptions: " + errors.ToString(CultureInfo.InvariantCulture);
             var page = new CatalogueReportedCase(name, "", name, null, 0, 0, null, false, true, false, raw, message,
                 ImmutableArray<CatalogueAttempt>.Empty, right);
-            return new CatalogueParsedReport(ImmutableArray.Create(page), version, null, null, null,
+            return new CatalogueParsedReport(ImmutableArray.Create(page), null, null, null, null,
                 ReportTime(OneElement(result, "date").InnerText));
         }
 
@@ -98,12 +97,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             return (XmlElement)matches[0];
         }
 
-        private static int FitNesseCount(XmlElement counts, XmlElement totals, string name)
+        private static int FitNesseCount(XmlElement counts, string name)
         {
             string word = OneElement(counts, name).InnerText;
-            if (word != OneElement(totals, name).InnerText || !int.TryParse(word, NumberStyles.None,
-                CultureInfo.InvariantCulture, out int value) || value < 0)
-                throw new FormatException("the native FitNesse page and final counts disagree");
+            if (!int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
+                throw new FormatException("the native FitNesse page count is invalid: " + name);
             return value;
         }
 
