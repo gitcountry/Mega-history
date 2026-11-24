@@ -219,6 +219,8 @@ video.viewer-media {
 .catalogue-matrix th { text-align: start; background: var(--inset); }
 .catalogue-matrix th[scope="row"] { min-inline-size: 18rem; }
 .catalogue-matrix td { min-inline-size: 12rem; }
+.catalogue-coverage th, .catalogue-coverage td { overflow-wrap: anywhere; }
+.catalogue-coverage th[scope="row"], .catalogue-coverage td { min-inline-size: 0; }
 .catalogue-test-link { display: block; margin-block-end: .5rem; }
 .catalogue-message { white-space: pre-wrap; overflow-wrap: anywhere; font: .9em/1.5 Consolas, monospace; }
 .catalogue-location { color: var(--quiet); }

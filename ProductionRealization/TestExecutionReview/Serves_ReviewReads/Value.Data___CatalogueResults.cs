@@ -1,4 +1,4 @@
-//◆ Scope: Keep native result words, supported attempt history, source comparison and input/evidence provenance.
+//◆ Scope: Carry selected result facts, reported page elapsed time and the provenance of inputs and evidence.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Identifies_ExecutionSources;
@@ -14,11 +14,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public CatalogueResult(string run, DateTimeOffset? observedAt, string rawOutcome, CatalogueOutcome outcome,
             string message, ImmutableArray<CatalogueAttempt> attempts, CatalogueEvidenceLink evidence,
-            string attemptLabel = null, TerminalSnapshot nativeTerminal = null)
+            string attemptLabel = null, TerminalSnapshot nativeTerminal = null, int? reportedPageElapsedMilliseconds = null)
         {
             Run = run; ObservedAt = observedAt; RawOutcome = rawOutcome; Outcome = outcome;
             Message = message; Attempts = attempts; Evidence = evidence; AttemptLabel = attemptLabel;
             NativeTerminal = nativeTerminal;
+            ReportedPageElapsedMilliseconds = reportedPageElapsedMilliseconds;
         }
         public string Run { get; }
         public DateTimeOffset? ObservedAt { get; }
@@ -29,6 +30,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public CatalogueEvidenceLink Evidence { get; }
         public string AttemptLabel { get; }
         public TerminalSnapshot NativeTerminal { get; }
+        public int? ReportedPageElapsedMilliseconds { get; }
     }
 
     public sealed class CatalogueAttempt

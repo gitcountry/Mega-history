@@ -85,9 +85,23 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
             if (wrong > 0) message += "\nwrong assertions: " + wrong.ToString(CultureInfo.InvariantCulture);
             if (errors > 0) message += "\nexceptions: " + errors.ToString(CultureInfo.InvariantCulture);
             var page = new CatalogueReportedCase(name, "", name, null, 0, 0, null, false, true, false, raw, message,
-                ImmutableArray<CatalogueAttempt>.Empty, right);
+                ImmutableArray<CatalogueAttempt>.Empty, right, reportedPageElapsedMilliseconds: FitNessePageElapsedMilliseconds(result));
             return new CatalogueParsedReport(ImmutableArray.Create(page), null, null, null, null,
                 ReportTime(OneElement(result, "date").InnerText));
+        }
+
+        private static int? FitNessePageElapsedMilliseconds(XmlElement result)
+        {
+            XmlElement timing = null;
+            foreach (XmlNode child in result.ChildNodes)
+            {
+                if (!(child is XmlElement candidate) || candidate.LocalName != "runTimeInMillis") continue;
+                if (timing != null || candidate.NamespaceURI.Length != 0 || candidate.HasAttributes
+                    || candidate.ChildNodes.Count != 1 || candidate.FirstChild.NodeType != XmlNodeType.Text) return null;
+                timing = candidate;
+            }
+            return timing != null && int.TryParse(timing.InnerText, NumberStyles.None, CultureInfo.InvariantCulture,
+                out int milliseconds) ? milliseconds : (int?)null;
         }
 
         private static XmlElement OneElement(XmlElement parent, string name)

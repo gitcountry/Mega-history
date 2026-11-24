@@ -160,6 +160,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Emit(",\"rawOutcome\":"); JStr(result.RawOutcome);
             Emit(",\"outcome\":"); JStr(result.Outcome.ToString());
             Emit(",\"message\":"); JStr(result.Message);
+            Emit(",\"reportedPageElapsedMilliseconds\":");
+            if (result.ReportedPageElapsedMilliseconds is int milliseconds) JI32(milliseconds); else Emit("null");
             Emit(",\"attemptLabel\":"); JStr(result.AttemptLabel);
             Emit(",\"nativeTerminal\":"); JTerminalSnapshot(result.NativeTerminal);
             Emit(",\"attempts\":[");
@@ -197,6 +199,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     + " standing: " + test.Standing + "\n");
                 if (test.Result != null) Emit("  result: " + test.Result.Outcome + " raw: " + TextOrDash(test.Result.RawOutcome)
                     + " run: " + TextOrDash(test.Result.Run) + " attempt label: " + TextOrDash(test.Result.AttemptLabel) + "\n");
+                if (test.Result?.ReportedPageElapsedMilliseconds is int milliseconds)
+                    Emit("  reported page elapsed: " + milliseconds.ToString(CultureInfo.InvariantCulture) + " ms\n");
                 Emit("  Scope: " + test.Metadata.Scope.Standing + " " + TextOrDash(test.Metadata.Scope.Value)
                     + "\n  Source: " + test.Metadata.Source.Standing + " " + TextOrDash(test.Metadata.Source.Value) + "\n");
             }

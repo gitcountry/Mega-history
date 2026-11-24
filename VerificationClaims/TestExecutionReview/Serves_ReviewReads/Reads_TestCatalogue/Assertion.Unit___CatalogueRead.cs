@@ -138,6 +138,40 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
         }
 
         [Fact]
+        public void Read_DuplicateFitNessePageReports_DoNotEstablishEitherReportedTime()
+        {
+            using (var files = new CatalogueInputFiles())
+            {
+                files.Text("wiki/Orders/Save/PageTest.wiki", "---\nTest\n---\n|not executed|\n");
+                const string report = "<testResults><FitNesseVersion>v20260313</FitNesseVersion><rootPath>Orders.Save.PageTest</rootPath>"
+                    + "<result><relativePageName>PageTest</relativePageName><date>2026-11-24T11:25:21-05:00</date>"
+                    + "<runTimeInMillis>{0}</runTimeInMillis><counts><right>1</right><wrong>0</wrong><ignores>0</ignores>"
+                    + "<exceptions>0</exceptions></counts></result></testResults>";
+                files.Text("wiki/reports/first.xml", string.Format(report, "2653"));
+                files.Text("wiki/reports/second.xml", string.Format(report, "2530"));
+                string homes = files.Text("homes.json", "{\"version\":1,\"homes\":[{\"name\":\"wiki\",\"root\":\"wiki\","
+                    + "\"kind\":\"fitnesse\",\"prefix\":[],\"parts\":[0,1,-1],"
+                    + "\"markers\":{\"prefix\":\"#\",\"scope\":\"Scope:\",\"source\":\"Source:\",\"costReason\":\"Because:\"},"
+                    + "\"levels\":[{\"prefix\":\"\",\"name\":\"acceptance\",\"cost\":0}],"
+                    + "\"result\":{\"path\":\"reports\",\"kind\":\"fitnesse\",\"run\":\"declared\"}}]}");
+                UnitFactory.Create(null, null, null, TimeProvider.System, out ITestCatalogueRead reader, out IReviewRetirement retirement);
+                try
+                {
+                    TestCatalogueAnswer answer = reader.Read(Request(homes, 10), CancellationToken.None);
+                    Assert.Equal(CatalogueReadStatus.Established, answer.Status);
+                    Assert.Equal(2, answer.Document.Tests.Length);
+                    Assert.All(answer.Document.Tests, test =>
+                    {
+                        Assert.Equal(CatalogueResultStanding.Contradictory, test.Standing);
+                        Assert.Equal(CatalogueOutcome.None, test.Result.Outcome);
+                        Assert.Null(test.Result.ReportedPageElapsedMilliseconds);
+                    });
+                }
+                finally { Assert.Equal(ReaderCloseStatus.Retired, retirement.Retire(Cut(), CancellationToken.None).Status); }
+            }
+        }
+
+        [Fact]
         public void Read_FitNesseLeafSeparatorKeepsTheWholePageIdentity()
         {
             using (var files = new CatalogueInputFiles())
