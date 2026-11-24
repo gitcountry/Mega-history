@@ -30,8 +30,6 @@ if ($LASTEXITCODE -ne 0) { throw 'scratch init failed' }
 if ($LASTEXITCODE -ne 0) { throw 'scratch add failed' }
 & $git -C $repo -c user.name='MEGA control' -c user.email='local@invalid' -c commit.gpgSign=false commit --quiet -m 'Source preflight controls'
 if ($LASTEXITCODE -ne 0) { throw 'scratch commit failed' }
-& $git -C $repo remote add origin (Join-Path $OwnedRoot 'never-contacted-origin')
-if ($LASTEXITCODE -ne 0) { throw 'scratch origin failed' }
 $head = (& $git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'scratch HEAD failed' }
 $index = Join-Path $repo '.git/index'; $originalIndex = [IO.File]::ReadAllBytes($index)
@@ -54,13 +52,18 @@ $childEnv['PATH'] = (Split-Path $git) + ';' + (Split-Path $node) + ';' + $childE
 $childEnv['PSModulePath'] = (Join-Path (Split-Path $ps -Parent) 'Modules') + ';' + $childEnv['PSModulePath']
 $rows = @()
 try {
-  foreach ($state in 'clean', 'dirty', 'broken-index') {
+  foreach ($state in 'clean-without-origin', 'clean', 'dirty', 'broken-index') {
+    if ($state -eq 'clean') {
+      & $git -C $repo remote add origin (Join-Path $OwnedRoot 'never-contacted-origin')
+      if ($LASTEXITCODE -ne 0) { throw 'scratch origin failed' }
+    }
     [IO.File]::WriteAllBytes($index, $originalIndex)
     $controller = Join-Path $repo 'BuildVerification/Invoke-JenkinsCampaignController.ps1'
     [IO.File]::Copy((Join-Path $PSScriptRoot 'Invoke-JenkinsCampaignController.ps1'), $controller, $true)
     if ($state -eq 'dirty') { [IO.File]::AppendAllText($controller, "`r`n# owned dirty specimen`r`n") }
     if ($state -eq 'broken-index') { [IO.File]::WriteAllBytes($index, [byte[]]@(1, 2, 3)) }
-    foreach ($route in 'controller', 'stage') {
+    $routes = if ($state -eq 'clean-without-origin') { 'stage' } else { 'controller', 'stage' }
+    foreach ($route in $routes) {
       if ($route -eq 'controller') {
         $cmd = '"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -File "' + $controller + '" -PreparedDirectory "' + $prep + '" -JavaExecutable "' + $ps + '" -JenkinsWar "' + $war + '" -EvidenceDirectory "' + (Join-Path $OwnedRoot ('never-' + $state)) + '"'
       } else {

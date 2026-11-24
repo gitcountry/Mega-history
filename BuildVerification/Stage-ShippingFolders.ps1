@@ -402,7 +402,14 @@ $commit = (& $git -C $root rev-parse HEAD).Trim()
 $branch = ((@(& $git -C $root branch --show-current)) -join '').Trim()
 if ($LASTEXITCODE -ne 0) { Fail 'could not read the source branch' }
 $sourceCheckout = if ($branch) { "branch ``$branch``" } else { 'detached HEAD' }
-$remote = @(& $git -C $root remote get-url origin 2>$null)
+$remotes = @(& $git -C $root remote)
+if ($LASTEXITCODE -ne 0) { Fail 'could not read the source remote names' }
+$remote = ''
+if ($remotes -ccontains 'origin') {
+  $remote = (@(& $git -C $root remote get-url origin) -join '').Trim()
+  if ($LASTEXITCODE -ne 0) { Fail 'could not read the configured source origin' }
+}
+$sourceRepository = if ($remote) { "repository ``$remote``" } else { 'no Git origin registered' }
 $provenance = Get-Content -LiteralPath (Join-Path $out 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $drift = @(Compare-MegaSnapshot $provenance.workspace (Get-MegaWorkspaceSnapshot $root) 'workspace since the build')
 if ($drift.Count) { $drift | Select-Object -First 5 | ForEach-Object { Write-Output $_ }; Fail "$BuildName is not a build of this tree" }
@@ -840,7 +847,7 @@ $md = New-Object System.Text.StringBuilder
 function Line([string]$t) { [void]$md.AppendLine($t) }
 Line "# Mega shipping stage: transfer instructions"
 Line ""
-Line "- Source: commit ``$commit`` ($sourceCheckout, repository ``$($remote -join '')``), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
+Line "- Source: commit ``$commit`` ($sourceCheckout, $sourceRepository), clean tree. Build: ``$BuildName`` built $($provenance.builtUtc), workspace identical to this commit."
 Line "- Staged by ``BuildVerification\$ScriptName`` into a fresh short root; folders are the WHOLE resolved output of each Role=Entry project plus the whole stock FitSharp ``$RunnerVariant`` folder. Contents and hashes: ``$ManifestName``."
 foreach ($f in $folders) { Line "  - ``$($f.stageName)\``: $($f.files.Count) files ($($f.assembly))." }
 Line "  - ``runner\``: $($runnerCopied.Count) files, FitSharp $($runner.version) $RunnerVariant (stock; unmodified; no Runner.exe.config staged)."
@@ -928,7 +935,7 @@ $loose = @(
 $manifest = [ordered]@{
   schema = 1
   stagedUtc = (Get-Date).ToUniversalTime().ToString('o')
-  source = [ordered]@{ commit = $commit; branch = $branch; remote = ($remote -join ''); treeClean = $true; buildName = $BuildName; builtUtc = $provenance.builtUtc; workspaceFilesChecked = @($provenance.workspace.PSObject.Properties).Count; workspaceMatchesBuild = $true }
+  source = [ordered]@{ commit = $commit; branch = $branch; remote = $remote; treeClean = $true; buildName = $BuildName; builtUtc = $provenance.builtUtc; workspaceFilesChecked = @($provenance.workspace.PSObject.Properties).Count; workspaceMatchesBuild = $true }
   folders = @($folders | ForEach-Object { [ordered]@{ name = $_.name; stageName = $_.stageName; assembly = $_.assembly; project = $_.project; fileCount = $_.files.Count; files = @($_.files | ForEach-Object { [ordered]@{ path = $_.Path; size = $_.Size; sha256 = $_.Sha256 } }) } })
   runner = [ordered]@{ name = 'runner'; stageName = 'runner'; package = $runner.package; version = $runner.version; variant = $runner.variant; sourceFolder = $runner.sourceFolder; nupkgSha256 = $runner.nupkgSha256; nupkgSha512 = $runner.nupkgSha512; fileCount = $runnerCopied.Count; files = @($runnerCopied | ForEach-Object { [ordered]@{ path = $_.Path; size = $_.Size; sha256 = $_.Sha256 } }) }
   loose = $loose

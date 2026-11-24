@@ -29,7 +29,7 @@ git -c user.name='MEGA ZIP import' -c user.email='mega-zip-import@local.invalid'
 git rev-parse 'HEAD^{tree}'
 ```
 
-Compare that tree hash with the one supplied with the archive. Keep the archive's original published commit with the receipt. The local import has its own commit ID. Run the course with `-PrepareDependencies` on an approved network or populate the exact offline package cache first. Use fresh build and stage directories for this source version.
+Compare that tree hash with the one supplied with the archive. Keep the archive's original published commit with the receipt. The local import has its own commit ID, which the shipping stage records. A local import can be staged without a Git remote. Run the course with `-PrepareDependencies` on an approved network or populate the exact offline package cache first. Use fresh build and stage directories for this source version.
 
 On a managed laptop, Windows PowerShell follows the company execution policy. Check the effective policy with `Get-ExecutionPolicy -List` in Windows PowerShell 5.1. If the initial script or one of its child scripts is blocked, capture the policy output and error. On a managed laptop, use the company-approved script route. [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)
 
