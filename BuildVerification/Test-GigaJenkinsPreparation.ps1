@@ -20,7 +20,7 @@ $subject = Join-Path $PSScriptRoot 'Initialize-GigaJenkinsDemo.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'preparation source does not parse' }
-foreach ($name in 'Sha', 'Fetch', 'Install-PinnedSdk', 'Resolve-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
+foreach ($name in 'Sha', 'Fetch', 'Install-PinnedSdk', 'Resolve-DeclaredPackages', 'Require-DeclaredPackages', 'Resolve-PlaywrightPackageRoot', 'Resolve-Browsers') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual preparation function $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -88,6 +88,20 @@ try {
   $realVersions = $null; $realThrown = ''
   try { $realVersions = @(Resolve-DeclaredPackages $realRoot | Where-Object { $_.Id -eq 'Microsoft.Playwright' } | Select-Object -ExpandProperty Version -Unique) } catch { $realThrown = $_.Exception.Message }
   Record 'TheRealRepositoryDeclaresExactlyOnePlaywrightVersion1630' ($realThrown -ceq '' -and $realVersions.Count -eq 1 -and $realVersions[0] -ceq '1.63.0') '1.63.0' ($realVersions -join ',')
+
+  $root = New-SyntheticRepo $packageWork @('1.63.0', '[1.63.0]')
+  $pins = @(Resolve-DeclaredPackages $root)
+  Record 'ExactBracketsAndBarePinResolveToOneVersion' ($pins.Count -eq 1 -and $pins[0].Version -ceq '1.63.0') '1.63.0' ($pins.Version -join ',')
+  $root = New-SyntheticRepo $packageWork @('[1.63.0,2.0.0)')
+  CheckThrows 'VersionRangeStillRefuses' { Resolve-DeclaredPackages $root } 'unresolved PackageReference pin shape'
+  $cache = Join-Path $packageWork 'owned-cache'
+  CheckThrows 'OldCacheNamesTheMissingPinAndThePreparationSwitch' {
+    Require-DeclaredPackages $pins $cache
+  } 'NuGet cache is missing Microsoft.Playwright 1.63.0. Run with -PrepareDependencies'
+  $package = Join-Path $cache 'microsoft.playwright\1.63.0\microsoft.playwright.1.63.0.nupkg'
+  [void](New-Item -ItemType Directory -Path (Split-Path $package -Parent) -Force)
+  [IO.File]::WriteAllText($package, 'presence marker for the cache preflight')
+  CheckNoThrow 'DeclaredPackagePreflightAcceptsTheExactCachePath' { Require-DeclaredPackages $pins $cache }
 
   # Group B: Fetch's real allowlist/cache-or-prepare behavior.
   $fetchWork = Join-Path $Workspace 'fetch-cases'

@@ -214,7 +214,9 @@ function Resolve-DeclaredPackages([string]$repoRoot){
   [xml]$doc=Get-Content -LiteralPath $file -Raw
   foreach($node in $doc.GetElementsByTagName('PackageReference')){
    $id=$node.GetAttribute('Include'); $version=$node.GetAttribute('Version')
-   if(-not $id -or $node.GetAttribute('Update') -or $node.GetAttribute('VersionOverride') -or -not $version -or $version -match '[\*\[\(]'){
+   if($version -match '^\[([^\[\](),*]+)\]\z'){$version=$Matches[1]}
+   if(-not $id -or $node.GetAttribute('Update') -or $node.GetAttribute('VersionOverride') -or
+      $version -notmatch '^[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z'){
     $refused.Add("${file}: $(if($id){$id}else{'(no Include)'})"); continue
    }
    $pairs.Add([pscustomobject]@{Id=$id;Version=$version})
@@ -225,8 +227,16 @@ function Resolve-DeclaredPackages([string]$repoRoot){
  if($refused.Count){throw ('unresolved PackageReference pin shape(s), refusing to guess: ' + ($refused -join '; '))}
  return @($pairs | Sort-Object Id, Version -Unique)
 }
-function Prepare-Restore([string]$dotnetExe){
- if(-not $PrepareDependencies){return}
+function Require-DeclaredPackages([object[]]$declared,[string]$packageRoot){
+ $missing=@(foreach($pin in $declared){
+  $id=$pin.Id.ToLowerInvariant(); $version=$pin.Version.ToLowerInvariant()
+  if(-not(Test-Path -LiteralPath (Join-Path $packageRoot "$id\$version\$id.$version.nupkg") -PathType Leaf)){
+   "$($pin.Id) $($pin.Version)"
+  }
+ })
+ if($missing.Count){throw ('NuGet cache is missing '+($missing -join ', ')+'. Run with -PrepareDependencies on an approved network or populate the offline package cache, then retry.')}
+}
+function Prepare-Restore([string]$dotnetExe,[object[]]$declared,[string]$packageRoot){
  $prepDir=Join-Path $ToolsRoot 'restore-prep'
  [IO.Directory]::CreateDirectory($prepDir)|Out-Null
  # Invocation-local fallback clear for this preparation step too: the same real NuGet.Config element
@@ -242,7 +252,6 @@ function Prepare-Restore([string]$dotnetExe){
 </configuration>
 '@ | Set-Content -LiteralPath $restoreConfig -Encoding utf8
  $restoreConfigArg="/p:RestoreConfigFile=$restoreConfig"
- $declared=Resolve-DeclaredPackages $root
  $byId=$declared | Group-Object Id
  # The combined scratch project: the two tool packages (fitsharp, xunit.runner.visualstudio) this repository
  # never declares itself, plus every id that has exactly one distinct explicit version among real owners.
@@ -250,7 +259,7 @@ function Prepare-Restore([string]$dotnetExe){
  $combined.Add('    <PackageReference Include="fitsharp" Version="2022.11.13" />')
  $combined.Add('    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />')
  $extra=New-Object System.Collections.Generic.List[object]
- foreach($g in $byId){ if(@($g.Group.Version | Sort-Object -Unique).Count -eq 1){$combined.Add("    <PackageReference Include=`"$($g.Name)`" Version=`"$($g.Group[0].Version)`" />")} else {foreach($p in $g.Group){$extra.Add($p)}} }
+ foreach($g in $byId){ if(@($g.Group.Version | Sort-Object -Unique).Count -eq 1){$combined.Add("    <PackageReference Include=`"$($g.Name)`" Version=`"[$($g.Group[0].Version)]`" />")} else {foreach($p in $g.Group){$extra.Add($p)}} }
  function Invoke-ScratchRestore([string]$name,[string[]]$references){
   $csproj=Join-Path $prepDir ($name+'.csproj')
   $body="<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net472</TargetFramework><AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages></PropertyGroup>`r`n  <ItemGroup>`r`n$($references -join [Environment]::NewLine)`r`n  </ItemGroup>`r`n</Project>`r`n"
@@ -258,7 +267,7 @@ function Prepare-Restore([string]$dotnetExe){
   # This scratch project never imports Mega.Skeleton.targets, so MegaRestorePolicy does not evaluate it: an
   # explicit online source here is this preparation step's own ordinary restore, never a governed Mega
   # restore with an online-source override, and the guarded offline restore/build below stays unchanged.
-  & $dotnetExe restore $csproj /p:RestoreSources=https://api.nuget.org/v3/index.json $restoreConfigArg
+  & $dotnetExe restore $csproj --packages $packageRoot /p:RestoreSources=https://api.nuget.org/v3/index.json $restoreConfigArg
   if($LASTEXITCODE -ne 0){throw "scratch restore of $name failed at the command above; not waived"}
  }
  Invoke-ScratchRestore 'RestorePrep' $combined
@@ -266,13 +275,25 @@ function Prepare-Restore([string]$dotnetExe){
  # owners cannot both sit in one project's ItemGroup, so each pair this repository actually needs gets its
  # own minimal scratch project instead of a silent dedupe to the higher one.
  $index=0
- foreach($p in $extra){$index++; Invoke-ScratchRestore ('RestorePrepExtra'+$index) @("    <PackageReference Include=`"$($p.Id)`" Version=`"$($p.Version)`" />")}
+ foreach($p in $extra){$index++; Invoke-ScratchRestore ('RestorePrepExtra'+$index) @("    <PackageReference Include=`"$($p.Id)`" Version=`"[$($p.Version)]`" />")}
+}
+if(-not $CheckOnly){
+ if(-not(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)){throw 'git.exe must already resolve on PATH for the controller'}
+ $importRoot=& git -C $root rev-parse --show-toplevel 2>$null
+ if($LASTEXITCODE -ne 0 -or -not $importRoot -or [IO.Path]::GetFullPath($importRoot) -ine $root){
+  throw 'The Jenkins course needs a Git checkout at this source root. Import an extracted GitHub ZIP into a fresh local Git repository and commit its exact files before running the course.'
+ }
+ $commit=& git -C $root rev-parse --verify HEAD 2>$null
+ if($LASTEXITCODE -ne 0 -or -not $commit){throw 'Commit the imported source files before running the Jenkins course.'}
 }
 Stage 'resolve tools'
 [IO.Directory]::CreateDirectory($ToolsRoot)|Out-Null
 $dotnetHome=Resolve-DotnetRoot; $env:DOTNET_ROOT=$dotnetHome; $dotnetExe=Join-Path $dotnetHome 'dotnet.exe'
 $javaExe=Resolve-Java; $war=Resolve-JenkinsWar; $gigaRoot=Resolve-GigaRoot
-Prepare-Restore $dotnetExe
+$packageRoot=Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget\packages'
+$declaredPackages=@(Resolve-DeclaredPackages $root)
+if($PrepareDependencies){Prepare-Restore $dotnetExe $declaredPackages $packageRoot}
+Require-DeclaredPackages $declaredPackages $packageRoot
 $browsersPath=Join-Path $ToolsRoot 'browsers'; Resolve-Browsers $browsersPath
 # The existing Controller's own Get-Command node.exe needs the declared Microsoft.Playwright package's
 # bundled node on PATH; prepend it here (this process only).
@@ -288,7 +309,6 @@ if($LASTEXITCODE -ne 0){Write-Output 'STAGE_FAILED guarded build'; exit $LASTEXI
 Stage 'prepare GIGA controller'
 [IO.Directory]::CreateDirectory($OwnedRoot)|Out-Null
 $prepared=Join-Path $OwnedRoot ('prep-'+$BuildName)
-$commit=(git -C $root rev-parse HEAD).Trim()
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'New-JenkinsCampaignConfig.ps1') -OutputDirectory $prepared -BuildName $BuildName -Course Giga -GigaRoot $gigaRoot -SourceCommit $commit -OwnedRoot $OwnedRoot -ServeSeconds $ServeSeconds -GigaRepeats $GigaRepeats
 if($LASTEXITCODE -ne 0){Write-Output 'STAGE_FAILED prepare controller'; exit $LASTEXITCODE}
 Stage 'invoke owned controller'

@@ -20,6 +20,17 @@ powershell -NoProfile -File .\BuildVerification\Initialize-GigaJenkinsDemo.ps1 -
 
 For existing checkouts, pull Mega's published default branch instead of cloning it again. Git and the .NET Framework 4.7.2 targeting pack must already be available. Explicit `-PrepareDependencies` downloads missing portable tools and warms the package cache; it does not install a service or change global environment settings. The guarded build uses the pinned SDK, not whichever SDK happens to be on PATH.
 
+For GitHub's Download ZIP, extract into a fresh short folder. Run the following from the extracted folder before the Jenkins course or shipping stage.
+
+```powershell
+git init -q
+git -c core.autocrlf=false add --all
+git -c user.name='MEGA ZIP import' -c user.email='mega-zip-import@local.invalid' commit -qm 'Import MEGA source archive'
+git rev-parse 'HEAD^{tree}'
+```
+
+Compare that tree hash with the one supplied with the archive. Keep the archive's original published commit with the receipt. The local import has its own commit ID. Run the course with `-PrepareDependencies` on an approved network or populate the exact offline package cache first. Use fresh build and stage directories for this source version.
+
 On a managed laptop, Windows PowerShell follows the company execution policy. Check the effective policy with `Get-ExecutionPolicy -List` in Windows PowerShell 5.1. If the initial script or one of its child scripts is blocked, capture the policy output and error. On a managed laptop, use the company-approved script route. [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)
 
 The default showcase schedules three repetitions of the real passing and missing-confirmation GIGA scenarios: six sequential executions, with distinct Jenkins labels, workspaces and runner processes. These are repeats of two scenarios, not six scenarios or a three-runner concurrency proof. Each failed result links to its own video, public timeline, resource observations and raw evidence. A missing prerequisite must fail the showcase rather than count as the intended business failure.
