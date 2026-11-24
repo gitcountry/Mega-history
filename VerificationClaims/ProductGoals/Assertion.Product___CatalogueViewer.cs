@@ -139,7 +139,7 @@ namespace Mega.Tests.ProductGoals
                     ["result"] = new JsonObject { ["run"] = "declared fixture", ["observedAt"] = null, ["rawOutcome"] = raw,
                         ["outcome"] = i == 0 ? "Fail" : i == 2 ? "None" : i == 3 ? "Flaky" : i == 6 ? "Broken" : "Pass",
                         ["message"] = i == 0 ? "expected <script> & observed draft" : null, ["attemptLabel"] = null,
-                        ["nativeTerminal"] = null, ["attempts"] = attempts, ["evidence"] = null }
+                        ["nativeTerminal"] = null, ["attempts"] = attempts, ["evidence"] = null, ["reportedPageElapsedMilliseconds"] = null }
                 });
             }
             return new JsonObject { ["schema"] = "mega.offline-review", ["schemaVersion"] = 2, ["view"] = "catalogue",
@@ -158,17 +158,24 @@ namespace Mega.Tests.ProductGoals
             RunInOwnedWork(work =>
             {
                 JsonObject envelope = CatalogueViewerInput();
-                envelope["answer"]["document"]["authoring"] = new JsonObject
+                JsonNode document = envelope["answer"]["document"];
+                document["tests"][1]["result"]["reportedPageElapsedMilliseconds"] = 2653;
+                document["tests"][2]["metadata"]["rule"] = "Orders/Review/Audit";
+                document["tests"][5]["metadata"]["rule"] = "Orders/Review/Audit";
+                JsonNode conflict = document["tests"][4];
+                conflict["standing"] = "Contradictory";
+                conflict["result"]["outcome"] = "None";
+                document["tests"].AsArray().Add(conflict.DeepClone());
+                document["authoring"] = new JsonObject
                 {
-                    ["dimensionPages"] = new JsonArray(new JsonObject
-                    {
-                        ["home"] = "browser", ["page"] = "Case1", ["file"] = "checks.wiki",
-                        ["sourceSha256"] = new string('a', 64), ["reason"] = null,
-                        ["rows"] = new JsonArray(
-                            DimensionViewerRow(12, "Selected", "Chosen"),
-                            DimensionViewerRow(13, "NotRun", "Omitted"),
-                            DimensionViewerRow(14, null, "<unknown>")),
-                    }),
+                    ["dimensionPages"] = new JsonArray(
+                        DimensionViewerPage("browser", "Case1", DimensionViewerRow(12, "Selected", "Chosen"),
+                            DimensionViewerRow(13, "NotRun", "Omitted"), DimensionViewerRow(14, "Selected", "Chosen")),
+                        DimensionViewerPage("unit", "Case0", DimensionViewerRow(2, "Selected", "Chosen"),
+                            DimensionViewerRow(3, "NotRun", "Chosen")),
+                        DimensionViewerPage("unit", "Case2", DimensionViewerRow(4, null, "<unknown>"),
+                            DimensionViewerRow(5, "Selected", "Acknowledge")),
+                        DimensionViewerPage("unit", "Case4", DimensionViewerRow(8, null, "Conflict"))),
                     ["scenarios"] = new JsonArray(new JsonObject
                     {
                         ["home"] = "browser", ["page"] = "ScenarioLibrary", ["file"] = "ScenarioLibrary.wiki",
@@ -196,7 +203,38 @@ namespace Mega.Tests.ProductGoals
                 Assert.DoesNotContain("Selected", unbound);
                 Assert.DoesNotContain("Not Run", unbound);
                 Assert.Contains("example &lt;alias&gt;", File.ReadAllText(Path.Combine(root, "scenarios-1.html")));
+                Assert.Contains("Reported page time: 2653 ms", File.ReadAllText(Path.Combine(root, "test-00001.html")));
+
+                string coverage = File.ReadAllText(Assert.Single(Directory.GetFiles(root, "coverage-*-1.html"),
+                    file => !file.EndsWith("coverage-unassigned-1.html", StringComparison.Ordinal)));
+                string combined = Regex.Match(coverage, "<tr><th scope=\"row\">Orders/Save/Persists</th><td>Chosen.*?</tr>").Value;
+                Assert.Contains(">4</a></td><td>3</td>", combined);
+                Assert.Contains("1 Pass", combined);
+                Assert.Contains("1 Fail", combined);
+                Assert.DoesNotContain("2 Pass", combined);
+                string skipped = Regex.Match(coverage, "<tr><th scope=\"row\">Orders/Save/Persists</th><td>Omitted.*?</tr>").Value;
+                Assert.Contains(">1</a></td><td>0</td><td>No eligible page", skipped);
+                string undeclared = Regex.Match(coverage, "<tr><th scope=\"row\">Orders/Review/Audit</th><td>&lt;unknown&gt;.*?</tr>").Value;
+                Assert.Contains(">1</a></td><td>Selection not established</td><td>1 Unmapped", undeclared);
+                string unknown = Regex.Match(coverage, "<tr><th scope=\"row\">Orders/Review/Audit</th><td>Acknowledge.*?</tr>").Value;
+                Assert.Contains(">1</a></td><td>1</td><td>1 Unmapped", unknown);
+                string ambiguous = Regex.Match(coverage, "<tr><th scope=\"row\">Orders/Save/Persists</th><td>Conflict.*?</tr>").Value;
+                Assert.Contains("<td>1 Conflicting catalogue entries</td>", ambiguous);
+                Match drillDown = Regex.Match(combined, "href=\"([^\"]+\\.html)#(case-[0-9]+)\"");
+                Assert.True(drillDown.Success);
+                Assert.Contains("id=\"" + drillDown.Groups[2].Value + "\"",
+                    File.ReadAllText(Path.Combine(root, drillDown.Groups[1].Value)));
+                Assert.Contains("Unassigned skeletons", coverage);
+                string skeletons = File.ReadAllText(Path.Combine(root, "coverage-unassigned-1.html"));
+                Assert.Contains("Orders/Review/Audit", skeletons);
+                Assert.Contains("1 test", skeletons);
             });
+        }
+
+        private static JsonObject DimensionViewerPage(string home, string page, params JsonNode[] rows)
+        {
+            return new JsonObject { ["home"] = home, ["page"] = page, ["file"] = "checks.wiki",
+                ["sourceSha256"] = new string('a', 64), ["reason"] = null, ["rows"] = new JsonArray(rows) };
         }
 
         private static JsonObject DimensionViewerRow(int line, string selection, string value)

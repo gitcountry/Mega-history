@@ -386,7 +386,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                         standing = candidate.Conflict ? CatalogueResultStanding.Contradictory : projection.Standing;
                         result = new CatalogueResult(candidate.Report.Run ?? home.Result.Run, candidate.Report.ObservedAt,
                             candidate.Result.RawOutcome, candidate.Conflict ? CatalogueOutcome.None : projection.Outcome,
-                            candidate.Result.Message, candidate.Result.Attempts, null);
+                            candidate.Result.Message, candidate.Result.Attempts, null, null, null,
+                            candidate.Conflict ? null : candidate.Result.ReportedPageElapsedMilliseconds);
                         if (result.Outcome == CatalogueOutcome.Fail || result.Outcome == CatalogueOutcome.Broken)
                             filters |= CatalogueFilter.Failing;
                     }

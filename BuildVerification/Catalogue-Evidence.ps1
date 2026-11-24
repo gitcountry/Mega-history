@@ -41,7 +41,11 @@ function Catalogue-Check($Envelope) {
   Catalogue-LocatedText $metadata['scope'];Catalogue-LocatedText $metadata['source'];[void](Flag $metadata['skeleton'])
   Catalogue-Token $test['standing'] @('Established','NoResult','Unmapped','Contradictory','Incomplete');[void](Number $test['filters'] 0 15)
   $result=$test['result'];if($null -eq $result){if($test['standing'] -cne 'NoResult' -and $test['standing'] -cne 'Contradictory'){Fail 'catalogue-result-missing'};continue}
-  Keys $result @('run','observedAt','rawOutcome','outcome','message','attemptLabel','nativeTerminal','attempts','evidence')
+  Keys $result @('run','observedAt','rawOutcome','outcome','message','attemptLabel','nativeTerminal','attempts','evidence','reportedPageElapsedMilliseconds')
+  if($null -ne $result['reportedPageElapsedMilliseconds']){
+   if($test['standing'] -ceq 'Contradictory'){Fail 'catalogue-page-time-contradictory'}
+   [void](Number $result['reportedPageElapsedMilliseconds'] 0 ([int]::MaxValue))
+  }
   foreach($key in @('run','rawOutcome','message','attemptLabel')){[void](Text $result[$key] -Nullable)}
   if($null -ne $result['observedAt']){[void](Text $result['observedAt'])}
   Catalogue-Token $result['outcome'] @('None','Pass','Fail','Skip','Skeleton','Flaky','Broken')
@@ -94,54 +98,126 @@ function Catalogue-CheckAuthoring($Authoring) {
   Check-Hash $scenario['bodySha256']
  }
 }
+function Catalogue-PageKey([string]$HomeName,[string]$PageName) {
+ return $HomeName.Length.ToString() + ':' + $HomeName + $PageName
+}
+function Catalogue-DimensionCoverage($Rows) {
+ $cells=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+ foreach($row in $Rows){
+  $key=if($null -eq $row.rule){'-:'+$row.value}else{$row.rule.Length.ToString()+':'+$row.rule+$row.value}
+  if(-not $cells.Contains($key)){
+   $cells.Add($key,@{rule=$row.rule;value=$row.value;rows=[Collections.Generic.List[object]]::new()
+     selected=0;unknownSelection=0;pages=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+     outcomes=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);first=0})
+  }
+  $cell=$cells[$key]
+  $cell.rows.Add($row)
+  if(Is-Token $row.selection 'Selected'){$cell.selected++}
+  if($null -eq $row.selection){$cell.unknownSelection++}
+  if(Is-Token $row.selection 'NotRun'){continue}
+  if(-not $cell.pages.Add((Catalogue-PageKey $row.home $row.page))){continue}
+  if(-not $cell.outcomes.Contains($row.standing)){$cell.outcomes.Add($row.standing,0)}
+  $cell.outcomes[$row.standing]++
+ }
+ $details=[Collections.Generic.List[object]]::new()
+ foreach($cell in $cells.Values){
+  $cell.first=$details.Count
+  $details.AddRange($cell.rows)
+ }
+ return @{cells=@($cells.Values);rows=$details.ToArray()}
+}
+function Catalogue-CoveragePages($Cells,[string]$Dimension,[string]$Key,[string]$Stage,[bool]$HasSkeletons) {
+ $prefix='coverage-'+$Key
+ $pages=[int][Math]::Ceiling($Cells.Length/40.0)
+ for($page=1;$page -le $pages;$page++){
+  $body=(Page-Start ('Coverage: '+$Dimension))+(Catalogue-Nav)
+  $body+='<p><a href="dimension-'+$Key+'-1.html">Case rows</a>'
+  if($HasSkeletons){$body+=' &middot; <a href="coverage-unassigned-1.html">Unassigned skeletons</a>'}
+  $body+='</p><p>Written and selected counts describe case rows. Outcomes describe distinct FitNesse pages.</p>'
+  $body+='<div class="catalogue-scroll" role="region" aria-label="Rule by dimension" tabindex="0"><table class="catalogue-matrix catalogue-coverage"><thead><tr><th scope="col">Rule</th><th scope="col">Dimension value</th><th scope="col">Written rows</th><th scope="col">Selected rows</th><th scope="col">Page outcomes</th></tr></thead><tbody>'
+  for($at=($page-1)*40;$at -lt [Math]::Min($page*40,$Cells.Length);$at++){
+   $cell=$Cells[$at];$casePage=[int][Math]::Floor($cell.first/40.0)+1
+   $selection=if($cell.unknownSelection -eq $cell.rows.Count){'Selection not established'}
+     elseif($cell.unknownSelection -ne 0){$cell.selected.ToString()+' selected, '+$cell.unknownSelection+' unknown'}
+     else{$cell.selected.ToString()}
+   $states=@(foreach($state in $cell.outcomes.Keys){$cell.outcomes[$state].ToString()+' '+(Html $state)})
+   $outcome=if($states.Length){$states -join ', '}else{'No eligible page'}
+   $ruleLabel=if($null -eq $cell.rule){'[unresolved rule]'}else{Html $cell.rule}
+   $body+='<tr><th scope="row">'+$ruleLabel+'</th><td>'+(Html $cell.value)+'</td><td><a href="dimension-'+$Key+'-'+$casePage+'.html#case-'+$cell.first+'">'+$cell.rows.Count+'</a></td><td>'+$selection+'</td><td>'+$outcome+'</td></tr>'
+  }
+  $body+='</tbody></table></div>'+(Catalogue-AuthoringNav $prefix $page $pages)
+  Catalogue-Write $Stage ($prefix+'-'+$page+'.html') ($body+(Catalogue-PageEnd))
+ }
+}
 function Catalogue-AuthoringPages($Authoring,$Tests,[string]$Stage) {
  $links=''
- $lookup=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+ $lookup=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  for($i=0;$i -lt $Tests.Length;$i++){
-  $id=$Tests[$i]['identity']
-  $key=(Text $id['home'])+[char]0+(Text $id['member'])
-  if($lookup.ContainsKey($key)){$lookup[$key]=-1}else{$lookup.Add($key,$i)}
+  $test=$Tests[$i];$id=$test['identity']
+  $key=Catalogue-PageKey (Text $id['home']) (Text $id['member'])
+  $rule=Text $test['metadata']['rule'] -Nullable
+  if($lookup.ContainsKey($key)){
+   $binding=$lookup[$key];$binding.index=-1;$binding.standing='Conflicting catalogue entries'
+   if(-not [StringComparer]::Ordinal.Equals($binding.rule,$rule)){$binding.rule=$null}
+  }else{
+   $standing=if($test['standing'] -ceq 'Established'){$test['result']['outcome']}else{$test['standing']}
+   $lookup.Add($key,@{index=$i;rule=$rule;standing=$standing})
+  }
  }
  $dimensions=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+ $withDimensions=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
  foreach($page in $Authoring['dimensionPages']){
-  $homeName=Text $page['home'];$name=Text $page['page'];$key=$homeName+[char]0+$name
-  $testIndex=-1
-  if($lookup.ContainsKey($key)){$testIndex=$lookup[$key]}
+  $homeName=Text $page['home'];$name=Text $page['page'];$key=Catalogue-PageKey $homeName $name
+  $binding=$lookup[$key]
+  if($null -eq $binding){$binding=@{index=-1;rule=$null;standing='Unbound page'}}
+  if($page['rows'].Length -gt 0){[void]$withDimensions.Add($key)}
   foreach($row in $page['rows']){
    foreach($value in $row['dimensions']){
     $dimension=Text $value['name']
     if(-not $dimensions.Contains($dimension)){$dimensions.Add($dimension,[Collections.Generic.List[object]]::new())}
-    $dimensions[$dimension].Add(@{value=(Text $value['value']);home=$homeName;page=$name;line=$row['line'];selection=$row['selection'];test=$testIndex})
+    $dimensions[$dimension].Add(@{value=(Text $value['value']);home=$homeName;page=$name;line=$row['line'];selection=$row['selection'];test=$binding.index;rule=$binding.rule;standing=$binding.standing})
    }
   }
  }
- if($dimensions.Count -gt 0){$links+='<h2>Dimensions</h2><ul>'}
+ $skeletons=@(for($index=0;$index -lt $Tests.Length;$index++){
+  $test=$Tests[$index];$id=$test['identity']
+  if($test['metadata']['skeleton'] -and -not $withDimensions.Contains((Catalogue-PageKey (Text $id['home']) (Text $id['member'])))){$index}
+ })
+ if($dimensions.Count -gt 0 -or $skeletons.Length -gt 0){$links+='<h2>Dimensions</h2><ul>'}
+ if($skeletons.Length -gt 0){
+  Catalogue-Matrix $Tests $skeletons 'Unassigned skeletons' 'coverage-unassigned' $Stage
+  $links+='<li><a href="coverage-unassigned-1.html">Unassigned skeletons</a></li>'
+ }
  foreach($dimension in $dimensions.Keys){
-  $prefix='dimension-'+(Name-Key $dimension)
-  $links+='<li><a href="'+$prefix+'-1.html">'+(Html $dimension)+'</a></li>'
+  $key=Name-Key $dimension; $prefix='dimension-'+$key
+  $links+='<li><a href="coverage-'+$key+'-1.html">'+(Html $dimension)+'</a></li>'
   $rows=@($dimensions[$dimension]|Sort-Object -CaseSensitive -Property @{Expression={$_.value}},@{Expression={$_.home}},@{Expression={$_.page}},@{Expression={$_.line}})
+  $coverage=Catalogue-DimensionCoverage $rows
+  Catalogue-CoveragePages $coverage.cells $dimension $key $Stage ($skeletons.Length -gt 0)
+  $rows=$coverage.rows
   $pages=[int][Math]::Ceiling($rows.Length/40.0)
   for($page=1;$page -le $pages;$page++){
    $body=(Page-Start ('Dimension: '+$dimension))+(Catalogue-Nav)
+   $body+='<p><a href="coverage-'+$key+'-1.html">Coverage summary</a></p>'
    $body+='<p>Selection describes which case rows were included. The verdict belongs to the FitNesse page.</p>'
    $body+='<div class="catalogue-scroll" role="region" aria-label="Dimension cases" tabindex="0"><table class="catalogue-matrix"><thead><tr><th scope="col">Value</th><th scope="col">Case</th><th scope="col">Slice selection</th><th scope="col">Page result</th></tr></thead><tbody>'
    for($i=($page-1)*40;$i -lt [Math]::Min($page*40,$rows.Length);$i++){
     $row=$rows[$i]
     $label=(Html $row.home)+' &middot; '+(Html $row.page)
     if($row.test -ge 0){$label='<a href="test-'+$row.test.ToString('00000')+'.html">'+$label+'</a>'}
-    $selection='';$standing=''
+    $selection='Selection not established';$standing=''
     if(Is-Token $row.selection 'NotRun'){$selection='Not Run'}
     else{
      if(Is-Token $row.selection 'Selected'){$selection='Selected'}
-     if($row.test -ge 0){$standing=Html (Catalogue-Standing $Tests[$row.test])}
+     $standing=if($row.test -ge 0){Html (Catalogue-Standing $Tests[$row.test])}else{Html $row.standing}
     }
-    $body+='<tr><th scope="row">'+(Html $row.value)+'</th><td>'+$label+' &middot; row '+$row.line+'</td><td>'+$selection+'</td><td>'+$standing+'</td></tr>'
+    $body+='<tr><th scope="row">'+(Html $row.value)+'</th><td id="case-'+$i+'">'+$label+' &middot; row '+$row.line+'</td><td>'+$selection+'</td><td>'+$standing+'</td></tr>'
    }
    $body+='</tbody></table></div>'+(Catalogue-AuthoringNav $prefix $page $pages)
    Catalogue-Write $Stage ($prefix+'-'+$page+'.html') ($body+(Catalogue-PageEnd))
   }
  }
- if($dimensions.Count -gt 0){$links+='</ul>'}
+ if($dimensions.Count -gt 0 -or $skeletons.Length -gt 0){$links+='</ul>'}
  $scenarios=$Authoring['scenarios']
  if($scenarios.Length -gt 0){
   $links+='<h2>Scenarios</h2><p><a href="scenarios-1.html">Scenario index</a></p>'
@@ -192,6 +268,7 @@ function Catalogue-TestPage($Test) {
  if($m['skeleton']){$body+='<p>Declared skeleton; this is independent of the selected execution outcome.</p>'}
  if($null -ne $r){
   $body+='<p>Selected run: '+(Catalogue-Html $r['run'])+' &middot; Observed time: '+(Catalogue-Html $r['observedAt'])+'</p>'
+  if($null -ne $r['reportedPageElapsedMilliseconds']){$body+='<p>Reported page time: '+$r['reportedPageElapsedMilliseconds']+' ms</p>'}
   if($null -ne $r['message']){$body+='<pre class="catalogue-message">'+(Catalogue-Html $r['message'])+'</pre>'}
   if($null -ne $r['attemptLabel']){$body+='<p>Native attempt label: '+(Catalogue-Html $r['attemptLabel'])+' (no order inferred).</p>'}
   if($r['attempts'].Length -gt 0){$body+='<h2>Reported attempts</h2><ol>';foreach($a in $r['attempts']){$body+='<li>'+(Catalogue-Html $a['rawOutcome'])+'<pre class="catalogue-message">'+(Catalogue-Html $a['message'])+'</pre></li>'};$body+='</ol>'}
@@ -221,9 +298,9 @@ function Catalogue-Matrix($Tests,[int[]]$Indexes,[string]$Title,[string]$Prefix,
  foreach($index in $Indexes){$test=$Tests[$index];$rule=Text $test['metadata']['rule'] -Nullable;if($null -eq $rule){$rule='[unresolved rule]'};if(-not $rules.Contains($rule)){$rules.Add($rule,[Collections.Generic.List[int]]::new())};$rules[$rule].Add($index);$level=Text $test['metadata']['level'] -Nullable;if($null -eq $level){$level='[unmapped level]'};[void]$levels.Add($level)}
  $keys=@($rules.Keys);$columns=@($levels|Sort-Object);$pages=[Math]::Max(1,[int][Math]::Ceiling($keys.Length/20.0))
  for($page=1;$page -le $pages;$page++){
-  $body=(Page-Start $Title)+(Catalogue-Nav)+'<p>Selected tests and reported results, not code or behavior coverage. All matching siblings are retained.</p>'
-  $body+='<p>'+ $Indexes.Length+' selected tests &middot; '+$keys.Length+' rules &middot; page '+$page+' of '+$pages+'</p>'
-  $body+='<p>Cell links open all selected tests for that rule.</p><div class="catalogue-scroll" role="region" aria-label="Rule by level" tabindex="0"><table class="catalogue-matrix"><caption>Rule by declared level</caption><thead><tr><th scope="col">Rule</th>'
+  $body=(Page-Start $Title)+(Catalogue-Nav)+'<p>Catalogue entries and page or test results. All matching siblings are retained.</p>'
+  $body+='<p>'+ $Indexes.Length+' catalogue entries &middot; '+$keys.Length+' rules &middot; page '+$page+' of '+$pages+'</p>'
+  $body+='<p>Cell links open all entries for that rule.</p><div class="catalogue-scroll" role="region" aria-label="Rule by level" tabindex="0"><table class="catalogue-matrix"><caption>Rule by declared level</caption><thead><tr><th scope="col">Rule</th>'
   foreach($level in $columns){$body+='<th scope="col">'+(Html $level)+'</th>'};$body+='</tr></thead><tbody>'
   for($at=($page-1)*20;$at -lt [Math]::Min($page*20,$keys.Length);$at++){
    $rule=$keys[$at];$body+='<tr><th scope="row">'+(Html $rule)+'</th>'

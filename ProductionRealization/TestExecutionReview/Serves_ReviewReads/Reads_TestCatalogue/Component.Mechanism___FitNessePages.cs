@@ -69,10 +69,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                 bool skeleton = true;
                 for (int at = first; at < lines.Length; at++)
                 {
-                    string line = lines[at].Trim();
-                    if (line.Length == 0 || line.Equals("todo", StringComparison.OrdinalIgnoreCase)
+                    string authored = lines[at];
+                    string line = authored.Trim();
+                    //◇ CiteReliedOnFact:
+                    //◇   Source: FitNesse.MarkupComments@20260313
+                    //◇   Fact: An unindented # begins a line comment. Check each following line on its own.
+                    if (line.Length == 0 || authored[0] == '#' || line.Equals("todo", StringComparison.OrdinalIgnoreCase)
                         || line.Equals("fixme", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (line.StartsWith(markers.Prefix, StringComparison.Ordinal))
+                    if (line.StartsWith(markers.Prefix, StringComparison.Ordinal)
+                        && line[0] != '|' && !line.StartsWith("!|", StringComparison.Ordinal)
+                        && !IsDirective(line, "!include") && !IsDirective(line, "!define"))
                     {
                         string value = line.Substring(markers.Prefix.Length).TrimStart();
                         if (value.StartsWith(markers.Scope, StringComparison.Ordinal)
@@ -81,11 +87,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_TestCatalogue
                             || markers.Level != null && value.StartsWith(markers.Level, StringComparison.Ordinal)) continue;
                     }
                     skeleton = false;
+                    break;
                 }
                 return new CataloguePage(name, isTest, isSuite, pruned, skeleton, first + 1, null, lines.Length);
             }
             catch (XmlException) { return BadPage(name, "the legacy page properties are malformed or prohibited XML"); }
             catch (FormatException failure) { return BadPage(name, failure.Message); }
+        }
+
+        private static bool IsDirective(string line, string directive)
+        {
+            return line.StartsWith(directive, StringComparison.OrdinalIgnoreCase)
+                && (line.Length == directive.Length || char.IsWhiteSpace(line[directive.Length]));
         }
 
         private static CataloguePage BadPage(string name, string reason)
