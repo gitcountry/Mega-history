@@ -92,7 +92,8 @@ Ordinary $wiki
 Ordinary ([IO.Path]::GetDirectoryName($target))
 $entry=(Get-Item -LiteralPath $RuntimeEntry).FullName
 $homes=(Get-Item -LiteralPath $HomesFile).FullName
-$export=& $entry --mega-review catalogue --homes $homes --home $HomeName --format json
+# A pipeline also joins the child when Windows PowerShell was launched without a console.
+$export=& $entry --mega-review catalogue --homes $homes --home $HomeName --format json | Out-String
 if($LASTEXITCODE -ne 0){throw 'The catalogue did not establish this home.'}
 $envelope=$export|ConvertFrom-Json
 if($envelope.schema -cne 'mega.offline-review' -or $envelope.schemaVersion -ne 2 -or $envelope.view -cne 'catalogue' -or
