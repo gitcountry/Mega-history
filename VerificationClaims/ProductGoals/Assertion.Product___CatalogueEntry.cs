@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
@@ -127,21 +128,22 @@ namespace Mega.Tests.ProductGoals
                 const string source = "---\r\nTest\r\n---\r\n!|case|\r\n|input|#@report|\r\n"
                     + "|first|Keep|\r\n" + excluded + "|last|Keep|";
                 File.WriteAllText(page, source);
-                string homes = Path.Combine(command.Root, "homes.json");
+                byte[] original = File.ReadAllBytes(page);
+                string homes = Path.Combine(command.Root, "suite homes.json");
                 const string home = "{\"version\":1,\"homes\":[{\"name\":\"fit\",\"root\":\"wiki\",\"kind\":\"fitnesse\","
                     + "\"prefix\":[\"Slice\"],\"parts\":[0,1,-1],\"markers\":{\"prefix\":\"!comment\",\"scope\":\"Scope:\","
                     + "\"source\":\"Source:\",\"costReason\":\"Because:\"},\"levels\":[{\"prefix\":\"\",\"name\":\"unit\",\"cost\":0}]";
                 File.WriteAllText(homes, home + "}]}");
                 string prepared = Path.Combine(command.Root, "prepared");
                 CommandRun success = PrepareSlice(command, homes, wiki, "report=Keep", prepared);
-                Assert.Equal(0, success.Launch.ExitCode);
+                Assert.True(success.Launch.ExitCode == 0, success.Describe());
                 using (JsonDocument selected = JsonDocument.Parse(success.Output))
                 {
                     Assert.Equal("Prepared", selected.RootElement.GetProperty("standing").GetString());
                     Assert.Equal("Slice.Orders.Save.Chosen", Assert.Single(selected.RootElement.GetProperty("pages").EnumerateArray()).GetString());
                 }
-                Assert.Equal(source, File.ReadAllText(page));
-                Assert.Equal(source.Replace(excluded, ""), File.ReadAllText(Path.Combine(prepared,
+                Assert.Equal(original, File.ReadAllBytes(page));
+                Assert.Equal(Encoding.UTF8.GetBytes(source.Replace(excluded, "")), File.ReadAllBytes(Path.Combine(prepared,
                     "FitNesseRoot", "Slice", "Orders", "Save", "Chosen.wiki")));
 
                 string empty = Path.Combine(command.Root, "empty");

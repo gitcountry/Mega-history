@@ -92,9 +92,19 @@ Ordinary $wiki
 Ordinary ([IO.Path]::GetDirectoryName($target))
 $entry=(Get-Item -LiteralPath $RuntimeEntry).FullName
 $homes=(Get-Item -LiteralPath $HomesFile).FullName
-# A pipeline also joins the child when Windows PowerShell was launched without a console.
-$export=& $entry --mega-review catalogue --homes $homes --home $HomeName --format json | Out-String
-if($LASTEXITCODE -ne 0){throw 'The catalogue did not establish this home.'}
+# Launch the exact executable without depending on the calling shell's file associations.
+$arguments=@('--mega-review','catalogue','--homes',$homes,'--home',$HomeName,'--format','json')
+$quoted=$arguments|ForEach-Object { '"' + ($_ -replace '(\\*)"','$1$1\"' -replace '(\\+)$','$1$1') + '"' }
+$start=[Diagnostics.ProcessStartInfo]::new($entry,($quoted -join ' '))
+$start.UseShellExecute=$false
+$start.CreateNoWindow=$true
+$start.RedirectStandardOutput=$true
+$child=[Diagnostics.Process]::Start($start)
+try {
+ $export=$child.StandardOutput.ReadToEnd()
+ $child.WaitForExit()
+ if($child.ExitCode -ne 0){throw 'The catalogue did not establish this home.'}
+} finally { $child.Dispose() }
 $envelope=$export|ConvertFrom-Json
 if($envelope.schema -cne 'mega.offline-review' -or $envelope.schemaVersion -ne 2 -or $envelope.view -cne 'catalogue' -or
    $envelope.answer.status -cne 'Established' -or $envelope.request.home -cne $HomeName){
