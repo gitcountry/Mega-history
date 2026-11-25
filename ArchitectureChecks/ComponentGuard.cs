@@ -19,7 +19,9 @@ namespace Mega.ArchitectureChecks
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class ComponentGuard : DiagnosticAnalyzer
     {
-        private const string FrameworkDirectory = @"C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\";
+        private static readonly string FrameworkDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            @"Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\");
         private const string ImmutableIdentity = "System.Collections.Immutable, Version=1.2.3.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
 
         private static DiagnosticDescriptor Rule(string id, string title) { return new DiagnosticDescriptor(id, title, "{0}", "Mega.Component", DiagnosticSeverity.Error, true, customTags: WellKnownDiagnosticTags.NotConfigurable); }

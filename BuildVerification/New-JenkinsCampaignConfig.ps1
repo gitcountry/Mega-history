@@ -17,8 +17,8 @@ param(
  [string]$GigaRoot,
  [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
  [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
- [string]$OwnedRoot='C:\MW\t\j28',
- [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='cx28-mega-course',
+ [Parameter(Mandatory=$true)][string]$OwnedRoot,
+ [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='mega-course',
  [ValidateRange(30,7200)][int]$ServeSeconds=120,
  #◇ Giga-only: how many green+red pairs to queue, each its own fresh CourseRunId/workspace/stock-runner
  #◇  process via the existing Fact -- repeated real GIGA profiles, never new scenarios. 1 preserves the
@@ -175,7 +175,7 @@ def job
 try { job = j.createProjectFromXML(__JOB__, stream) } finally { stream.close() }
 j.save()
 def resultPath = new File(__REPORT__).toPath()
-Thread.startDaemon('cx28-bounded-mega-course') {
+Thread.startDaemon('mega-course') {
   def systemContext = ACL.as2(ACL.SYSTEM2)
   def report = [schema:'mega-jenkins-course-controller/v1', campaignId:__CAMPAIGN__, controllerId:__CONTROLLER__, home:expectedHome.path, security:security, builds:[], error:null, cleanup:null, contextClose:null]
   int serverExit = 0

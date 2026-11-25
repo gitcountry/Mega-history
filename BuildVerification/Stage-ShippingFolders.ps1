@@ -1,6 +1,6 @@
 # Stages the two shipping folders of ONE fresh verified build, whole, into a fresh owned short root, and writes the
 # dependency inventory and transfer instructions that tie the stage to its exact source commit. Three modes (a failed stage run leaves its half-written StageRoot behind, which has no manifest and which -Verify refuses; a stage is never reused):
-#   stage (default): -BuildName out-X -StageRoot C:\short\new-path [-EvidenceDir ...] [-RunnerPackage ...] [-ChromeImage ...]
+#   stage (default): -BuildName out-X -StageRoot <fresh short path> [-EvidenceDir ...] [-RunnerPackage ...] [-ChromeImage ...]
 #   -Prove: run the staged Entry from the stage, each child in its own owned kill-on-close Job with an exactly given environment, through its refusal cases (runs from the source tree: it uses the Job facility there)
 #   -Verify: re-hash a (transferred) stage against its stage-manifest.json, hidden files included; needs nothing but the stage itself. Pass -ExpectedManifestSha256 (carried apart from the stage) to bind the manifest too, and it prints this host's Chrome and Media Foundation facts for the receiving side to record
 # The shipped set is the whole resolved output folder of each Role=Entry project in the build's inventory.json (no file
@@ -15,7 +15,7 @@ param(
   [string]$EvidenceDir = '',
   [string]$RunnerPackage = '',
   [string]$RunnerVariant = 'net462',
-  [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
+  [string]$ChromeImage = (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Google\Chrome\Application\chrome.exe'),
   [string]$EncoderEvidence = '',
   # The shipping Product Fact observes natural encoding during the same runner's next execution.
   [string[]]$EncoderEvidenceCases = @(
@@ -504,6 +504,7 @@ $runner = [pscustomobject]@{
 }
 # dependency inventory from the build's own manifests
 $packages = @{}; $targeting = @{}; $packageRoot = $null
+$targetingPack = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2'
 foreach ($m in $manifests) {
   foreach ($line in $m.Lines) {
     if ($line.StartsWith('packageroot=')) { $packageRoot = $line.Substring(12) }
@@ -914,14 +915,14 @@ Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDi
 Line ""
 Line "## 7. Rebuild inputs (not needed to run the stage)"
 Line ""
-Line "- SDK ``$($global.sdk.version)`` (rollForward ``$($global.sdk.rollForward)``) at ``$dotnet``; the 4.7.2 targeting pack at ``C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2`` ($($targeting.Count) referenced files hashed); restore source: the single global package folder ``$packageRoot`` (no other source); packages ($($packages.Count) asset uses) with versions and hashes are listed in ``$ManifestName`` under ``inputs.packages``. A rebuild on another host needs exactly these; the rebuilt output must match the manifest's file hashes only if the same inputs are present."
+Line "- SDK ``$($global.sdk.version)`` (rollForward ``$($global.sdk.rollForward)``) at ``$dotnet``; the 4.7.2 targeting pack at ``$targetingPack`` ($($targeting.Count) referenced files hashed); restore source: the single global package folder ``$packageRoot`` (no other source); packages ($($packages.Count) asset uses) with versions and hashes are listed in ``$ManifestName`` under ``inputs.packages``. A rebuild on another host needs exactly these; the rebuilt output must match the manifest's file hashes only if the same inputs are present."
 Line ""
 Line "## 8. Closure, and what staging does not show"
 Line ""
 foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies) assemblies, 0 unresolved references." }
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
 Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company login scenarios authored with Mega rows, Jenkins, five-runner isolation, REQ-046 measurements).")
-Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB."
+Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` defines this stage's supported words; TAB-delimited fields cannot carry a literal TAB."
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
 [IO.File]::WriteAllText($transferPath, $transferText, (New-Object System.Text.UTF8Encoding($false)))
@@ -941,9 +942,9 @@ $manifest = [ordered]@{
   loose = $loose
   inputs = [ordered]@{
     sdk = [ordered]@{ globalJson = $global.sdk; files = @($sdkFiles | Sort-Object path) }
-    targetingPack = [ordered]@{ folder = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2'; files = @($targeting.Keys | Sort-Object | ForEach-Object { [ordered]@{ path = $_; sha256 = $targeting[$_] } }) }
+    targetingPack = [ordered]@{ folder = $targetingPack; files = @($targeting.Keys | Sort-Object | ForEach-Object { [ordered]@{ path = $_; sha256 = $targeting[$_] } }) }
     packageRoot = $packageRoot
-    restoreSource = 'the single global package folder (package-sources check 6eec7cc refuses any other source)'
+    restoreSource = 'the single verified global package folder'
     packages = @($packages.Values | Sort-Object folder, use, id, version, asset)
   }
   closure = $closure

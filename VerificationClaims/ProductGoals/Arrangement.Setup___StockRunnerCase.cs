@@ -42,7 +42,9 @@ namespace Mega.Tests.ProductGoals
     //◆               empty, never falls back to a system browser.
     internal static class PinnedBrowserImage
     {
-        private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        private static readonly string DefaultRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            "ms-playwright");
         private const string PinnedRelativePath = @"chromium-1228\chrome-win64\chrome.exe";
 
         internal static readonly string Image = ResolveImage();

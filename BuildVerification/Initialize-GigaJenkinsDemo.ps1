@@ -27,9 +27,8 @@ if(-not $ToolsRoot){$ToolsRoot=Join-Path (Split-Path $PSScriptRoot -Parent) '.to
 $root=Split-Path $PSScriptRoot -Parent
 $globalSdk=(Get-Content -LiteralPath (Join-Path $root 'global.json') -Raw|ConvertFrom-Json).sdk
 $SdkVersion=$globalSdk.version; $SdkChannel=($SdkVersion -split '\.')[0..1] -join '.'
-# Root's own C:\MW is not a normal laptop path. A short, fresh-per-invocation lane on the actual TEMP
-# drive keeps New-JenkinsCampaignConfig.ps1's fixed short-owned-root budget satisfied without hardcoding
-# anyone's machine layout; it is not literally inside %TEMP% because that budget has no room for it.
+# Use a fresh short root on the temporary-files drive to fit the runtime publication path limit.
+# An operator can supply another suitable root with -OwnedRoot.
 if(-not $OwnedRoot){
  $tempDrive=[IO.Path]::GetPathRoot([IO.Path]::GetTempPath()).TrimEnd('\')
  $OwnedRoot=Join-Path $tempDrive ('t\gj'+[Guid]::NewGuid().ToString('N').Substring(0,6))

@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     public sealed class ExecutionDiscoveryTest
     {
-        private static StorageRoot Root() { return new StorageRoot("C:/MW/t/rd14/locate-root"); }
+        private static StorageRoot Root() { return new StorageRoot("C:/test-data/rd14/locate-root"); }
         private static MonotonicCut Cut() { return new MonotonicCut(0L, TimeSpan.FromSeconds(30)); }
         private static ObservationTime At(long tick)
         {

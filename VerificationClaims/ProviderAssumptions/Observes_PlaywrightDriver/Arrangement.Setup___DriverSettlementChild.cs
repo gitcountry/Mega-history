@@ -21,7 +21,9 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
     internal static class PinnedProof
     {
         private const string Leaf = @"chromium-1228\chrome-win64\chrome.exe";
-        private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        private static readonly string DefaultRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            "ms-playwright");
         internal const string ChromeSha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
         internal const string DriverImageRelative = @".playwright\node\win32_x64\node.exe";
 

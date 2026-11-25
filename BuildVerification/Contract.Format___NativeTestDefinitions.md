@@ -2,9 +2,11 @@
 
 The guarded build writes `test-definitions.xml` beside its inventory. It contains declarations from the build's actual selected compiler inputs, including its reference closure. It declares no executed result. A catalogue home supplies it as a **definitions** input; an empty `testcase` here never means pass.
 
-The XML has a `testsuites` root, one `testsuite` per test assembly and one `testcase` per compiler-recognized xUnit method. The suite `name` is the assembly identity. A testcase carries:
+The XML has a `testsuites` root, one `testsuite` per test assembly and one `testcase` per compiler-recognized xUnit method. The suite `name` is the assembly identity.
 
 The root `scope` is `whole-root` or `project-closure`. `selectedProjects` names the selected project paths in the latter case, separated by semicolons. A project-closure input is partial definitions, even when its XML is complete. The root `sourceVersion` hashes the existing workspace snapshot's ordinal relative paths and content hashes. It can be compared with the same value on a result export; it is independent of output-folder names and does not contain its parent provenance hash. The snapshot covers the source, build and runtime-input files named by `Get-MegaWorkspaceSnapshot`, not every document in the checkout.
+
+Each testcase carries:
 
 | Attribute | Meaning |
 |---|---|

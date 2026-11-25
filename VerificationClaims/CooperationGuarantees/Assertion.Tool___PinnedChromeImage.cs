@@ -15,8 +15,9 @@ namespace Mega.Tests.CooperationGuarantees
         [Fact]
         public void PinnedChromeImage_ResolvesThePinnedLeafUnderAnExplicitOrTheDefaultRoot_AndRefusesAnEmptyRoot()
         {
-            Assert.Equal(Path.Combine(PinnedChromeImage.DefaultRoot, PinnedChromeImage.PinnedLeaf),
-                PinnedChromeImage.ImageUnder(null));
+            string expectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), "ms-playwright");
+            Assert.Equal(Path.Combine(expectedRoot, PinnedChromeImage.PinnedLeaf), PinnedChromeImage.ImageUnder(null));
             Assert.Equal(Path.Combine(@"D:\portable-kit\ms-playwright", PinnedChromeImage.PinnedLeaf),
                 PinnedChromeImage.ImageUnder(@"D:\portable-kit\ms-playwright"));
 

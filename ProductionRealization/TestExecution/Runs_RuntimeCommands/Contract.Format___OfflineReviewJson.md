@@ -1,7 +1,6 @@
 # Offline review JSON V2
 
-This is the one fresh-root operator wire contract. It replaces V1's inventory,
-bundle, producer and generation fields; no V1 reader or data migration is shipped.
+This is the supported offline review JSON format. Unsupported schema versions refuse.
 
 ## Document and interpretation
 
@@ -295,12 +294,3 @@ established. Connection loss and unavailable observations have separate
 standings. Attribute each observation to the recorded identity. Human output
 displays failure items, pending jobs, gaps, source/final state and direct
 qualified references from the same facts as JSON.
-
-## Removed vocabulary
-
-No inventory revision, source generation, producer registry, generic ItemUses,
-manifest/foundation/seal identity, hand-entered source end/chain flag or
-legacy-codec fallback survives. The namespace/field change is explicit V2, not
-rewriting a V1 oracle to bless changed semantics. Field parity, UTF16, coordinates
-above2^53, unknown/default values, stage refusal/cleanup and healthy follow-up
-need actual tests before acceptance.

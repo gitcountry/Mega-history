@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         internal static StorageRoot Root()
-        { return new StorageRoot("C:/MW/t/mi31-lifecycle-01/store"); }
+        { return new StorageRoot("C:/test-data/mi31-lifecycle-01/store"); }
 
         internal static ExecutionBinding Binding()
         { return new ExecutionBinding(Root(), ExecutionId, ActivationId); }

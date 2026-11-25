@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Admission = new ControlledSampleAdmission();
             Series = UnitFactory.Create(Source, Source, Clock);
             ExecutionId = "exec-resource-1";
-            Binding = new ExecutionBinding(new StorageRoot(@"C:\MW\t\rsa31\record"), ExecutionId, "activation-1");
+            Binding = new ExecutionBinding(new StorageRoot(@"C:\test-data\rsa31\record"), ExecutionId, "activation-1");
             var scope = new OwnedScope(ExecutionId, OwnedScopeKind.Execution);
             HostProcess = new ProcessRef(4120, Moment(11), scope);
             MemberProcess = new ProcessRef(7731, Moment(9), scope);

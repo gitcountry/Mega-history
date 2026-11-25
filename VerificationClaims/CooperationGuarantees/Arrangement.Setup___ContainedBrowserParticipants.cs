@@ -23,7 +23,9 @@ namespace Mega.Tests.CooperationGuarantees
     internal static class PinnedChromeImage
     {
         internal const string BrowserRootVariable = "PLAYWRIGHT_BROWSERS_PATH";
-        internal const string DefaultRoot = @"C:\MegaTools\ms-playwright";
+        internal static readonly string DefaultRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            "ms-playwright");
         internal const string PinnedLeaf = @"chromium-1228\chrome-win64\chrome.exe";
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
 

@@ -2,7 +2,7 @@
 
 **In one screen**
 Mega is a Windows browser automation and evidence system for supported Chrome test instructions.
-It replaces legacy UI automation area by area using its own FitSharp vocabulary.
+It provides its own FitSharp vocabulary.
 It serves test authors, migration and framework maintainers, operators, policy maintainers and human/AI reviewers.
 Never fabricate success, completion, evidence or process attribution.
 Keep automation outcome, external verdict, evidence, readiness and persistence facts separate.
@@ -56,8 +56,7 @@ Protect accepted work: retain accepted video until verified success or explicit 
 | **Evidence-policy maintainers** | Choose useful capture sources, required versus optional evidence and finite resource limits; apply changes prospectively and measure their investigation value and operational cost. |
 | **Framework maintainers** | Add supported operations and migrate behavior while preserving command semantics, isolation, failure truth, recovery and evidence integrity. |
 
-**Confidence:** High for the needs, from recorded requirements and operator workflows. The division into these
-role names is inferred for this handover; it does not require separate people or permission systems.
+These roles describe needs, not separate people or permission systems.
 
 ## Run lifecycle
 
@@ -117,30 +116,10 @@ Required behavior; these explanatory steps do not claim complete implementation.
 18. Leave finalized-record retention and manual administration to external owners.
    [REQ-PERSIST-004](#req-persist-004), [REQ-PERSIST-005](#req-persist-005)
 
-Step 11 is required for the handover under O23; the actual FitSharp next-test queue remains an implementation gap.
-See [OQ-10](#oq-10). Background scheduling and recovery also retain the qualifications below.
-
 ## Requirements by area
 
-The active consolidated requirement register contains **43 requirements**, numbered within REQ-001 through REQ-047.
-**The original numbering is preserved, with gaps for absent or retired requirements.**
+Requirement identifiers are stable, including numbering gaps. Gists summarize requirements; the REQ texts specify behavior. Operational defaults and implementation limits do not establish acceptance. Proof belongs to source-bound runs in the relevant environment.
 
-The register retains its original requirement numbers. It incorporates owner decisions, including retirement of a former migration obligation. Historical implementation terms are translated into behavioral language where needed. O23 decisions are recorded in [Open questions](#open-questions).
-
-- **H — High confidence, from history:** an explicitly recorded accepted requirement. This does **not** mean
-  its implementation is complete or that every historical constraint has been reconfirmed for the redesign.
-- **V — Verified current behavior/configuration:** observed in inspected implementation or operator documentation; not automatically a permanent product requirement.
-- **I — Inferred:** an operational clarification derived from the recorded requirements, requiring confirmation where indicated.
-
-The consolidated register was recovered at revision `498e5a61b`. The sanity pass on 2026-10-18 rechecked published revision `685509125` and newer local
-integration revision `d93c6424e`. The published branch had not advanced; the local revision is not a shipped-release claim. No internal file layout
-is prescribed here. Historical references to an “authority” describe accountability; they do not require a particular internal component.
-
-**Status discipline:** H establishes that a requirement was recorded, not that the current product satisfies it. V establishes only the inspected behavior, setting or documented workflow;
-it does not establish successful operation on the target VM. Current settings and implementation limitations must not silently become mandatory redesign choices. In particular, the next-test
-queue remains unverified/undelivered in the inspected documentation, complete process-loss attribution is not guaranteed, and no fixed CPU averaging window has been specified.
-
-Gists are navigation summaries, not requirement text. The original register has 44 entries; numbering gaps stay unfilled.
 Retention is governed separately by [REQ-PERSIST-004](#req-persist-004) and [REQ-PERSIST-005](#req-persist-005).
 
 | REQ | Area | Gist (summary only) |
@@ -363,7 +342,7 @@ A failed or interrupted Investigation Case File exposes the common review founda
 
 ### REQ-042
 
-The Mega outcome vocabulary is exactly succeeded, failed, or interrupted. Truthful normal completion with no supported-operation failure is succeeded; any observed supported-operation failure is failed even when continuation was permitted; blocking failure, continuation-threshold termination, and execution_timeout are failed. Runner or FitSharp disappearance alone does not force interrupted when the separate runtime can establish truthful terminal state. Interrupted applies only when loss of a required execution boundary prevents Mega from truthfully establishing succeeded or failed and surviving durable facts establish neither ordinary outcome; already durable history remains preserved, Evidence Completeness is explicitly incomplete for unavailable required boundary or coverage, and missing outcome, effect, or evidence remains Unknown rather than inferred. The external framework verdict remains separate. A normal script end while the delivery of a permitted command remains unestablished is failed, because completion could not be established; that command stays Unknown in history and is never replayed (owner decision, 2026-10-19).
+The Mega outcome vocabulary is exactly succeeded, failed, or interrupted. Truthful normal completion with no supported-operation failure is succeeded; any observed supported-operation failure is failed even when continuation was permitted; blocking failure, continuation-threshold termination, and execution_timeout are failed. Runner or FitSharp disappearance alone does not force interrupted when the separate runtime can establish truthful terminal state. Interrupted applies only when loss of a required execution boundary prevents Mega from truthfully establishing succeeded or failed and surviving durable facts establish neither ordinary outcome; already durable history remains preserved, Evidence Completeness is explicitly incomplete for unavailable required boundary or coverage, and missing outcome, effect, or evidence remains Unknown rather than inferred. The external framework verdict remains separate. A normal script end while the delivery of a permitted command remains unestablished is failed, because completion could not be established; that command stays Unknown in history and is never replayed.
 
 ### REQ-043
 
@@ -387,8 +366,6 @@ Evidence initialization, capture, materialization, or persistence degradation al
 
 ## Process loss reporting
 
-**Confidence: H for the required distinctions; V for exact-process attribution and timestamp comparison; I for this consolidated presentation.**
-
 For a runner, runtime host, browser-control connection, Chrome process or relevant owned child process:
 
 - Identify **which execution and which explicitly associated process or connection** the observation concerns.
@@ -399,7 +376,7 @@ For a runner, runtime host, browser-control connection, Chrome process or releva
 - Make the last retained evidence and any subsequent gap discoverable. “Last observed alive” and “first observed dead/disconnected”
   must not be presented as an exact physical death time unless that time was actually obtained.
 - Use exact process identity, including protection against process-ID reuse. A matching executable name is insufficient.
-- Report the **first observed** distinguishable event. **Decided (O23):** When host and observer die together, report every fact surviving evidence establishes;
+- Report the **first observed** distinguishable event. When host and observer die together, report every fact surviving evidence establishes;
   mark only unsupported attribution or timing as `Unknown` or `Ambiguous`. Overlapping timing uncertainty does not erase other established facts.
 - Do not claim the first observed failure caused the other failures.
 
@@ -407,10 +384,9 @@ For a runner, runtime host, browser-control connection, Chrome process or releva
   identity, startup failure, interrupted attempt, retry/recovery status and whether a verified output exists. Encoder
   failure is an evidence-processing failure; it must not retroactively change the automation outcome.
 
-- The inspected encoder diagnostics include queue/CPU waiting, pauses, processing time, attempts, recoveries, resource measurements and
-  output integrity. A uniform process-death report covering every helper process is **not yet established**; see [OQ-08](#oq-08).
+- Encoder diagnostics include processing attempts, waiting, pauses, resource observations and output integrity. Uniform death attribution for every helper is outside the established coverage.
 
-**How the current observations are obtained — V, without prescribing a redesign mechanism:**
+The supported observations have these limits:
 
 | Subject | Observation available and its limit |
 |---|---|
@@ -428,22 +404,20 @@ When the runtime observes the authenticated runner's exact process exit before t
 
 ## Background video admission
 
-**Confidence: V for current defaults and checks; H for durable accepted work and resource admission.**
-Exact deployment values still require measurement. The shipped CPU thresholds were amended on 2026-11-13 after a loaded measurement; O23's 90 and 95 remain valid operator values.
+Deployment performance requires measurement. The [settings contract](ProductionRealization/TestExecutionEvidence/Resolves_EvidenceSettings/Validates_DeployedSettingsFile/Contract.Format___EvidenceSettingsFile.md) owns editable defaults and ranges.
 
-| Admission or processing condition | Current behavior or O23 decision |
+| Admission or processing condition | Behavior |
 |---|---|
-| **Start/resume CPU threshold** | **Amended (2026-11-13, supersedes the O23 default):** the shipped default is **100**, which never defers for CPU. An operator value below 100 admits only strictly below it; exactly that value is not admitted. |
-| **Pause threshold** | **Amended (2026-11-13, supersedes the O23 default):** the shipped default is **100**, which never pauses for CPU. An operator value below 100 pauses at or above it. |
+| **Start/resume CPU threshold** | the shipped default is **100**, which never defers for CPU. An operator value below 100 admits only strictly below it; exactly that value is not admitted. |
+| **Pause threshold** | the shipped default is **100**, which never pauses for CPU. An operator value below 100 pauses at or above it. |
 | **Encoding priority** | Native encoding asks Windows for below-normal priority on the worker process and asks for the previous priority back after each native step, so encoding yields to tests instead of waiting for an idle machine. If Windows refuses either request the video is still encoded and its outcome is unchanged; a refused return can leave the worker at below-normal priority until its next native step or its exit. Under saturation by normal-priority work a video can stay pending until the load eases. |
 | **CPU measuring window** | Usage is calculated from the difference between **successive valid machine-wide CPU counter readings**. There is no verified fixed one-second, five-second or other averaging window. The first reading cannot establish utilization. |
-| **Ongoing checks** | The inspected implementation limits normal admission refreshes to no more frequently than approximately **50 ms**; CPU-pause polling uses approximately **250 ms** waits. These are polling details, not a guaranteed averaging window. |
 | **Unknown CPU or disk facts** | Do not assume resources are available. Defer, or report an explicitly established inability to complete when the necessary facts cannot be recovered. |
 | **Disk capacity** | The observed free space must be at least the accepted maximum output-video size. This is a capacity check, not a reservation or a guarantee of disk throughput. |
 | **Accepted inputs** | Work must belong to the exact execution, have a durable accepted description and valid retained inputs, and satisfy the accepted evidence bounds. Conflicting identity reuse is refused. |
-| **Evidence prerequisites** | The inspected implementation also waits for a qualified conclusion of the relevant lifecycle evidence. Its current failure/wait rules need reconfirmation; they must not become an unexplained redesign constraint. |
+| **Evidence prerequisites** | The accepted job and its retained input must be qualified. Temporary observation or storage refusal does not establish irrecoverable failure. |
 | **Exclusive processing** | Competing processing of the same accepted work is excluded. Encoding is serialized within the shared encoder scope; the default exclusion is machine-wide, but a configured scope can separate it. Do not claim an unconditional one-encoder limit across every deployment configuration. |
-| **Memory and disk-I/O thresholds** | Resource observations exist, but I did **not** verify additional numerical memory or disk-I/O admission thresholds in the inspected encoder admission decision. Do not invent them. |
+| **Memory and disk-I/O thresholds** | These resources are observed; the current admission decision defines no separate numerical thresholds for them. |
 | **Pausing** | Cooperative between encoding samples. Already-running native work and finalization are not guaranteed to be instantly suspended. |
 | **Configuration validation** | Percentages are integers from 0 through 100, with start at most pause. Exactly 100 means no CPU hold for that threshold. Invalid values are refused rather than silently clamped. |
 
@@ -455,21 +429,12 @@ While a job waits:
 - Temporary CPU pressure, an occupied encoder or temporary storage refusal must not be relabeled as successful completion.
 - Failure to launch processing leaves accepted work pending, with a startup failure recorded where possible; later activation or explicit recovery can resume it.
 
-- **If resources never become available** (see [OQ-04](#oq-04)): no verified maximum resource-wait lifetime was found. Current behavior
-  can remain pending indefinitely. The requirement promises eventual verified success or explicit irrecoverable failure, but scarcity
-  alone is not permission to discard the job or declare it irrecoverable. That tension requires an explicit operational decision.
-
-- **Other current admission and failure distinctions — V:** encoding requires access to the accepted job under exclusive ownership, successful reading/validation of its durable state and retained inputs, and authority
-  to write the resulting state. Already completed or irrecoverably failed work returns its established result. A recognized interrupted encoding attempt can return to pending and be retried. Temporary storage access
-  refusal leaves work pending; invalid durable records or a failed media transformation can produce an explicit irrecoverable result. Unconfirmed terminal publication remains pending rather than becoming success.
-
-- The lifecycle-evidence prerequisite has a separate current bound: more than **120 observed unavailable passes** can terminate that work as irrecoverable; this is a pass count, not a guaranteed elapsed-time deadline. Lifecycle
-  evidence that is present but not qualified can leave work pending. Missing resource facts after observation has concluded can be treated as irrecoverable only when that observation path cannot refresh them. These are current
-  behaviors to reassess against the desired recovery guarantee, not new requirements to copy into the redesign. Temporary queue retries begin at **500 ms** and can back off to **30 seconds**; they do not expire accepted work.
+- **If resources never become available** (see [OQ-04](#oq-04)), accepted work can stay pending indefinitely. Scarcity alone cannot cancel work or establish irrecoverable failure.
+- Encoding needs exclusive ownership, valid retained inputs and authority to write its result. Temporary storage refusal or an interrupted attempt can remain retryable. Invalid durable inputs or an established irrecoverable transformation failure are reported explicitly. Completed or irrecoverably failed work returns its established result. Unconfirmed publication stays pending. Missing resource facts after observation concludes may warrant failure only when that observation path cannot refresh them.
 
 ## Bounds
 
-**Confidence: H that each execution's bounds are explicit and fixed ([REQ-007](#req-007), [REQ-045](#req-045)). The values are selected configuration, held by the sources named here; this section adds no numeric requirement.**
+Each execution has explicit frozen bounds ([REQ-007](#req-007), [REQ-045](#req-045)).
 
 The [selected evidence settings](BuildVerification/evidence.settings.default) define capture, video, retention and admission values. The capture window follows [REQ-027](#req-027); configured cadence does not guarantee independently fresh images. The [runtime command contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md) states operator inputs, the private wire bound and final-wait limits, and its [deployment and resources](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#deployment-and-resources) section names the owner of the runtime's internal operation budgets and row, read and output capacities.
 
@@ -480,7 +445,7 @@ Additional operational rules:
 - Video must preserve actual represented elapsed time. Overlapping protected intervals must not silently duplicate authoritative evidence.
 - Capture may carry an explicitly identified held frame at the sampling cadence when no new browser image is available. A held image must not be described
   as a newly observed screenshot. Source time, receipt time, uncertainty and held-frame provenance remain distinguishable; a required fresh observation
-  cannot be satisfied merely by relabeling an old image. **Confidence: V for the held-frame behavior; H for honest timing and evidence.**
+  cannot be satisfied merely by relabeling an old image.
 - Discontinuous segments and missing intervals must be visibly disclosed rather than presented as continuous footage.
 - Successful runs do not retain the entire rolling visual stream by default. Required verification evidence and separately admitted useful stills may remain.
 - Diagnostic overflow must preserve useful error and boundary context where possible and disclose omitted counts or known ranges.
@@ -490,8 +455,7 @@ Additional operational rules:
 
 ## Survival and recovery
 
-**Confidence: H for the durable obligations below; V that recovery refuses or reports incomplete results when required durable
-facts are absent. Durability across every possible machine/storage failure has not been proven by this inspection.**
+The supported failure model does not establish power-loss or storage-failure durability.
 
 Once durably accepted, the following must remain recoverable and attributable to the same execution: activation identity and effective settings; recorded command/effect facts;
 the accepted terminal result and cause when one exists; accepted remaining-work descriptions and processing state; retained video inputs still needed for completion; qualified
@@ -502,9 +466,6 @@ replacement execution to hide a failed one, choose a different terminal winner, 
 when one runner or its host fails. Loss of the whole VM cannot promise continuous service; what resumes afterward depends on surviving durable data and an actual restart/recovery trigger.
 
 ## Operational prerequisites
-
-**Confidence: V from the current supported operator workflow; H for explicit ownership, truthful
-refusal and capture scope. These are operating conditions, not a proposed internal design.**
 
 - The supported environment must provide the required browser and native MP4 encoder capabilities, writable storage and valid settings.
   Missing prerequisites must be reported explicitly; merely starting the program is not proof that video encoding works.
@@ -530,8 +491,6 @@ Merged into the same finalized-results non-goal: external manual deletion or mod
 
 ## Review output
 
-**Confidence: H for trustworthy, progressive, read-only access; V for the portable/offline workflow.**
-
 The reviewer must be able to obtain:
 
 - A compact execution summary with outcome, termination cause, external correlation, completeness, processing readiness and persistence status.
@@ -544,10 +503,10 @@ The reviewer must be able to obtain:
 - A truthful distinction between “the test finished,” “the video finished,” “the evidence was persisted” and “the review result is ready.”
 
 The current viewer supports light and dark presentation, text labels for statuses and search/filtering.
-**Decided (O23):** One review foundation serves all outcomes; success and failure/interruption differ in required content.
-Separate pages are a presentation choice; historical names do not require duplicated stores or authoritative evidence.
+One review foundation serves all outcomes; success and failure/interruption differ in required content.
+Separate pages share the same authoritative evidence.
 
-**Owner addition (October 28, 2026; acceptance still owed):** Jenkins failure investigation is part of transfer acceptance. In a specific build, an exact test name resolves directly to that run's execution occurrences and qualified evidence without browsing the artifact root. Repeated names retain runner, iteration, attempt and execution identities; one build never substitutes another build's artifacts. The external framework verdict remains distinct from Mega outcome and evidence readiness.
+Jenkins failure investigation is part of transfer acceptance. In a specific build, an exact test name resolves directly to that run's execution occurrences and qualified evidence without browsing the artifact root. Repeated names retain runner, iteration, attempt and execution identities; one build never substitutes another build's artifacts. The external framework verdict remains distinct from Mega outcome and evidence readiness.
 
 One versioned machine-readable fact representation supplies both bounded queries and the human failure view. Preserve exact names, identities, units, source/profile provenance, unavailable data and collection limits. Cross-run comparisons keep their actual run identities and declare which profiles are comparable. Actual observed HTTP 500 responses must be retrievable by test and endpoint; console text containing `500` is not an HTTP fact. Missing, interrupted, truncated or uncollected observations must not become a clean zero. Login/session, operation and inter-command coverage must be explicit. This adds observation and retrieval, not failure election or diagnosis.
 
@@ -555,19 +514,7 @@ Browser diagnostics cover the application interval from attachment of the page h
 
 Before transfer, rehearse the ordinary Jenkins route here with 10–20 representative tests and three concurrent Mega runners. Prove real success and deliberate failure propagation, run-only archives, direct-link identity/integrity, repeated and escaped names, missing evidence and cross-run queries. A fresh-context AI investigation and the owner's human walkthrough must use the normal artifacts. Preserve normal Jenkins content security; no additional dashboard, database or plugin framework is required. Receiving-host checks and company-specific access remain separate evidence.
 
-Operator final-wait results — V:
-
-| Exit | Meaning |
-|---|---|
-| `0` | Every selected execution has accepted source and a verified local bundle, or the selection is explicitly empty. |
-| `1` | Terminal failed/incomplete finalization. |
-| `2` | Invalid input, a report failure, or a discovery failure: the invocation index did not list a selected execution. That is not proof that it was never produced, that nothing exists or that nothing is owed. |
-| `3` | The deadline was reached with unresolved pending/missing/corrupt publication details. |
-
-A selected execution whose source ends in an incomplete frame is reported `Unavailable` (`Incomplete`) and stays pending under the original observer cut, so an unfinished append can become readable. If it never does, exit `3` reports it unresolved. A damaged complete frame remains a source failure (`2`). Waiting neither repairs the Record nor extends any budget. Each non-lapsed read replaces the reported readiness; an incomplete read can replace an earlier Running observation with Unavailable (Incomplete) while the wait continues.
-
-- These are finalization results, not automation verdicts: a failed test can still have a successfully completed review bundle.
-- The wait report must be written to a new output location without overwriting a previous report.
+Use the [runtime final-wait contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#final-waiting) for selection, exit meanings and pending-work distinctions. A failed test may have a verified review bundle. The wait report uses a new output location.
 
 ## Hard rules
 
@@ -583,7 +530,7 @@ A selected execution whose source ends in an incomplete frame is reported `Unava
 
 6. **Failing closed on evidence must not fabricate an automation failure.** Withhold invalid evidence and report its gap while preserving the independently established test outcome.
 
-7. **Every active wait and operation needs an explicit bound or a durable pending state that releases the caller.** An execution deadline does not imply a fixed deadline for resource-starved background work. One disclosed exception (owner, 2026-10-19): a storage call that Windows cannot cancel may wait past its bound until Windows recovers; Mega's own work, loops and waits stay bounded, no new work or effect starts after the bound, an in-flight commit that finishes late is reported Uncertain and reconciled, never as success and never replayed. If such a stall can also hold up stopping a script or releasing the next test, the owner is told before the affected box is accepted. Told and decided (owner, 2026-10-19): a timeout's stop request never waits for a stalled storage call; it asks the script and the blocked operation to stop at once and reports whether stopping was confirmed, not merely requested. The timeout is saved when storage allows; if Mega dies first, the review may lack that final fact, and a missing terminal record is never read as success. The next test waits for a saved terminal outcome and handoff, for capture to be secured or its gap durably disclosed, for fact-producing work to settle, and for both Record streams to close. A storage stall can still delay release. Foreground cleanup is also required. Decided (owner, 2026-11-13): once Windows has accepted the stop of the exact owned Chrome Job, all remaining owned browser processes are contained in that Job, and browser-control activity has ended, the existing owners can finish observing Chrome's exit, cleaning up the profile and retiring the launch after release. End carries no per-test notice for this deferred cleanup. A later cleanup failure or a retained profile may go unreported.
+7. **Every active wait and operation needs an explicit bound or a durable pending state that releases the caller.** An execution deadline does not imply a fixed deadline for resource-starved background work. A storage call that Windows cannot cancel may wait past its bound until Windows recovers; Mega's own work, loops and waits stay bounded, no new work or effect starts after the bound, an in-flight commit that finishes late is reported Uncertain and reconciled, never as success and never replayed. If such a stall can also hold up stopping a script or releasing the next test, the owner is told before the affected box is accepted. A timeout's stop request never waits for a stalled storage call; it asks the script and the blocked operation to stop at once and reports whether stopping was confirmed, not merely requested. The timeout is saved when storage allows; if Mega dies first, the review may lack that final fact, and a missing terminal record is never read as success. The next test waits for a saved terminal outcome and handoff, for capture to be secured or its gap durably disclosed, for fact-producing work to settle, and for both Record streams to close. A storage stall can still delay release. Foreground cleanup is also required. Once Windows has accepted the stop of the exact owned Chrome Job, all remaining owned browser processes are contained in that Job, and browser-control activity has ended, the existing owners can finish observing Chrome's exit, cleaning up the profile and retiring the launch after release. End carries no per-test notice for this deferred cleanup. A later cleanup failure or a retained profile may go unreported.
 
 8. **Only explicitly owned resources may be affected.** No adoption or killing of processes based on executable-name similarity, nearby timestamps or apparent association.
 
@@ -599,52 +546,47 @@ A selected execution whose source ends in an incomplete frame is reported `Unava
 
 14. **Make degradation observable.** A failed write, missing frame, unavailable process observation or lost command completion must not become an empty successful result.
 
-15. **Preserve useful behavior rather than historical machinery.** The redesign must satisfy these requirements without assuming any existing internal structure is necessary.
-
-**Confidence:** High for rules 1–14 from the recorded requirements. Rule 15 is the explicit redesign instruction and the owner’s stated preference for minimum sufficient implementation.
+15. **Keep the implementation minimally sufficient.** Changes preserve the required behavior.
 
 ## Non-goals
 
 - **Automatic root-cause diagnosis or blame assignment.** Mega records objective facts and relationships;
-  it does not turn “first observed stopped” into “caused the failure.” **Confidence: H.**
-- **Invoking AI as part of the product’s execution or investigation workflow.** External AI reviewers may consume its output. **Confidence: H.**
-- **Monitoring Jenkins or operating a general CI service.** External run identifiers provide correlation. **Confidence: H.**
+  it does not turn “first observed stopped” into “caused the failure.”
+- **Invoking AI as part of the product’s execution or investigation workflow.** External AI reviewers may consume its output.
+- **Monitoring Jenkins or operating a general CI service.** External run identifiers provide correlation.
 - **A distributed, multi-machine scheduler or permanent machine-supervision service.** Supporting
-  the originating runner’s next test does not imply such a service. **Confidence: H.**
-- **Supporting alternative browsers in the current scope.** Chrome is the supported browser. **Confidence: H.**
-- **Claiming detailed coverage of arbitrary external setup, application internals or unsupported activities.** Coverage limits must be stated. **Confidence: H.**
+  the originating runner’s next test does not imply such a service.
+- **Supporting alternative browsers in the current scope.** Chrome is the supported browser.
+- **Claiming detailed coverage of arbitrary external setup, application internals or unsupported activities.** Coverage limits must be stated.
 - **Replaying uncertain browser effects as recovery.** Evidence recovery does not authorize rerunning those actions. This does not forbid a separately
-  requested new test execution with a new identity. **Confidence: H for the replay prohibition. Autonomous test repair/healing is not established
-  as a product capability in the reviewed requirements; its exclusion is inferred, not an additional historical prohibition.**
-- **Retaining every captured frame or producing full-run video for every successful test.** Extra successful-run evidence needs explicit admission and value. **Confidence: H.**
-- **Automatic archival, expiry or deletion of finalized results.** Mega does not automatically archive, expire, delete, clean up or track a retention lifecycle for a written record or retained artifact. That administration is external. **Confidence: H.**
+  requested new test execution with a new identity. Autonomous test repair/healing is outside the supported capability.
+- **Retaining every captured frame or producing full-run video for every successful test.** Extra successful-run evidence needs explicit admission and value.
+- **Automatic archival, expiry or deletion of finalized results.** Mega does not automatically archive, expire, delete, clean up or track a retention lifecycle for a written record or retained artifact. That administration is external.
 - **A general data-loss-prevention, secret-scanning, redaction or confidentiality product.** Readable pixels can
-  contain sensitive content; capture must remain within the approved operational boundary. **Confidence: H.**
+  contain sensitive content; capture must remain within the approved operational boundary.
 - **Managing Windows users, storage permissions or organizational authorization policy.** Denied access
-  is reported as an operational failure. **Confidence: H, from the locked operational requirements.**
+  is reported as an operational failure.
 - **A hosted live dashboard or mandatory web server for review.** The accepted viewer direction is persisted
-  local/offline output with explicit reload. **Confidence: H from later recorded decisions.**
-- **Preserving the present internal organization, filenames, class hierarchy or project layout.** None is specified by this handover. **Confidence: explicit user instruction.**
+  local/offline output with explicit reload.
+- **Preserving a particular internal organization, filename, class hierarchy or project layout.** These requirements prescribe behavior.
 
 Unsupported browser-native dialogs, new tabs/windows and cross-frame targeting are **not declared non-goals**. They are unresolved capability gaps.
 
 ## Open questions
 
 ### OQ-01
-**Which historical implementation constraints remain binding for a clean redesign?**
-Decided (O23): Keep the private runtime host per execution (REQ-034). Authenticated bounded isolation and bounded frame capture remain obligations;
+**Which implementation constraints are required?**
+Keep the private runtime host per execution (REQ-034). Authenticated bounded isolation and bounded frame capture remain obligations;
 named pipes and direct disk spooling are current choices, not requirements (REQ-002, REQ-027).
 
 ### OQ-02
 **What is the required CPU averaging window?**
-Decided (O23): Measurement remains required; no fixed CPU averaging window or sustained-below-threshold period is approved.
-Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from the Full.
+Measurement remains required; no fixed CPU averaging window or sustained-below-threshold period is approved.
+Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from ordinary correctness suites.
 
 ### OQ-03
 **Does pausing begin at 95% or only above 95%?**
-Decided (O23): Pause at 95% or above; start/resume strictly below 90%. Pausing is cooperative between samples;
-already-running native work and finalization need not stop instantly. This settles the contract, not implementation proof.
-Amended 2026-11-13 (Claude and GPT under the owner's Nov 13 authority, after a loaded measurement): the shipped defaults are 100 and 100, meaning no CPU hold, with encoding at below-normal priority. 90 and 95 remain valid operator values with the behaviour above.
+CPU admission follows the current [evidence settings](ProductionRealization/TestExecutionEvidence/Resolves_EvidenceSettings/Validates_DeployedSettingsFile/Contract.Format___EvidenceSettingsFile.md). Pausing is cooperative; running native work and finalization may continue until a safe boundary.
 
 ### OQ-04
 **What happens to work that never gets resources?**
@@ -656,8 +598,8 @@ Out of scope. No deployment-wide historical backlog or storage cap is establishe
 
 ### OQ-06
 **Which memory and disk-I/O conditions actually block encoding?**
-Decided (O23): Additional memory/disk-I/O gates remain an evidence question; observing a resource does not establish an admission threshold.
-Measure interference with matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from the Full.
+Additional memory/disk-I/O gates remain an evidence question; observing a resource does not establish an admission threshold.
+Measure interference with matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from ordinary correctness suites.
 
 ### OQ-07
 **What does “eventually produces an MP4” assume about later execution?**
@@ -665,32 +607,32 @@ Out of scope. No new restart/scheduling service or resumption guarantee is appro
 
 ### OQ-08
 **How complete must process-death detection be?**
-Decided (O23): Report every fact surviving evidence establishes when host and observer die together; only unsupported attribution/timing is Unknown or Ambiguous.
+Report every fact surviving evidence establishes when host and observer die together; only unsupported attribution/timing is Unknown or Ambiguous.
 Crash/recovery proof includes real process termination, fresh-process recovery and opening the reviewer result; do not claim exact unobserved death times.
 
 ### OQ-09
 **Which process timing values are required versus measured deployment settings?**
-Decided (O23): Lower-level connection, intervention and cleanup budgets still need bounded-return evidence; incidental values are not newly approved requirements.
-Measurements use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from the Full.
+Lower-level connection, intervention and cleanup budgets still need bounded-return evidence; incidental values are not newly approved requirements.
+Measurements use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from ordinary correctness suites.
 
 ### OQ-10
-**What remains to implement for REQ-017?**
-Decided (O23): REQ-017 real next-test release is in scope for the handover; durable terminal facts and attributable finite handoff release the runner before encoding finishes.
-Acceptance must show test B starting through the real runner while test A video stays pending; the inspected queue gap is not delivered behavior.
+**What proves REQ-017?**
+Durable terminal facts and attributable finite handoff release the runner before encoding finishes.
+Acceptance must show test B starting through the real runner while test A video stays pending.
 
 ### OQ-11
 **How much pre-crash evidence must survive before a final checkpoint exists?**
-Decided (O23): Acknowledged durable facts and accepted work must survive within the supported failure model; in-flight observations remain distinguishable.
+Acknowledged durable facts and accepted work must survive within the supported failure model; in-flight observations remain distinguishable.
 Prove real process termination, fresh-process recovery and opening the reviewer result; no browser-effect replay. No numerical loss window or power/storage-failure proof is established.
 
 ### OQ-12
 **Which external identifier uniquely locates an execution?**
-Decided (O23): Every invocation has a unique Mega execution identity; external run/test/attempt ids are explicit lookup references.
+Every invocation has a unique Mega execution identity; external run/test/attempt ids are explicit lookup references.
 Repeated attempts remain distinct and independently retrievable without result overwrite (REQ-001, REQ-013).
 
 ### OQ-13
 **Are multiple simultaneous UI sessions required?**
-Decided (O23): At most one active UI session per execution; sequential sessions retain distinct identities and are allowed.
+At most one active UI session per execution; sequential sessions retain distinct identities and are allowed.
 REQ-037 does not authorize concurrent active UI sessions; independent runners remain separate (REQ-023, REQ-014).
 
 ### OQ-14
@@ -698,28 +640,27 @@ REQ-037 does not authorize concurrent active UI sessions; independent runners re
 Out of scope. Dialogs, popups, tabs/windows and frames remain unresolved capabilities, not newly declared permanent non-goals.
 
 ### OQ-15
-**Which capture-profile values should become redesign acceptance criteria?**
-Decided (O23): Capture-profile calibration remains an acceptance question; no new permanent fps, dimensions or byte limits are approved.
-Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from the Full; preserve held-frame provenance.
+**Which capture-profile values are acceptance criteria?**
+Capture-profile calibration remains an acceptance question; no new permanent fps, dimensions or byte limits are approved.
+Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from ordinary correctness suites; preserve held-frame provenance.
 
 ### OQ-16
 **How should required evidence be checked independently of what was captured?**
-Decided (O23): Required-evidence completeness still needs proof against expected obligations, independent of captured artifacts (REQ-026, REQ-045, REQ-047).
+Required-evidence completeness still needs proof against expected obligations, independent of captured artifacts (REQ-026, REQ-045, REQ-047).
 Crash/recovery proof includes real process termination, fresh-process recovery and opening the reviewer result; absence must not silently become completeness.
 
 ### OQ-17
 **Which persisted formats remain readable?**
-Compatibility decisions name the retained results or active consumers they protect. Owner decision, 2026-11-17: explicitly retire compatibility with Record V3 to V7, the first video qualification rule, the five suffixed authored spellings and the four empty Begin positions. The 2026-11-18 Root/TC decision also retires Jenkins canonical schema 1. This build reads, extends and writes Record V9 only, accepts the current video qualification rule only, and supports the current authored vocabulary and Begin fields. Open or recover Record V8 runs with their compatible built stage. Unsupported authenticated Record heads refuse before row access or mutation. Keep old data untouched with its pinned compatible build and use fresh roots across incompatible versions. This grants no automatic migration or deletion.
+Use the current [Record format and version-transition contract](ProductionRealization/TestExecution/Runs_RuntimeCommands/Contract.Interface___RuntimeCommandLine.md#changing-mega-versions), current authored vocabulary, and the documented review schemas. Old raw Records stay with their matching stage and unchanged roots. No older-format reader, automatic migration or deletion is required.
 
 ### OQ-19
-**Are the historical review-type names still user-facing requirements?**
-Decided (O23): One review foundation serves all outcomes; success and failure/interruption differ in content (REQ-012, REQ-038..040, REQ-044).
-Separate pages are a presentation choice; authoritative history and evidence must not be duplicated to satisfy historical review-type names.
+**Must different outcomes have separate review stores?**
+One review foundation serves all outcomes; success and failure/interruption differ in content (REQ-012, REQ-038..040, REQ-044).
+Separate pages share the same authoritative evidence.
 
 ### OQ-20
 **What constitutes acceptable operational overhead?**
-Decided (O23): Numerical overhead budgets remain to measure and accept; existing settings and passing functional tests establish none.
-Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from the Full; measure next-test delay as well as execution cost.
+Numerical overhead budgets remain to measure and accept; existing settings and passing functional tests establish none.
+Use matched, repeated workloads under comparable controlled background load in a dedicated quiet window, separate from ordinary correctness suites; measure next-test delay as well as execution cost.
 
-**O23 decisions govern where stated; remaining measurement and acceptance questions are not newly approved numerical requirements.**
 Recorded requirements describe intended behavior; current implementation and passing tests do not prove the entire list.

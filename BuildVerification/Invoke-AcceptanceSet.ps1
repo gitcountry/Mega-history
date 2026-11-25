@@ -1,7 +1,7 @@
 ﻿# Named acceptance sets: which tests to run for which change, and the one command that runs them. Holds the membership table
 # (below) and turns a set into Invoke-Acceptance.ps1 invocations, run strictly one at a time, each with its own run name,
 # receipt, owned Job and fresh TEMP folder. It owns no test logic and no verdict: every verdict is that command's receipt.
-#   -Set list                                    each set: what it covers, its measured time, when to run it (no build needed)
+#   -Set list                                    each set: what it covers and when to run it (no build needed)
 #   -BuildName out-X -Set <set> -Plan            every invocation the set would make, from its own listing only; runs nothing.
 #                                                For release it also reconciles the whole schedule against the whole listing
 #   -BuildName out-X -Set <set> -TempRoot <short existing folder> [-RunPrefix <fresh>] [-Unit Mega.Tests.<path>]
@@ -27,8 +27,8 @@ $ErrorActionPreference = 'Stop'
 # Membership is by assembly and class, never by Fact list, so a Fact added later joins its class's invocation. A row without
 # Classes or Fact takes the rest of its assembly (every class no other row names). A test assembly with no such row goes to
 # managed whole. ProductGoals has no rest: each of its classes is named below, and an unnamed class stops the complete
-# schedule. Timeouts, consoles and alone/parallel are the per-run settings of the b36e90ca estate, and each invocation keeps
-# that estate's selection form: a class row becomes exact -Cases from the listing, a rest row -ExcludeClasses, and a row
+# schedule. Each row specifies its timeout, console and isolation. A class row becomes exact -Cases from the listing,
+# a rest row becomes -ExcludeClasses, and a row
 # marked ByExclusion -ExcludeClasses of its assembly's other classes.
 $PG = 'Mega.Tests.ProductGoals'
 $Rows = @(
@@ -81,9 +81,6 @@ $Rows = @(
 $NoRest = @($PG)
 # Owner-isolated assemblies in the parallel group: this does not imply no native, file or clock work. One invocation
 # with -Parallel. Every other managed assembly runs alone, so its owned Job's cleanup stays attributable to it.
-# Proven 2026-11-15 on build out-vt1115 (commit 52115bb2): one -Parallel invocation of these 22 passed the same 936 Facts the
-# 22 separate estate-b36e90ca receipts did, clean runner exit, confirmed unforced cleanup, wall 55.2 s. Receipt
-# runs/vt1115-batch/receipt.json of that build's worktree, SHA-256 f5adc9fb205f1516efbc7ba8e7e51539e53c3bd18daebbd22a30bf3556cd4481.
 $ParallelSafe = @(
   'Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts', 'Mega.Tests.SharedPrimitives.Computes_ValueDigests',
   'Mega.Tests.SharedPrimitives.Derives_ObservationTiming', 'Mega.Tests.SharedPrimitives.Identifies_ExecutionSources',
@@ -106,32 +103,22 @@ $NotRun = @(
   @{ Assembly = $PG; Fact = 'NextTestReleaseProductTest.NextTestRelease_LatchesChannelLossAndKeepsGateClosed_WhenRunnerChannelLostWhileStoreCallHoldsLifecycleSlot'
      Reason = 'owed: its body is still the NotImplementedException sentinel, as the build''s owed.json TestFacts shows' })
 $Order = @('managed', 'browser', 'product', 'timing', 'long-capture', 'campaigns')
-# Reference timings describe one accepted desktop run. Keep test selection independent of these values.
-$Basis = 'one Windows desktop run (2026-11-16, verified source 769f7903). Host load and setup affect elapsed time'
 $SetInfo = [ordered]@{
   'unit'         = @{ Covers = 'the test assembly you name (-Unit Mega.Tests.<path of the edited unit>), split and set up as in the full schedule'
-                      Measured = '28 single-assembly managed receipts, 20.6 to 48.4 s elapsed'
                       When = 'every edit: once for each unit whose source or tests you changed' }
   'managed'      = @{ Covers = 'every test assembly but ProductGoals and the browser rows: the parallel-safe group in one -Parallel invocation, every other one alone, each video-priority Fact alone'
-                      Measured = '33 receipts, 13.89 min elapsed, 2.85 min inside the test runner. The 946-check parallel group took 41.4 s.'
                       When = 'a change that spans units or touches SharedPrimitives, TestFacilities, a box offered surface or Data, or the pinned FitSharp runner; or when you cannot tell what a change reaches' }
   'browser'      = @{ Covers = 'real pinned Chrome and driver: the page-lifecycle provider classes, the browser Cooperation classes, Observes_PlaywrightDriver; console 437'
-                      Measured = '3 receipts, 4.99 min elapsed, 3.98 min inside the test runner. Longest was page lifecycle at 225.9 s.'
                       When = 'BrowserAutomation (Chrome provider, cast, HTTP status check, request observation), contained-browser retirement or loss, the browser-loss path to a published video, or a pinned Chrome or Playwright version' }
   'product'      = @{ Covers = 'the ProductGoals groups P3, P1, P2, P4a, P4b, P5a, P6, P7, P8 through the shipping entries, one invocation each, console 437'
-                      Measured = '9 receipts, 14.36 min elapsed, 11.12 min inside the test runner. Longest was recovery at 165 s.'
                       When = 'a shipping entry or what crosses units through it: runtime commands, fixture entry and table rows, runner integration, next-test release, recovery, Review reads, evidence obligations and footage, Invoke-JenkinsEvidence.ps1' }
   'timing'       = @{ Covers = 'P5b (real encodes beside a successor execution), the four-runner Fact, and the other cost and deadline Facts of EvidenceCostComparisonProductTest but Q7 together; each invocation alone after a 15 s machine sample; quiet machine'
-                      Measured = '3 receipts, 12.61 min elapsed, 11.07 min inside the test runner. Longest was P5b at 388.6 s.'
                       When = 'encoding, encode admission or priority, Record hand-over to a successor, capture and frame buffering cost, execution deadlines, concurrent runners' }
   'long-capture' = @{ Covers = 'Q7 physical 20-minute capture and the published late WaitUntil video. Each runs alone on a quiet machine.'
-                      Measured = 'Q7 previously took 22.17 min elapsed. The focused late-wait receipt took 130.6 s.'
                       When = 'the frame buffer, eviction or spool, the capture lifecycle, long-wait failure footage, Record growth over a long execution; and every release' }
   'campaigns'    = @{ Covers = 'JenkinsCourseProductTest (LocalHttp course on a stage, with the unrelated-failure control) and GigaWalkingCourseProductTest (Giga course on the verified whole build and the external GIGA checkout); not run here: it names their pending Facts and each route'
-                      Measured = 'Controller runs with ServeSeconds 30 took 210 s for LocalHttp, 112.3 s for the unrelated-failure control and 183.73 s for GIGA.'
                       When = 'the Jenkins scripts, Stage-ShippingFolders.ps1, Initialize-GigaJenkinsDemo.ps1, the shipping layout or the GIGA course; and every release' }
   'release'      = @{ Covers = 'managed, browser, product, timing and long-capture after reconciling the whole listing. It names the separately run campaign Facts (exit 2).'
-                      Measured = '68.9 min for 49 local receipts. The campaign runs are separate.'
                       When = 'a release candidate only' }
 }
 # ===== End of table =====
@@ -177,12 +164,10 @@ foreach ($a in @($Rows | ForEach-Object { $_.Assembly } | Sort-Object -Unique -C
 }
 
 if ($Set -eq 'list') {
-  Write-Output "Reference timings from $Basis."
   foreach ($name in $SetInfo.Keys) {
     $i = $SetInfo[$name]
     Write-Output $name
     Write-Output "  covers:   $($i.Covers)"
-    Write-Output "  measured: $($i.Measured)"
     Write-Output "  run when: $($i.When)"
   }
   foreach ($n in $NotRun) { Write-Output "not run: $($n.Assembly).$($n.Fact) ($($n.Reason))" }

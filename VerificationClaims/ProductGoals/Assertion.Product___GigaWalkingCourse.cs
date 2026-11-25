@@ -16,10 +16,10 @@ namespace Mega.Tests.ProductGoals
     public sealed class GigaWalkingCourseProductTest
     {
         //◆ Scope:
-        //◆   Covers:     A test-only checkout override.
+        //◆   Covers:     The external GIGA checkout supplied to the test.
         //◆   Excludes:   Forwarding the override to the GIGA child.
         private static readonly string GigaCheckoutRoot =
-            Environment.GetEnvironmentVariable("GIGA_CHECKOUT_ROOT") ?? @"D:\GW\gp-9213177";
+            Environment.GetEnvironmentVariable("GIGA_CHECKOUT_ROOT");
         private const string GigaLauncherRelativePath = @"scripts\giga-fitnesse-vs1.ps1";
 
         //◇ JustifyNonobviousChoice:
@@ -33,6 +33,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState()
         {
+            Assert.False(string.IsNullOrWhiteSpace(GigaCheckoutRoot), "GIGA_CHECKOUT_ROOT is required");
             string script = Path.Combine(GigaCheckoutRoot, GigaLauncherRelativePath);
             Assert.True(File.Exists(script), "the pinned GIGA checkout has no VS1 walking launcher: " + script);
             string runner = FixtureEntryCase.ExecutablePath;
@@ -135,6 +136,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation()
         {
+            Assert.False(string.IsNullOrWhiteSpace(GigaCheckoutRoot), "GIGA_CHECKOUT_ROOT is required");
             string script = Path.Combine(GigaCheckoutRoot, GigaLauncherRelativePath);
             Assert.True(File.Exists(script), "the pinned GIGA checkout has no VS1 walking launcher: " + script);
             string runner = FixtureEntryCase.ExecutablePath;

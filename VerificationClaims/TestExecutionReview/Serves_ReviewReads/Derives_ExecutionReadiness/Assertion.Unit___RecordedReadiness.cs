@@ -84,8 +84,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 configuredPublication, cleanup, readRoot);
         }
 
-        private static StorageRoot Origin() { return new StorageRoot("C:/MW/t/rr33/origin"); }
-        private static StorageRoot Elsewhere() { return new StorageRoot("C:/MW/t/rr33/published"); }
+        private static StorageRoot Origin() { return new StorageRoot("C:/test-data/rr33/origin"); }
+        private static StorageRoot Elsewhere() { return new StorageRoot("C:/test-data/rr33/published"); }
 
         //◆ Precondition: Use an activation with an original binding root so the copy comparison is exercised.
         private static ActivationSnapshot ActivationAt(StorageRoot root)

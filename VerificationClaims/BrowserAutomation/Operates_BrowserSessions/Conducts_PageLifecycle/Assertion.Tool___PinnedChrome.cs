@@ -15,8 +15,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PinnedChrome_ResolvesThePinnedLeafUnderAnExplicitOrTheDefaultRoot_AndRefusesAnEmptyRoot()
         {
-            Assert.Equal(Path.Combine(PinnedChrome.DefaultRoot, PinnedChrome.PinnedLeaf),
-                PinnedChrome.ImageUnder(null));
+            string expectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), "ms-playwright");
+            Assert.Equal(Path.Combine(expectedRoot, PinnedChrome.PinnedLeaf), PinnedChrome.ImageUnder(null));
             Assert.Equal(Path.Combine(@"D:\portable-kit\ms-playwright", PinnedChrome.PinnedLeaf),
                 PinnedChrome.ImageUnder(@"D:\portable-kit\ms-playwright"));
 

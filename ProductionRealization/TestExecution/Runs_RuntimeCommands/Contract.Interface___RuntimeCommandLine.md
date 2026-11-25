@@ -196,40 +196,13 @@ publication root nor active evidence policy. Standard TEMP remains required for 
 supplies, used for operator report stages and Live browser profiles. It is a
 normal Windows value, not a Mega setting.
 
-Two locations are DERIVED from the supported deployment layout, so no value can
-name another stage's build:
+The supported stage layout fixes these locations:
 
-- The image a worker runs: a worker runs this same program, so Live and Recovery
-  name this program's own file in its own deployment directory.
-- The one active evidence policy: `<stage>.evidence.settings`, where the stage is
-  this program's package's own parent in the admitted layout — never an image leaf
-  and never a per-run root. The startup port owns both derivations and the actual
-  path admission. The Entry never creates the file, never repairs it and never
-  falls back: in Live an absent file refuses exactly as a missing configured file
-  did. Policy resolution still owns invalid content and defaults; Entry never
-  fabricates a valid policy.
+- The worker image is this program's own file in its deployment directory.
+- The active evidence file is `<stage>.evidence.settings`. Live requires the existing file; its content is resolved by the evidence settings owner.
+- Named response profiles and their body files are in `<stage>.response-profiles` beside the stage. See the [response-profile contract](../../BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Contract.Format___ResponseProfiles.md).
 
-Every other finite value this program needs is **internal**: selected together
-with the supported setup at `RuntimeDeployment` (the named desktop profile) and
-at the FitSharp fixture entry, and no longer read from an operator environment
-variable. Removing that exposure removed no bound: each retained its range check,
-its refusal semantics and its owner. The 24 retired names are
-MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_CHANNEL_MAX_FRAME_BYTES,
-MEGA_EXCHANGE_TIMEOUT_MS, MEGA_WORKER_LAUNCH_TIMEOUT_MS,
-MEGA_RECONCILIATION_TIMEOUT_MS, MEGA_RETIRE_ATTEMPT_TIMEOUT_MS,
-MEGA_OPERATOR_READ_TIMEOUT_MS, MEGA_REPORT_WRITE_TIMEOUT_MS,
-MEGA_RECORD_MAX_ROW_BYTES, MEGA_DISPATCH_WINDOW_ITEMS,
-MEGA_REVIEW_MAX_CONCURRENT_READS, MEGA_REVIEW_MAX_FOLD_ENTRIES,
-MEGA_REVIEW_PAGE_ITEMS, MEGA_REVIEW_PAGE_BYTES, MEGA_REVIEW_SOURCE_PAGE_FACTS,
-MEGA_REVIEW_SOURCE_PAGE_BYTES, MEGA_REVIEW_OUTPUT_BUFFER_BYTES,
-MEGA_REVIEW_MAX_OUTPUT_BYTES, MEGA_EVIDENCE_SETTINGS, MEGA_RUNTIME_EXECUTABLE and
-the five MEGA_FIXTURE_*_TIMEOUT_MS. Together with the already retired
-MEGA_WORKER_WAITER_TIMEOUT_MS they are read by no mode. An external environment
-may still set any of these names; every one is ignored, never aliased, translated
-or repurposed as another budget, and no mode requires it. There is no legacy
-override, hidden profile menu, expert settings route or compatibility alias by
-which a retired name can reach a reader again, and no PATH lookup, install or
-runtime account selection.
+The remaining bounds are internal to `RuntimeDeployment` and the FitSharp fixture entry, with their existing range and refusal rules. Other MEGA environment variables are ignored. There is no compatibility alias or PATH lookup for a worker image.
 
 The supported 65,536-byte whole-frame wire bound is published once, on the
 `Connects_FitSharpToRuntime` box-level value surface both entries already
@@ -237,11 +210,8 @@ construct from (`ChannelFraming.MaximumFrameBytes`). Because one value serves th
 runner-side client and the host-side server, the two sides can no longer be
 configured apart; no entry references the private codec unit for it.
 
-The queued worker keeps its one successor place until it actually takes Run, so
-that role has no duration: a bound on it would strand work accepted after the
-holder's last sweep. The record/page/count capacities replace ER/EI/SRB
-scan/census, retained-graph charging, unsettled binding, publication-run and
-encoder-memory-ledger settings.
+The queued worker holds its successor place until it takes Run; expiring that
+place could strand work accepted after the holder's last sweep.
 
 The review source page bound is at least the Record's own maximum row, and for
 one reason: a source page that cannot hold one stored row stops with `Corrupt`'s

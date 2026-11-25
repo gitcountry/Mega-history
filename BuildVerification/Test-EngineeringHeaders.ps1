@@ -94,7 +94,8 @@ internal static class HeaderControls
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         var tree = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.CSharp7_3), path);
         var compilation = CSharpCompilation.Create(assembly, new[] { tree },
-            new[] { MetadataReference.CreateFromFile(@"C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\mscorlib.dll") },
+            new[] { MetadataReference.CreateFromFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                @"Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\mscorlib.dll")) },
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         var compileErrors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
         ImmutableArray<AdditionalText> extras = specimen == null ? ImmutableArray<AdditionalText>.Empty

@@ -202,7 +202,7 @@ foreach ($s in $specimens) { if ([int]$count[$s] -ne 0) { $fail.Add("test-data s
 # exact fresh producers. Package provenance checks the selected restore context and the normal runtime copies.
 # The assembly graph still comes from the fresh producer bindings, never from file names.
 . (Join-Path $root 'BuildVerification\Build-Provenance.ps1')
-$frameworkDir = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\'
+$frameworkDir = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2\'
 $producerOf = @{}
 foreach ($e in $entries.Values) { foreach ($p in @($e.Output) + @($e.RefOutput)) { if ($p) { $producerOf[[IO.Path]::GetFullPath($p).ToLowerInvariant()] = $e } } }
 $bindings = @{}

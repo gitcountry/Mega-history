@@ -19,7 +19,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◇   Fact:       One 404-frame window can exceed the requested review page.
         internal const int MaximumFramesPerWindow = 404;
 
-        internal static StorageRoot Root() { return new StorageRoot("C:/MW/t/rs32/read-root"); }
+        internal static StorageRoot Root() { return new StorageRoot("C:/test-data/rs32/read-root"); }
 
         internal static ExecutionBinding Binding() { return new ExecutionBinding(Root(), "exec-\u00e9\u4e2d-01", "act-01"); }
 

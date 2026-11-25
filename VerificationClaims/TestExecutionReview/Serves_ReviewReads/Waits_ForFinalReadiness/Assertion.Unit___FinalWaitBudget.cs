@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         public void Wait_KeepsOriginalBudgetWithUndeliveredCallbackAndWithdrawal()
         {
             ExecutionBinding binding = new ExecutionBinding(
-                new StorageRoot("C:/MW/t/rd14/wait-root"), "exec-stuck", "act-1");
+                new StorageRoot("C:/test-data/rd14/wait-root"), "exec-stuck", "act-1");
             Readiness pending = new Readiness(ReadinessKind.Running, ImmutableArray<PendingWorkReason>.Empty,
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.None, null, null);
 
@@ -73,7 +73,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         [Fact]
         public void Wait_RechecksIncompleteReviews_WithoutRestartingItsBudget()
         {
-            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait-incomplete"), "exec-1", "act-1");
+            var binding = new ExecutionBinding(new StorageRoot("C:/test-data/wait-incomplete"), "exec-1", "act-1");
             var request = new FinalWaitRequest(ImmutableArray.Create(binding), TimeSpan.FromSeconds(5),
                 TimeSpan.FromSeconds(1));
             var published = new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
@@ -139,7 +139,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         [Fact]
         public void Wait_RefusesPartialReportEvenWithPublishedReadiness()
         {
-            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait776"), "exec-1", "act-1");
+            var binding = new ExecutionBinding(new StorageRoot("C:/test-data/wait776"), "exec-1", "act-1");
             var request = new FinalWaitRequest(ImmutableArray.Create(binding),
                 TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1));
             var published = new Readiness(ReadinessKind.Published, ImmutableArray<PendingWorkReason>.Empty,
@@ -158,7 +158,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         [Fact]
         public void Wait_RequiresFinalLocalVerificationAndOnlyProducerDutiesOwed()
         {
-            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/wait810"), "exec-1", "act-1");
+            var binding = new ExecutionBinding(new StorageRoot("C:/test-data/wait810"), "exec-1", "act-1");
             var request = new FinalWaitRequest(ImmutableArray.Create(binding),
                 TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             var producerOwed = ImmutableArray.Create(PendingWorkReason.HandoffOwed, PendingWorkReason.CleanupOwed);
@@ -195,7 +195,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         [Fact]
         public void Wait_TreatsLateUnestablishedReadAsDeadlineNotStructuralInvalid()
         {
-            StorageRoot root = new StorageRoot("C:/MW/t/rd16/wait-root");
+            StorageRoot root = new StorageRoot("C:/test-data/rd16/wait-root");
             ExecutionBinding late = new ExecutionBinding(root, "exec-late", "act-1");
 
             //◆ Invariant:    The admitted read crosses the original deadline before returning an unestablished answer.
@@ -269,7 +269,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 ImmutableArray<PendingJob>.Empty, ReadinessUnavailable.ReadFailed, null, null);
             var review = new CannedReview(pending);
             var pause = new AdvancingPause(clock);
-            var binding = new ExecutionBinding(new StorageRoot("C:/MW/t/final-wait-report"), "execution", "activation");
+            var binding = new ExecutionBinding(new StorageRoot("C:/test-data/final-wait-report"), "execution", "activation");
             using (var withdrawn = new CancellationTokenSource())
             {
                 review.OnOpen = (request, cancellation) =>

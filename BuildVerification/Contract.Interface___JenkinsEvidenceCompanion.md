@@ -5,7 +5,7 @@ Keep `mega-viewer.css` and `mega-offline-player.js` beside the script for Report
 It imports no Mega or test assembly. Report consumes public offline-review JSON,
 qualified exported payloads and separately recorded case/process facts. Query
 and Compare use the same projection. It does not run a browser, recover work,
-elect a Mega terminal, or infer the company's FitNesse verdict.
+elect a Mega terminal, or infer the external FitNesse verdict.
 
 An occurrence leads with the authored failure comparison, then any returned
 `response-policy-fault` explanation from its public overview failure page.
@@ -46,7 +46,7 @@ Empty/null output plus exit0 is not success. Refusals exit2 and write a reason t
 stderr. They are not data. No mode follows continuations or performs a new Mega
 read implicitly; the producer supplies the actual bounded public read pages.
 
-Canonical `mega.jenkins-evidence` facts and Query/Compare result payloads use schemaVersion2. Archived canonical schemaVersion1 refuses; use its pinned reader or rerender from retained raw public inputs where available. Input, front-door and operation wrapper schemas remain schemaVersion1. There is no compatibility decoder or new Query selector.
+Canonical `mega.jenkins-evidence` facts and Query/Compare payloads use schemaVersion2. Input, front-door and operation wrapper schemas use schemaVersion1. Unsupported versions refuse; old archives need a matching reader or a new projection from retained public inputs.
 
 * `-Mode Report -InputFile <manifest> -OutputDirectory <build workspace>` creates
   new reserved outputs; existing front doors/run directories are refused.
@@ -117,7 +117,7 @@ root's stage. A `response-profile:` provider code is printed as recorded, withou
 Uncertain fragments and console text remain raw; they do not establish provenance. Original source links,
 row anchors, native outcomes and the collapsed raw values are preserved.
 
-Two human-facing limits, stated once: the run index's Jenkins-result line is written
+The run index's Jenkins-result line is written
 before the triggering build finishes and is never rewritten, so it names Jenkins' own
 Build/API link as the current source rather than claiming a result itself. An
 `Available` MP4 item's SHA256/length (recorded reference in `Invoke-JenkinsEvidence.ps1`,
@@ -260,11 +260,7 @@ Report checks the canonical serialized UTF8 length against the existing 64MiB JS
 
 ## HTTP and resource meaning
 
-The exact admitted HTTP V1 profile is owned by its current source, read fresh from this build rather
-than a pinned historical byte identity: `ProductionRealization/BrowserAutomation/Operates_BrowserSessions
-/Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs` and `Component.Mechanism
-___ChromeProvider.cs` in that same directory define the actual response/collection grammar this tool
-admits. Exported-byte Query controls exercise the producer format; they do not establish shipping-entry, Jenkins or whole-run coverage.
+The HTTP V1 collection grammar is defined by [BrowserDiagnosticWindow](../ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs) and [ChromeProviderPage](../ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Component.Mechanism___ChromeProviderPage.cs). Exported-byte controls prove the projection of selected inputs; shipping, Jenkins and whole-run coverage need their own evidence.
 A timeline row's diagnostics are read from either its command's own observations
 or, when no command owns it, the row's own sibling unassigned-diagnostics record
 (Contract.Format___OfflineReviewJson.md); both carry the identical `{kind,message,omittedBytes,observed}`

@@ -26,7 +26,10 @@ $campaignRefusal = 'course TEMP cannot fit the runtime producing root limits (pu
 function Run([scriptblock]$Guard, [string]$owned, [string]$Course) {
   try { . $Guard; return '' } catch { return $_.Exception.Message }
 }
-function OwnedOfLength([int]$Length) { 'C:\' + ('o' * ($Length - 3)) }
+function OwnedOfLength([int]$Length) {
+  $drive = [IO.Path]::GetPathRoot([IO.Path]::GetTempPath())
+  $drive + ('o' * ($Length - $drive.Length))
+}
 
 $rows = New-Object System.Collections.Generic.List[object]
 function Case([string]$Name, [string]$Actual, [string]$Expected) {
@@ -42,7 +45,7 @@ foreach ($course in @('LocalHttp', 'Giga')) {
   Case "campaign $course refuses a 26-character owned root (36-character TEMP)" (
     Run $campaignGuard (OwnedOfLength 26) $course) $campaignRefusal
 }
-Case 'config admits the default owned root C:\MW\t\j28' (Run $configGuard 'C:\MW\t\j28' 'LocalHttp') ''
+Case 'config admits a short owned root' (Run $configGuard (OwnedOfLength 12) 'LocalHttp') ''
 
 $failed = @($rows | Where-Object { -not $_.pass }).Count
 $verdict = if ($failed -eq 0) { 'PASS' } else { 'FAIL' }

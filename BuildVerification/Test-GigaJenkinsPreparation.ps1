@@ -4,7 +4,7 @@
 # full run, Jenkins, controller or any browser/media execution). Each extracted actual-source AST is run
 # against synthetic repos/env, plus one -ArchivePath real archive (already independently verified and copied into this
 # control's own owned Workspace, never the existing browser location) for the one positive real-archive
-# publish case. No existing NuGet/USERPROFILE cache, C:\MegaTools\ms-playwright or network state is touched.
+# publish case. No existing NuGet/USERPROFILE cache, the installed browser cache or network state is touched.
 #   -Workspace <fresh folder> -ArchivePath <verified real chrome-win64-149.0.7827.55.zip> [-EvidencePath <json>]
 param(
   [Parameter(Mandatory = $true)][string]$Workspace,
@@ -364,7 +364,7 @@ $record = [ordered]@{
   control      = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   archivePath  = $ArchivePath; archiveSha256 = $archiveHashActual
   powershell   = $PSVersionTable.PSVersion.ToString(); executed = $results.Count; failed = $failed.Count; results = $results
-  scope        = 'Actual local parser function ASTs (Sha/Fetch/Install-PinnedSdk/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers) and the real $allowedHosts assignment from Initialize-GigaJenkinsDemo.ps1, exercised in-process against synthetic repos/env and one pre-verified real archive copied into this control''s own owned Workspace. No -PrepareDependencies full script run, no browser execution, no Jenkins/controller/native/media, no change to any existing NuGet/USERPROFILE cache or C:\MegaTools\ms-playwright.'
+  scope        = 'Actual local parser function ASTs (Sha/Fetch/Install-PinnedSdk/Resolve-DeclaredPackages/Resolve-PlaywrightPackageRoot/Resolve-Browsers) and the real $allowedHosts assignment from Initialize-GigaJenkinsDemo.ps1, exercised in-process against synthetic repos/env and one pre-verified real archive copied into this control''s own owned Workspace. No -PrepareDependencies full script run, no browser execution, no Jenkins/controller/native/media, no change to any existing NuGet/USERPROFILE cache or the installed browser cache.'
 }
 if ($EvidencePath) {
   if (Test-Path -LiteralPath $EvidencePath) { throw 'control evidence already exists' }

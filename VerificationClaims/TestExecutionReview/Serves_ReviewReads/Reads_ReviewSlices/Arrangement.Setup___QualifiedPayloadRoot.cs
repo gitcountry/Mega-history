@@ -27,7 +27,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ExecutionId = "exec-payload-1";
             Directory.CreateDirectory(Path.Combine(PhysicalPath, ExecutionId.ToLowerInvariant()));
             Physical = new StorageRoot(PhysicalPath);
-            Binding = new ExecutionBinding(new StorageRoot("C:/MW/t/logical-not-physical"), ExecutionId, "act-1");
+            Binding = new ExecutionBinding(new StorageRoot("C:/test-data/logical-not-physical"), ExecutionId, "act-1");
         }
 
         internal StorageRoot Physical { get; }

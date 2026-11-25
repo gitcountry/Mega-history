@@ -16,7 +16,7 @@ param(
  [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
  [ValidateSet('green','red')][string]$Stimulus=$env:CourseStimulus,
  [ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$RunId=$env:CourseRunId,
- [string]$OwnedRoot='C:\MW\t\j28',
+ [Parameter(Mandatory=$true)][string]$OwnedRoot,
  [string]$Workspace=$env:WORKSPACE,
  [switch]$CheckOnly
 )
