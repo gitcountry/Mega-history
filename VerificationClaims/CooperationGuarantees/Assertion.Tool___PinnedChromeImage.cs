@@ -17,7 +17,11 @@ namespace Mega.Tests.CooperationGuarantees
         {
             string expectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
                 Environment.SpecialFolderOption.DoNotVerify), "ms-playwright");
-            Assert.Equal(Path.Combine(expectedRoot, PinnedChromeImage.PinnedLeaf), PinnedChromeImage.ImageUnder(null));
+            if (Path.IsPathRooted(expectedRoot))
+                Assert.Equal(Path.Combine(expectedRoot, PinnedChromeImage.PinnedLeaf), PinnedChromeImage.ImageUnder(null));
+            else
+                Assert.Contains("Browser cache unavailable", Assert.Throws<InvalidOperationException>(
+                    () => PinnedChromeImage.ImageUnder(null)).Message);
             Assert.Equal(Path.Combine(@"D:\portable-kit\ms-playwright", PinnedChromeImage.PinnedLeaf),
                 PinnedChromeImage.ImageUnder(@"D:\portable-kit\ms-playwright"));
 

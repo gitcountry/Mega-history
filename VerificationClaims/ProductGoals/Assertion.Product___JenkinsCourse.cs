@@ -1,4 +1,4 @@
-//◆ Scope: Exercises ROOT_JENKINS_COURSE_RULING66: 3 real stock runners, 10 scripts, T10's real HTTP 200-vs-500.
+//◆ Scope: Proves the staged LocalHttp Jenkins course on three stock runners, including real HTTP status evidence.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -66,9 +66,6 @@ namespace Mega.Tests.ProductGoals
                 var iteration = new Dictionary<string, int>(StringComparer.Ordinal);
                 var occurrences = new List<ScriptOccurrence>();
 
-                //◇ CiteReliedOnFact:
-                //◇   Source:     ROOT_JENKINS_COURSE_RULING66.
-                //◇   Fact:       T02 and T05 trade between runner1 and runner2. The other declared order is fixed.
                 ScriptOccurrence t01 = Register(occurrences, iteration, BuildT01(steps1, "runner1", runner1.Page));
                 ScriptOccurrence t02 = green ? Register(occurrences, iteration, BuildT02(steps1, "runner1", runner1.Page)) : null;
                 ScriptOccurrence t03 = green ? Register(occurrences, iteration, BuildT03(steps1, "runner1", runner1.Page)) : null;

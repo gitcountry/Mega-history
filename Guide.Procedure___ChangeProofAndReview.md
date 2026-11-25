@@ -224,7 +224,7 @@ Start the prepared controller using `BuildVerification/Invoke-JenkinsCampaignCon
 
 ### Pinned browser image resolution
 
-The four browser-using test assemblies each resolve the pinned leaf `chromium-1228\chrome-win64\chrome.exe` under the explicit `PLAYWRIGHT_BROWSERS_PATH` or the user's Windows LocalApplicationData `ms-playwright` cache. The showcase sets its own prepared browser root. An explicitly empty override is refused. Each resolver checks the current exact SHA-256 pin and uses the resolved image; there is no fallback to another browser.
+The four browser-using test assemblies each resolve the pinned leaf `chromium-1228\chrome-win64\chrome.exe` under the explicit `PLAYWRIGHT_BROWSERS_PATH` or the user's Windows LocalApplicationData `ms-playwright` cache. The showcase sets its own prepared browser root. An explicitly empty override or an unavailable default cache location is refused. Each resolver checks the current exact SHA-256 pin and uses the resolved image; there is no fallback to another browser.
 
 The owning controls `Assertion.Tool___PinnedChrome.cs` and `Assertion.Tool___PinnedChromeImage.cs` exercise the default and explicit roots, refusal and exact image pin. Preserve the four private resolvers and update all pins deliberately when changing the browser. Runtime deployment uses its own explicit `MEGA_BROWSER_EXECUTABLE`.
 
