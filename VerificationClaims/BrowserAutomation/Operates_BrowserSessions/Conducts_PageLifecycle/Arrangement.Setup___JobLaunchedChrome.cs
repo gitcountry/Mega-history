@@ -32,6 +32,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             if (root != null && root.Length == 0)
                 throw new InvalidOperationException(BrowserRootVariable
                     + " is explicitly set empty; refused, with no fallback to " + DefaultRoot);
+            if (root == null && !Path.IsPathRooted(DefaultRoot))
+                throw new InvalidOperationException("Browser cache unavailable; set PLAYWRIGHT_BROWSERS_PATH");
             return Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedLeaf));
         }
 

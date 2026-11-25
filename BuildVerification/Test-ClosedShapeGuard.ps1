@@ -12,10 +12,12 @@ if (Test-Path -LiteralPath $Workspace) { throw 'fresh control workspace required
 foreach ($file in $Guard, $ImmutableReference) { if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing control input: $file" } }
 $dotnetRoot = if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' }
 $dotnet = Join-Path $dotnetRoot 'dotnet.exe'
-$csc = Join-Path $dotnetRoot 'sdk/10.0.302/Roslyn/bincore/csc.dll'
+$sdkVersion = (Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'global.json') -Raw | ConvertFrom-Json).sdk.version
+$csc = Join-Path $dotnetRoot "sdk/$sdkVersion/Roslyn/bincore/csc.dll"
 $framework = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2'
 $references = @('mscorlib.dll', 'System.dll', 'System.Core.dll') | ForEach-Object { Join-Path $framework $_ }
 $references += Join-Path $framework 'Facades/netstandard.dll'
+$references += Join-Path $framework 'Facades/System.Runtime.dll'
 $references += $ImmutableReference
 foreach ($file in @($dotnet, $csc) + $references) { if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "missing pinned input: $file" } }
 $mark = [string][char]0x25C6

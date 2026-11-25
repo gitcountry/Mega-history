@@ -408,8 +408,8 @@ Deployment performance requires measurement. The [settings contract](ProductionR
 
 | Admission or processing condition | Behavior |
 |---|---|
-| **Start/resume CPU threshold** | the shipped default is **100**, which never defers for CPU. An operator value below 100 admits only strictly below it; exactly that value is not admitted. |
-| **Pause threshold** | the shipped default is **100**, which never pauses for CPU. An operator value below 100 pauses at or above it. |
+| **Start/resume CPU threshold** | The shipped default is **100**, which never defers for CPU. An operator value below 100 admits only strictly below it; exactly that value is not admitted. |
+| **Pause threshold** | The shipped default is **100**, which never pauses for CPU. An operator value below 100 pauses at or above it. |
 | **Encoding priority** | Native encoding asks Windows for below-normal priority on the worker process and asks for the previous priority back after each native step, so encoding yields to tests instead of waiting for an idle machine. If Windows refuses either request the video is still encoded and its outcome is unchanged; a refused return can leave the worker at below-normal priority until its next native step or its exit. Under saturation by normal-priority work a video can stay pending until the load eases. |
 | **CPU measuring window** | Usage is calculated from the difference between **successive valid machine-wide CPU counter readings**. There is no verified fixed one-second, five-second or other averaging window. The first reading cannot establish utilization. |
 | **Unknown CPU or disk facts** | Do not assume resources are available. Defer, or report an explicitly established inability to complete when the necessary facts cannot be recovered. |

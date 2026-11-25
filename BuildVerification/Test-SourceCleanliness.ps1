@@ -67,7 +67,7 @@ try {
       if ($route -eq 'controller') {
         $cmd = '"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -File "' + $controller + '" -PreparedDirectory "' + $prep + '" -JavaExecutable "' + $ps + '" -JenkinsWar "' + $war + '" -EvidenceDirectory "' + (Join-Path $OwnedRoot ('never-' + $state)) + '"'
       } else {
-        $cmd = '"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $repo 'BuildVerification/Stage-ShippingFolders.ps1') + '" -BuildName out-probe -StageRoot "' + (Join-Path $OwnedRoot ('stage-' + $state)) + '"'
+        $cmd = '"' + $ps + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $repo 'BuildVerification/Stage-ShippingFolders.ps1') + '" -BuildName out-probe -StageRoot "' + (Join-Path $OwnedRoot ('s' + $rows.Count)) + '"'
       }
       $stem = Join-Path $OwnedRoot ($route + '-' + $state)
       $job = [Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::RunWithEnvironment($cmd, $repo, $childEnv, ($stem + '.out'), ($stem + '.err'), 15000)

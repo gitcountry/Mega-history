@@ -146,7 +146,7 @@ def accountSnapshot = {
     if (legacy) { snapshot.legacyTokenCount++ }
     snapshot.storedTokenCount += stored
   }
-  println('CX28_ACCOUNT_METADATA ' + JsonOutput.toJson(snapshot))
+  println('MEGA_ACCOUNT_METADATA ' + JsonOutput.toJson(snapshot))
   if (snapshot.privateCredentialCount != 0 || snapshot.legacyTokenCount != 0 || snapshot.storedTokenCount != 0) { throw new IllegalStateException('credential or API-token account state is present') }
   return snapshot
 }
@@ -226,7 +226,7 @@ Thread.startDaemon('mega-course') {
     report.securityAfterBuilds = securitySnapshot(report.accountsAfterBuilds)
     requireSecurity(report.securityAfterBuilds)
     Files.write(resultPath, JsonOutput.prettyPrint(JsonOutput.toJson(report)).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
-    println('CX28_MEGA_COURSE_BUILDS_COMPLETE ' + resultPath)
+    println('MEGA_COURSE_BUILDS_COMPLETE ' + resultPath)
     // Finite read window for direct URL/hash checks; the same owned thread ends the controller afterward.
     Thread.sleep(__SERVE__L * 1000L)
   } catch (Throwable failure) {

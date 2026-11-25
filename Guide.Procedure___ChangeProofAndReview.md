@@ -153,7 +153,7 @@ Product acceptance later needs the shipping entries and retained behavior, actua
 
 ## Commands
 
-The local route uses pinned SDK10.0.302, net472/C#7.3, the installed Framework4.7.2 targeting pack and existing cached packages. It does not require the Visual Studio IDE or prove a portable shipping installation. `global.json`, shared targets and the tools are the executable authority; an install is not authorized by this guide.
+The local route uses the SDK pinned in `global.json`, net472/C#7.3, the installed Framework 4.7.2 targeting pack and existing cached packages. It does not require the Visual Studio IDE or prove a portable shipping installation. `global.json`, shared targets and the tools are the executable authority; an install is not authorized by this guide.
 
 The build reads `global.json` for its SDK pin. Set process-local `DOTNET_ROOT` if the pinned SDK is outside the user-profile `.dotnet` installation; all build, provenance, acceptance and staging commands use that root. An explicitly unsuitable root refuses without fallback. The Framework targeting pack is resolved under Windows' Program Files (x86) folder.
 

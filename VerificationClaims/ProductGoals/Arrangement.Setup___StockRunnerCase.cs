@@ -55,6 +55,8 @@ namespace Mega.Tests.ProductGoals
             string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
             if (root != null && root.Length == 0) throw new InvalidOperationException(
                 "PLAYWRIGHT_BROWSERS_PATH is explicitly set empty; refused, no fallback to the default root");
+            if (root == null && !Path.IsPathRooted(DefaultRoot))
+                throw new InvalidOperationException("Browser cache unavailable; set PLAYWRIGHT_BROWSERS_PATH");
             string image = Path.GetFullPath(Path.Combine(root ?? DefaultRoot, PinnedRelativePath));
             string actual;
             using (SHA256 hash = SHA256.Create())

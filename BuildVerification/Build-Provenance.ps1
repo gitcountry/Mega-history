@@ -17,6 +17,10 @@ function Get-MegaHash([string]$Path, [Collections.Generic.Dictionary[string,stri
 # Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, is the one tool root every provenance
 # helper below reads; unset, the route is unchanged (the existing user-profile install).
 function Get-MegaDotnetRoot() { if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' } }
+function Get-MegaSdkRoot() {
+  $version = (Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot -Parent) 'global.json') -Raw | ConvertFrom-Json).sdk.version
+  Join-Path (Get-MegaDotnetRoot) "sdk/$version"
+}
 function Get-MegaWorkspaceSnapshot([string]$Root, [Collections.Generic.Dictionary[string,string]]$Hashes) {
   $paths = @(Get-ChildItem -LiteralPath $Root -File | Where-Object { $_.Extension -in '.ps1','.psm1','.proj','.props','.targets','.json','.config' })
   foreach ($folder in 'ProductionRealization','VerificationClaims','ArchitectureChecks','BuildVerification') {
@@ -59,7 +63,7 @@ function Get-MegaRunArtifacts([string]$Root, [string]$Out, [Collections.Generic.
   # These are the actual pinned route's executable roots, not permissions for arbitrary third-party code.
   $dotnet = Get-MegaDotnetRoot
   $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe') $Hashes
-  $sdk = Join-Path $dotnet 'sdk\10.0.302'
+  $sdk = Get-MegaSdkRoot
   foreach ($path in @(Get-ChildItem -LiteralPath $sdk -File | Where-Object { $_.Name -like '*test*' -or $_.Name -like 'Microsoft.TestPlatform*' })) { $map[$path.FullName]=Get-MegaHash $path.FullName $Hashes }
   # SDK route: the pinned SDK's own MSBuild and compiler, whose Roslyn the guard is compiled against and loads into.
   foreach ($name in 'MSBuild.dll','Roslyn\bincore\csc.dll','Roslyn\bincore\Microsoft.CodeAnalysis.dll','Roslyn\bincore\Microsoft.CodeAnalysis.CSharp.dll','Sdks\Microsoft.NET.Sdk\tools\net472\NuGet.Versioning.dll') { $path=Join-Path $sdk $name; $map[$path]=Get-MegaHash $path $Hashes }
@@ -191,7 +195,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   if($rid){$target+='/'+$rid}
   $selected=$doc.targets.PSObject.Properties[$target]
   if($null -eq $selected){throw "$project has no selected restore target $target"}
-  $versioning=Join-Path (Get-MegaDotnetRoot) 'sdk/10.0.302/Sdks/Microsoft.NET.Sdk/tools/net472/NuGet.Versioning.dll'
+  $versioning=Join-Path (Get-MegaSdkRoot) 'Sdks/Microsoft.NET.Sdk/tools/net472/NuGet.Versioning.dll'
   if(-not('NuGet.Versioning.NuGetVersion' -as [type])){Add-Type -Path $versioning}
   if([IO.Path]::GetFullPath([NuGet.Versioning.NuGetVersion].Assembly.Location) -ne [IO.Path]::GetFullPath($versioning)){throw 'NuGet version parser is not the pinned SDK tool'}
   $libraries=@{}

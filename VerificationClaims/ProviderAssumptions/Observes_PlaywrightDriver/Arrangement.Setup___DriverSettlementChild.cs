@@ -31,6 +31,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_PlaywrightDriver
         {
             string root = Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH");
             if (root != null && root.Length == 0) throw new InvalidOperationException("PLAYWRIGHT_BROWSERS_PATH is set but empty");
+            if (root == null && !Path.IsPathRooted(DefaultRoot))
+                throw new InvalidOperationException("Browser cache unavailable; set PLAYWRIGHT_BROWSERS_PATH");
             return Path.Combine(root ?? DefaultRoot, Leaf);
         }
 

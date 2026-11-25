@@ -153,7 +153,7 @@ if($Course -eq 'LocalHttp'){
   if($wrapperExit -ne 0 -or $nativeExit -ne 0 -or $receipt.verdict -cne 'PASS' -or @($receipt.notPassed).Count -ne 0 -or $trxResult.outcome -cne 'Passed'){throw 'green Giga course did not genuinely pass'}
  }else{
   #◇ "the real Quick Entry confirmation ('" is the one literal this exact Fact's own final Assert.True
-  #◇ message starts with (confirmed read-only against mi31-giga-video429's current source); any other
+  #◇ message starts with; any other
   #◇ notPassed/TRX outcome is a real defect upstream of the business result, never the intended red.
   if($wrapperExit -ne 1 -or $nativeExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].id -cne $case -or @($receipt.failures).Count -ne 1 -or
      $trxResult.outcome -ceq 'Passed' -or $null -eq $trxResult.message -or

@@ -215,7 +215,7 @@ namespace Mega.Tests.ProductGoals
                     ["sourceCommit"] = env.SourceCommit,
                     ["profileId"] = "mega-jenkins-course-v1",
                     ["policySha256"] = policySha256,
-                    ["provenance"] = "mi31-jenkins-course-author02: real 3-runner/10-script course over the actual shipping fixture/runtime",
+                    ["provenance"] = "LocalHttp course over the staged fixture and runtime, with three stock runners",
                     ["stimulusId"] = env.Stimulus,
                 };
                 var course = new JsonObject
