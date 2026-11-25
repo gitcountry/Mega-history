@@ -17,7 +17,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             string expectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
                 Environment.SpecialFolderOption.DoNotVerify), "ms-playwright");
-            Assert.Equal(Path.Combine(expectedRoot, PinnedChrome.PinnedLeaf), PinnedChrome.ImageUnder(null));
+            if (Path.IsPathRooted(expectedRoot))
+                Assert.Equal(Path.Combine(expectedRoot, PinnedChrome.PinnedLeaf), PinnedChrome.ImageUnder(null));
+            else
+                Assert.Contains("Browser cache unavailable", Assert.Throws<InvalidOperationException>(
+                    () => PinnedChrome.ImageUnder(null)).Message);
             Assert.Equal(Path.Combine(@"D:\portable-kit\ms-playwright", PinnedChrome.PinnedLeaf),
                 PinnedChrome.ImageUnder(@"D:\portable-kit\ms-playwright"));
 

@@ -203,8 +203,8 @@ Earlier stock2022.11.13 provider research, outside this repository, supports a s
 
 For a normal edit, run `unit` for each unit you changed, plus any set whose "run when" line names your change. Run `managed` when a change spans units or touches shared primitives. Run `release` only for a release candidate: it reconciles the build's whole Fact listing once, stops on a Fact that is in no invocation or in two, and checks the same coverage again against the receipts. It never ends green: its last lines name the campaign Facts still pending. Exit codes: 0 every claim of the set stands; 1 a stopped claim, a refusal or a coverage gap; 2 (`release` only) the local part stands and the campaign Facts are pending. `-Plan` runs nothing and prints the set's invocations. A `release` plan also reconciles the whole listing; every other plan lists and describes only its own scope. No set is a standing gate before review; [Build/test order and claims](#buildtest-order-and-claims) still chooses the affected owners. Coordination with other work on the machine, such as a shared browser or a quiet window, stays with the caller.
 
-`-Set list` prints the reference timings and when to run each set. Use `-BuildName <out> -Set <name> -TempRoot <short folder>` for the named local sets.
-- `long-capture`: its one Fact's subject is a capture of about twenty minutes.
+`-Set list` prints each set's coverage and when to run it. Use `-BuildName <out> -Set <name> -TempRoot <short folder>` for the named local sets.
+- `long-capture`: physical twenty-minute capture and late WaitUntil footage; each runs alone.
 - `timing`: these receipts are timing evidence, so each invocation runs alone on a quiet machine, with a short machine sample written beside it.
 - `product`: real shipping entries, stock runners and live hosts.
 - `campaigns`: real Jenkins controllers and stock runners, LocalHttp on a stage and Giga on the verified whole build. The set does not run them: it names their pending Facts and points to [Jenkins course: LocalHttp vs Giga](#jenkins-course-localhttp-vs-giga).
@@ -224,7 +224,7 @@ Start the prepared controller using `BuildVerification/Invoke-JenkinsCampaignCon
 
 ### Pinned browser image resolution
 
-The four browser-using test assemblies each resolve the pinned leaf `chromium-1228\chrome-win64\chrome.exe` under the explicit `PLAYWRIGHT_BROWSERS_PATH` or the user's Windows LocalApplicationData `ms-playwright` cache. The showcase sets its own prepared browser root. An explicitly empty override is refused. Each resolver checks the current exact SHA-256 pin and uses the resolved image; there is no fallback to another browser.
+The four browser-using test assemblies each resolve the pinned leaf `chromium-1228\chrome-win64\chrome.exe` under the explicit `PLAYWRIGHT_BROWSERS_PATH` or the user's Windows LocalApplicationData `ms-playwright` cache. The showcase sets its own prepared browser root. An explicitly empty override or an unavailable default cache location is refused. Each resolver checks the current exact SHA-256 pin and uses the resolved image; there is no fallback to another browser.
 
 The owning controls `Assertion.Tool___PinnedChrome.cs` and `Assertion.Tool___PinnedChromeImage.cs` exercise the default and explicit roots, refusal and exact image pin. Preserve the four private resolvers and update all pins deliberately when changing the browser. Runtime deployment uses its own explicit `MEGA_BROWSER_EXECUTABLE`.
 
