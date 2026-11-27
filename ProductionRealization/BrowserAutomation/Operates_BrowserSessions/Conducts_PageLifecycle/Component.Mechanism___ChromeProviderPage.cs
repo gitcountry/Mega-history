@@ -580,9 +580,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Covers:     Observe one raw value or one unique scoped table row. Read textContent or native
             //◆               INPUT/SELECT/TEXTAREA value. A getter failure stays unknown.
             //◆   Excludes:   Expected values or treating unread/null as empty or absent.
-            //◆ Invariant:    Table rows and cells belong to their closest table/row, with one all-header row, equal
-            //◆               widths and span absent or literal 1. Raw header/key comparisons are ordinal. Count data
-            //◆               rows from zero; scan keys only, then read the requested cells of the unique row.
+            //◆ Invariant:    A table has one column-header row, equal widths and spans absent or literal 1. Cells
+            //◆               belong to their closest table/row, including row headers. Compare headers and keys
+            //◆               ordinally. Count data rows from zero; scan keys, then read only the unique row's cells.
             public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
             {
                 ProviderOperationStatus lost = Lost();
@@ -678,18 +678,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             return answer('observed', 0, [held ? 'true' : 'false']);
                         }
                         if (kind !== 4 || !(element.tagName === 'TABLE' || element.getAttribute('role') === 'table')) return answer('table-unsupported');
-                        const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]', cellSelector = 'th,td,[role=columnheader],[role=cell]';
+                        const tableSelector = 'table,[role=table]', rowSelector = 'tr,[role=row]', cellSelector = 'th,td,[role=columnheader],[role=rowheader],[role=cell]';
                         const rows = Array.from(element.querySelectorAll(rowSelector)).filter(row => row.closest(tableSelector) === element);
                         const cells = row => Array.from(row.querySelectorAll(cellSelector)).filter(cell => cell.closest(rowSelector) === row && cell.closest(tableSelector) === element);
-                        const header = cell => cell.tagName === 'TH' || cell.getAttribute('role') === 'columnheader';
+                        const columnHeader = cell => {
+                            const role = cell.getAttribute('role');
+                            if (role === 'columnheader') return true;
+                            const scope = (cell.getAttribute('scope') || '').toLowerCase();
+                            return cell.tagName === 'TH' && role !== 'rowheader' && role !== 'cell' && scope !== 'row';
+                        };
                         const spans = cell => ['colspan','rowspan','aria-colspan','aria-rowspan'].some(name => cell.hasAttribute(name) && cell.getAttribute(name) !== '1');
                         let headerRow = null, headers = null;
                         for (const row of rows) {
                             const own = cells(row);
                             if (own.some(spans)) return answer('table-span-unsupported');
-                            if (!own.some(header)) continue;
+                            if (!own.some(columnHeader)) continue;
+                            if (!own.every(columnHeader)) return answer('header-unsupported');
                             if (headerRow !== null) return answer('header-duplicate');
-                            if (!own.every(header)) return answer('header-unsupported');
                             headerRow = row; headers = own.map(text);
                         }
                         if (headerRow === null || headers.length === 0) return answer('header-missing');

@@ -552,6 +552,39 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create(columns), keyElement: keyElement), target, Cut(Budget), CancellationToken.None);
         }
 
+        [Fact]
+        public void ChromeProvider_TableSelectionKeepsNativeAndAriaRowHeadersInDataRows()
+        {
+            const string headers = "<tr><th scope=col>Item</th><th scope=col>Amount</th></tr>";
+            const string html = "<table id=ledger><thead>" + headers + "</thead>"
+                + "<tbody><tr><th scope=row>Regular</th><td>100</td></tr><tr><th scope=ROW>Adjustment</th><td>-20</td></tr></tbody>"
+                + "<tfoot><tr><th scope=row>Totals</th><td>80</td></tr></tfoot></table>"
+                + "<div id=aria role=table><div role=row><div role=columnheader>Item</div><div role=columnheader>Amount</div></div>"
+                + "<div role=row><div role=rowheader><span>Separate entry</span></div><div role=cell>42</div></div></div>"
+                + "<table id=mixed>" + headers + "<tr><th scope=row role=columnheader>Other</th><td>1</td></tr></table>"
+                + "<table id=second>" + headers + headers + "</table>"
+                + "<table id=span>" + headers + "<tr><th scope=row rowspan=2>Other</th><td>1</td></tr></table>"
+                + "<table id=duplicate>" + headers + "<tr><th scope=row>Same</th><td>1</td></tr>"
+                + "<tr><th scope=row>Same</th><td>2</td></tr></table>";
+            WithReadPage(html, page =>
+            {
+                ProviderObservation[] observed = new[]
+                {
+                    Row(page, "#ledger", "Item", "Adjustment", "Amount"),
+                    Row(page, "#ledger", "Amount", "-20", "Item"),
+                    Row(page, "#ledger", "Item", "Totals", "Amount"),
+                    Keyed(page, "#ledger", "Item", "role=rowheader[name=\"Totals\"s]", "Amount"),
+                    Keyed(page, "#aria", "Item", "text=\"Separate entry\"", "Amount"),
+                };
+                Assert.All(observed, result => Assert.Equal("read:observed", result.ProviderCode));
+                Assert.Equal(new[] { "-20", "Adjustment", "80", "80", "42" }, observed.Select(Actual).ToArray());
+                Assert.Equal("read:header-unsupported", Row(page, "#mixed", "Item", "Other", "Amount").ProviderCode);
+                Assert.Equal("read:header-duplicate", Row(page, "#second", "Item", "Other", "Amount").ProviderCode);
+                Assert.Equal("read:table-span-unsupported", Row(page, "#span", "Item", "Other", "Amount").ProviderCode);
+                Assert.Equal("read:row-duplicate", Row(page, "#duplicate", "Item", "Same", "Amount").ProviderCode);
+            });
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Give each lookalike key its own row with its own result, and rerender one table continuously.
         //◇   Because:    A first-match, substring, wrong-column, nested, hidden or page-wide key would read that row's
