@@ -69,8 +69,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "video-fps=1",
             "video-target-bits-per-second=1",
             "max-video-bytes=1",
-            "admission-start-below-cpu-percent=0",
-            "admission-pause-at-cpu-percent=0",
+            "admission-start-below-cpu-percent=1",
+            "admission-pause-at-cpu-percent=1",
             "admission-exclusion-scope=m",
             "admission-worker-idle-bound-ms=0",
             "end",
@@ -83,7 +83,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         internal const string TypicalCrlfDigest = "bb2025c2eb8cca5f78d4dc34f24da8ddae7a89b2b2a8b5ecdfdb61dd892ec3b8";
         internal const string TypicalBomDigest = "abf11c92b637a5f985e0659b0027adb94a95b40c2c899e88b0713043dedb3629";
         internal const string TypicalNoFinalNewlineDigest = "4bd714e8cf22703e380eb7c4c61597c31b1b7c82b816674891914c88f674d0de";
-        internal const string MinimalDigest = "1d001048afdc0c93cbc444ecdef743406ae617246cdaae701a71fb4a439de895";
+        internal const string MinimalDigest = "235d737b6742559e354d57c9b220ae06365ae45cf0cd475bd4b102aa2a23a429";
         internal const string EmptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
         internal static byte[] Lf(string[] lines) { return Bytes(lines, "\n", true, false); }

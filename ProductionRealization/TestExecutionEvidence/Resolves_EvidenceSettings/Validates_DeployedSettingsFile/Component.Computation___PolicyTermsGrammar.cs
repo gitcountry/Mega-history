@@ -246,8 +246,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
 
         //◆ Invariant:    Keep positive count, rate, dimension, cadence and byte bounds. Reserve and worker idle may be
         //◆               zero.
-        //◆ Invariant:    JPEG quality is 1–100. CPU is 0–100 with start at or below pause. Lead-in is 10000 ms and
-        //◆               active protection at least 90000 ms.
+        //◆ Invariant:    JPEG quality and CPU thresholds are 1–100 with start at or below pause.
+        //◆               Lead-in is 10000 ms and active protection at least 90000 ms.
         private static bool InRange(int key, long value)
         {
             switch (key)
@@ -257,7 +257,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                 case ActiveProtection: return value >= ActiveProtectionMinimumMilliseconds;
                 case JpegQuality: return value >= 1 && value <= 100;
                 case StartBelow:
-                case PauseAt: return value <= 100;
+                case PauseAt: return value >= 1 && value <= 100;
                 case RequiredReserve:
                 case WorkerIdle: return true;
                 default: return value >= 1;

@@ -33,11 +33,14 @@ Numbers are plain decimal digits: no sign, exponent, separator or unit. `-ms` ke
 | `max-owed-records` | window, still and sample records held at once | at least 1 |
 | `video-width`, `video-height`, `video-fps`, `video-target-bits-per-second` | MP4 encoding | at least 1 |
 | `max-video-bytes` | video bounds | at least 1 |
-| `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission; exactly 100 never holds encoding for CPU | 0 to 100, start at most pause |
+| `admission-start-below-cpu-percent`, `admission-pause-at-cpu-percent` | background encoding admission; exactly 100 never holds encoding for a known CPU reading | 1 to 100, start at most pause |
 | `admission-exclusion-scope` | encoder exclusion scope | text |
 | `admission-worker-idle-bound-ms` | how long the background worker lingers after finding nothing owed, before it checks once more and exits | at least 0 (0: no linger) |
 
 Text values are nonempty and contain no control characters.
+
+Background encoding starts only below its start threshold, except at 100 where any known CPU
+reading admits it. A zero start threshold would leave every video job waiting indefinitely.
 
 A positive required reserve holds byte headroom and a corresponding number of frame slots before
 an optional window or verification still pins new frames. The slot count rounds the reserve divided by
