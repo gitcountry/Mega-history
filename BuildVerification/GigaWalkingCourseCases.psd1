@@ -1,0 +1,4 @@
+@{
+ Green = 'Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState'
+ Red = 'Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation'
+}

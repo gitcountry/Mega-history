@@ -11,9 +11,9 @@ param(
  [string]$JsonLibraryDirectory,
  [string]$UnsafeCompatibilityFile,
  [string]$GigaRoot,
- [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
+ [string]$GigaGreenCase,
  # The failure case must establish its artifact/cleanup prerequisites before its real business assertion.
- [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
+ [string]$GigaRedCase,
  [ValidateSet('green','red')][string]$Stimulus=$env:CourseStimulus,
  [ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$RunId=$env:CourseRunId,
  [Parameter(Mandatory=$true)][string]$OwnedRoot,
@@ -47,10 +47,11 @@ if($Course -eq 'LocalHttp'){
  if(-not $GigaRoot){throw 'the Giga course requires GigaRoot (the pinned external GIGA checkout)'}
  $giga=[IO.Path]::GetFullPath($GigaRoot); Plain $giga
  if(-not(Test-Path -LiteralPath (Join-Path $giga 'scripts\giga-fitnesse-vs1.ps1') -PathType Leaf)){throw 'GigaRoot has no scripts\giga-fitnesse-vs1.ps1 launcher'}
- if(-not $GigaGreenCase -or $GigaGreenCase -notmatch '^[A-Za-z0-9_.]+$'){throw 'GigaGreenCase must be a non-blank dotted Fact name'}
- if($Stimulus -ceq 'red'){
-  if(-not $GigaRedCase -or $GigaRedCase -notmatch '^[A-Za-z0-9_.]+$'){throw 'the red Giga stimulus requires an explicit, well-formed GigaRedCase; no blank or guessed Fact name is substituted'}
- }
+ $gigaCases=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'GigaWalkingCourseCases.psd1')
+ if(-not $PSBoundParameters.ContainsKey('GigaGreenCase')){$GigaGreenCase=$gigaCases.Green}
+ if(-not $PSBoundParameters.ContainsKey('GigaRedCase')){$GigaRedCase=$gigaCases.Red}
+ if($GigaGreenCase -cne $gigaCases.Green){throw ('the GIGA green oracle is tied to '+$gigaCases.Green)}
+ if($GigaRedCase -cne $gigaCases.Red){throw ('the GIGA red oracle is tied to '+$gigaCases.Red)}
  $oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___GigaWalkingCourse.cs'
  $case=if($Stimulus -ceq 'green'){$GigaGreenCase}else{$GigaRedCase}
 }
@@ -272,17 +273,13 @@ if($Course -eq 'LocalHttp'){
       }
      })
      if($cells.Count -ne 1){return}
-     $heading=if($row.admission.meaning.originalTarget -ceq "[data-testid='save-toast']" -and
-         $cells[0].protectedExpected -ceq 'Quick Entry saved'){'Quick Entry confirmation did not appear'}
-         else{'Expected result did not match'}
      return [pscustomobject]@{
-      Heading=$heading; Expected=$cells[0].protectedExpected; Observed=$cells[0].protectedObserved
+      Readable=$true; Expected=$cells[0].protectedExpected; Observed=$cells[0].protectedObserved
      }
     }
    }
   } catch {
-   # Keep the test's archived failure detail when the public row cannot be read.
-   return
+   return [pscustomobject]@{Readable=$false}
   }
  }
  $html=New-Object Text.StringBuilder
@@ -295,16 +292,21 @@ if($Course -eq 'LocalHttp'){
   default {throw 'unrecognized GIGA report verdict'}
  }
  $failure=if($receipt.verdict -ceq 'FAIL'){GigaFailureCard}
- $heading=if($failure){$failure.Heading}else{'GIGA walking course'}
+ $hasComparison=$failure -and $failure.Readable
+ $heading=if($hasComparison){'Expected result did not match'}else{'GIGA walking course'}
  [void]$html.Append('<p class="viewer-run"><span>GIGA walking course &middot; <a href="'+(HtmlText $buildUri.AbsoluteUri)+'">Build #'+(HtmlText $env:BUILD_NUMBER)+'</a></span>'+$outcome+'</p>')
  [void]$html.Append('<h1>'+(HtmlText $heading)+'</h1>')
  $summary=if($failureMessage){($failureMessage -split '\r?\n',2)[0].Trim()}else{''}
  if($summary.Length -gt 512){$summary=$summary.Substring(0,512)+'...'}
- if($failure){
+ if($hasComparison){
   [void]$html.Append('<dl class="viewer-results"><div><dt>Expected</dt><dd>'+(HtmlText $failure.Expected)+
    '</dd></div><div><dt>Observed</dt><dd>'+(HtmlText $failure.Observed)+'</dd></div></dl>')
  }elseif($summary){
   [void]$html.Append('<h2>Test failure</h2><p>'+(HtmlText $summary)+'</p>')
+ }
+ if($receipt.verdict -ceq 'FAIL' -and !$hasComparison){
+  $comparisonText=if($failure){'The comparison could not be read from the archived timeline.'}else{'No unique comparison was recorded in the archived timeline.'}
+  [void]$html.Append('<p>'+$comparisonText+'</p>')
  }
  if($links.video){
   [IO.File]::Copy((Join-Path $PSScriptRoot 'mega-offline-player.js'), (Join-Path $runArchive 'mega-offline-player.js'), $false)
@@ -315,7 +317,9 @@ if($Course -eq 'LocalHttp'){
   [void]$html.Append('<p>Download video; if Jenkins blocks playback, save it and open locally.</p></div></section>')
  }
  if($links.still){
-  [void]$html.Append('<figure class="viewer-media"><img src="'+(HtmlText $links.still)+'" alt="Archived still image"><figcaption><a href="'+(HtmlText $links.still)+'">Still image</a></figcaption></figure>')
+  [void]$html.Append('<figure class="viewer-media"><img src="'+(HtmlText $links.still)+'" alt="Archived still image"><figcaption><a href="'+(HtmlText $links.still)+'">Archived still image</a> · Row association unestablished</figcaption></figure>')
+ }elseif($stillFiles.Count -gt 1){
+  [void]$html.Append('<p>Multiple still images were archived. See the raw camera evidence for the files.</p>')
  }
  if(!$links.video){[void]$html.Append('<p>Failure video: not available</p>')}
  foreach($line in (GigaFootageLines $links.overview ([bool]$links.video))){[void]$html.Append($line)}
@@ -332,7 +336,7 @@ if($Course -eq 'LocalHttp'){
   [void]$html.Append('</ol></li>')
  }
  [void]$html.Append('</ul></details><details><summary>Technical details</summary>')
- if($failure -and $summary){[void]$html.Append('<p>'+(HtmlText $summary)+'</p>')}
+ if($hasComparison -and $summary){[void]$html.Append('<p>'+(HtmlText $summary)+'</p>')}
  [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Job '+(HtmlText $env:JOB_NAME)+' / run '+(HtmlText $RunId)+'<br>')
  [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$nativeExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
  if($links.video){

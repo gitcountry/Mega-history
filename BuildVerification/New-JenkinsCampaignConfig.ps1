@@ -15,8 +15,8 @@ param(
  [string]$JsonLibraryDirectory,
  [string]$UnsafeCompatibilityFile,
  [string]$GigaRoot,
- [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
- [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
+ [string]$GigaGreenCase,
+ [string]$GigaRedCase,
  [Parameter(Mandatory=$true)][string]$OwnedRoot,
  [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='mega-course',
  [ValidateRange(30,7200)][int]$ServeSeconds=120,
@@ -38,7 +38,11 @@ if($Course -eq 'LocalHttp'){
 }else{
  if($StageRoot -or $StageManifestSha256 -or $JsonLibraryDirectory -or $UnsafeCompatibilityFile){throw 'the Giga course does not use Stage/JsonLibrary inputs; its driver uses the whole verified build Entry closure directly'}
  if(-not $GigaRoot){throw 'the Giga course requires GigaRoot (the pinned external GIGA checkout)'}
- if(-not $GigaGreenCase){throw 'GigaGreenCase must not be blank'}
+ $gigaCases=Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot 'GigaWalkingCourseCases.psd1')
+ if(-not $PSBoundParameters.ContainsKey('GigaGreenCase')){$GigaGreenCase=$gigaCases.Green}
+ if(-not $PSBoundParameters.ContainsKey('GigaRedCase')){$GigaRedCase=$gigaCases.Red}
+ if($GigaGreenCase -cne $gigaCases.Green){throw ('the GIGA green oracle is tied to '+$gigaCases.Green)}
+ if($GigaRedCase -cne $gigaCases.Red){throw ('the GIGA red oracle is tied to '+$gigaCases.Red)}
 }
 foreach($p in @($out,$owned,$StageRoot,$JsonLibraryDirectory,$UnsafeCompatibilityFile,$GigaRoot)){if($p -match '["\r\n]'){throw 'unsupported path quoting'}}
 foreach($c in @($GigaGreenCase,$GigaRedCase)){if($c -and $c -notmatch '^[A-Za-z0-9_.]+$'){throw 'unsupported Giga case-name quoting'}}
