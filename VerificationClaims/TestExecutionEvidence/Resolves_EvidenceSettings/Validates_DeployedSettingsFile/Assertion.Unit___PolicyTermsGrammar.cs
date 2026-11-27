@@ -352,6 +352,23 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         }
 
         [Fact]
+        public void Validate_RefusesCpuStartBelowZero_ButResolvesReachableAdmissionBounds()
+        {
+            AssertMalformed(Validate(S.Lf(S.With(S.Typical, "admission-start-below-cpu-percent=",
+                "admission-start-below-cpu-percent=0"))), "start can never admit a known reading");
+
+            foreach (int threshold in new[] { 1, 100 })
+            {
+                string[] changed = S.With(S.Typical, "admission-start-below-cpu-percent=",
+                    "admission-start-below-cpu-percent=" + threshold);
+                PolicyResolutionResult result = Resolved(S.Lf(S.With(changed, "admission-pause-at-cpu-percent=",
+                    "admission-pause-at-cpu-percent=" + threshold)));
+                Assert.Equal(threshold, result.Terms.Admission.StartBelowCpuPercent);
+                Assert.Equal(threshold, result.Terms.Admission.PauseAtCpuPercent);
+            }
+        }
+
+        [Fact]
         public void Validate_RefusesEmptyOrControlCharacterText()
         {
             AssertMalformed(Validate(S.Lf(S.With(S.Typical, "schema=", "schema="))), "empty schema");
