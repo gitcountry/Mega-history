@@ -46,6 +46,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                     arrangement.Cut(), CancellationToken.None);
 
                 Assert.Equal(RecordReadStatus.Read, found.Status);
+                Assert.Equal(RecordFault.None, found.Fault);
                 Assert.Equal(activation.Host.Pid, found.Activation.Host.Pid);
                 Assert.Equal(activation.Host.StartTime, found.Activation.Host.StartTime);
                 Assert.Equal(activation.Host.Role, found.Activation.Host.Role);
@@ -65,7 +66,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         }
 
         [Fact]
-        public void FirstActivation_ReportsTheAuthenticatedHost_WhileWholeDiscoveryReportsLaterDamage()
+        public void FirstActivation_DistinguishesDamagedActivationFromLaterRecordDamage()
         {
             var arrangement = new RecordCourseArrangement("dispatch-damaged-tail");
             arrangement.Run(() =>
@@ -75,21 +76,17 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                     arrangement.Cut(), CancellationToken.None).Status);
                 var activation = arrangement.Activation("dispatch-damaged");
                 Assert.Equal(FactWriteStatus.Committed, commands.Activate(activation, arrangement.Cut(), CancellationToken.None).Status);
+                long activationEnd = new FileInfo(arrangement.CommandsPath).Length;
                 Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-1", 1, "#after"),
                     arrangement.Cut(), CancellationToken.None).Write.Status);
                 Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
-                using (var corrupted = new FileStream(arrangement.CommandsPath, FileMode.Open, FileAccess.ReadWrite))
-                {
-                    long tail = corrupted.Length - 1;
-                    corrupted.Position = tail;
-                    int original = corrupted.ReadByte();
-                    corrupted.Position = tail;
-                    corrupted.WriteByte((byte)(original ^ 1));
-                }
 
+                long afterActivation = new FileInfo(arrangement.CommandsPath).Length - 1;
+                FlipByte(arrangement.CommandsPath, afterActivation);
                 ActivationRead first = read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
                     arrangement.Cut(), CancellationToken.None);
                 Assert.Equal(RecordReadStatus.Read, first.Status);
+                Assert.Equal(RecordFault.None, first.Fault);
                 Assert.Equal(activation.Host.Pid, first.Activation.Host.Pid);
                 Assert.Null(first.Commands);
                 ActivationRead extent = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId,
@@ -97,7 +94,25 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 Assert.Equal(RecordReadStatus.Unavailable, extent.Status);
                 Assert.Equal(RecordFault.Corrupt, extent.Fault);
                 Assert.Null(extent.Activation);
+
+                FlipByte(arrangement.CommandsPath, afterActivation);
+                FlipByte(arrangement.CommandsPath, activationEnd - 1);
+                first = read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Unavailable, first.Status);
+                Assert.Equal(RecordFault.Corrupt, first.Fault);
+                Assert.Null(first.Activation);
             });
+        }
+
+        private static void FlipByte(string path, long offset)
+        {
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                stream.Position = offset;
+                int original = stream.ReadByte();
+                stream.Position = offset;
+                stream.WriteByte((byte)(original ^ 1));
+            }
         }
 
         [Fact]
