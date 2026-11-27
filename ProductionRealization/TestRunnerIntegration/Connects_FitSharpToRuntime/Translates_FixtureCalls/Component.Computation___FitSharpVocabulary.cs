@@ -31,6 +31,18 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
             ImmutableArray<string> cells = row.Cells;
             for (int at = 0; at < cells.Length; at++) if (cells[at] == null) return "a missing field";
+            if (ReadableBrowserRows.Recognizes(cells[0]))
+            {
+                string authoredWord = cells[0];
+                cells = ReadableBrowserRows.Lower(cells);
+                if (cells.IsDefault || Refusal(cells) != null) return "invalid fields for " + authoredWord;
+                return null;
+            }
+            return Refusal(cells);
+        }
+
+        private static string Refusal(ImmutableArray<string> cells)
+        {
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
@@ -177,6 +189,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
         internal static AuthoredLine Translate(ScriptRowRequest row)
         {
             ImmutableArray<string> cells = row.Cells;
+            if (ReadableBrowserRows.Recognizes(cells[0])) cells = ReadableBrowserRows.Lower(cells);
             string command = cells[0];
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
@@ -220,7 +233,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                             ? "selfOrChildValueOrTextFull/v1" : "selfOrChildValueOrTextPartial/v1",
                         ImmutableArray<string>.Empty, null, new BrowserReadSelection(probe.Value, null, null,
                             ImmutableArray<string>.Empty, null, cells[3], cells[4]));
-                return new AuthoredLine(authoredId, row.Row, command, CommandIntent.VerifyProperty,
+                return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
                     null, ScriptRowFields.Is(cells[2], DisabledStateProperty)
                         ? ScriptRowFields.Selection(BrowserReadKind.DisabledState)
@@ -315,12 +328,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
         }
 
         //◆ BoundInference:
-        //◆   From:       A recognized RequireVisibleWithin command.
+        //◆   From:       A recognized visibility prerequisite.
         //◆   Warrants:   The endpoint treats its non-Passed reply as a prerequisite stop, even when the
         //◆               verification shape permits continuation.
         internal static bool IsRequireVisibleCommand(string command)
         {
-            return ScriptRowFields.Is(command, RequireVisibleCommand);
+            return ScriptRowFields.Is(command, RequireVisibleCommand) || ReadableBrowserRows.Wait(command);
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
