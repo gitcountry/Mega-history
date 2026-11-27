@@ -227,6 +227,36 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         }
 
         [Fact]
+        public void Issue_BindsTheRoleOfTheExactAuthoredWord()
+        {
+            foreach (string word in new[] { "Type", "EnterText" })
+            {
+                var arrangement = new RecordCourseArrangement("role-" + word);
+                arrangement.Run(() =>
+                {
+                    arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                    control.Open(arrangement.Binding, RecordOpenPurpose.Live, arrangement.Cut(), CancellationToken.None);
+                    commands.Activate(arrangement.Activation("meaning-role"), arrangement.Cut(), CancellationToken.None);
+                    CommandAdmission admission = arrangement.Admission("adm-role", 1L, "Employee", word);
+                    commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+
+                    AccessibleRole expected = word == "Type" ? AccessibleRole.Textbox : AccessibleRole.None;
+                    AccessibleRole other = word == "Type" ? AccessibleRole.None : AccessibleRole.Textbox;
+                    var different = new OperationBinding(arrangement.Binding, CommandIntent.EnterText, "session-1",
+                        "Employee", "input-digest-9", other);
+                    IssueAnswer refused = commands.Issue(admission.Reference, different, "attempt-1",
+                        EffectReason.First, "first", arrangement.Cut(), CancellationToken.None);
+                    Assert.Equal(IssueStatus.Refused, refused.Status);
+                    Assert.Equal(RecordFault.ForeignBinding, refused.Write.Fault);
+                    var exact = new OperationBinding(arrangement.Binding, CommandIntent.EnterText, "session-1",
+                        "Employee", "input-digest-9", expected);
+                    Assert.Equal(IssueStatus.FreshIssued, commands.Issue(admission.Reference, exact, "attempt-1",
+                        EffectReason.First, "first", arrangement.Cut(), CancellationToken.None).Status);
+                });
+            }
+        }
+
+        [Fact]
         public void Issue_PermitsDispatchOnceAndAnswersExistingForEveryLaterRequest()
         {
             var arrangement = new RecordCourseArrangement("issue-once");

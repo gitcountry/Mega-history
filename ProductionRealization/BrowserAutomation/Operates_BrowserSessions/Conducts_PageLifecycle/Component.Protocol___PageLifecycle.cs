@@ -357,14 +357,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private EffectFacts Act(ExecutionBinding binding, PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
-            var actual = new OperationBinding(binding, request.Intent, request.Session.SessionId, request.AuthoredTarget, ValueDigest.Of(Values(request)));
+            var actual = new OperationBinding(binding, request.Intent, request.Session.SessionId, request.AuthoredTarget,
+                ValueDigest.Of(Values(request)), request.Role);
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
             ExpectedRequest declared = request.ExpectedRequest;
             ProviderRequestWatch watch = declared == null ? null
                 : new ProviderRequestWatch(declared.Method, declared.Origin, declared.Path, declared.CloseAfter);
             ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut,
                 operation.Token, watch, request.ServerMethod,
-                request.Intent == CommandIntent.SendRequest ? request.Attempt.Command.AdmissionId : null);
+                request.Intent == CommandIntent.SendRequest ? request.Attempt.Command.AdmissionId : null, role: request.Role);
             SettleCall(course, request.Session, outcome);
             if (watch != null && course.FinalSucceeded) Judge(course, declared, outcome.Requests);
             if (request.Intent == CommandIntent.CheckHttpStatus && course.FinalSucceeded)
@@ -822,6 +823,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             if (Probe(request.ReadSelection)
                 && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
+            if (request.Role != AccessibleRole.None && (!AccessibleCommand.HasName(request.AuthoredTarget)
+                || request.ExpectedRequest != null || request.Role < AccessibleRole.Combobox || request.Role > AccessibleRole.Textbox
+                || request.Intent != CommandIntent.ActivateTarget && request.Intent != CommandIntent.SelectOption
+                    && request.Intent != CommandIntent.EnterText)) return false;
             //◆ Invariant:    A status check carries one rooted plain path, no value and one canonical status, even if a
             //◆               typed request bypassed vocabulary and wire validation.
             if (request.Intent == CommandIntent.CheckHttpStatus

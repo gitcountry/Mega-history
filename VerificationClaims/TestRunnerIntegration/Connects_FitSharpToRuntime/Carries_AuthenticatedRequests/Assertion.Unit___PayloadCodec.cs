@@ -171,6 +171,21 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
+        public void Execute_ConciseCommandUsesTheExistingWordAndTargetFields()
+        {
+            var fields = ImmutableArray.Create("Choose", "Time Mode", "Pay Date Range");
+            var line = new AuthoredLine("a", 1, fields[0], CommandIntent.SelectOption, WaitIntent.NotAWait,
+                null, fields[1], fields[2], ImmutableArray<string>.Empty, null, null, fields, null, BrowserReadSelection.None);
+            ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "sent", line));
+            Assert.Equal(10, bytes[0]);
+            AuthoredLine received = Codec.DecodeExecute(bytes, "received").Line;
+            Assert.Equal("Choose", received.Command);
+            Assert.Equal("Time Mode", received.Target);
+            Assert.Equal(AccessibleRole.Combobox, AccessibleCommand.FromWord(received.Command).Role);
+            Assert.Equal(fields.ToArray(), received.OriginalFields.ToArray());
+        }
+
+        [Fact]
         public void Execute_ProfileNameCrossesCurrentVersion_AndOlderPayloadsAreRefused()
         {
             var line = new AuthoredLine("a", 1, "EstablishSession", CommandIntent.EstablishSession,

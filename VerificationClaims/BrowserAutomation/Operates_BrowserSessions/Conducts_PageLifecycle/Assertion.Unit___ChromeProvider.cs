@@ -214,6 +214,36 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        [Fact]
+        public void AccessibleActions_ActOnTheExactRoleAndName_AndRefuseBeforeASecondMatchCanDispatch()
+        {
+            WithReadPage("<label for=mode>Time Mode</label><select id=mode><option value=range>Pay Date Range</option>"
+                + "<option value=period selected>Pay Period</option></select>"
+                + "<label for=employee>Employee</label><input id=employee>"
+                + "<button id=run onclick=\"this.textContent='Ran'\">Run report</button>"
+                + "<button>Run report again</button><button hidden>Run report</button>"
+                + "<button onclick=\"this.textContent='Changed'\">Save</button>"
+                + "<button onclick=\"this.textContent='Changed'\">Save</button>", page =>
+            {
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.SelectOption, "Time Mode",
+                    "Pay Date Range", Cut(Budget), CancellationToken.None, role: AccessibleRole.Combobox).Status);
+                Assert.Equal("range", Actual(Read(page, BrowserReadKind.ControlValue, "#mode")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.EnterText, "Employee",
+                    "E-A", Cut(Budget), CancellationToken.None, role: AccessibleRole.Textbox).Status);
+                Assert.Equal("E-A", Actual(Read(page, BrowserReadKind.ControlValue, "#employee")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "Run report",
+                    null, Cut(Budget), CancellationToken.None, role: AccessibleRole.Button).Status);
+                Assert.Equal("Ran", Actual(Read(page, BrowserReadKind.TextContent, "#run")));
+
+                ProviderOperationOutcome duplicate = page.Execute(CommandIntent.ActivateTarget, "Save", null,
+                    Cut(Budget), CancellationToken.None, role: AccessibleRole.Button);
+                Assert.Equal(ProviderOperationStatus.Failed, duplicate.Status);
+                Assert.Equal("target-duplicate", duplicate.ProviderCode);
+                Assert.False(duplicate.DeliveryObserved);
+                Assert.Equal("0", Actual(Count(page, "text=Changed")));
+            });
+        }
+
         private static ProviderObservation Probe(IProviderPage page, BrowserReadKind kind, string target,
             string probeValue, string probeText)
         {

@@ -169,7 +169,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
             MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
             ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
-            AnswerSchemaCapture answerSchema = null);
+            AnswerSchemaCapture answerSchema = null, AccessibleRole role = AccessibleRole.None);
         //◆ Invariant: Refresh snapshots this page's HTTP(S) address once, with query and no credentials or fragment.
         string WaitRefreshAddress();
         //◆ Invariant:    Provider observes the typed selection; expected values and comparison stay with Browser.

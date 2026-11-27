@@ -2118,6 +2118,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             ProtectedCommandMeaning meaning = admitted.Admission.Meaning;
             return SameCommand(admitted.Admission.Reference, command)
                 && operation.Intent == meaning.Intent
+                && operation.Role == (AccessibleCommand.FromWord(meaning.OriginalCommand)?.Role ?? AccessibleRole.None)
                 && string.Equals(operation.SessionId, meaning.SessionId)
                 && string.Equals(operation.AuthoredTarget, meaning.OriginalTarget)
                 && string.Equals(operation.ProtectedInputDigest, meaning.ProtectedInputDigest);

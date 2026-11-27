@@ -720,7 +720,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Target, line.ProtectedValue, ExpectedValuesOf(line), attempt,
                 singleObservation ? TimeSpan.Zero : VerificationPollInterval,
                 lineCut, line.ReadSelection, singleObservation, meaning.Match, meaning.Negated,
-                meaning.ExpectedPatternFlags, meaning.ExpectedRequest, line.ServerMethod, line.WaitUntil), cancellation);
+                meaning.ExpectedPatternFlags, meaning.ExpectedRequest, line.ServerMethod, line.WaitUntil,
+                AccessibleCommand.FromWord(meaning.OriginalCommand)?.Role ?? AccessibleRole.None), cancellation);
             if (answer == null) return Unanswered(!readOnly, arrival);
             CommandObservations observations = new CommandObservations(answer.ProviderCode,
                 Details(answer.Details), Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection,

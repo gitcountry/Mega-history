@@ -33,6 +33,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
+            AccessibleCommand accessible = AccessibleCommand.FromWord(command);
+            if (accessible != null)
+            {
+                if (!AccessibleCommand.HasName(target)) return "missing or invalid accessible name for " + command;
+                string shape = ScriptRowFields.Exactly(cells, accessible.Role == AccessibleRole.Button ? 2 : 3, command);
+                if (shape != null) return shape;
+                return accessible.Role == AccessibleRole.Combobox && string.IsNullOrEmpty(cells[2]) ? "missing option for " + command : null;
+            }
             if (ScriptRowFields.Is(command, "EndSession") || ScriptRowFields.Is(command, "ResetOperationTimeout")
                 || ScriptRowFields.Is(command, "SetVerificationPoint"))
                 return Unused(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
@@ -169,6 +177,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             string target = cells[1];
+            AccessibleCommand accessible = AccessibleCommand.FromWord(command);
+            if (accessible != null)
+                return ScriptRowFields.Line(row, authoredId, accessible.Intent, WaitIntent.NotAWait, null, target,
+                    cells.Length == 3 ? cells[2] : "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "SetOperationTimeout"))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);

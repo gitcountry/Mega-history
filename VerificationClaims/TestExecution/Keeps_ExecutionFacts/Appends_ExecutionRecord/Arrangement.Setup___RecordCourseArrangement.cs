@@ -246,10 +246,10 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 Observed(12345678L), 1L, meaningDigest);
         }
 
-        internal CommandAdmission Admission(string admissionId, long sequence, string target)
+        internal CommandAdmission Admission(string admissionId, long sequence, string target, string word = "enter text")
         {
             var meaning = new ProtectedCommandMeaning("authored-" + admissionId, 14, CommandIntent.EnterText,
-                "enter text", target, "group-A", "session-1", "input-digest-9", WaitIntent.NotAWait, "LoginPage",
+                word, target, "group-A", "session-1", "input-digest-9", WaitIntent.NotAWait, "LoginPage",
                 ImmutableArray.Create("field-one", null, ""), null, TimeSpan.FromSeconds(30), "authored",
                 new BrowserReadSelection(BrowserReadKind.TableRow, "Id", "row-3",
                     ImmutableArray.Create("Id", "Name")));

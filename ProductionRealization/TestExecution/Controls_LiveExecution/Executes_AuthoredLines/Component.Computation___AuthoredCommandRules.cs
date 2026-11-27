@@ -96,6 +96,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆ Invariant:    A supplied pattern vector has one entry per expected value and at least one true. Keep an
             //◆               invalid vector in frozen meaning for recording and refuse it before browser work.
             if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
+            AccessibleCommand accessible = AccessibleCommand.FromWord(line.Command);
+            if (accessible != null && !ValidAccessibleLine(line, accessible)) refusal = RefusalExplanation.Invalid;
             //◆ Invariant:    A declared request rides only an activation and closes strictly inside the frozen
             //◆               budget, with nonempty method and origin, a rooted path and a status from 100 to 599. A
             //◆               refused declaration on an activation stays in frozen meaning for recording; the line
@@ -165,6 +167,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.ExpectedRequest);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
+        }
+
+        private static bool ValidAccessibleLine(AuthoredLine line, AccessibleCommand accessible)
+        {
+            int fields = accessible.Role == AccessibleRole.Button ? 2 : 3;
+            return line.Intent == accessible.Intent && line.ExpectedRequest == null
+                && AccessibleCommand.HasName(line.Target) && !line.OriginalFields.IsDefault
+                && line.OriginalFields.Length == fields && string.Equals(line.OriginalFields[0], line.Command)
+                && string.Equals(line.OriginalFields[1], line.Target)
+                && (fields == 2 ? string.IsNullOrEmpty(line.ProtectedValue)
+                    : string.Equals(line.OriginalFields[2], line.ProtectedValue)
+                        && (accessible.Role != AccessibleRole.Combobox || !string.IsNullOrEmpty(line.ProtectedValue)));
         }
 
         private static bool ServerRow(AuthoredLine line, string command)

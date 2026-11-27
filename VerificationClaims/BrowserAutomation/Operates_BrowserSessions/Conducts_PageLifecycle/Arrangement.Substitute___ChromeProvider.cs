@@ -368,7 +368,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
             MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
             ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
-            AnswerSchemaCapture answerSchema = null)
+            AnswerSchemaCapture answerSchema = null, AccessibleRole role = AccessibleRole.None)
         {
             Log.Add(Name + ".Execute:" + intent);
             ProviderOperationOutcome outcome = OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation,

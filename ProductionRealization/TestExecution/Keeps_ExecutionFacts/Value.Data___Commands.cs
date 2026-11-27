@@ -230,19 +230,21 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             CommandIntent intent,
             string sessionId,
             string authoredTarget,
-            string protectedInputDigest)
+            string protectedInputDigest, AccessibleRole role = AccessibleRole.None)
         {
             Binding = binding;
             Intent = intent;
             SessionId = sessionId;
             AuthoredTarget = authoredTarget;
             ProtectedInputDigest = protectedInputDigest;
+            Role = role;
         }
         public ExecutionBinding Binding { get; }
         public CommandIntent Intent { get; }
         public string SessionId { get; }
         public string AuthoredTarget { get; }
         public string ProtectedInputDigest { get; }
+        public AccessibleRole Role { get; }
     }
 
     public sealed class EffectIssuance

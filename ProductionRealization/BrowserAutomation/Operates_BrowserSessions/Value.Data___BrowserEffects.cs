@@ -28,11 +28,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
             BrowserReadSelection readSelection, bool singleObservation = false, MatchRule match = MatchRule.OrdinalEquals,
             bool negated = false, ImmutableArray<bool> expectedPatternFlags = default(ImmutableArray<bool>),
             ExpectedRequest expectedRequest = null, ServerRequestMethod serverMethod = ServerRequestMethod.None,
-            WaitUntilOptions waitUntil = null)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; ExpectedRequest = expectedRequest; ServerMethod = serverMethod; WaitUntil = waitUntil; }
+            WaitUntilOptions waitUntil = null, AccessibleRole role = AccessibleRole.None)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; SingleObservation = singleObservation; Match = match; Negated = negated; ExpectedPatternFlags = expectedPatternFlags; ExpectedRequest = expectedRequest; ServerMethod = serverMethod; WaitUntil = waitUntil; Role = role; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
+        public AccessibleRole Role { get; }
         public string Value { get; }
         public ImmutableArray<string> ExpectedValues { get; }
         public BrowserReadSelection ReadSelection { get; }

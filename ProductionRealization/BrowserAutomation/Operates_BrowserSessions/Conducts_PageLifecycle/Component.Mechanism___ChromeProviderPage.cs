@@ -145,7 +145,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
                 MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
                 ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
-                AnswerSchemaCapture answerSchema = null)
+                AnswerSchemaCapture answerSchema = null, AccessibleRole role = AccessibleRole.None)
             {
                 if (intent == CommandIntent.SendRequest)
                     lock (_owner._gate) _serverAnswer = null;
@@ -180,7 +180,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         //◆ Invariant:    Locator resolution takes a round trip. Read original cut and withdrawal again
                         //◆               before dispatch.
                         string resolution;
-                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation, out resolution);
+                        ProviderOperationStatus resolved = Resolved(authoredTarget, cut, cancellation, out resolution, role);
                         if (resolved != ProviderOperationStatus.Completed) return Outcome(resolved, false, resolution);
                         ProviderOperationStatus readmitted = Admitted(cut, cancellation);
                         if (readmitted != ProviderOperationStatus.Completed) return Outcome(readmitted, false, "not-admitted-after-resolve");
@@ -189,9 +189,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         timeout = _owner.Milliseconds(cut);
                         if (intent == CommandIntent.ReplaceText) return Replaced(authoredTarget, value, cut, cancellation);
                         if (watch != null) return Watched(authoredTarget, watch, timeout, cut, cancellation);
-                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => Target(authoredTarget).ClickAsync(new LocatorClickOptions { Timeout = timeout }));
-                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => Target(authoredTarget).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
-                        else call = _owner.Run(() => Target(authoredTarget).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
+                        if (intent == CommandIntent.ActivateTarget) call = _owner.Run(() => Target(authoredTarget, role).ClickAsync(new LocatorClickOptions { Timeout = timeout }));
+                        else if (intent == CommandIntent.EnterText) call = _owner.Run(() => Target(authoredTarget, role).PressSequentiallyAsync(value ?? "", new LocatorPressSequentiallyOptions { Timeout = timeout }));
+                        else call = _owner.Run(() => Target(authoredTarget, role).SelectOptionAsync(new[] { value ?? "" }, new LocatorSelectOptionOptions { Timeout = timeout }));
                         break;
                     case CommandIntent.ConfigureViewport:
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
@@ -1362,10 +1362,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 task.ContinueWith(ended => ended.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
 
-            //◆ Invariant:    Every count, act and read uses the SDK locator over unchanged authored text.
-            private ILocator Target(string authoredTarget)
+            //◆ Invariant:    Keep the authored text unchanged as a selector or the exact accessible name of its role.
+            private ILocator Target(string authoredTarget, AccessibleRole role = AccessibleRole.None)
             {
-                return _page.Locator(authoredTarget, null);
+                if (role == AccessibleRole.None) return _page.Locator(authoredTarget, null);
+                AriaRole providerRole = role == AccessibleRole.Combobox ? AriaRole.Combobox
+                    : role == AccessibleRole.Button ? AriaRole.Button : AriaRole.Textbox;
+                return _page.GetByRole(providerRole, new PageGetByRoleOptions { Name = authoredTarget, Exact = true });
             }
 
             //◆ Duty:
@@ -1378,14 +1381,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Dispatch once without resolving again.
             //◇   Because:    The count cannot pin a changing DOM, and SDK exception text cannot establish a negative.
-            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation, out string code)
+            private ProviderOperationStatus Resolved(string authoredTarget, MonotonicCut cut, CancellationToken cancellation,
+                out string code, AccessibleRole role)
             {
                 code = "target-unresolved";
                 while (true)
                 {
                     ProviderOperationStatus admitted = Admitted(cut, cancellation);
                     if (admitted != ProviderOperationStatus.Completed) return admitted;
-                    Task<int> count = _owner.Run(() => Target(authoredTarget).CountAsync());
+                    Task<int> count = _owner.Run(() => Target(authoredTarget, role).CountAsync());
                     Ended ended = _owner.Await(count, cut, cancellation);
                     if (ended != Ended.Completed)
                     {
