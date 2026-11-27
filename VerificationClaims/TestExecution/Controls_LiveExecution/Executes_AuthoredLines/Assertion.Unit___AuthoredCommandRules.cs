@@ -76,6 +76,30 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
+        [Fact]
+        public void Prepare_OnlyAdmitsTheExactCurrentFocusKeyAndMatchingAccessibleIntent()
+        {
+            AuthoredLine CorrectPress(string key, string target = null, params string[] extra)
+            {
+                return Line(CommandIntent.PressKey, command: "Press", target: target, protectedValue: key,
+                    originalFields: ImmutableArray.Create("Press", key).AddRange(extra));
+            }
+
+            CommandPreparation Prepare(AuthoredLine line) =>
+                AuthoredCommandRules.Prepare(line, "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
+
+            CommandPreparation valid = Prepare(CorrectPress("Tab"));
+            Assert.Equal(RefusalExplanation.None, valid.Refusal);
+            Assert.Equal(EffectiveClassification.Blocking, valid.Classification);
+            Assert.NotEqual(valid.Meaning.ProtectedInputDigest, Prepare(CorrectPress("Enter")).Meaning.ProtectedInputDigest);
+            Assert.Equal(RefusalExplanation.Invalid, Prepare(CorrectPress("Tab", "#target")).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, Prepare(CorrectPress("tab")).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, Prepare(CorrectPress("Tab", null, "unconsumed")).Refusal);
+            Assert.Equal(RefusalExplanation.Invalid, Prepare(Line(CommandIntent.ActivateTarget, command: "Type",
+                target: "Employee", protectedValue: "Ada",
+                originalFields: ImmutableArray.Create("Type", "Employee", "Ada"))).Refusal);
+        }
+
         private static ProtectedCommandMeaning Meaning(
             string authoredId = "A1", int row = 1, CommandIntent intent = CommandIntent.VerifyCollection,
             string originalCommand = "VerifyCollection", string originalTarget = "#table", string group = "G1",

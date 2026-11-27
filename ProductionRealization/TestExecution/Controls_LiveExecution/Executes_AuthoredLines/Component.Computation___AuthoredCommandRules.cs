@@ -173,7 +173,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         private static bool ValidAccessibleLine(AuthoredLine line, AccessibleCommand accessible)
         {
-            int fields = accessible.Role == AccessibleRole.Button ? 2 : 3;
+            int fields = accessible.FieldCount;
             return line.Intent == accessible.Intent && line.ExpectedRequest == null
                 && AccessibleCommand.HasName(line.Target) && !line.OriginalFields.IsDefault
                 && line.OriginalFields.Length == fields && string.Equals(line.OriginalFields[0], line.Command)

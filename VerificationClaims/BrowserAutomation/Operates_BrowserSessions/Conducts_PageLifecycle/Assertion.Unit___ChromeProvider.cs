@@ -231,6 +231,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.EnterText, "Employee",
                     "E-A", Cut(Budget), CancellationToken.None, role: AccessibleRole.Textbox).Status);
                 Assert.Equal("E-A", Actual(Read(page, BrowserReadKind.ControlValue, "#employee")));
+                ProviderOperationOutcome wrongRole = page.Execute(CommandIntent.ActivateTarget, "Employee", null,
+                    Cut(Budget), CancellationToken.None, role: AccessibleRole.Textbox);
+                Assert.Equal("accessible-target:invalid", wrongRole.ProviderCode);
+                Assert.False(wrongRole.DeliveryObserved);
                 Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget, "Run report",
                     null, Cut(Budget), CancellationToken.None, role: AccessibleRole.Button).Status);
                 Assert.Equal("Ran", Actual(Read(page, BrowserReadKind.TextContent, "#run")));
@@ -241,6 +245,31 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal("target-duplicate", duplicate.ProviderCode);
                 Assert.False(duplicate.DeliveryObserved);
                 Assert.Equal("0", Actual(Count(page, "text=Changed")));
+            });
+        }
+
+        [Fact]
+        public void PressKey_MovesFocusAndActivatesOnlyTheFocusedControl()
+        {
+            WithReadPage("<button id=first onclick=\"this.textContent='First pressed'\">First</button>"
+                + "<button id=second onclick=\"this.textContent='Second pressed'\">Second</button>", page =>
+            {
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.FocusedState, "#first")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.PressKey, null, "Tab",
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.FocusedState, "#first")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.PressKey, null, "Tab",
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.FocusedState, "#second")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.PressKey, null, "Shift+Tab",
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("true", Actual(Read(page, BrowserReadKind.FocusedState, "#first")));
+                Assert.Equal("false", Actual(Read(page, BrowserReadKind.FocusedState, "#second")));
+                Assert.Equal("read:target-missing", Read(page, BrowserReadKind.FocusedState, "#missing").ProviderCode);
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.PressKey, null, "Enter",
+                    Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("First pressed", Actual(Read(page, BrowserReadKind.TextContent, "#first")));
+                Assert.Equal("Second", Actual(Read(page, BrowserReadKind.TextContent, "#second")));
             });
         }
 

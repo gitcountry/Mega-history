@@ -826,9 +826,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (Probe(request.ReadSelection)
                 && (request.Match != MatchRule.OrdinalEquals || request.Negated)) return false;
             if (request.Role != AccessibleRole.None && (!AccessibleCommand.HasName(request.AuthoredTarget)
-                || request.ExpectedRequest != null || request.Role < AccessibleRole.Combobox || request.Role > AccessibleRole.Textbox
-                || request.Intent != CommandIntent.ActivateTarget && request.Intent != CommandIntent.SelectOption
-                    && request.Intent != CommandIntent.EnterText)) return false;
+                || request.ExpectedRequest != null || !AccessibleCommand.Applies(request.Role, request.Intent))) return false;
             //◆ Invariant:    A status check carries one rooted plain path, no value and one canonical status, even if a
             //◆               typed request bypassed vocabulary and wire validation.
             if (request.Intent == CommandIntent.CheckHttpStatus

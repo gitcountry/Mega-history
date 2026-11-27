@@ -41,7 +41,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             if (accessible != null)
             {
                 if (!AccessibleCommand.HasName(target)) return "missing or invalid accessible name for " + command;
-                string shape = ScriptRowFields.Exactly(cells, accessible.Role == AccessibleRole.Button ? 2 : 3, command);
+                string shape = ScriptRowFields.Exactly(cells, accessible.FieldCount, command);
                 if (shape != null) return shape;
                 return accessible.Role == AccessibleRole.Combobox && string.IsNullOrEmpty(cells[2]) ? "missing option for " + command : null;
             }

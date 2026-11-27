@@ -147,6 +147,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
                 AnswerSchemaCapture answerSchema = null, AccessibleRole role = AccessibleRole.None)
             {
+                if (role != AccessibleRole.None && (!AccessibleCommand.HasName(authoredTarget) || !AccessibleCommand.Applies(role, intent)))
+                    return Outcome(ProviderOperationStatus.Failed, false, "accessible-target:invalid");
                 if (intent == CommandIntent.SendRequest)
                     lock (_owner._gate) _serverAnswer = null;
                 if (watch != null && intent != CommandIntent.ActivateTarget)
@@ -1374,8 +1376,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private ILocator Target(string authoredTarget, AccessibleRole role = AccessibleRole.None)
             {
                 if (role == AccessibleRole.None) return _page.Locator(authoredTarget, null);
-                AriaRole providerRole = role == AccessibleRole.Combobox ? AriaRole.Combobox
-                    : role == AccessibleRole.Button ? AriaRole.Button : AriaRole.Textbox;
+                AriaRole providerRole;
+                switch (role)
+                {
+                    case AccessibleRole.Combobox: providerRole = AriaRole.Combobox; break;
+                    case AccessibleRole.Button: providerRole = AriaRole.Button; break;
+                    case AccessibleRole.Textbox: providerRole = AriaRole.Textbox; break;
+                    default: throw new ArgumentOutOfRangeException(nameof(role));
+                }
                 return _page.GetByRole(providerRole, new PageGetByRoleOptions { Name = authoredTarget, Exact = true });
             }
 

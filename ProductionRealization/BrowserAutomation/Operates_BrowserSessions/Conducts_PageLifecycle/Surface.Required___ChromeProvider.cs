@@ -166,6 +166,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Do:         The send uses the exact session's cookie context after profile admission. Invalidate its
         //◆               predecessor before dispatch. CheckAnswer observes only the latest established send and
         //◆               evaluates a supplied schema without exposing the answer's contents.
+        //◆ Duty:
+        //◆   When:       A concise control action supplies an accessible role.
+        //◆   Actor:      Provider
+        //◆   Do:         Admit only that role's declared intent and a unique visible match of the authored name.
+        //◆ Duty:
+        //◆   When:       PressKey supplies a supported key and no target.
+        //◆   Actor:      Provider
+        //◆   Do:         Press the key once on the active page's current focus under the original cut.
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value,
             MonotonicCut cut, CancellationToken cancellation, ProviderRequestWatch watch = null,
             ServerRequestMethod serverMethod = ServerRequestMethod.None, string serverAdmissionId = null,
@@ -191,6 +199,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   From:       DisabledState
         //◆   Warrants:   One disabledState cell with observed true/false for the one target; absent, refused or
         //◆               unknown is separate.
+        //◆ BoundInference:
+        //◆   From:       FocusedState.
+        //◆   Warrants:   One focusedState cell using the browser's CSS :focus rules for one target.
+        //◆               Missing, multiple or unobserved matches establish no boolean.
         //◆ BoundInference:
         //◆   From:       Table row keyed by element
         //◆   Warrants:   The requested cells of the one data row of the one target table whose key-column cell holds
