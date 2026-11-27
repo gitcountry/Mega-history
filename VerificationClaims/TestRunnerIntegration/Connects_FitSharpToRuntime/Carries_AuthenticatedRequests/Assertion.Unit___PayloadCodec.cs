@@ -288,9 +288,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 PayloadVectors.ExecuteIntentOffset, 15), "id");
             Assert.NotNull(codeDecoded);
             Assert.Equal(CommandIntent.CheckHttpStatus, codeDecoded.Line.Intent);
-            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)19, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
+            var press = new AuthoredLine("a", 7, "Press", CommandIntent.PressKey, WaitIntent.NotAWait, null,
+                null, "Tab", ImmutableArray<string>.Empty, null, null, ImmutableArray.Create("Press", "Tab"),
+                null, BrowserReadSelection.None);
+            Assert.Equal(19, (int)press.Intent);
+            AuthoredLine decodedPress = Codec.DecodeExecute(Codec.EncodeExecute(new ExecuteRequest(null, "id", press)), "id").Line;
+            Assert.Equal(CommandIntent.PressKey, decodedPress.Intent);
+            Assert.Null(decodedPress.Target);
+            Assert.Equal("Tab", decodedPress.ProtectedValue);
+            Assert.Equal(press.OriginalFields.ToArray(), decodedPress.OriginalFields.ToArray());
+
+            var beyondIntent = new AuthoredLine("a", 7, "c", (CommandIntent)20, WaitIntent.NotAWait, null, "#f", "x", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", beyondIntent)).IsDefault);
-            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 19),
+            Assert.Null(Codec.DecodeExecute(Changed(replaced.ToArray(), PayloadVectors.ExecuteIntentOffset, 20),
                 "id"));
         }
 
@@ -525,23 +535,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         }
 
         [Fact]
-        public void Execute_CarriesDisabledStateWithoutExtraFields_AndRefusesAnUnknownKind()
+        public void Execute_CarriesBooleanStateReadsWithoutExtraFields_AndRefusesAnUnknownKind()
         {
             var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Round-trip the disabled-state selection beside the same-shaped text selection, then refuse
-            //◇               the code one past it.
-            //◇   Because:    The kind range is closed, and this selection adds no field.
-            var stateLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState, null, null, ImmutableArray<string>.Empty));
-            ImmutableArray<byte> stateBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", stateLine));
-            Assert.False(stateBytes.IsDefault);
-            Assert.Equal(textBytes.Length, stateBytes.Length);
-            BrowserReadSelection stateBack = Codec.DecodeExecute(stateBytes, "id").Line.ReadSelection;
-            Assert.Equal(BrowserReadKind.DisabledState, stateBack.Kind);
-            Assert.Null(stateBack.AttributeName);
-            Assert.Null(stateBack.ProbeValue);
-            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.DisabledState + 1, null, null, ImmutableArray<string>.Empty));
+            //◇   Choice:     Round-trip both boolean states beside the same-shaped text read, then refuse code 12.
+            //◇   Because:    The kind range is closed, and neither state adds a field.
+            Assert.Equal(10, (int)BrowserReadKind.DisabledState);
+            Assert.Equal(11, (int)BrowserReadKind.FocusedState);
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.DisabledState, BrowserReadKind.FocusedState })
+            {
+                var stateLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
+                    "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null,
+                    new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty));
+                ImmutableArray<byte> stateBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", stateLine));
+                Assert.False(stateBytes.IsDefault);
+                Assert.Equal(textBytes.Length, stateBytes.Length);
+                BrowserReadSelection stateBack = Codec.DecodeExecute(stateBytes, "id").Line.ReadSelection;
+                Assert.Equal(kind, stateBack.Kind);
+                Assert.Null(stateBack.AttributeName);
+                Assert.Null(stateBack.ProbeValue);
+            }
+            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)12, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
         }
 

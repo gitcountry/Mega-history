@@ -58,12 +58,12 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             arrangement.Run(() =>
             {
                 CommandAdmission admitted = arrangement.CollectingAdmission("adm-kind", 1L, "#grid",
-                    new BrowserReadSelection(BrowserReadKind.DisabledState, null, null,
+                    new BrowserReadSelection(BrowserReadKind.FocusedState, null, null,
                         ImmutableArray<string>.Empty));
                 Assert.True(RecordFactPayloads.DecodeCommand(Built(admitted), 1L).Valid);
 
                 CommandAdmission beyond = arrangement.CollectingAdmission("adm-kind", 1L, "#grid",
-                    new BrowserReadSelection((BrowserReadKind)(BrowserReadKind.DisabledState + 1), null, null,
+                    new BrowserReadSelection((BrowserReadKind)12, null, null,
                         ImmutableArray<string>.Empty));
                 ImmutableArray<byte> written = Built(beyond);
                 Assert.Equal(Built(admitted).Length, written.Length);
@@ -116,7 +116,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Keep the older status check and exercise both added HTTP intents in the same fact layout.
+        //◇   Choice:     Keep the older status check and exercise the later intents in the same fact layout.
         //◇   Because:    Each intent changes only its admitted code. The first code above the new range refuses.
         [Fact]
         public void AppendedCommandIntents_RoundTrip_AndAnIntentCodeBeyondTheLayoutIsRefused()
@@ -141,7 +141,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 Assert.True(RecordFactPayloads.DecodeCommand(replacing, 1L).Valid);
 
                 foreach (CommandIntent intent in new[] { CommandIntent.SendRequest, CommandIntent.CheckAnswer,
-                    CommandIntent.WaitUntil })
+                    CommandIntent.WaitUntil, CommandIntent.PressKey })
                 {
                     ImmutableArray<byte> carried = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health", intent));
                     Assert.Equal(checkedStatus.Length, carried.Length);
@@ -151,7 +151,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 }
 
                 ImmutableArray<byte> beyond = Built(arrangement.CheckingAdmission("adm-check", 1L, "/api/health",
-                    (CommandIntent)(CommandIntent.WaitUntil + 1)));
+                    (CommandIntent)20));
                 Assert.Equal(checkedStatus.Length, beyond.Length);
                 Assert.False(RecordFactPayloads.DecodeCommand(beyond, 1L).Valid);
             });
