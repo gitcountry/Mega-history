@@ -11,6 +11,60 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
     public sealed class RecordReadWorkTest
     {
         //◆ Scope:
+        //◆   Covers:     The recovery dispatch read authenticates the execution and host without walking later rows.
+        //◆   Excludes:   Whole Commands discovery for Review and runtime consumers.
+        [Fact]
+        public void DispatchActivation_ReadsTheAuthenticatedHeadAndActivationOnly()
+        {
+            var arrangement = new RecordCourseArrangement("dispatch-activation");
+            arrangement.Run(() =>
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                var activation = arrangement.Activation("dispatch-host");
+                Assert.Equal(FactWriteStatus.Committed, commands.Activate(activation, arrangement.Cut(),
+                    CancellationToken.None).Status);
+                long activationEnd = new FileInfo(arrangement.CommandsPath).Length;
+                for (int i = 1; i <= 25; i++)
+                {
+                    CommandAdmission admission = arrangement.Admission("adm-" + i, i, "#command-" + i);
+                    Assert.Equal(FactWriteStatus.Committed, commands.Admit(admission, arrangement.Cut(),
+                        CancellationToken.None).Write.Status);
+                    Assert.Equal(IssueStatus.FreshIssued, commands.Issue(admission.Reference,
+                        arrangement.Operation("#command-" + i), "attempt-" + i, EffectReason.First,
+                        "first", arrangement.Cut(), CancellationToken.None).Status);
+                    Assert.Equal(FactWriteStatus.Committed, commands.RecordResult(admission.Reference,
+                        "attempt-" + i, arrangement.Succeeded("provider-ok"), ContinuationKind.Continue, 0,
+                        null, arrangement.Cut(), CancellationToken.None).Write.Status);
+                }
+                Assert.True(new FileInfo(arrangement.CommandsPath).Length > activationEnd * 5);
+                ports.ForgetReads();
+                ActivationRead found = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+
+                Assert.Equal(RecordReadStatus.Read, found.Status);
+                Assert.Equal(activation.Host.Pid, found.Activation.Host.Pid);
+                Assert.Equal(activation.Host.StartTime, found.Activation.Host.StartTime);
+                Assert.Equal(activation.Host.Role, found.Activation.Host.Role);
+                Assert.Equal(activation.Binding.ExecutionId, found.Activation.Binding.ExecutionId);
+                long bytes = 0;
+                foreach (ObservedRead range in ports.Reads)
+                {
+                    Assert.Equal(bytes, range.Offset);
+                    bytes += range.Returned;
+                }
+                Assert.Equal(activationEnd, bytes);
+                Assert.Empty(ports.EvidenceReads);
+                Assert.Null(found.Commands);
+                Assert.Null(found.AcceptedTerminal);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            });
+        }
+
+        //◆ Scope:
         //◆   Covers:     Measure ReadAt byte ranges through the opened Commands cursor across multiple pages.
         //◆   Excludes:   ReadSources and fixed-prefix authentication during OpenCommands.
         [Fact]
