@@ -1215,6 +1215,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             return ReadHeader(root, null, executionId, cut, cancellation);
         }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            return ReadHeader(root, null, executionId, cut, cancellation, stopAtActivation: true);
+        }
+
         public string ExecutionFolderKey(string executionId)
         {
             return RecordNames.ValidExecutionId(executionId) ? RecordNames.FolderName(executionId) : null;
@@ -1478,7 +1484,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         private RecordPrefix Scan(IRecordFile file, ExecutionBinding binding, RecordStream stream,
             long limit, bool fold, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault, out ScanFacts facts, out RecordPrefix trusted,
-            out bool unsupportedFormat)
+            out bool unsupportedFormat, bool stopAtActivation = false)
         {
             unsupportedFormat = false;
             standing = FileIoStanding.Completed;
@@ -1599,6 +1605,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 chain = frame.ChainDigest;
                 lastSequence = frame.Sequence;
                 at = at + RecordFraming.FrameBytes(scan.PayloadLength);
+                if (stopAtActivation && activation != null) break;
             }
             //◆ BoundInference:
             //◆   From:       An end reached with no authenticated head.
@@ -1899,7 +1906,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         //◆               must state that same execution under the folder's own ASCII case aliasing. The head's stated
         //◆               origin root is not compared with readRoot, so a lawful copy still reads.
         private ActivationRead ReadHeader(StorageRoot readRoot, ExecutionBinding binding, string executionId,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, bool stopAtActivation = false)
         {
             if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
                 return new ActivationRead(RecordReadStatus.Unavailable, RecordFault.Unestablished, null, null);
@@ -1913,13 +1920,16 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             RecordFault fault;
             ScanFacts facts;
             RecordPrefix prefix = Scan(file, binding, RecordStream.Commands, -1, false, cut,
-                cancellation, out standing, out fault, out facts, out _, out bool unsupportedFormat);
+                cancellation, out standing, out fault, out facts, out _, out bool unsupportedFormat, stopAtActivation);
             Release(file, cut, cancellation);
             if (prefix == null) return new ActivationRead(ReadStatusOf(standing, fault), fault, null, null, unsupportedFormat);
             //◆ Invariant:    Discovery supplies no binding, so the scan authenticates the head against itself. This is
             //◆               the one place a requested folder is bound to the execution its own bytes name.
             if (!string.Equals(prefix.Binding.ExecutionId, executionId, StringComparison.OrdinalIgnoreCase))
                 return new ActivationRead(RecordReadStatus.Refused, RecordFault.ForeignBinding, null, null);
+            if (stopAtActivation)
+                return new ActivationRead(facts.Activation == null ? RecordReadStatus.NoActivation : RecordReadStatus.Read,
+                    RecordFault.None, facts.Activation, null);
             if (facts.Activation == null)
                 return new ActivationRead(RecordReadStatus.NoActivation, RecordFault.None, null, prefix);
             return new ActivationRead(RecordReadStatus.Read, RecordFault.None, facts.Activation, prefix,

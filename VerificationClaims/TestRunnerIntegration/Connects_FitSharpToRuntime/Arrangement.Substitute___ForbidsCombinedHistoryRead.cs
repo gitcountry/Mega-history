@@ -29,6 +29,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 
         public string ExecutionFolderKey(string executionId) { return _record.ExecutionFolderKey(executionId); }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { return _record.DiscoverFirstActivation(root, executionId, cut, cancellation); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { return _record.DiscoverActivation(root, executionId, cut, cancellation); }

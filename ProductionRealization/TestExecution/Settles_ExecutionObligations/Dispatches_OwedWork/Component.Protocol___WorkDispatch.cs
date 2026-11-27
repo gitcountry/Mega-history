@@ -132,7 +132,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         {
             status = RecordReadStatus.Unavailable;
             unsupportedFormat = false;
-            ActivationRead read = _record.DiscoverActivation(_root, observed, cut, cancellation);
+            ActivationRead read = _record.DiscoverFirstActivation(_root, observed, cut, cancellation);
             if (read == null) return null;
             status = read.Status;
             unsupportedFormat = read.UnsupportedFormat;

@@ -100,6 +100,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Observes_LiveRel
             throw new InvalidOperationException("the release observer addresses its exact activation, never a key");
         }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new System.NotSupportedException("this arrangement does not dispatch recovery"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {

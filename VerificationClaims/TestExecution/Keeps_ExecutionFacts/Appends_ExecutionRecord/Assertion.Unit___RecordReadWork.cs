@@ -1,4 +1,4 @@
-//◆ Scope: Measure one forward byte pass through each opened Record cursor.
+//◆ Scope: Verify bounded activation discovery and forward-only Record cursor reads.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 }
                 Assert.True(new FileInfo(arrangement.CommandsPath).Length > activationEnd * 5);
                 ports.ForgetReads();
-                ActivationRead found = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId,
+                ActivationRead found = read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
                     arrangement.Cut(), CancellationToken.None);
 
                 Assert.Equal(RecordReadStatus.Read, found.Status);
@@ -61,6 +61,80 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 Assert.Null(found.Commands);
                 Assert.Null(found.AcceptedTerminal);
                 Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+            });
+        }
+
+        [Fact]
+        public void FirstActivation_ReportsTheAuthenticatedHost_WhileWholeDiscoveryReportsLaterDamage()
+        {
+            var arrangement = new RecordCourseArrangement("dispatch-damaged-tail");
+            arrangement.Run(() =>
+            {
+                arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                var activation = arrangement.Activation("dispatch-damaged");
+                Assert.Equal(FactWriteStatus.Committed, commands.Activate(activation, arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, commands.Admit(arrangement.Admission("adm-1", 1, "#after"),
+                    arrangement.Cut(), CancellationToken.None).Write.Status);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                using (var corrupted = new FileStream(arrangement.CommandsPath, FileMode.Open, FileAccess.ReadWrite))
+                {
+                    long tail = corrupted.Length - 1;
+                    corrupted.Position = tail;
+                    int original = corrupted.ReadByte();
+                    corrupted.Position = tail;
+                    corrupted.WriteByte((byte)(original ^ 1));
+                }
+
+                ActivationRead first = read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, first.Status);
+                Assert.Equal(activation.Host.Pid, first.Activation.Host.Pid);
+                Assert.Null(first.Commands);
+                ActivationRead extent = read.DiscoverActivation(arrangement.Root, arrangement.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Unavailable, extent.Status);
+                Assert.Equal(RecordFault.Corrupt, extent.Fault);
+                Assert.Null(extent.Activation);
+            });
+        }
+
+        [Fact]
+        public void FirstActivation_PreservesReadExpiryAndCancellationOnBothFrames()
+        {
+            var arrangement = new RecordCourseArrangement("dispatch-cut");
+            arrangement.Run(() =>
+            {
+                var ports = new RecordFilePorts(arrangement.Clock);
+                arrangement.InstrumentedCourse(ports, out IRecordControl control, out IRecordCommands commands,
+                    out IRecordRead read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                ActivationRead empty = read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.NoActivation, empty.Status);
+                Assert.Null(empty.Commands);
+                Assert.Equal(FactWriteStatus.Committed, commands.Activate(arrangement.Activation("dispatch-cut"),
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+                ports.ForgetReads();
+                Assert.Equal(RecordReadStatus.Read, read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                var offsets = new List<long>();
+                foreach (ObservedRead observed in ports.Reads) offsets.Add(observed.Offset);
+                Assert.Equal(4, offsets.Count);
+
+                foreach (long offset in offsets)
+                {
+                    ports.ExpireReadAt(RecordStream.Commands, offset);
+                    Assert.Equal(RecordReadStatus.Expired, read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
+                        arrangement.Cut(), CancellationToken.None).Status);
+                    ports.CancelReadAt(RecordStream.Commands, offset);
+                    Assert.Equal(RecordReadStatus.Cancelled, read.DiscoverFirstActivation(arrangement.Root, arrangement.ExecutionId,
+                        arrangement.Cut(), CancellationToken.None).Status);
+                }
+                using (new FileStream(arrangement.CommandsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
             });
         }
 

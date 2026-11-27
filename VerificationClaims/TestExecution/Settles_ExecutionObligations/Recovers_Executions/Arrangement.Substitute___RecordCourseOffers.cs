@@ -238,6 +238,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Recovers_Executi
 
         public string ExecutionFolderKey(string executionId) { throw Unreached("ExecutionFolderKey"); }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new System.NotSupportedException("this arrangement does not dispatch recovery"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { throw Unreached("DiscoverActivation"); }

@@ -215,10 +215,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Warrants:   The intact head names a recognized Record family at an unsupported version.
         public bool UnsupportedFormat { get; }
         //◆ BoundInference:
-        //◆   From:       AcceptedTerminal on Read.
+        //◆   From:       AcceptedTerminal on Read with an authenticated Commands extent.
         //◆   Warrants:   The first terminal proposal in the authenticated Commands extent, the one the first-terminal
         //◆               rule latches, read apart from any handoff. Null there means the extent holds none.
-        //◆   LeavesOpen: Every other status, which carries none.
+        //◆   LeavesOpen: Early activation discovery and every other status, which carry no terminal.
         public TerminalSnapshot AcceptedTerminal { get; }
     }
 }

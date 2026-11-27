@@ -1501,6 +1501,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             public string ExecutionFolderKey(string executionId) { return _inner.ExecutionFolderKey(executionId); }
 
+            public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _inner.DiscoverFirstActivation(root, executionId, cut, cancellation); }
+
             public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
                 CancellationToken cancellation)
             {

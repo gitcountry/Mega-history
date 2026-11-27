@@ -74,6 +74,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 throw new InvalidOperationException("no folder key is scripted for " + (executionId ?? "null"));
             return key;
         }
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new System.NotSupportedException("this arrangement does not dispatch recovery"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut, CancellationToken cancellation)
         {
             DiscoverCalls = DiscoverCalls + 1;

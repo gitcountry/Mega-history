@@ -89,6 +89,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             throw new System.InvalidOperationException("this line owner never names an execution folder");
         }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new System.NotSupportedException("this arrangement does not dispatch recovery"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         {

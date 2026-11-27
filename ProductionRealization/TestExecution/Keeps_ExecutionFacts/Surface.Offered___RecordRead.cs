@@ -14,6 +14,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   Excludes:   Creating a header or source.
         ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation);
+        //◆ BoundInference:
+        //◆   From:       Read from DiscoverFirstActivation.
+        //◆   Warrants:   The folder and Commands chain authenticate the first Activation and its original binding.
+        //◆   LeavesOpen: The later Commands extent and its integrity. Commands and AcceptedTerminal are absent.
+        ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation);
         //◆ Scope:
         //◆   Covers:     The canonical folder key Record names a valid execution ID by, as an ordering and display
         //◆               value.

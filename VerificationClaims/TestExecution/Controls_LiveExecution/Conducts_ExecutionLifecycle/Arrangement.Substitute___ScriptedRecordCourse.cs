@@ -232,6 +232,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public string ExecutionFolderKey(string executionId)
         { throw new NotSupportedException("The live lifecycle never names an execution folder by key."); }
 
+        public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+            CancellationToken cancellation)
+        { throw new System.NotSupportedException("this arrangement does not dispatch recovery"); }
+
         public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
             CancellationToken cancellation)
         { throw new NotSupportedException("The live lifecycle never discovers an activation by execution id."); }

@@ -1033,6 +1033,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
             internal void Ease() { _stalled = false; }
 
+            public ActivationRead DiscoverFirstActivation(StorageRoot root, string executionId, MonotonicCut cut,
+                CancellationToken cancellation)
+            { return _real.DiscoverFirstActivation(root, executionId, cut, cancellation); }
+
             public ActivationRead DiscoverActivation(StorageRoot root, string executionId, MonotonicCut cut,
                 CancellationToken cancellation)
             { return _real.DiscoverActivation(root, executionId, cut, cancellation); }
