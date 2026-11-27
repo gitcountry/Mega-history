@@ -98,6 +98,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (!Shaped(line)) refusal = RefusalExplanation.Invalid;
             AccessibleCommand accessible = AccessibleCommand.FromWord(line.Command);
             if (accessible != null && !ValidAccessibleLine(line, accessible)) refusal = RefusalExplanation.Invalid;
+            if ((line.Intent == CommandIntent.PressKey || line.Command == "Press") && !ValidKeyPress(line))
+                refusal = RefusalExplanation.Invalid;
             //◆ Invariant:    A declared request rides only an activation and closes strictly inside the frozen
             //◆               budget, with nonempty method and origin, a rooted path and a status from 100 to 599. A
             //◆               refused declaration on an activation stays in frozen meaning for recording; the line
@@ -186,6 +188,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return line.Command == command && line.WaitIntent == WaitIntent.NotAWait && !line.OperationTimeout.HasValue
                 && line.CollectionRowKey == null && line.ExpectedRequest == null && line.ExpectedPatternFlags.IsDefault
                 && line.ReadSelection != null && line.ReadSelection.Kind == BrowserReadKind.None;
+        }
+
+        private static bool ValidKeyPress(AuthoredLine line)
+        {
+            return line.Intent == CommandIntent.PressKey && ServerRow(line, "Press")
+                && line.Target == null && BrowserKey.FromName(line.ProtectedValue) != null
+                && !line.ExpectedValues.IsDefault && line.ExpectedValues.Length == 0
+                && !line.SingleObservationRequested && !line.Negated
+                && line.Match == MatchRule.OrdinalEquals && !line.OriginalFields.IsDefault
+                && line.OriginalFields.Length == 2 && line.OriginalFields[0] == "Press"
+                && line.OriginalFields[1] == line.ProtectedValue;
         }
 
         private static bool ValidWaitUntil(AuthoredLine line)

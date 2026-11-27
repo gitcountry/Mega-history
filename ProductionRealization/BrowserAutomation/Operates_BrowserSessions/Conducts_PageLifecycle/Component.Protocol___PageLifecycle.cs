@@ -770,7 +770,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool StateChanging(CommandIntent intent)
         {
-            return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption || intent == CommandIntent.ReplaceText;
+            return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport
+                || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText
+                || intent == CommandIntent.SelectOption || intent == CommandIntent.ReplaceText || intent == CommandIntent.PressKey;
         }
 
         //◆ Invariant:    A status check changes no page state, yet its request may change the server's, so it is issued
@@ -850,6 +852,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     && (request.ExpectedValues.Length == 1 || request.ExpectedValues.Length == 2
                         && DeploymentFileName.IsLiteral(request.ExpectedValues[1]))
                     && HttpStatusCheck.CanonicalStatus(request.ExpectedValues[0]);
+            if (request.Intent == CommandIntent.PressKey)
+                return request.AuthoredTarget == null && BrowserKey.FromName(request.Value) != null
+                    && request.ExpectedValues.Length == 0 && !request.SingleObservation && Valid(request.Attempt);
             if (Issued(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition || request.Intent == CommandIntent.ObserveValue;
             if (!readOnly || request.Attempt != null) return false;
@@ -900,7 +905,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
-                        && read.Kind != BrowserReadKind.SelectorMatchCount && read.Kind != BrowserReadKind.DisabledState
+                        && read.Kind != BrowserReadKind.SelectorMatchCount && !Stated(read)
                         || request.ExpectedValues.Length != 1) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitUntil)
@@ -935,8 +940,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read.Kind == BrowserReadKind.SelectorMatchCount)
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (!CanonicalCount(request.ExpectedValues[at])) return false;
-            //◆ Invariant:    An expected disabled state is exactly true or false; anything else is refused before
-            //◆               dispatch.
+            //◆ Invariant:    An expected disabled or focused state is exactly true or false before dispatch.
             if (Stated(read))
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (request.ExpectedValues[at] != "true" && request.ExpectedValues[at] != "false") return false;
@@ -955,6 +959,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (!any) return false;
             }
             if (request.Intent != CommandIntent.ConfigureViewport && request.Intent != CommandIntent.CheckAnswer
+                && request.Intent != CommandIntent.PressKey
                 && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
             if (read.Kind != BrowserReadKind.None)
                 for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
@@ -968,7 +973,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool Stated(BrowserReadSelection read)
         {
-            return read != null && read.Kind == BrowserReadKind.DisabledState;
+            return read != null && (read.Kind == BrowserReadKind.DisabledState || read.Kind == BrowserReadKind.FocusedState);
         }
 
         //◆ BoundInference:

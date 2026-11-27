@@ -34,7 +34,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
             CheckHttpStatus,
             SendRequest,
             CheckAnswer,
-            WaitUntil }
+            WaitUntil,
+            PressKey }
 
     public enum ServerRequestMethod { None, Get, Head, Post, Put, Patch, Delete }
 

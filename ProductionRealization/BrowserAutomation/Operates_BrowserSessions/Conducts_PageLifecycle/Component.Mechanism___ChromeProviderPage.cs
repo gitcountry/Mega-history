@@ -197,6 +197,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (!Viewport(value, out width, out height)) return Outcome(ProviderOperationStatus.Failed, false, "viewport:invalid");
                         call = _owner.Run(() => _page.SetViewportSizeAsync(width, height));
                         break;
+                    case CommandIntent.PressKey:
+                        BrowserKey key = BrowserKey.FromName(value);
+                        if (authoredTarget != null || key == null)
+                            return Outcome(ProviderOperationStatus.Failed, false, "press:invalid");
+                        call = _owner.Run(() => _page.Keyboard.PressAsync(key.Name));
+                        break;
                     case CommandIntent.CheckHttpStatus:
                         return Checked(authoredTarget, timeout, cut, cancellation);
                     case CommandIntent.SendRequest:
@@ -644,6 +650,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             }
                             return answer('observed', 0, [disabled ? 'true' : 'false']);
                         }
+                        if (kind === 11) return answer('observed', 0, [element.matches(':focus') ? 'true' : 'false']);
                         if (kind === 7 || kind === 8) {
                             const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz';
                             const apostrophe = String.fromCharCode(39), quoted = String.fromCharCode(34, 39, 34);
@@ -813,7 +820,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 for (int at = 0; at < compared.Length; at++)
                 {
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
+                    string column = selection.Kind == BrowserReadKind.FocusedState ? "focusedState"
+                        : selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }
                 var detail = new CommandDetail(selection.Kind == BrowserReadKind.TableRow ? selection.RowKey ?? selection.KeyElement : authoredTarget, selection.Kind == BrowserReadKind.TableRow ? authoredTarget : null, code, observed ? Disposition.Observed : missing || attributeAbsent ? Disposition.Absent : Disposition.Unavailable, reading == null ? null : reading.Observed, ImmutableArray.Create(compared));

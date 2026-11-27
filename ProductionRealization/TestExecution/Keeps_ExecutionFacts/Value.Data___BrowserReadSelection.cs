@@ -21,10 +21,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆               It applies no role check, so it is not Playwright's disabled state: an element that cannot be
     //◆               disabled still reads true when its nearest stated aria-disabled is true. It states nothing about
     //◆               visibility.
+    //◆ BoundInference:
+    //◆   From:       FocusedState.
+    //◆   Warrants:   Read whether the one target itself matches :focus in its document or shadow tree.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState
+        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState, FocusedState
     }
     public sealed class BrowserReadSelection
     {

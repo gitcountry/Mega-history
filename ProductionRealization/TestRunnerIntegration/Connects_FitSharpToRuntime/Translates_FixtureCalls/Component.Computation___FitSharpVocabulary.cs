@@ -20,6 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
         private const string RequireVisibleCommand = "RequireVisibleWithin";
         private const string DisabledStateProperty = "disabledState";
         private const string DisabledStateCondition = "disabled_state_equals";
+        private const string FocusedStateProperty = "focusedState";
         private const string MatchCountProperty = "matchCount";
         private const string MatchCountCondition = "match_count_equals";
         private const string KeyElementCommand = "VerifyCollectionByKeyElement";
@@ -33,6 +34,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             string command = cells[0];
             if (cells.Length < 2) return "missing Target field for " + command;
             string target = cells[1];
+            if (ScriptRowFields.Is(command, "Press"))
+                return ScriptRowFields.Exactly(cells, 2, command)
+                    ?? (BrowserKey.FromName(target) != null ? null : "unsupported key for Press");
             AccessibleCommand accessible = AccessibleCommand.FromWord(command);
             if (accessible != null)
             {
@@ -91,11 +95,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                     if (ProbeKind(cells[2]).HasValue)
                         return ScriptRowFields.XmlBlank(cells[3]) || ScriptRowFields.XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
-                    //◆ Invariant:    The state alias admits Equals or NotEquals with exactly true or false. Its wait
-                    //◆               admits exactly true or false, and ObserveValue refuses the alias.
-                    if (ScriptRowFields.Is(cells[2], DisabledStateProperty))
+                    //◆ Invariant:    Both state aliases admit Equals or NotEquals with exactly true or false here.
+                    if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], FocusedStateProperty))
                         return !ScriptRowFields.Is(cells[3], "Equals") && !ScriptRowFields.Is(cells[3], "NotEquals")
-                            ? "unsupported Rule field for " + DisabledStateProperty : State(cells[4], command);
+                            ? "unsupported Rule field for " + cells[2] : State(cells[4], command);
                     //◆ Invariant:    The count alias admits Equals or NotEquals with one canonical decimal count. Its
                     //◆               wait admits the same count, and ObserveValue refuses the alias.
                     if (ScriptRowFields.Is(cells[2], MatchCountProperty))
@@ -116,7 +119,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             {
                 string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
-                if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], MatchCountProperty))
+                if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], FocusedStateProperty)
+                    || ScriptRowFields.Is(cells[2], MatchCountProperty))
                     return "unsupported Property field for ObserveValue";
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
             }
@@ -177,6 +181,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             string target = cells[1];
+            if (ScriptRowFields.Is(command, "Press"))
+                return ScriptRowFields.Line(row, authoredId, CommandIntent.PressKey, WaitIntent.NotAWait, null,
+                    null, target, none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             AccessibleCommand accessible = AccessibleCommand.FromWord(command);
             if (accessible != null)
                 return ScriptRowFields.Line(row, authoredId, accessible.Intent, WaitIntent.NotAWait, null, target,
@@ -217,6 +224,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                     WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 4), row.Group, row.Page, row.Cells,
                     null, ScriptRowFields.Is(cells[2], DisabledStateProperty)
                         ? ScriptRowFields.Selection(BrowserReadKind.DisabledState)
+                        : ScriptRowFields.Is(cells[2], FocusedStateProperty)
+                        ? ScriptRowFields.Selection(BrowserReadKind.FocusedState)
                         : ScriptRowFields.Is(cells[2], MatchCountProperty)
                         ? ScriptRowFields.Selection(BrowserReadKind.SelectorMatchCount)
                         : ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,
