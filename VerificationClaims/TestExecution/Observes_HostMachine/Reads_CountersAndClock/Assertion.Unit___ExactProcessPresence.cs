@@ -56,12 +56,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Probe a candidate identifier before and after reading it.
-        //◇   Because:    Windows decides when an exited child's identifier becomes unopenable.
+        //◇   Choice:     Bracket the product reads with measured refusals.
+        //◇   Because:    The test cannot control when Windows lets go of an exited child's identifier.
         [Fact]
         public void NativeOpenRefusedWithError87_IsReadNotPresent()
         {
-            const int CandidatePid = int.MaxValue - 3;
+            const int CandidatePid = int.MaxValue - 3; // Positive and divisible by four. The probe establishes the refusal.
             ProcessRef requested;
             using (Process current = Process.GetCurrentProcess())
             {
