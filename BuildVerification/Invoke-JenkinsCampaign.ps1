@@ -5,7 +5,7 @@ param(
  [ValidateSet('LocalHttp','Giga')][string]$Course='LocalHttp',
  [string]$StageRoot,
  [string]$StageManifestSha256,
- [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
+ [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9A-Fa-f]{40}\z')][string]$SourceCommit,
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$CampaignId,
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$ControllerId,
  [string]$JsonLibraryDirectory,
@@ -21,6 +21,7 @@ param(
  [switch]$CheckOnly
 )
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
+$SourceCommit=$SourceCommit.ToLowerInvariant()
 function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Plain([string]$p){if(-not(Test-Path -LiteralPath $p -PathType Container) -or ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw ('plain existing directory required: '+$p)}}
 $source=[IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
@@ -31,6 +32,8 @@ $build=Join-Path $source $BuildName
 if(-not(Test-Path -LiteralPath (Join-Path $build 'provenance.json') -PathType Leaf)){throw 'verified build provenance absent'}
 if($Course -eq 'LocalHttp'){
  if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
+ if($StageManifestSha256 -cnotmatch '\A[0-9A-Fa-f]{64}\z'){throw 'stage manifest SHA-256 must be exactly 64 hexadecimal digits'}
+ $StageManifestSha256=$StageManifestSha256.ToLowerInvariant()
  if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase')){throw 'the LocalHttp course does not take Giga inputs'}
  $stage=[IO.Path]::GetFullPath($StageRoot); Plain $stage
  if((Sha (Join-Path $stage 'stage-manifest.json')) -cne $StageManifestSha256){throw 'stage manifest hash differs'}

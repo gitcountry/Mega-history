@@ -1,7 +1,6 @@
-# Proves the course-root length guards of New-JenkinsCampaignConfig.ps1 and Invoke-JenkinsCampaign.ps1 at their
-# boundary: the longest owned root each admits, and one character beyond, for both courses. The real guard lines are
-# extracted from the actual scripts by literal anchor and run in-process against synthetic root text; no directory,
-# Jenkins, Java, controller, browser or course is created or started.
+# Proves the course-root length guards and the LocalHttp manifest-digest syntax in both course scripts.
+# Extracts the real guard lines by literal anchor and exercises them against synthetic inputs in-process.
+# No directory, controller, browser or course is created or started.
 #   [-EvidencePath <json>]
 param([string]$EvidencePath = '')
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
@@ -47,11 +46,31 @@ foreach ($course in @('LocalHttp', 'Giga')) {
 }
 Case 'config admits a short owned root' (Run $configGuard (OwnedOfLength 12) 'LocalHttp') ''
 
+function ManifestDigestResult([scriptblock]$Guard, [string]$StageManifestSha256) {
+  try { . $Guard; return $StageManifestSha256 } catch { return $_.Exception.Message }
+}
+$mixedDigest='aB12' * 16
+$lowerDigest=$mixedDigest.ToLowerInvariant()
+$validDigests=[ordered]@{ lower=$lowerDigest; upper=$mixedDigest.ToUpperInvariant(); mixed=$mixedDigest }
+$invalidDigests=[ordered]@{
+  short=$lowerDigest.Substring(1); long=($lowerDigest+'0'); letter=('g'+$lowerDigest.Substring(1))
+  leadingSpace=(' '+$lowerDigest); trailingLineFeed=($lowerDigest+[char]10)
+}
+foreach($script in 'New-JenkinsCampaignConfig.ps1','Invoke-JenkinsCampaign.ps1') {
+  $guard=Extract $script @(' if($StageManifestSha256 -cnotmatch', ' $StageManifestSha256=$StageManifestSha256.ToLowerInvariant()')
+  foreach($form in $validDigests.Keys) {
+    Case "$script normalizes $form manifest digest" (ManifestDigestResult $guard $validDigests[$form]) $lowerDigest
+  }
+  foreach($form in $invalidDigests.Keys) {
+    Case "$script refuses $form manifest digest" (ManifestDigestResult $guard $invalidDigests[$form]) 'stage manifest SHA-256 must be exactly 64 hexadecimal digits'
+  }
+}
+
 $failed = @($rows | Where-Object { -not $_.pass }).Count
 $verdict = if ($failed -eq 0) { 'PASS' } else { 'FAIL' }
 if ($EvidencePath) {
   [IO.File]::WriteAllText($EvidencePath, ([pscustomobject]@{ verdict = $verdict; expected = $rows.Count;
     executed = $rows.Count; failed = $failed; rows = $rows } | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
 }
-Write-Output ('{0} jenkins-course-root-guards expected={1} executed={1} failed={2}' -f $verdict, $rows.Count, $failed)
+Write-Output ('{0} jenkins-course-input-guards expected={1} executed={1} failed={2}' -f $verdict, $rows.Count, $failed)
 if ($failed -ne 0) { exit 1 }

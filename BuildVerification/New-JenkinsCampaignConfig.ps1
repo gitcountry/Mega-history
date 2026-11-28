@@ -11,7 +11,7 @@ param(
  [ValidateSet('LocalHttp','Giga')][string]$Course='LocalHttp',
  [string]$StageRoot,
  [string]$StageManifestSha256,
- [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
+ [Parameter(Mandatory=$true)][ValidatePattern('\A[0-9A-Fa-f]{40}\z')][string]$SourceCommit,
  [string]$JsonLibraryDirectory,
  [string]$UnsafeCompatibilityFile,
  [string]$GigaRoot,
@@ -26,6 +26,7 @@ param(
  [ValidateRange(1,5)][int]$GigaRepeats=1
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+$SourceCommit=$SourceCommit.ToLowerInvariant()
 $out=[IO.Path]::GetFullPath($OutputDirectory);$owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\')
 if(Test-Path -LiteralPath $out){throw 'prepared output exists; refusing overwrite'}
 if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -LiteralPath $owned -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'plain existing owned root required'}
@@ -34,6 +35,8 @@ if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -Liter
 if($owned.Length+10+9 -gt 44 -or $owned.Length+10+$(if($Course -eq 'Giga'){33}else{46}) -gt 118){throw 'owned root cannot fit the runtime producing root limits (publication 44, data 118) of its course TEMP'}
 if($Course -eq 'LocalHttp'){
  if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
+ if($StageManifestSha256 -cnotmatch '\A[0-9A-Fa-f]{64}\z'){throw 'stage manifest SHA-256 must be exactly 64 hexadecimal digits'}
+ $StageManifestSha256=$StageManifestSha256.ToLowerInvariant()
  if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase') -or $PSBoundParameters.ContainsKey('GigaRepeats')){throw 'the LocalHttp course does not take Giga inputs'}
 }else{
  if($StageRoot -or $StageManifestSha256 -or $JsonLibraryDirectory -or $UnsafeCompatibilityFile){throw 'the Giga course does not use Stage/JsonLibrary inputs; its driver uses the whole verified build Entry closure directly'}
