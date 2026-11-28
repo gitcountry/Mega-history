@@ -56,12 +56,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Bracket the product reads with measured refusals.
+        //◇   Choice:     Bracket reads of a positive identifier divisible by four with measured refusals.
         //◇   Because:    The test cannot control when Windows lets go of an exited child's identifier.
         [Fact]
         public void NativeOpenRefusedWithError87_IsReadNotPresent()
         {
-            const int CandidatePid = int.MaxValue - 3; // Positive and divisible by four. The probe establishes the refusal.
+            const int CandidatePid = int.MaxValue - 3;
             ProcessRef requested;
             using (Process current = Process.GetCurrentProcess())
             {
