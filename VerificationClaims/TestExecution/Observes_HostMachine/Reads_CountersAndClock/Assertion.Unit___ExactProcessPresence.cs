@@ -1,8 +1,8 @@
-//◆ Scope: Checks NotPresent and Unknown against three measured Windows identity answers.
+//◆ Scope: Checks Exited, NotPresent and Unknown against measured Windows identity answers.
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -30,11 +30,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _context = UnitFactory.CreateClockContextSource().Acquire();
         }
 
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Calibrate the probe while the child is pinned.
-        //◇   Because:    A later refused open must be a changed OS answer from a probe that could open this child.
         [Fact]
-        public void OpenOfTheReleasedIdentity_IsRefusedWithError87_AndIsReadNotPresent()
+        public void PinnedExitedChild_IsReadWithItsExactBirthAndExitCode()
         {
             const int Code = 11;
             new ExactChildProcess(Code).Run(child =>
@@ -55,34 +52,54 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 _output.WriteLine("probe while pinned: " + held.Describe());
                 Assert.True(held.Opened && held.TimesRead, "the probe could not read the pinned identity: " + held.Describe());
                 Assert.Equal(expected, held.CreationFileTime);
-
-                child.End();
-                RawPresence afterRelease = ExactProcessPresenceProbe.Observe(exact.Pid);
-                _output.WriteLine("probe after releasing every handle: " + afterRelease.Describe());
-                Assert.True(!afterRelease.Opened, "the identifier still opened after the release (" + afterRelease.Describe()
-                    + "): either a handle keeps that process object or the identifier was reassigned, so the error-"
-                    + Text(ErrorInvalidParameter) + " premise is unestablished.");
-                Assert.Equal(ErrorInvalidParameter, afterRelease.OpenError);
-
-                ProcessStanding released = ReadOnce(exact);
-                _output.WriteLine("current reading after the release: " + Describe(released));
-                Assert.Equal(ProcessState.NotPresent, released.State);
-                Assert.Equal(Disposition.Unavailable, released.ExitCode.Disposition);
-                Assert.NotEqual(Code, released.ExitCode.Value);
-                Assert.Equal(Disposition.Unavailable, released.SourceTime.UtcDisposition);
-                Assert.False(released.SourceTime.SourceKnown);
-
-                var lapsing = new CountingClock(1);
-                ProcessCounter lapsed = new WindowsCounters(lapsing, _context).ReadProcesses(ImmutableArray.Create(exact), new MonotonicCut(0, Bound), CancellationToken.None)[0];
-                _output.WriteLine("raw row with the cut lapsing right after the open: " + Describe(lapsed.Standing));
-                Assert.Equal(ProcessState.NotPresent, lapsed.Standing.State);
-                Assert.Equal(Disposition.Unavailable, lapsed.Standing.ExitCode.Disposition);
-                var expired = new CountingClock(1);
-                ObserveProcessesResult whole = UnitFactory.Create(expired, _context).ObserveProcesses(
-                    new ObserveProcessesRequest(ImmutableArray.Create(exact), new MonotonicCut(0, Bound)), CancellationToken.None);
-                Assert.Equal(ReadingStatus.Expired, whole.Status);
-                Assert.Empty(whole.Standings);
             });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Probe a candidate identifier before and after reading it.
+        //◇   Because:    Windows decides when an exited child's identifier becomes unopenable.
+        [Fact]
+        public void NativeOpenRefusedWithError87_IsReadNotPresent()
+        {
+            const int CandidatePid = int.MaxValue - 3;
+            ProcessRef requested;
+            using (Process current = Process.GetCurrentProcess())
+            {
+                var birth = new DateTimeOffset(current.StartTime.ToUniversalTime(), TimeSpan.Zero);
+                RawPresence control = ExactProcessPresenceProbe.Observe(current.Id);
+                Assert.True(control.Opened && control.TimesRead, "the live control could not be read: " + control.Describe());
+                Assert.Equal(birth.UtcDateTime.ToFileTimeUtc(), control.CreationFileTime);
+                requested = new ProcessRef(CandidatePid, birth, HostSpecimen.Scope);
+            }
+
+            CheckInvalidParameter(CandidatePid);
+            ProcessStanding absent = ReadOnce(requested);
+            _output.WriteLine("current reading of the refused identifier: " + Describe(absent));
+            Assert.Equal(ProcessState.NotPresent, absent.State);
+            Assert.Equal(Disposition.Unavailable, absent.ExitCode.Disposition);
+            Assert.Equal(Disposition.Unavailable, absent.SourceTime.UtcDisposition);
+            Assert.False(absent.SourceTime.SourceKnown);
+
+            var lapsing = new CountingClock(1);
+            ProcessCounter lapsed = new WindowsCounters(lapsing, _context).ReadProcesses(
+                ImmutableArray.Create(requested), new MonotonicCut(0, Bound), CancellationToken.None)[0];
+            _output.WriteLine("raw row with the cut lapsing right after the open: " + Describe(lapsed.Standing));
+            Assert.Equal(ProcessState.NotPresent, lapsed.Standing.State);
+            Assert.Equal(Disposition.Unavailable, lapsed.Standing.ExitCode.Disposition);
+            var expired = new CountingClock(1);
+            ObserveProcessesResult whole = UnitFactory.Create(expired, _context).ObserveProcesses(
+                new ObserveProcessesRequest(ImmutableArray.Create(requested), new MonotonicCut(0, Bound)), CancellationToken.None);
+            Assert.Equal(ReadingStatus.Expired, whole.Status);
+            Assert.Empty(whole.Standings);
+            CheckInvalidParameter(CandidatePid);
+        }
+
+        private void CheckInvalidParameter(int candidatePid)
+        {
+            RawPresence refused = ExactProcessPresenceProbe.Observe(candidatePid);
+            _output.WriteLine("native probe of pid " + Text(candidatePid) + ": " + refused.Describe());
+            Assert.False(refused.Opened, "the refused-open premise is unestablished: " + refused.Describe());
+            Assert.Equal(ErrorInvalidParameter, refused.OpenError);
         }
 
         //◆ Duty:
