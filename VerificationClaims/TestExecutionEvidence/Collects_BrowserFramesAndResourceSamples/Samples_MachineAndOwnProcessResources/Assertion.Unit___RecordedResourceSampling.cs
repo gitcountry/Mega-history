@@ -22,6 +22,71 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private static readonly TimeSpan Run = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
+        //◆ Scope:        A one-shot firing eligible before the arming thread returns must preserve later intervals.
+        [Fact]
+        public void Sampling_PreservesTheNextWake_WhenTimerDeliveryBeatsTheArmingReturn()
+        {
+            var owned = new ResourceSeriesUnderTest();
+            owned.Run(() =>
+            {
+                for (int tick = 1; tick <= 4; tick++)
+                {
+                    owned.Source.Script(owned.Found(owned.Reading(30 + tick, 1000L * tick)));
+                    owned.Admission.Script(owned.Written());
+                }
+                owned.Series.Start(owned.Activation(Second), owned.Admission, owned.Cut(Run), CancellationToken.None);
+                DeliberateWakeClock.WakeTimer timer = owned.ArmedWake();
+                using (var armed = new ManualResetEventSlim())
+                using (var release = new ManualResetEventSlim())
+                {
+                    bool armWaitExpired = false;
+                    timer.AfterNextArm = () =>
+                    {
+                        armed.Set();
+                        armWaitExpired = !release.Wait(Patience);
+                    };
+
+                    //◇ JustifyNonobviousChoice:
+                    //◇   Choice:     Deliver tick 1 just before the second boundary, then hold its one-shot Change.
+                    //◇   Because:    The second callback can run after the 1 ms due interval on another thread, while
+                    //◇               the thread arming it has not returned. It may finish or wait for the series lock.
+                    owned.Clock.Advance(TimeSpan.FromMilliseconds(1999));
+                    owned.WakeInBackground(true);
+                    try
+                    {
+                        Assert.True(armed.Wait(Patience));
+                        Assert.Equal(TimeSpan.FromMilliseconds(1), timer.DueTime);
+                        owned.Clock.Advance(TimeSpan.FromMilliseconds(1));
+                        Thread next = owned.WakeInBackground(true);
+                        Assert.True(SpinWait.SpinUntil(() => !next.IsAlive
+                            || (next.ThreadState & ThreadState.WaitSleepJoin) != 0, Patience));
+                    }
+                    finally
+                    {
+                        release.Set();
+                        Assert.True(owned.WakesFinished(Patience));
+                    }
+                    Assert.False(armWaitExpired);
+                    Assert.Equal(2, owned.Admission.Offers);
+
+                    for (int tick = 3; tick <= 4; tick++)
+                    {
+                        owned.Clock.Advance(Second);
+                        Assert.True(timer.FireOneShot());
+                        Assert.Equal(tick, owned.Admission.Offers);
+                    }
+                    Assert.Equal("tick-1", owned.Admission.SampleAt(0).TickId);
+                    Assert.Equal("tick-2", owned.Admission.SampleAt(1).TickId);
+                    Assert.Equal("tick-3", owned.Admission.SampleAt(2).TickId);
+                    Assert.Equal("tick-4", owned.Admission.SampleAt(3).TickId);
+                }
+                Assert.Null(owned.Series.Stop(null).Gap);
+                timer.Deliver();
+                Assert.Equal(4, owned.Source.Requests);
+                Assert.Equal(4, owned.Admission.Offers);
+            });
+        }
+
         [Fact]
         public void Start_RefusesWithNoTimer_WhenStopAlreadyClosedAdmission()
         {

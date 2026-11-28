@@ -85,6 +85,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             internal int ChangeCount { get; private set; }
             //◆ Scope:        Run on the caller's thread after a disabling Change or Dispose takes effect.
             internal Action AfterDisable { get; set; }
+            //◆ Scope:        Pauses one enabled Change after its scheduled firing can be delivered.
+            internal Action AfterNextArm { get; set; }
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
@@ -94,6 +96,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 ChangeCount++;
                 _enabled = dueTime != Timeout.InfiniteTimeSpan;
                 if (!_enabled) AfterDisable?.Invoke();
+                else
+                {
+                    Action after = AfterNextArm;
+                    AfterNextArm = null;
+                    after?.Invoke();
+                }
                 return true;
             }
 
@@ -101,6 +109,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             internal bool Fire()
             {
                 if (Disposed || !_enabled) return false;
+                Deliver();
+                return true;
+            }
+
+            //◆ Scope:        Consumes one arm on a caller that is separate from Change, after the due time.
+            internal bool FireOneShot()
+            {
+                if (Disposed || !_enabled) return false;
+                _enabled = false;
                 Deliver();
                 return true;
             }

@@ -176,13 +176,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //◆ Duty:
         //◆   Actor:      The arrangement.
         //◆   Do:         Own and join the background wake started for a controlled admission hold.
-        internal void WakeInBackground()
+        internal Thread WakeInBackground(bool consumeArm = false)
         {
             DeliberateWakeClock.WakeTimer wake = ArmedWake();
-            var thread = new Thread(() => wake.Fire());
+            var thread = new Thread(() =>
+            {
+                if (consumeArm) wake.FireOneShot();
+                else wake.Fire();
+            });
             thread.IsBackground = true;
             _wakers.Add(thread);
             thread.Start();
+            return thread;
         }
 
         //◆ Duty:
