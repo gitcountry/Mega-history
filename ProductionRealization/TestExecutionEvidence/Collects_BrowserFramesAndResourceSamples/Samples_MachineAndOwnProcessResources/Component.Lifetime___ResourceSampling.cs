@@ -120,7 +120,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //◆               Record. Read at most one clock observation to stamp missed intervals.
         public SeriesStopAnswer Stop(ObservationTime sourceCutoff)
         {
-            ITimer timer;
             bool started;
             lock (_custody)
             {
@@ -128,9 +127,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 _stopped = true;
                 if (started) FreezeClosureThroughLocked();
                 if (sourceCutoff != null) _cutoff = sourceCutoff;
-                timer = _timer;
+                if (_timer != null) _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             }
-            if (timer != null) timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             if (!started) return new SeriesStopAnswer(CaptureStanding.StopRequested, null);
             AccountClosure();
             return new SeriesStopAnswer(CaptureStanding.StopRequested, ComposeGap());
@@ -178,22 +176,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 if (!_started || _stopped || _retired || _seriesUnavailable || !_idle.IsSet) return;
                 _idle.Reset();
             }
+            bool rearm = false;
             try
             {
                 if (_executionCut.Lapsed(Elapsed(_executionCut.EntryTimestamp))) AccountClosure();
-                else Serve();
+                else rearm = Serve();
             }
             finally
             {
-                lock (_custody) _idle.Set();
+                CompleteWake(rearm);
             }
         }
 
         //◆ Duty:
         //◆   Actor:      The wake.
-        //◆   Do:         Offer the held sample first, take at most one fresh reading for the newest due tick, and
-        //◆               rearm. Count unserved ticks as missing without backfilling current readings.
-        private void Serve()
+        //◆   Do:         Offer the held sample, then take at most one fresh reading for the newest due tick. Count
+        //◆               unserved ticks as missing without backfilling. Return whether the series can rearm.
+        private bool Serve()
         {
             long due = DueTick();
             long served;
@@ -203,7 +202,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 served = _lastTick;
                 pending = _pending;
             }
-            if (due <= served) { Rearm(); return; }
+            if (due <= served) return true;
             if (pending != null)
             {
                 Offer(pending);
@@ -211,15 +210,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                 if (pending != null)
                 {
                     Note(ClaimThrough(due), 0, 0);
-                    Rearm();
-                    return;
+                    return true;
                 }
             }
-            if (Ended()) return;
+            if (Ended()) return false;
             Note(ClaimThrough(due - 1), 0, 0);
-            if (!TakeSample(due)) return;
+            if (!TakeSample(due)) return false;
             ClaimThrough(due);
-            Rearm();
+            return true;
         }
 
         //◆ Duty:
@@ -544,21 +542,22 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return policy.Terms.Capture.SampleCadence;
         }
 
+        //◆ Invariant:    The next arm and release of wake ownership share the same lock as stop and retirement.
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Recompute the one-shot timer delay from elapsed time after work.
-        //◇   Because:    A slow tick shortens the next wait without drifting cadence or shifting tick numbering.
-        private void Rearm()
+        //◇   Choice:     Restore idle before arming the owned one-shot timer. Set its due delay from elapsed cadence.
+        //◇   Because:    A newly eligible wake finds the series idle. A slow tick does not shift the cadence.
+        private void CompleteWake(bool rearm)
         {
-            long cadence = _cadence.Ticks;
-            long into = cadence <= 0 ? 0 : Elapsed(_origin).Ticks % cadence;
-            ITimer timer;
             lock (_custody)
             {
-                if (_stopped || _retired) return;
-                timer = _timer;
+                _idle.Set();
+                if (!rearm || _stopped || _retired || _timer == null) return;
+                long now = _time.GetTimestamp();
+                if (_executionCut.Lapsed(Span(_executionCut.EntryTimestamp, now))) return;
+                long into = Span(_origin, now).Ticks % _cadence.Ticks;
+                TimeSpan delay = new TimeSpan(_cadence.Ticks - into);
+                _timer.Change(MonotonicCut.ArmInterval(delay), Timeout.InfiniteTimeSpan);
             }
-            if (timer != null)
-                timer.Change(MonotonicCut.ArmInterval(new TimeSpan(cadence - into)), Timeout.InfiniteTimeSpan);
         }
 
         private long DueTick()
