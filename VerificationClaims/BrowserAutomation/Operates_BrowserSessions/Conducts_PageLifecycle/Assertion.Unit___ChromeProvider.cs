@@ -273,6 +273,45 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        [Fact]
+        public void ChromeProvider_CheckedStateReadsLiveValuesOnlyAfterStrictTargetIdentity()
+        {
+            WithReadPage("<input id=native type=checkbox checked><input id=radio type=radio checked>"
+                + "<div id=aria role=checkbox aria-checked=true onclick=\"this.setAttribute('aria-checked','false')\">ARIA</div>"
+                + "<input class=twin type=checkbox checked><input class=twin type=checkbox>"
+                + "<div id=mixed role=checkbox aria-checked=mixed>Mixed</div>"
+                + "<div id=unstated role=checkbox>Unstated</div><div id=ordinary>Ordinary</div>"
+                + "<input id=indeterminate type=checkbox checked>"
+                + "<script>document.querySelector('#indeterminate').indeterminate=true;</script>", page =>
+            {
+                var checkedState = BrowserReadKind.CheckedState;
+                Assert.Equal("true", Actual(Read(page, checkedState, "#native")));
+                Assert.Equal("true", Actual(Read(page, checkedState, "#radio")));
+                Assert.Equal("true", Actual(Read(page, checkedState, "#aria")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#native", null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("false", Actual(Read(page, checkedState, "#native")));
+                Assert.Equal(ProviderOperationStatus.Completed, page.Execute(CommandIntent.ActivateTarget,
+                    "#aria", null, Cut(Budget), CancellationToken.None).Status);
+                Assert.Equal("false", Actual(Read(page, checkedState, "#aria")));
+
+                ProviderObservation duplicate = Read(page, checkedState, ".twin");
+                Assert.Equal(ProviderOperationStatus.Failed, duplicate.Status);
+                Assert.Equal("read:target-duplicate", duplicate.ProviderCode);
+                Assert.Empty(Assert.Single(duplicate.Details).Cells);
+                ProviderObservation missing = Read(page, checkedState, "#absent");
+                Assert.Equal("read:target-missing", missing.ProviderCode);
+                Assert.Empty(Assert.Single(missing.Details).Cells);
+                foreach (string target in new[] { "#mixed", "#unstated", "#ordinary", "#indeterminate" })
+                {
+                    ProviderObservation refused = Read(page, checkedState, target);
+                    Assert.Equal(ProviderOperationStatus.Failed, refused.Status);
+                    Assert.Equal("read:control-unsupported", refused.ProviderCode);
+                    Assert.Empty(Assert.Single(refused.Details).Cells);
+                }
+            });
+        }
+
         private static ProviderObservation Probe(IProviderPage page, BrowserReadKind kind, string target,
             string probeValue, string probeText)
         {

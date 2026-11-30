@@ -548,7 +548,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.FocusedState);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.CheckedState);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
@@ -564,7 +564,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.FocusedState);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.CheckedState);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
             ImmutableArray<string> columns = ReadTexts(s, r);

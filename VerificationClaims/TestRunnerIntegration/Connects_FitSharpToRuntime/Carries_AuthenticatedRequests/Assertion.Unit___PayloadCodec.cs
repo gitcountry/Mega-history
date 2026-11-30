@@ -544,7 +544,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇   Because:    The kind range is closed, and neither state adds a field.
             Assert.Equal(10, (int)BrowserReadKind.DisabledState);
             Assert.Equal(11, (int)BrowserReadKind.FocusedState);
-            foreach (BrowserReadKind kind in new[] { BrowserReadKind.DisabledState, BrowserReadKind.FocusedState })
+            Assert.Equal(12, (int)BrowserReadKind.CheckedState);
+            foreach (BrowserReadKind kind in new[] { BrowserReadKind.DisabledState, BrowserReadKind.FocusedState,
+                BrowserReadKind.CheckedState })
             {
                 var stateLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
                     "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null,
@@ -557,7 +559,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Null(stateBack.AttributeName);
                 Assert.Null(stateBack.ProbeValue);
             }
-            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)12, null, null, ImmutableArray<string>.Empty));
+            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)13, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
         }
 

@@ -52,8 +52,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                         || cells[4] != "is") return default;
                     string state = cells[5];
                     if (state != "checked" && state != "unchecked") return default;
-                    return Count(Role("group", cells[3]) + " >> " + Role("checkbox", name)
-                        + (state == "checked" ? "[checked=true]" : "[checked=false]"), "1");
+                    return ImmutableArray.Create("VerifyProperty", Role("group", cells[3]) + " >> "
+                        + Role("checkbox", name), "checkedState", "Equals", state == "checked" ? "true" : "false");
                 case "Expect choice":
                     return cells.Length == 4 && cells[2] == "shows" && AccessibleCommand.HasName(cells[3])
                         ? Count(Role("combobox", name) + " >> " + Role("option", cells[3]) + "[selected=true]", "1")

@@ -344,8 +344,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         //◆ Invariant:    Explain only the accepted result. A row may preview page text, table cells, counts,
-        //◆               disabled or focused state or HTTP status codes. Omit authored action inputs, field values and
-        //◆               arbitrary attributes.
+        //◆               disabled, focused or checked state or HTTP status codes. Omit authored action inputs,
+        //◆               field values and arbitrary attributes.
         private static string Message(CommandFact fact, LineStatus status)
         {
             if (fact == null || fact.Result == null) return "the authored line's outcome is not established";
@@ -363,7 +363,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 BrowserReadKind? read = meaning.ReadSelection?.Kind;
                 if (read == BrowserReadKind.TextContent || read == BrowserReadKind.TableRow
                     || read == BrowserReadKind.ChildElementCount || read == BrowserReadKind.SelectorMatchCount
-                    || read == BrowserReadKind.DisabledState || read == BrowserReadKind.FocusedState)
+                    || read == BrowserReadKind.DisabledState || read == BrowserReadKind.FocusedState
+                    || read == BrowserReadKind.CheckedState)
                 {
                     ComparisonCell mismatch = FirstObservedMismatch(observations);
                     if (mismatch != null && mismatch.Matcher == "ordinal-equals")

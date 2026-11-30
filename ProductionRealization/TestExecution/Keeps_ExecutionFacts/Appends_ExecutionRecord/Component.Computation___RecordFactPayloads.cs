@@ -802,7 +802,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, (int)BrowserReadKind.FocusedState);
+            var kind = (BrowserReadKind)TakeCode(reader, (int)BrowserReadKind.CheckedState);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
             ImmutableArray<string> columns = TakeTexts(reader, cap);

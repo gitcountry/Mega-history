@@ -183,6 +183,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         [Fact]
+        public void PresentAcknowledgedLine_PreviewsTheRecordedCheckedStateMismatch()
+        {
+            LineAnswer answer = RenderFailedRead(CommandIntent.VerifyProperty,
+                new BrowserReadSelection(BrowserReadKind.CheckedState, null, null, ImmutableArray<string>.Empty),
+                Compared(new ComparisonCell(0, "checkedState", "true", Disposition.Observed, "false",
+                    "ordinal-equals", false)));
+
+            Assert.Equal(LineStatus.FailedContinue, answer.Status);
+            Assert.Equal("verification did not match: expected \"true\", observed \"false\"", answer.Message);
+        }
+
+        [Fact]
         public void PresentAcknowledgedLine_PreviewsTheFirstMismatchedTableCell()
         {
             LineAnswer answer = RenderFailedRead(CommandIntent.VerifyCollection,

@@ -62,8 +62,15 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                         ImmutableArray<string>.Empty));
                 Assert.True(RecordFactPayloads.DecodeCommand(Built(admitted), 1L).Valid);
 
+                CommandAdmission checkedState = arrangement.CollectingAdmission("adm-checked", 1L, "#choice",
+                    new BrowserReadSelection(BrowserReadKind.CheckedState, null, null,
+                        ImmutableArray<string>.Empty));
+                RecordedCommandDecode checkedBack = RecordFactPayloads.DecodeCommand(Built(checkedState), 1L);
+                Assert.True(checkedBack.Valid);
+                Assert.Equal(BrowserReadKind.CheckedState, checkedBack.Fact.Command.Admission.Meaning.ReadSelection.Kind);
+
                 CommandAdmission beyond = arrangement.CollectingAdmission("adm-kind", 1L, "#grid",
-                    new BrowserReadSelection((BrowserReadKind)12, null, null,
+                    new BrowserReadSelection((BrowserReadKind)13, null, null,
                         ImmutableArray<string>.Empty));
                 ImmutableArray<byte> written = Built(beyond);
                 Assert.Equal(Built(admitted).Length, written.Length);

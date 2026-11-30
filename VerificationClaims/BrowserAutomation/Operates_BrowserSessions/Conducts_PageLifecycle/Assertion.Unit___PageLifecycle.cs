@@ -1408,6 +1408,32 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ImmutableArray.Create(true));
         }
 
+        [Fact]
+        public void PageLifecycle_CheckedStateComparesOneBooleanAndRefusesMalformedInputBeforeDispatch()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var state = new BrowserReadSelection(BrowserReadKind.CheckedState, null, null, ImmutableArray<string>.Empty);
+            page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "false");
+            EffectFacts mismatch = world.Pages.Perform(world.SingleVerification(session, "#choice",
+                ImmutableArray.Create("true"), Budget, selection: state), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Failed, mismatch.Conclusion);
+            ComparisonCell cell = Assert.Single(Assert.Single(mismatch.Details).Cells);
+            Assert.Equal("true", cell.ProtectedExpected);
+            Assert.Equal("false", cell.ProtectedObserved);
+            Assert.False(cell.Matched);
+            Assert.Equal(ObjectiveResultKind.Succeeded, world.Pages.Perform(world.SingleVerification(session,
+                "#choice", ImmutableArray.Create("false"), Budget, selection: state),
+                CancellationToken.None).Conclusion);
+            foreach (string value in new[] { "TRUE", "mixed", "", "1" })
+                Assert.Equal(EffectStatus.Refused, world.Pages.Perform(world.SingleVerification(session,
+                    "#choice", ImmutableArray.Create(value), Budget, selection: state),
+                    CancellationToken.None).Status);
+            Assert.Equal(2, world.Log.Count("page1.Observe:CheckedState"));
+        }
+
         //◆ Invariant:    Require each refusal to avoid dispatch; ignoring an invalid input after admission would fail.
         [Fact]
         public void PageLifecycle_AdmitsASelectorCountOnItsThreeReadingIntents_AndRefusesANoncanonicalCount()

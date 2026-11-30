@@ -21,6 +21,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
         private const string DisabledStateProperty = "disabledState";
         private const string DisabledStateCondition = "disabled_state_equals";
         private const string FocusedStateProperty = "focusedState";
+        private const string CheckedStateProperty = "checkedState";
         private const string MatchCountProperty = "matchCount";
         private const string MatchCountCondition = "match_count_equals";
         private const string KeyElementCommand = "VerifyCollectionByKeyElement";
@@ -107,8 +108,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                     if (ProbeKind(cells[2]).HasValue)
                         return ScriptRowFields.XmlBlank(cells[3]) || ScriptRowFields.XmlBlank(cells[4])
                             ? "blank probe field for VerifyProperty" : null;
-                    //◆ Invariant:    Both state aliases admit Equals or NotEquals with exactly true or false here.
-                    if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], FocusedStateProperty))
+                    //◆ Invariant:    State aliases admit Equals or NotEquals with exactly true or false here.
+                    if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], FocusedStateProperty)
+                        || ScriptRowFields.Is(cells[2], CheckedStateProperty))
                         return !ScriptRowFields.Is(cells[3], "Equals") && !ScriptRowFields.Is(cells[3], "NotEquals")
                             ? "unsupported Rule field for " + cells[2] : State(cells[4], command);
                     //◆ Invariant:    The count alias admits Equals or NotEquals with one canonical decimal count. Its
@@ -132,6 +134,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                 string shape = ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 3, command);
                 if (shape != null) return shape;
                 if (ScriptRowFields.Is(cells[2], DisabledStateProperty) || ScriptRowFields.Is(cells[2], FocusedStateProperty)
+                    || ScriptRowFields.Is(cells[2], CheckedStateProperty)
                     || ScriptRowFields.Is(cells[2], MatchCountProperty))
                     return "unsupported Property field for ObserveValue";
                 return string.IsNullOrEmpty(cells[2]) ? "missing Property field for ObserveValue" : null;
@@ -239,6 +242,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                         ? ScriptRowFields.Selection(BrowserReadKind.DisabledState)
                         : ScriptRowFields.Is(cells[2], FocusedStateProperty)
                         ? ScriptRowFields.Selection(BrowserReadKind.FocusedState)
+                        : ScriptRowFields.Is(cells[2], CheckedStateProperty)
+                        ? ScriptRowFields.Selection(BrowserReadKind.CheckedState)
                         : ScriptRowFields.Is(cells[2], MatchCountProperty)
                         ? ScriptRowFields.Selection(BrowserReadKind.SelectorMatchCount)
                         : ScriptRowFields.ObservedProperty(cells[2]), singleObservationRequested: true,

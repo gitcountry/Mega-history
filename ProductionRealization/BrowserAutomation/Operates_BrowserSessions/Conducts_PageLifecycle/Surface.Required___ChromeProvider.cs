@@ -204,6 +204,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆   Warrants:   One focusedState cell using the browser's CSS :focus rules for one target.
         //◆               Missing, multiple or unobserved matches establish no boolean.
         //◆ BoundInference:
+        //◆   From:       CheckedState.
+        //◆   Warrants:   One checkedState cell for one native checkbox/radio's live checked state, or canonical
+        //◆               aria-checked on one explicit checkbox, menuitemcheckbox, option, radio, switch,
+        //◆               menuitemradio or treeitem role. Missing, duplicate, mixed, indeterminate, unsupported or
+        //◆               unobserved state establishes no boolean.
+        //◆ BoundInference:
         //◆   From:       Table row keyed by element
         //◆   Warrants:   The requested cells of the one data row of the one target table whose key-column cell holds
         //◆               exactly one visible key element. Two such keys in that cell or two such rows refuse; a

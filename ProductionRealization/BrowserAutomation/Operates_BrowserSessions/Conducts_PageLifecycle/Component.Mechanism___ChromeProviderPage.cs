@@ -653,6 +653,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             return answer('observed', 0, [disabled ? 'true' : 'false']);
                         }
                         if (kind === 11) return answer('observed', 0, [element.matches(':focus') ? 'true' : 'false']);
+                        if (kind === 12) {
+                            if (element.tagName === 'INPUT' && ['checkbox', 'radio'].includes(element.type)) {
+                                if (element.indeterminate) return answer('control-unsupported');
+                                return answer('observed', 0, [element.checked ? 'true' : 'false']);
+                            }
+                            const role = element.getAttribute('role');
+                            if (!['checkbox', 'menuitemcheckbox', 'option', 'radio', 'switch', 'menuitemradio', 'treeitem'].includes(role))
+                                return answer('control-unsupported');
+                            const checked = element.getAttribute('aria-checked');
+                            return checked === 'true' || checked === 'false'
+                                ? answer('observed', 0, [checked]) : answer('control-unsupported');
+                        }
                         if (kind === 7 || kind === 8) {
                             const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz';
                             const apostrophe = String.fromCharCode(39), quoted = String.fromCharCode(34, 39, 34);
@@ -827,7 +839,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 for (int at = 0; at < compared.Length; at++)
                 {
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.FocusedState ? "focusedState"
+                    string column = selection.Kind == BrowserReadKind.CheckedState ? "checkedState"
+                        : selection.Kind == BrowserReadKind.FocusedState ? "focusedState"
                         : selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);
                 }

@@ -938,7 +938,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (read.Kind == BrowserReadKind.SelectorMatchCount)
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (!CanonicalCount(request.ExpectedValues[at])) return false;
-            //◆ Invariant:    An expected disabled or focused state is exactly true or false before dispatch.
+            //◆ Invariant:    An expected disabled, focused or checked state is exactly true or false before dispatch.
             if (Stated(read))
                 for (int at = 0; at < request.ExpectedValues.Length; at++)
                     if (request.ExpectedValues[at] != "true" && request.ExpectedValues[at] != "false") return false;
@@ -971,7 +971,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool Stated(BrowserReadSelection read)
         {
-            return read != null && (read.Kind == BrowserReadKind.DisabledState || read.Kind == BrowserReadKind.FocusedState);
+            return read != null && (read.Kind == BrowserReadKind.DisabledState || read.Kind == BrowserReadKind.FocusedState
+                || read.Kind == BrowserReadKind.CheckedState);
         }
 
         //◆ BoundInference:

@@ -24,10 +24,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆ BoundInference:
     //◆   From:       FocusedState.
     //◆   Warrants:   Read whether the one target itself matches :focus in its document or shadow tree.
+    //◆ BoundInference:
+    //◆   From:       CheckedState.
+    //◆   Warrants:   Read the one target's live native checkbox/radio checked state, or canonical aria-checked for
+    //◆               one explicit checked ARIA role. Missing, duplicate, mixed, indeterminate and unsupported
+    //◆               targets establish no boolean.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState, FocusedState
+        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState, FocusedState, CheckedState
     }
     public sealed class BrowserReadSelection
     {
