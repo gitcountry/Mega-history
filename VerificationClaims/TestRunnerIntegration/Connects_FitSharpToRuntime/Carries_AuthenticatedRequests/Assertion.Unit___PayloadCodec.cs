@@ -540,7 +540,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Round-trip the boolean states beside the same-shaped text read, then refuse an unknown kind.
+            //◇   Choice:     Round-trip the boolean states beside the text read, then refuse an unknown kind.
             //◇   Because:    The kind range is closed, and none of these states adds a field.
             Assert.Equal(10, (int)BrowserReadKind.DisabledState);
             Assert.Equal(11, (int)BrowserReadKind.FocusedState);
