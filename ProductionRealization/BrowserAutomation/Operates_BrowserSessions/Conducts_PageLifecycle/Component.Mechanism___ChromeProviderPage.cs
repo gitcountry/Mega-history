@@ -589,11 +589,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (lost != ProviderOperationStatus.Completed) return Observation(lost, ImmutableArray<CommandDetail>.Empty);
                 bool probe = selection != null && (selection.Kind == BrowserReadKind.TextProbeFull
                     || selection.Kind == BrowserReadKind.TextProbePartial);
+                bool choice = selection?.Kind == BrowserReadKind.SelectedOptionMatchCount;
                 if (selection == null || selection.Kind == BrowserReadKind.None || selection.Columns.IsDefault
                     || selection.Kind == BrowserReadKind.Attribute && string.IsNullOrEmpty(selection.AttributeName)
                     || probe && (selection.ProbeValue == null || selection.ProbeText == null)
-                    || selection.KeyElement != null && (selection.Kind != BrowserReadKind.TableRow
-                        || selection.KeyElement.Length == 0)) return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
+                    || (choice ? string.IsNullOrEmpty(selection.KeyElement) : selection.KeyElement != null
+                        && (selection.Kind != BrowserReadKind.TableRow || selection.KeyElement.Length == 0)))
+                    return Observation(ProviderOperationStatus.Failed, ImmutableArray<CommandDetail>.Empty, "read:unsupported-selection");
                 ProviderOperationStatus previous = AwaitPrevious(cut, cancellation);
                 if (previous != ProviderOperationStatus.Completed) return Observation(previous, ImmutableArray<CommandDetail>.Empty);
                 ProviderOperationStatus admitted = Admitted(cut, cancellation);
@@ -605,12 +607,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             //◆   Do:         Pass probe sides as values and quote them as XPath data with bounded concat, never as
             //◆               executable JavaScript. Keep two concat arguments even without an apostrophe. Request the
             //◆               engine’s boolean result.
-                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText, keyElement, tables}) => {
+                const string script = @"(targets, {kind, keyColumn, rowKey, columns, attributeName, probeValue, probeText, keyElement, parents}) => {
                     const answer = (Code, Row = -1, Values = []) => ({Code, Row, Values});
                     const text = cell => { const value = cell.textContent; if (typeof value !== 'string') throw new Error('unreadable'); return value; };
                     const shown = node => {
                         const style = getComputedStyle(node), box = node.getBoundingClientRect();
                         return node.isConnected && style.display !== 'none' && style.visibility !== 'hidden' && style.visibility !== 'collapse' && box.width > 0 && box.height > 0;
+                    };
+                    const ownsOption = (parent, option) => {
+                        for (let site = option; site; site = site.getRootNode().host) {
+                            if (parent.contains(site)) return true;
+                        }
+                        return false;
                     };
                     try {
                         if (kind === 9) {
@@ -619,11 +627,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                             return answer('observed', 0, [String(matched)]);
                         }
                         const keyed = kind === 4 && typeof keyElement === 'string';
-                        const found = keyed ? tables : targets;
+                        const choice = kind === 13;
+                        const scoped = keyed || choice;
+                        const found = scoped ? parents : targets;
                         if (found.length === 0) return answer('target-missing');
                         if (found.length !== 1) return answer('target-duplicate');
                         const element = found[0];
-                        if (keyed && (!element.isConnected || targets.some(key => !element.contains(key)))) return answer('snapshot-unstable');
+                        if (scoped && (!element.isConnected || targets.some(child => choice
+                            ? !ownsOption(element, child) : !element.contains(child)))) return answer('snapshot-unstable');
+                        if (choice) return answer('observed', 0, [String(targets.length)]);
                         if (kind === 1) return answer('observed', 0, [text(element)]);
                         if (kind === 2) {
                             if (!['INPUT','SELECT','TEXTAREA'].includes(element.tagName)) return answer('control-unsupported');
@@ -734,21 +746,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         return answer('observed', ordinal, indices.map(index => text(matched[index])));
                     } catch (_) { return answer('query-unreadable'); }
                 }";
-                //◆ Invariant:    A row keyed by element takes three SDK operations. The first resolves the authored
-                //◆               table matches as handles. The second queries the key elements under the authored
-                //◆               target and evaluates them against those handles: a detached table, a key the table
-                //◆               does not contain or a key in a shadow tree under it answers snapshot-unstable. The
-                //◆               third asks whether the held table is still the one authored target; any other answer
-                //◆               is snapshot-unstable. A query and its evaluation are separate page steps, so a key
-                //◆               that appears or stops matching in between is not seen, and neither is a target that
-                //◆               changes and returns between the first and third operations. Every exit releases the
-                //◆               handles.
+                //◆ Invariant:    A scoped read takes three SDK operations. Resolve the authored parent as handles.
+                //◆               Query its descendants and evaluate them against those handles. A detached parent or
+                //◆               a descendant outside its tree (including open shadow descendants for options) is
+                //◆               unstable. Then confirm the held parent is still
+                //◆               the only authored match. A descendant may change between query and evaluation; a
+                //◆               parent may change and return between the first and third operations. The read does not
+                //◆               establish either interval. Every exit releases the handles.
                 //◆ Invariant:    Only a visible key whose closest table is the held table and whose closest cell is a
                 //◆               data row's key-column cell keys that row. Two such keys in one cell refuse, as do two
                 //◆               keyed rows.
-                bool keyed = selection.Kind == BrowserReadKind.TableRow && selection.KeyElement != null;
+                bool scoped = selection.KeyElement != null;
                 Task<IReadOnlyList<IElementHandle>> found = null;
-                if (keyed)
+                if (scoped)
                 {
                     found = _owner.Run(() => Target(authoredTarget).ElementHandlesAsync());
                     Ended located = _owner.Await(found, cut, cancellation);
@@ -779,23 +789,23 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     { "probeValue", selection.ProbeValue },
                     { "probeText", selection.ProbeText },
                     { "keyElement", selection.KeyElement },
-                    { "tables", keyed ? found.Result : null }
+                    { "parents", scoped ? found.Result : null }
                 };
                 //◆ Invariant:    Read through the same locator grammar as acts. The driver queries the matches in one
                 //◆               page call and evaluates the script over those nodes in a second, so the script sees
                 //◆               each node as it is then, attached or not. The script establishes absent, ambiguous
                 //◆               or unreadable separately.
-                Task<JsonElement> read = _owner.Run(() => (keyed ? Target(authoredTarget).Locator(selection.KeyElement, null)
+                Task<JsonElement> read = _owner.Run(() => (scoped ? Target(authoredTarget).Locator(selection.KeyElement, null)
                     : Target(authoredTarget)).EvaluateAllAsync<JsonElement>(script, inputs));
                 Ended ended = _owner.Await(read, cut, cancellation);
-                //◆ Invariant:    Only a completed keyed evaluation over one held table that answered neither
-                //◆               snapshot-unstable nor query-unreadable, the keyed script's only unknown answers,
+                //◆ Invariant:    Only a completed scoped evaluation over one held parent that answered neither
+                //◆               snapshot-unstable nor query-unreadable, the scoped script's only unknown answers,
                 //◆               takes the third operation. It is admitted under the original cut and token first, and
                 //◆               a refusal answers that status. It is awaited, left unsettled on a lapse and classified
                 //◆               as the read is; the handles are released after it.
                 Task<bool> same = null;
                 JsonElement given;
-                if (keyed && ended == Ended.Completed && read.Status == TaskStatus.RanToCompletion && found.Result.Count == 1
+                if (scoped && ended == Ended.Completed && read.Status == TaskStatus.RanToCompletion && found.Result.Count == 1
                     && read.Result.ValueKind == JsonValueKind.Object && read.Result.TryGetProperty("Code", out given)
                     && given.ValueKind == JsonValueKind.String && given.GetString() != "snapshot-unstable"
                     && given.GetString() != "query-unreadable")
@@ -812,7 +822,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     ended = _owner.Await(same, cut, cancellation);
                 }
                 Task last = same ?? (Task)read;
-                if (keyed) Release(found, last);
+                if (scoped) Release(found, last);
                 if (ended != Ended.Completed) Unsettled(last);
                 if (ended == Ended.Expired) return Observation(ProviderOperationStatus.Expired, ImmutableArray<CommandDetail>.Empty);
                 if (ended == Ended.Cancelled) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty);
@@ -839,7 +849,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 for (int at = 0; at < compared.Length; at++)
                 {
                     if (observed && values[at].ValueKind != JsonValueKind.String) return Observation(ProviderOperationStatus.CompletionUnknown, ImmutableArray<CommandDetail>.Empty, "read:unreadable-response");
-                    string column = selection.Kind == BrowserReadKind.CheckedState ? "checkedState"
+                    string column = choice ? "selectedOptionMatchCount"
+                        : selection.Kind == BrowserReadKind.CheckedState ? "checkedState"
                         : selection.Kind == BrowserReadKind.FocusedState ? "focusedState"
                         : selection.Kind == BrowserReadKind.TableRow ? selection.Columns[at] : selection.Kind == BrowserReadKind.Visibility ? "visibility" : selection.Kind == BrowserReadKind.ControlValue ? "value" : selection.Kind == BrowserReadKind.Attribute ? selection.AttributeName : selection.Kind == BrowserReadKind.ChildElementCount ? "childElementCount" : selection.Kind == BrowserReadKind.TextProbeFull ? "selfOrChildValueOrTextFull" : selection.Kind == BrowserReadKind.TextProbePartial ? "selfOrChildValueOrTextPartial" : selection.Kind == BrowserReadKind.SelectorMatchCount ? "selectorMatchCount" : selection.Kind == BrowserReadKind.DisabledState ? "disabledState" : "text";
                     compared[at] = new ComparisonCell(row, column, null, observed ? Disposition.Observed : Disposition.Absent, observed ? values[at].GetString() : null, null, false);

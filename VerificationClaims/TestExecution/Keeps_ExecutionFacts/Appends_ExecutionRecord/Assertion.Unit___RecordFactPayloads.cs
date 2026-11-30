@@ -69,8 +69,16 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                 Assert.True(checkedBack.Valid);
                 Assert.Equal(BrowserReadKind.CheckedState, checkedBack.Fact.Command.Admission.Meaning.ReadSelection.Kind);
 
+                const string option = "role=option[selected=true]";
+                CommandAdmission choice = arrangement.CollectingAdmission("adm-choice", 1L, "#choice",
+                    new BrowserReadSelection(BrowserReadKind.SelectedOptionMatchCount, null, null,
+                        ImmutableArray<string>.Empty, keyElement: option));
+                RecordedCommandDecode choiceBack = RecordFactPayloads.DecodeCommand(Built(choice), 1L);
+                Assert.True(choiceBack.Valid);
+                Assert.Equal(option, choiceBack.Fact.Command.Admission.Meaning.ReadSelection.KeyElement);
+
                 CommandAdmission beyond = arrangement.CollectingAdmission("adm-kind", 1L, "#grid",
-                    new BrowserReadSelection((BrowserReadKind)13, null, null,
+                    new BrowserReadSelection((BrowserReadKind)14, null, null,
                         ImmutableArray<string>.Empty));
                 ImmutableArray<byte> written = Built(beyond);
                 Assert.Equal(Built(admitted).Length, written.Length);

@@ -891,8 +891,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             else
             {
-                if (read.KeyColumn != null || read.RowKey != null || read.KeyElement != null
+                bool selectedOption = read.Kind == BrowserReadKind.SelectedOptionMatchCount;
+                if (read.KeyColumn != null || read.RowKey != null
+                    || (selectedOption ? string.IsNullOrEmpty(read.KeyElement) : read.KeyElement != null)
                     || read.Columns.Length != 0) return false;
+                if (selectedOption && (request.Intent != CommandIntent.VerifyProperty || !request.SingleObservation
+                    || request.Match != MatchRule.OrdinalEquals || request.Negated || Patterned(request)
+                    || request.ExpectedValues.Length != 1 || request.ExpectedValues[0] != "1")) return false;
                 //◆ Invariant:    A text probe has the owner’s fixed true expectation. A supplied expected value is
                 //◆               refused.
                 if (request.Intent == CommandIntent.VerifyProperty && Probe(read))
@@ -903,7 +908,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
                         && read.Kind != BrowserReadKind.Attribute && read.Kind != BrowserReadKind.ChildElementCount
-                        && read.Kind != BrowserReadKind.SelectorMatchCount && !Stated(read)
+                        && read.Kind != BrowserReadKind.SelectorMatchCount && !selectedOption && !Stated(read)
                         || request.ExpectedValues.Length != 1) return false;
                 }
                 else if (request.Intent == CommandIntent.WaitUntil)

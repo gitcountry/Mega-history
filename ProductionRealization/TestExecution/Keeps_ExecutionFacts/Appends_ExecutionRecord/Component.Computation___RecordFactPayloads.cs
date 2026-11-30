@@ -759,11 +759,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                     && EncodableRequest(value.Intent, value.ExpectedRequest));
         }
 
-        //◆ Invariant:    Only a table row carries the key element text, and a text probe carries both probe texts.
+        //◆ Invariant:    Only a table row or selected-option count carries key element text. The latter requires it.
+        //◆               A text probe carries both probe texts.
         private static bool EncodableSelection(BrowserReadSelection value)
         {
             if (value == null) return true;
-            if (value.Kind != BrowserReadKind.TableRow && value.KeyElement != null) return false;
+            if (value.Kind == BrowserReadKind.SelectedOptionMatchCount)
+                return !string.IsNullOrEmpty(value.KeyElement);
+            if (!HasKeyElement(value.Kind) && value.KeyElement != null) return false;
             return !Probe(value.Kind) || (value.ProbeValue != null && value.ProbeText != null);
         }
 
@@ -791,23 +794,24 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             Put(writer, value.RowKey);
             PutTexts(writer, value.Columns);
             Put(writer, value.AttributeName);
-            if (value.Kind == BrowserReadKind.TableRow) Put(writer, value.KeyElement);
+            if (HasKeyElement(value.Kind)) Put(writer, value.KeyElement);
             if (!Probe(value.Kind)) return;
             Put(writer, value.ProbeValue);
             Put(writer, value.ProbeText);
         }
 
-        //◆ Invariant:    A kind code beyond the stated layout's range is damage. Only a table row carries the key
-        //◆               element text and only a text probe carries the two probe texts.
+        //◆ Invariant:    A code beyond the layout range, or a selected-option kind without its selector, is damage.
         private static BrowserReadSelection TakeSelection(BinaryReader reader, int cap)
         {
             if (!reader.ReadBoolean()) return null;
-            var kind = (BrowserReadKind)TakeCode(reader, (int)BrowserReadKind.CheckedState);
+            var kind = (BrowserReadKind)TakeCode(reader, (int)BrowserReadKind.SelectedOptionMatchCount);
             string keyColumn = TakeText(reader, cap);
             string rowKey = TakeText(reader, cap);
             ImmutableArray<string> columns = TakeTexts(reader, cap);
             string attributeName = TakeText(reader, cap);
-            string keyElement = kind == BrowserReadKind.TableRow ? TakeText(reader, cap) : null;
+            string keyElement = HasKeyElement(kind) ? TakeText(reader, cap) : null;
+            if (kind == BrowserReadKind.SelectedOptionMatchCount && string.IsNullOrEmpty(keyElement))
+                throw new InvalidDataException("A selected-option observation has no scoped selector.");
             if (!Probe(kind))
                 return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName,
                     keyElement: keyElement);
@@ -823,6 +827,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         private static bool Probe(BrowserReadKind kind)
         {
             return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
+        }
+
+        private static bool HasKeyElement(BrowserReadKind kind)
+        {
+            return kind == BrowserReadKind.TableRow || kind == BrowserReadKind.SelectedOptionMatchCount;
         }
 
         private static void PutMeaning(BinaryWriter writer, ProtectedCommandMeaning value)

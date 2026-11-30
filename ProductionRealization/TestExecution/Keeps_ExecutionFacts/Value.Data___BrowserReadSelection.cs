@@ -1,4 +1,4 @@
-//◆ Scope: Select exact browser property, text-probe or table-row observations without inferring absent input.
+//◆ Scope: Select exact browser property, selected-option, text-probe or table-row observations.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Keeps_ExecutionFacts
@@ -29,10 +29,15 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   Warrants:   Read the one target's live native checkbox/radio checked state, or canonical aria-checked for
     //◆               one explicit checked ARIA role. Missing, duplicate, mixed, indeterminate and unsupported
     //◆               targets establish no boolean.
+    //◆ BoundInference:
+    //◆   From:       SelectedOptionMatchCount.
+    //◆   Warrants:   Count the selected options matching the exact scoped selector under one established target.
+    //◆               Zero matching options is a count. A missing or duplicate target establishes no count.
     public enum BrowserReadKind
     {
         None, TextContent, ControlValue, Visibility, TableRow, Attribute, ChildElementCount,
-        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState, FocusedState, CheckedState
+        TextProbeFull, TextProbePartial, SelectorMatchCount, DisabledState, FocusedState, CheckedState,
+        SelectedOptionMatchCount
     }
     public sealed class BrowserReadSelection
     {
@@ -60,8 +65,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆               supplies it to both sides of the predicate.
         public string ProbeValue { get; }
         public string ProbeText { get; }
-        //◆ Precondition: Only a table row names a key element, and then no RowKey. It is the author's selector text
-        //◆               for the element that marks the key cell, resolved inside the target table.
+        //◆ Precondition: Only a table row or selected-option count names a key element. A table uses it instead of
+        //◆               RowKey for the key cell. A selected-option count resolves it inside the target combobox.
         public string KeyElement { get; }
 
         public static readonly BrowserReadSelection None = new BrowserReadSelection(BrowserReadKind.None,

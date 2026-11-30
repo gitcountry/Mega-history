@@ -210,6 +210,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆               menuitemradio or treeitem role. Missing, duplicate, mixed, indeterminate, unsupported or
         //◆               unobserved state establishes no boolean.
         //◆ BoundInference:
+        //◆   From:       SelectedOptionMatchCount.
+        //◆   Warrants:   One selectedOptionMatchCount cell for selected options matching the scoped selector below
+        //◆               the same single target. An unestablished target supplies no count.
+        //◆ BoundInference:
         //◆   From:       Table row keyed by element
         //◆   Warrants:   The requested cells of the one data row of the one target table whose key-column cell holds
         //◆               exactly one visible key element. Two such keys in that cell or two such rows refuse; a

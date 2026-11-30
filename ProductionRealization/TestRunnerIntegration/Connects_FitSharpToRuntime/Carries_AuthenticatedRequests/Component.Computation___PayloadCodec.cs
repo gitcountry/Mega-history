@@ -542,18 +542,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         //◆ Invariant:    Probe kinds write two present texts after the attribute name. The encoder refuses a probe
         //◆               missing either side.
-        //◆ Invariant:    A table row writes its key element text after the attribute name. The encoder refuses a key
-        //◆               element on any other kind.
+        //◆ Invariant:    A table row and a selected-option count write the key element after the attribute name.
+        //◆               A selected-option count requires it. All other kinds leave it absent.
         private void WriteReadSelection(MemoryStream s, BinaryWriter w, BrowserReadSelection value)
         {
             WriteFlag(s, w, value != null);
             if (value == null) return;
-            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.CheckedState);
+            WriteEnum(s, w, (int)value.Kind, (int)BrowserReadKind.SelectedOptionMatchCount);
             WriteText(s, w, value.KeyColumn);
             WriteText(s, w, value.RowKey);
             WriteTexts(s, w, value.Columns);
             WriteText(s, w, value.AttributeName);
-            if (value.Kind == BrowserReadKind.TableRow) WriteText(s, w, value.KeyElement);
+            if (value.Kind == BrowserReadKind.SelectedOptionMatchCount && string.IsNullOrEmpty(value.KeyElement))
+                throw new ArgumentException("key element");
+            if (HasKeyElement(value.Kind)) WriteText(s, w, value.KeyElement);
             else if (value.KeyElement != null) throw new ArgumentException("key element");
             if (!Probe(value.Kind)) return;
             if (value.ProbeValue == null || value.ProbeText == null) throw new ArgumentException("probe");
@@ -564,12 +566,14 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static BrowserReadSelection ReadReadSelection(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return null;
-            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.CheckedState);
+            var kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.SelectedOptionMatchCount);
             string keyColumn = ReadText(s, r);
             string rowKey = ReadText(s, r);
             ImmutableArray<string> columns = ReadTexts(s, r);
             string attributeName = ReadText(s, r);
-            string keyElement = kind == BrowserReadKind.TableRow ? ReadText(s, r) : null;
+            string keyElement = HasKeyElement(kind) ? ReadText(s, r) : null;
+            if (kind == BrowserReadKind.SelectedOptionMatchCount && string.IsNullOrEmpty(keyElement))
+                throw new ArgumentException("key element");
             if (!Probe(kind))
                 return new BrowserReadSelection(kind, keyColumn, rowKey, columns, attributeName, keyElement: keyElement);
             string probeValue = ReadText(s, r);
@@ -582,6 +586,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         private static bool Probe(BrowserReadKind kind)
         {
             return kind == BrowserReadKind.TextProbeFull || kind == BrowserReadKind.TextProbePartial;
+        }
+
+        private static bool HasKeyElement(BrowserReadKind kind)
+        {
+            return kind == BrowserReadKind.TableRow || kind == BrowserReadKind.SelectedOptionMatchCount;
         }
 
         //◆ Invariant:    Write one presence flag and, when present, exactly one flag per expected value. Use the

@@ -540,8 +540,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));
             //◇ JustifyNonobviousChoice:
-            //◇   Choice:     Round-trip both boolean states beside the same-shaped text read, then refuse code 12.
-            //◇   Because:    The kind range is closed, and neither state adds a field.
+            //◇   Choice:     Round-trip the boolean states beside the same-shaped text read, then refuse an unknown kind.
+            //◇   Because:    The kind range is closed, and none of these states adds a field.
             Assert.Equal(10, (int)BrowserReadKind.DisabledState);
             Assert.Equal(11, (int)BrowserReadKind.FocusedState);
             Assert.Equal(12, (int)BrowserReadKind.CheckedState);
@@ -559,12 +559,31 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 Assert.Null(stateBack.AttributeName);
                 Assert.Null(stateBack.ProbeValue);
             }
-            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)13, null, null, ImmutableArray<string>.Empty));
+            var pastState = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection((BrowserReadKind)14, null, null, ImmutableArray<string>.Empty));
             Assert.True(Codec.EncodeExecute(new ExecuteRequest(null, "id", pastState)).IsDefault);
         }
 
         [Fact]
-        public void Execute_CarriesAKeyElementOnlyForATableRow()
+        public void Execute_CarriesTheSelectedOptionSelectorAndRefusesItsAbsence()
+        {
+            foreach (string option in new[] { "role=option[selected=true]", null })
+            {
+                var selection = new BrowserReadSelection(BrowserReadKind.SelectedOptionMatchCount, null, null,
+                    ImmutableArray<string>.Empty, keyElement: option);
+                var line = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null,
+                    "#choice", "p", ImmutableArray.Create("1"), null, null, default(ImmutableArray<string>), null, selection);
+                ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", line));
+                Assert.Equal(option == null, bytes.IsDefault);
+                if (option != null)
+                {
+                    Assert.Equal(13, (int)BrowserReadKind.SelectedOptionMatchCount);
+                    Assert.Equal(option, Codec.DecodeExecute(bytes, "id").Line.ReadSelection.KeyElement);
+                }
+            }
+        }
+
+        [Fact]
+        public void Execute_CarriesTheKeyElementForATableRowAndRefusesItForText()
         {
             var textLine = new AuthoredLine("a", 7, "c", CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, "#t", "p", ImmutableArray.Create("3"), null, null, default(ImmutableArray<string>), null, new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty));
             ImmutableArray<byte> textBytes = Codec.EncodeExecute(new ExecuteRequest(null, "id", textLine));

@@ -36,7 +36,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             {
                 string authoredWord = cells[0];
                 cells = ReadableBrowserRows.Lower(cells);
-                if (cells.IsDefault || Refusal(cells) != null) return "invalid fields for " + authoredWord;
+                if (cells.IsDefault || authoredWord != "Expect choice" && Refusal(cells) != null)
+                    return "invalid fields for " + authoredWord;
                 return null;
             }
             return Refusal(cells);
@@ -197,6 +198,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ImmutableArray<string> none = ImmutableArray<string>.Empty;
             string target = cells[1];
+            if (command == "Expect choice")
+                return new AuthoredLine(authoredId, row.Row, row.Cells[0], CommandIntent.VerifyProperty,
+                    WaitIntent.NotAWait, null, target, "selectedOptionMatchCount", ImmutableArray.Create("1"),
+                    row.Group, row.Page, row.Cells, null,
+                    new BrowserReadSelection(BrowserReadKind.SelectedOptionMatchCount, null, null, none,
+                        keyElement: cells[2]), singleObservationRequested: true);
             if (ScriptRowFields.Is(command, "Press"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.PressKey, WaitIntent.NotAWait, null,
                     null, target, none, null, ScriptRowFields.Selection(BrowserReadKind.None));

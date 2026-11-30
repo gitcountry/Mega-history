@@ -15,7 +15,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆               2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent,
     //◆               OperationTimeout?(TimeSpan), Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields,
     //◆               CollectionRowKey, ReadSelection?(Kind, KeyColumn, RowKey, Columns, AttributeName, [Kind is a table
-    //◆               row] KeyElement, [Kind is a text probe] ProbeValue, ProbeText), SingleObservationRequested, Match,
+    //◆               row or selected-option count] KeyElement, [Kind is a text probe] ProbeValue, ProbeText),
+    //◆               SingleObservationRequested, Match,
     //◆               Negated, ExpectedPatternFlags?(one flag per ExpectedValues entry, no serialized count), [Intent is
     //◆               ActivateTarget] ExpectedRequest?(Method, Origin, Path, Status, CloseAfter), [Intent is
     //◆               SendRequest] ServerMethod). SendRequest carries its private body in ProtectedValue. Its

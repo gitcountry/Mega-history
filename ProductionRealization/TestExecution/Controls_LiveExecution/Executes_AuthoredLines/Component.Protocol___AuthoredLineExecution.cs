@@ -364,7 +364,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 if (read == BrowserReadKind.TextContent || read == BrowserReadKind.TableRow
                     || read == BrowserReadKind.ChildElementCount || read == BrowserReadKind.SelectorMatchCount
                     || read == BrowserReadKind.DisabledState || read == BrowserReadKind.FocusedState
-                    || read == BrowserReadKind.CheckedState)
+                    || read == BrowserReadKind.CheckedState || read == BrowserReadKind.SelectedOptionMatchCount)
                 {
                     ComparisonCell mismatch = FirstObservedMismatch(observations);
                     if (mismatch != null && mismatch.Matcher == "ordinal-equals")
