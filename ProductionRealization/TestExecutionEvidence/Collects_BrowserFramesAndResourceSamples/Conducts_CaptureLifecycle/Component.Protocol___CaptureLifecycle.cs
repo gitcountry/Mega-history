@@ -272,6 +272,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     ending = ProtectionStanding.Selected;
                     return new CaptureAnswer(CaptureStanding.Recorded, null, RecordFault.None, null);
                 }
+                if (Contended(wrote))
+                {
+                    _state.CountOwedWindowUnwritten(window);
+                    return new CaptureAnswer(CaptureStanding.Owed, null, RecordFault.Busy,
+                        "the record's evidence slot was busy, so this boundary window stays owed for its retry");
+                }
                 if (Withdrawn(wrote))
                 {
                     //◆ Duty:
@@ -1617,7 +1623,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //◆   Warrants:   The other Evidence operation held the slot and this call wrote nothing.
         //◆ Duty:
         //◆   Actor:      Capture.
-        //◆   Do:         Keep the required command window or still owed and retry while its original cut runs.
+        //◆   Do:         Keep the exact window or still owed and retry while its original cut runs.
         private static bool Contended(FactWriteAnswer wrote)
         {
             return wrote != null && wrote.Status == FactWriteStatus.Refused && Fault(wrote) == RecordFault.Busy;
