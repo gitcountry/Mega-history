@@ -2117,7 +2117,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆   From:       Typed activations, each refused by its body declaration, whose body cell carries one marker:
         //◆               a well-formed path with one value too many, a malformed path holding the marker, the same
         //◆               declaration under own cells shortened by Close or shifted by one, and no declaration with
-        //◆               the marked value and cell still presented; then the healthy authored row, accepted.
+        //◆               its marked tail with or without a separate value; then the healthy activation rows.
         //◆   Warrants:   The admitted public cells are the declaration's own, with only a validated path as its
         //◆               withheld cell, whatever the typed cells say; a malformed path and an undeclared tail leave no
         //◆               trace of the marker. A refused form never asks the browser; the healthy row keeps its cells.
@@ -2155,6 +2155,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                         "ActivateTarget", "#save", cell),
                     Fields = new[] { "ActivateTarget", "#save" },
                     Paths = (string[])null },
+                new { Line = TypedActivation(null, ImmutableArray<string>.Empty, declaration.Concat(new[] { cell }).ToArray()),
+                    Fields = new[] { "ActivateTarget", "#save" },
+                    Paths = (string[])null },
             };
             for (int at = 0; at < cases.Length; at++)
             {
@@ -2177,6 +2180,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             healthy.Run("r-2", TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\""), authored));
             Assert.Equal(authored, healthy.Facts.Admissions().Last().Command.Meaning.OriginalFields.ToArray());
             Assert.Single(healthy.Effects.Requests());
+
+            World plain = NewWorld();
+            GiveSession(plain, "S1", 1);
+            string[] plainCells = { "ActivateTarget", "#save" };
+            plain.Run("r-2", TypedActivation(null, ImmutableArray<string>.Empty, plainCells));
+            Assert.Equal(plainCells, plain.Facts.Admissions().Last().Command.Meaning.OriginalFields.ToArray());
+            Assert.Single(plain.Effects.Requests());
         }
     }
 }
