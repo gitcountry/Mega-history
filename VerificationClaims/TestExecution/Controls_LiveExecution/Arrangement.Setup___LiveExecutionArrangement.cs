@@ -209,6 +209,34 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
             return _facts.Read.ReadReleasedHandoff(Binding, sources.Commands, cut, CancellationToken.None);
         }
 
+        //◆ BoundInference:
+        //◆   From:       Every byte of every file in this case's Record origin, read with sharing for the live writer.
+        //◆   Warrants:   Whether the text occurs there as UTF-16LE, the Record's text framing, or as UTF-8.
+        //◆   LeavesOpen: Which fact holds it; a case reads the typed facts for that.
+        internal bool RecordBytesContain(string text)
+        {
+            byte[][] needles = { System.Text.Encoding.Unicode.GetBytes(text), System.Text.Encoding.UTF8.GetBytes(text) };
+            foreach (string file in Directory.GetFiles(Path.Combine(_base, "origin"), "*", SearchOption.AllDirectories))
+            {
+                byte[] bytes;
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete))
+                using (var copy = new MemoryStream())
+                {
+                    stream.CopyTo(copy);
+                    bytes = copy.ToArray();
+                }
+                foreach (byte[] needle in needles)
+                    for (int at = 0; at + needle.Length <= bytes.Length; at++)
+                    {
+                        int same = 0;
+                        while (same < needle.Length && bytes[at + same] == needle[same]) same++;
+                        if (same == needle.Length) return true;
+                    }
+            }
+            return false;
+        }
+
         internal static ImmutableArray<RecordedCommand> LifecycleRows(ImmutableArray<RecordedCommand> facts,
             string identity)
         {

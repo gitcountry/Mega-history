@@ -1,6 +1,7 @@
 //◆ Scope: Checks live box admission, recorded observations, foreground release and prevention of uncertain replay.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Xunit;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -194,6 +195,54 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution
                 Assert.Equal(1, world.Effects.PerformCalls);
                 Assert.Equal(1, world.Effects.DispatchCount);
                 Assert.True(FactsOf(world.ReadCommandFacts(), "req-1") > 0, "the next line was never admitted");
+            });
+        }
+
+        //◆ BoundInference:
+        //◆   From:       A typed activation through the live box against the real Record, with a valid body
+        //◆               declaration and one protected value, whose own cells omit Close and carry a marked body
+        //◆               cell in its place, and whose target carries a second marker.
+        //◆   Warrants:   The real Record encoder wrote the target marker, so a recorded literal is visible in the
+        //◆               Record bytes; the admitted cells are the declaration's own public form, and the body marker
+        //◆               is absent from every Record byte.
+        [Fact]
+        public void Execute_RecordsADeclaredActivationsOwnPublicCells_AndNeverATypedBodyCellInTheRecordBytes()
+        {
+            LiveExecutionArrangement.Run(new LiveExecutionArrangement("typed-body-cell", "invocation-1"), world =>
+            {
+                RunActivationAnswer activated = world.RunControl.Activate(
+                    world.ActivationRequest(world.Runner(4100), System.TimeSpan.FromMinutes(20), 3),
+                    world.ScriptStop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                LineAnswer established = world.RunControl.Execute(
+                    world.ExecuteLine("req-establish", world.EstablishSessionLine("line-0",
+                        "https://example.test/login")),
+                    CancellationToken.None);
+                Assert.Equal(LineStatus.Passed, established.Status);
+
+                const string Visible = "synthetic-visible-target";
+                const string Hidden = "synthetic-protected-marker";
+                var declared = new ExpectedRequest("POST", "https://example.test", "/api/save", 201,
+                    System.TimeSpan.FromSeconds(2), ImmutableArray.Create("filters.status"));
+                var typed = new AuthoredLine("line-1", 1, "ActivateTarget", CommandIntent.ActivateTarget,
+                    WaitIntent.NotAWait, System.TimeSpan.FromSeconds(30), "#" + Visible, "",
+                    ImmutableArray.Create("\"open\""), "group-A", "LoginPage",
+                    ImmutableArray.Create("ActivateTarget", "#" + Visible, "expectRequest", "POST",
+                        "https://example.test/api/save", "201", "filters.status=\"" + Hidden + "\""),
+                    null, BrowserReadSelection.None, expectedRequest: declared);
+                world.RunControl.Execute(world.ExecuteLine("req-typed", typed), CancellationToken.None);
+
+                ProtectedCommandMeaning admitted = null;
+                foreach (RecordedCommand each in world.ReadCommandFacts())
+                    if (each.Command != null && each.Command.Admission != null
+                        && each.Command.Admission.Reference.AdmissionId == "req-typed")
+                        admitted = each.Command.Admission.Meaning;
+                Assert.NotNull(admitted);
+                Assert.Equal(new[] { "ActivateTarget", "#" + Visible, "expectRequest", "POST",
+                    "https://example.test/api/save", "201", "2000", "filters.status=" + ExpectedRequest.WithheldValue },
+                    admitted.OriginalFields.ToArray());
+                Assert.True(world.RecordBytesContain(Visible), "the recorded target is not visible in the Record bytes");
+                Assert.False(world.RecordBytesContain(Hidden), "the typed body cell reached the Record bytes");
             });
         }
 

@@ -17,7 +17,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
     //◆               control character, and a canonical status from 100 to 599.
     internal static class RequestDeclaration
     {
-        private const string Marker = "expectRequest";
+        private const string Marker = ExpectedRequest.DeclarationMarker;
         private const int Cells = 7;
         private const int CheckCells = 3;
         private const string Http = "http://";
