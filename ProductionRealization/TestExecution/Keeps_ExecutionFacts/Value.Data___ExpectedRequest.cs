@@ -8,7 +8,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
     //◆   From:       Method, Origin and Path.
     //◆   Warrants:   The request facts that select a match, each exactly: an upper-case method token, an http or
     //◆               https origin of scheme, host and optional port, and a path from its leading slash without a
-    //◆               query. A request's query, headers and body are not extracted or recorded.
+    //◆               query. A request's query and headers are not extracted or recorded. Its body does not select
+    //◆               the match; only the BodyFields members are read from it for comparison, and the raw body is
+    //◆               not retained.
     //◆   LeavesOpen: Whether the action started a matching request. With no per-invocation discriminator, one
     //◆               unrelated match inside the window satisfies the declaration, and a path the page also polls
     //◆               or sends twice inside the window cannot be attributed.
@@ -28,6 +30,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         public const int MaximumPathDepth = 8;
         public const int MaximumLiteralLength = 1024;
         public const string WithheldValue = "[value withheld]";
+        //◆ Invariant:    The exact cell that introduces a declaration on an action row, after its word and target.
+        public const string DeclarationMarker = "expectRequest";
 
         public ExpectedRequest(string method, string origin, string path, int status, TimeSpan closeAfter,
             ImmutableArray<string> bodyFields = default(ImmutableArray<string>))

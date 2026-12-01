@@ -2115,10 +2115,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ BoundInference:
         //◆   From:       Typed activations, each refused by its body declaration, whose body cell carries one marker:
-        //◆               a well-formed path with one value too many, a malformed path holding the marker, and no
-        //◆               declaration with the marked value and cell still presented.
-        //◆   Warrants:   Only a validated path reaches the admitted meaning, as its withheld cell; a malformed path
-        //◆               and an undeclared tail leave no trace of the marker. The browser is never asked.
+        //◆               a well-formed path with one value too many, a malformed path holding the marker, the same
+        //◆               declaration under own cells shortened by Close or shifted by one, and no declaration with
+        //◆               the marked value and cell still presented; then the healthy authored row, accepted.
+        //◆   Warrants:   The admitted public cells are the declaration's own, with only a validated path as its
+        //◆               withheld cell, whatever the typed cells say; a malformed path and an undeclared tail leave no
+        //◆               trace of the marker. A refused form never asks the browser; the healthy row keeps its cells.
         [Fact]
         public void Run_RefusesATypedBodyDeclaration_WithoutItsMarkerInTheAdmittedMeaningOrAnyBrowserCall()
         {
@@ -2140,6 +2142,15 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                         declaration.Concat(new[] { cell }).ToArray()),
                     Fields = declaration.Concat(new[] { "[body path refused]" }).ToArray(),
                     Paths = new[] { "[body path refused]" } },
+                new { Line = TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\"", "\"b\""),
+                        declaration.Take(6).Concat(new[] { cell }).ToArray()),
+                    Fields = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray(),
+                    Paths = new[] { "filters.status" } },
+                new { Line = TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\"", "\"b\""),
+                        declaration.Take(5).Concat(new[] { cell, "1500", "filters.status=" + ExpectedRequest.WithheldValue })
+                            .ToArray()),
+                    Fields = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray(),
+                    Paths = new[] { "filters.status" } },
                 new { Line = TypedActivation(null, ImmutableArray.Create("\"" + ProtectedMarker + "\""),
                         "ActivateTarget", "#save", cell),
                     Fields = new[] { "ActivateTarget", "#save" },
@@ -2160,6 +2171,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     || admitted.ExpectedRequest.BodyFields.All(p => !p.Contains(ProtectedMarker)), label);
                 Assert.Empty(world.Effects.Requests());
             }
+            World healthy = NewWorld();
+            GiveSession(healthy, "S1", 1);
+            string[] authored = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray();
+            healthy.Run("r-2", TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\""), authored));
+            Assert.Equal(authored, healthy.Facts.Admissions().Last().Command.Meaning.OriginalFields.ToArray());
+            Assert.Single(healthy.Effects.Requests());
         }
     }
 }

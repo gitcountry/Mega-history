@@ -18,8 +18,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ Invariant:    An activation that declares a request states its word, target, marker, method, address,
         //◆               status and close in these leading public cells; body field cells follow them.
         private const int DeclarationCells = 7;
-        //◆ Invariant:    An undeclared activation states only its word and target in public cells.
-        private const int UndeclaredCells = 2;
         //◆ Invariant:    Stands in frozen meaning for a declared body path that is not a MemberPath, so a refused
         //◆               typed path keeps its position but never its text.
         private const string RefusedBodyPath = "[body path refused]";
@@ -150,16 +148,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     refusal = RefusalExplanation.Invalid;
             }
             else if (line.ServerMethod != ServerRequestMethod.None) refusal = RefusalExplanation.Invalid;
-            //◆ Invariant:    A declared activation's public cells beyond the declaration are rebuilt from its validated
-            //◆               body paths, and an undeclared one presenting expected values keeps only its leading
-            //◆               cells, so no authored or typed cell can carry a protected value into frozen meaning.
-            if (line.Intent == CommandIntent.ActivateTarget && declared != null
-                && !publicFields.IsDefault && publicFields.Length > DeclarationCells)
-                publicFields = WithheldBody(publicFields, declared.BodyFields);
-            else if (line.Intent == CommandIntent.ActivateTarget && declared == null
-                && !line.ExpectedValues.IsDefaultOrEmpty && !publicFields.IsDefault
-                && publicFields.Length > UndeclaredCells)
-                publicFields = ImmutableArray.Create(publicFields[0], publicFields[1]);
+            if (line.Intent == CommandIntent.ActivateTarget) publicFields = ActivationFields(line, declared);
             if (line.Intent == CommandIntent.WaitUntil)
             {
                 if (!ValidWaitUntil(line)) refusal = RefusalExplanation.Invalid;
@@ -312,14 +301,31 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 declared.CloseAfter, ImmutableArray.Create(paths));
         }
 
-        private static ImmutableArray<string> WithheldBody(ImmutableArray<string> fields, ImmutableArray<string> paths)
+        //◆ Invariant:    A declared activation's public cells come from its structured facts alone: word and
+        //◆               target, the marker, the declaration's method, address, canonical status and close
+        //◆               milliseconds, then each validated body path withheld. An authored row's cells already have
+        //◆               this form, so a typed row's own cells, shortened or shifted, never stand in frozen meaning.
+        //◆               An undeclared activation presenting expected values keeps only its word and target. Any
+        //◆               other activation carries no protected value, so its cells stand.
+        private static ImmutableArray<string> ActivationFields(AuthoredLine line, ExpectedRequest declared)
         {
-            var withheld = new string[DeclarationCells + paths.Length];
-            for (int at = 0; at < withheld.Length; at++)
-                withheld[at] = at < DeclarationCells ? fields[at]
-                    : paths[at - DeclarationCells] == RefusedBodyPath ? RefusedBodyPath
-                    : ExpectedRequest.WithheldField(paths[at - DeclarationCells]);
-            return ImmutableArray.Create(withheld);
+            if (declared == null)
+                return line.ExpectedValues.IsDefaultOrEmpty ? line.OriginalFields
+                    : ImmutableArray.Create(line.Command, line.Target);
+            var fields = new string[DeclarationCells + declared.BodyFields.Length];
+            fields[0] = line.Command;
+            fields[1] = line.Target;
+            fields[2] = ExpectedRequest.DeclarationMarker;
+            fields[3] = declared.Method;
+            fields[4] = declared.Origin + declared.Path;
+            fields[5] = declared.Status.ToString(CultureInfo.InvariantCulture);
+            fields[6] = (declared.CloseAfter.Ticks / TimeSpan.TicksPerMillisecond).ToString(CultureInfo.InvariantCulture);
+            for (int at = 0; at < declared.BodyFields.Length; at++)
+            {
+                string path = declared.BodyFields[at];
+                fields[DeclarationCells + at] = path == RefusedBodyPath ? path : ExpectedRequest.WithheldField(path);
+            }
+            return ImmutableArray.Create(fields);
         }
 
         //◆ Invariant:    Every declared field distinguishes requests; a declaration differs from its absence.
