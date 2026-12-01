@@ -18,6 +18,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ Invariant:    An activation that declares a request states its word, target, marker, method, address,
         //◆               status and close in these leading public cells; body field cells follow them.
         private const int DeclarationCells = 7;
+        //◆ Invariant:    An undeclared activation has only its word and target as public cells.
+        private const int PlainActivationCells = 2;
         //◆ Invariant:    Stands in frozen meaning for a declared body path that is not a MemberPath, so a refused
         //◆               typed path keeps its position but never its text.
         private const string RefusedBodyPath = "[body path refused]";
@@ -272,13 +274,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ Invariant:    An activation's expected values are exactly its declared body paths' protected values, one
         //◆               per path in order and each within its bound, and the paths are well formed. Values without
-        //◆               a declaration refuse. Whether each value is one JSON value is the vocabulary's and the
-        //◆               provider's to judge.
+        //◆               a declaration refuse, as do cells beyond the word and target. Whether each value is one
+        //◆               JSON value is the vocabulary's and the provider's to judge.
         private static bool BodyShaped(AuthoredLine line)
         {
             int values = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
             ExpectedRequest declared = line.ExpectedRequest;
-            if (declared == null) return values == 0;
+            if (declared == null)
+                return values == 0 && (line.OriginalFields.IsDefault || line.OriginalFields.Length <= PlainActivationCells);
             if (!declared.BodyFieldsWellFormed() || values != declared.BodyFields.Length) return false;
             for (int at = 0; at < values; at++)
                 if (!ExpectedRequest.BodyLiteral(line.ExpectedValues[at])) return false;
@@ -305,13 +308,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆               target, the marker, the declaration's method, address, canonical status and close
         //◆               milliseconds, then each validated body path withheld. An authored row's cells already have
         //◆               this form, so a typed row's own cells, shortened or shifted, never stand in frozen meaning.
-        //◆               An undeclared activation presenting expected values keeps only its word and target. Any
-        //◆               other activation carries no protected value, so its cells stand.
+        //◆               An undeclared activation keeps its plain cells, or just its word and target on refusal.
         private static ImmutableArray<string> ActivationFields(AuthoredLine line, ExpectedRequest declared)
         {
             if (declared == null)
-                return line.ExpectedValues.IsDefaultOrEmpty ? line.OriginalFields
-                    : ImmutableArray.Create(line.Command, line.Target);
+                return BodyShaped(line) ? line.OriginalFields : ImmutableArray.Create(line.Command, line.Target);
             var fields = new string[DeclarationCells + declared.BodyFields.Length];
             fields[0] = line.Command;
             fields[1] = line.Target;
