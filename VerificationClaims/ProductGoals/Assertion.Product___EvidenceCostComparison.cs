@@ -57,9 +57,9 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     Compare the same real failure and normal release in two fresh independent hosts. Both have
-        //◆               public resource readings and preserve reported misses. The video arm checks one qualified output and
-        //◆               reclamation. The off arm checks no requested job. Each release kick drains through its own
-        //◆               Job.
+        //◆               public resource readings and preserve reported misses. The video arm checks one qualified
+        //◆               output and reclamation. The off arm checks no requested job. Each release kick drains
+        //◆               through its own Job.
         //◆   Excludes:   A performance threshold, overlap, dense-prefix or 4096-frame behavior and the full 20-minute
         //◆               profile.
         [Fact]
