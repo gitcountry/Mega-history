@@ -30,15 +30,13 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private const string DomainPrefix = "mega-clock-";
 
         private readonly TimeProvider _time;
-        private readonly bool _usePreciseUtc;
         private readonly string _domain;
 
         //◆ Precondition: Supply the acquired, nonempty producing-clock context.
-        internal WindowsCounters(TimeProvider time, Guid context, bool usePreciseUtc = false)
+        internal WindowsCounters(TimeProvider time, Guid context)
         {
             if (context == Guid.Empty) throw new ArgumentException("the producing clock context was not acquired", nameof(context));
             _time = time;
-            _usePreciseUtc = usePreciseUtc;
             _domain = DomainPrefix + context.ToString("N");
         }
 
@@ -82,19 +80,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         public RawClock ReadClock()
         {
-            DateTimeOffset before = ReadUtcNow();
+            DateTimeOffset before = _time.GetUtcNow();
             long timestamp = _time.GetTimestamp();
-            return new RawClock(before, timestamp, ReadUtcNow(), _domain);
-        }
-
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Bracket the system timestamp with precise Windows UTC reads.
-        //◇   Because:    The coarse .NET Framework UTC read can precede an exit Windows has already stamped.
-        private DateTimeOffset ReadUtcNow()
-        {
-            if (!_usePreciseUtc) return _time.GetUtcNow();
-            GetSystemTimePreciseAsFileTime(out long utc);
-            return new DateTimeOffset(utc + FileTimeEpochTicks, TimeSpan.Zero);
+            return new RawClock(before, timestamp, _time.GetUtcNow(), _domain);
         }
 
         //◆ BoundInference:
@@ -265,9 +253,6 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetProcessIoCounters(SafeProcessHandle handle, out IoCounters counters);
-
-        [DllImport("kernel32.dll")]
-        private static extern void GetSystemTimePreciseAsFileTime(out long stamp);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

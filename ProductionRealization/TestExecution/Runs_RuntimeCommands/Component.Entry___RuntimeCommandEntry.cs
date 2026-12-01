@@ -9,6 +9,7 @@ using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
@@ -31,11 +32,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Invariant:    Malformed startup refuses before native admission and root construction.
         private static int Main(string[] arguments)
         {
-            return Run(arguments, TimeProvider.System, usePreciseUtc: true);
+            return Run(arguments, HostMachineBox.CreatePreciseTimeProvider(TimeProvider.System));
         }
 
         //◆ Invariant:    A producing mode obtains one clock namespace from the native source.
-        internal static int Run(string[] arguments, TimeProvider time, bool usePreciseUtc = false)
+        internal static int Run(string[] arguments, TimeProvider time)
         {
             RuntimeInvocation invocation;
             try { invocation = RuntimeArguments.Parse(arguments); }
@@ -50,12 +51,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             switch (invocation.Mode)
             {
                 case RuntimeMode.Live:
-                    return RunLive(invocation, deployment, time, RuntimeHostComposition.CreateClockContextSource().Acquire(), usePreciseUtc);
+                    return RunLive(invocation, deployment, time, RuntimeHostComposition.CreateClockContextSource().Acquire());
                 case RuntimeMode.SharedWorker:
                     return RunWorker(invocation, deployment, paths, time,
-                        RuntimeHostComposition.CreateClockContextSource().Acquire(), usePreciseUtc);
+                        RuntimeHostComposition.CreateClockContextSource().Acquire());
                 case RuntimeMode.Recovery:
-                    return RunRecovery(invocation, deployment, time, RuntimeHostComposition.CreateClockContextSource().Acquire(), usePreciseUtc);
+                    return RunRecovery(invocation, deployment, time, RuntimeHostComposition.CreateClockContextSource().Acquire());
                 case RuntimeMode.Review:
                     return RunReview(invocation, deployment, time);
                 case RuntimeMode.FinalWait:
@@ -236,10 +237,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Warrants:   No peer was served within the exchange budget. Still join the constructed setup resources
         //◆               before exit 1.
         private static int RunLive(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
-            Guid clockContext, bool usePreciseUtc)
+            Guid clockContext)
         {
             string endpoint = invocation.LiveBootstrap[LaunchBootstrap.ArgumentEndpoint];
-            LiveRoot root = RuntimeHostComposition.CreateLive(deployment, endpoint, time, clockContext, usePreciseUtc);
+            LiveRoot root = RuntimeHostComposition.CreateLive(deployment, endpoint, time, clockContext);
             try
             {
                 ProcessRef runner = new ProcessRef(
@@ -265,7 +266,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   Do:         Await retirement of all constructed owners. Confirmed shutdown failure yields 3. Otherwise
         //◆               unavailable work yields 1, and a drained or coalesced course yields 0.
         private static int RunWorker(RuntimeInvocation invocation, RuntimeDeployment deployment,
-            IStartupPaths paths, TimeProvider time, Guid clockContext, bool usePreciseUtc)
+            IStartupPaths paths, TimeProvider time, Guid clockContext)
         {
             StartupPathAnswer origin = paths.Admit(invocation.WorkerRootArgument, true,
                 new MonotonicCut(0, TimeSpan.MaxValue), CancellationToken.None);
@@ -277,7 +278,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 : TimeSpan.FromSeconds(RuntimeDeployment.InitialWorkerIdleSeconds);
             WorkerRoot root = RuntimeHostComposition.CreateWorker(deployment,
                 new ExecutionBinding(deployment.DataRoot, invocation.KickedExecution, invocation.KickedActivation),
-                idleBound, time, clockContext, usePreciseUtc);
+                idleBound, time, clockContext);
             WorkerDrain drained;
             bool retirementFailed;
             try { drained = root.Course.Drain(); }
@@ -298,9 +299,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆   From:       Exit 2 from the kick.
         //◆   Warrants:   The exact request was refused.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
-            Guid clockContext, bool usePreciseUtc)
+            Guid clockContext)
         {
-            RecoveryRoot root = RuntimeHostComposition.CreateRecovery(deployment, time, clockContext, usePreciseUtc);
+            RecoveryRoot root = RuntimeHostComposition.CreateRecovery(deployment, time, clockContext);
             try
             {
                 KickAnswer answer = root.Kick.Kick(new KickRequest(new ExecutionBinding(deployment.DataRoot,

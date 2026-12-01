@@ -10,15 +10,13 @@ namespace Mega.TestExecution.Observes_HostMachine
     //◆   Do:         Acquire one namespace with CreateClockContextSource().Acquire() for its one TimeProvider.
     public sealed class HostMachineOptions
     {
-        public HostMachineOptions(TimeProvider time, Guid clockContext, bool usePreciseUtc = false)
+        public HostMachineOptions(TimeProvider time, Guid clockContext)
         {
             Time = time;
             ClockContext = clockContext;
-            UsePreciseUtc = usePreciseUtc;
         }
         public TimeProvider Time { get; }
         public Guid ClockContext { get; }
-        public bool UsePreciseUtc { get; }
     }
 
     public static class HostMachineBox
@@ -27,7 +25,12 @@ namespace Mega.TestExecution.Observes_HostMachine
         //◆               origin.
         public static IHostObservation Create(HostMachineOptions options)
         {
-            return Reads_CountersAndClock.UnitFactory.Create(options.Time, options.ClockContext, options.UsePreciseUtc);
+            return Reads_CountersAndClock.UnitFactory.Create(options.Time, options.ClockContext);
+        }
+
+        public static TimeProvider CreatePreciseTimeProvider(TimeProvider system)
+        {
+            return Reads_CountersAndClock.UnitFactory.CreatePreciseTimeProvider(system);
         }
 
         public static IClockContextSource CreateClockContextSource()

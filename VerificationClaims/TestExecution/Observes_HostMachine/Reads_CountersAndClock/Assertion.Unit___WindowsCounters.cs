@@ -88,17 +88,18 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [Fact]
         public void ReadProcesses_ObservesAnExactChild_AliveThenExited_WithItsCodeAndExitTime()
         {
-            var counters = new WindowsCounters(TimeProvider.System, Context, usePreciseUtc: true);
+            TimeProvider time = UnitFactory.CreatePreciseTimeProvider(TimeProvider.System);
+            var counters = new WindowsCounters(time, Context);
             new ExactChildProcess(7).Run(child =>
             {
                 Assert.NotNull(child.Reference);
-                ProcessCounter alive = ReadOne(counters, TimeProvider.System, child.Reference);
+                ProcessCounter alive = ReadOne(counters, time, child.Reference);
                 Assert.Equal(ProcessState.Alive, alive.Standing.State);
                 Assert.Equal(Disposition.Absent, alive.Standing.ExitCode.Disposition);
 
                 child.Stop();
                 Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
-                ProcessCounter exited = ReadOne(counters, TimeProvider.System, child.Reference);
+                ProcessCounter exited = ReadOne(counters, time, child.Reference);
                 Assert.Equal(ProcessState.Exited, exited.Standing.State);
                 Assert.True(exited.Standing.ExitCode.Disposition == Disposition.Observed, "exit code must be observed");
                 Assert.Equal(7, exited.Standing.ExitCode.Value);
@@ -191,6 +192,24 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         [Fact]
+        public void PreciseClock_KeepsTheSuppliedMonotonicTimeZoneAndTimer()
+        {
+            var controlled = new UndeliveredTimerClock();
+            controlled.Advance(TimeSpan.FromSeconds(7));
+            TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(3), "test", "test");
+            controlled.SetLocalTimeZone(zone);
+
+            TimeProvider precise = UnitFactory.CreatePreciseTimeProvider(controlled);
+
+            Assert.NotEqual(controlled.GetUtcNow(), precise.GetUtcNow());
+            Assert.Equal(controlled.GetTimestamp(), precise.GetTimestamp());
+            Assert.Equal(controlled.TimestampFrequency, precise.TimestampFrequency);
+            Assert.Same(zone, precise.LocalTimeZone);
+            using (precise.CreateTimer(_ => { }, null, TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan))
+                Assert.Equal(1, controlled.ArmedTimers);
+        }
+
+        [Fact]
         public void Construction_RefusesAnUnacquiredContext()
         {
             Assert.Throws<ArgumentException>(() => new WindowsCounters(TimeProvider.System, Guid.Empty));
@@ -218,12 +237,13 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         [Fact]
         public void ReadProcesses_GivesTheExitTimeAtTheSystemTimeResolution()
         {
+            TimeProvider time = UnitFactory.CreatePreciseTimeProvider(TimeProvider.System);
             new ExactChildProcess(0).Run(child =>
             {
                 Assert.NotNull(child.Reference);
                 child.Stop();
                 Assert.True(child.WaitExited(), "the child did not exit within its watchdog");
-                ObservationTime source = ReadOne(new WindowsCounters(TimeProvider.System, Context, usePreciseUtc: true), TimeProvider.System, child.Reference).Standing.SourceTime;
+                ObservationTime source = ReadOne(new WindowsCounters(time, Context), time, child.Reference).Standing.SourceTime;
                 Assert.True(source.UtcDisposition == Disposition.Observed, "exit UTC must relate to the finding bracket");
                 Assert.InRange(source.UtcAfter - source.UtcBefore, TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(50));
             });
@@ -369,7 +389,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
                 for (int k = 0; k < rows.Length; k++)
                 {
                     var clock = new CountingClock(k);
-                    ProcessCounter row = new WindowsCounters(clock, Context, usePreciseUtc: true).ReadProcesses(ImmutableArray.Create(child.Reference), new MonotonicCut(0, Bound), CancellationToken.None)[0];
+                    TimeProvider time = UnitFactory.CreatePreciseTimeProvider(clock);
+                    ProcessCounter row = new WindowsCounters(time, Context).ReadProcesses(ImmutableArray.Create(child.Reference), new MonotonicCut(0, Bound), CancellationToken.None)[0];
                     string at = "k=" + k;
                     Assert.True(rows[k].State == row.Standing.State, at + " state " + row.Standing.State);
                     Assert.True(rows[k].Code == row.Standing.ExitCode.Disposition, at + " code " + row.Standing.ExitCode.Disposition);
