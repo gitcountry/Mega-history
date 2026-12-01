@@ -1203,10 +1203,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 fold.NoteSeriesGap(EvidenceStream, fact.Sequence, gap);
                 if (GapTriggerClass(gap).HasValue) fold.CountTrigger();
                 //◆ BoundInference:
-                //◆   From:       A recorded required gap.
-                //◆   Warrants:   It is a shortfall of promised evidence. Optional gaps remain observations without
-                //◆               becoming failure items.
-                if (gap.Obligation != null && gap.Obligation.Requirement == EvidenceRequirement.Required)
+                //◆   From:       A recorded required gap whose origin is not BrowserFrames.
+                //◆   Warrants:   Report a shortfall of promised evidence. A BrowserFrames loss can name a frozen
+                //◆               frame consumer; its reach is assessed against each actual still or video window.
+                if (gap.Origin != EvidenceSourceKind.BrowserFrames && gap.Obligation != null
+                    && gap.Obligation.Requirement == EvidenceRequirement.Required)
                     fold.NoteFailure(EvidenceStream, fact.Sequence, new FailureItem(gap.Command, null,
                         "required-evidence-gap", gap.Reason, gap.Observed));
                 return true;
