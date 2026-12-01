@@ -362,7 +362,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
             ExpectedRequest declared = request.ExpectedRequest;
             ProviderRequestWatch watch = declared == null ? null
-                : new ProviderRequestWatch(declared.Method, declared.Origin, declared.Path, declared.CloseAfter);
+                : new ProviderRequestWatch(declared.Method, declared.Origin, declared.Path, declared.CloseAfter,
+                    declared.BodyFields, request.ExpectedValues);
             ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut,
                 operation.Token, watch, request.ServerMethod,
                 request.Intent == CommandIntent.SendRequest ? request.Attempt.Command.AdmissionId : null, role: request.Role);
@@ -430,15 +431,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ Invariant:    Only a completed action's own sealed window decides, and it records one status detail. One
         //◆               answered match with the declared status keeps success. A different status or no match fails.
         //◆               Several matches, no answer by the close point or a window that never closed are
-        //◆               Unobservable.
+        //◆               Unobservable. With declared body paths, a child detail follows: on a passing status a
+        //◆               differing or missing member fails, and an unavailable or uncompared body is Unobservable.
         private static void Judge(Course course, ExpectedRequest declared, RequestObservationFacts facts)
         {
             RequestObservationVerdict verdict = RequestEvidence.Verdict(declared, facts);
-            course.Details = ResponseProfileEvidence.WithOrigin(RequestEvidence.Observed(declared, facts, verdict),
-                facts?.ResponseProfile);
+            CommandDetail status = RequestEvidence.Observed(declared, facts, verdict);
+            CommandDetail body = RequestEvidence.Body(declared, facts, verdict, status.Identity);
+            course.Details = ResponseProfileEvidence.WithOrigin(status, facts?.ResponseProfile, body);
             if (verdict == RequestObservationVerdict.StatusDiffers || verdict == RequestObservationVerdict.NotObserved)
                 course.Settled(true, false, true);
             else if (verdict != RequestObservationVerdict.Observed) course.RequestUnobservable = true;
+            else if (body != null && body.Stage == RequestEvidence.BodyDiffers) course.Settled(true, false, true);
+            else if (body != null && body.Stage != RequestEvidence.BodyMatches) course.RequestUnobservable = true;
         }
         private EffectFacts Observe(PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
         {
@@ -793,6 +798,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
             if (request.ExpectedRequest != null && !Declarable(request)) return false;
+            //◆ Invariant:    An activation's expected values are only its declared body paths' values.
+            if (request.Intent == CommandIntent.ActivateTarget && request.ExpectedRequest == null
+                && request.ExpectedValues.Length != 0) return false;
             //◆ Invariant:    An undeclared rule is refused on every intent, even if a typed request bypassed vocabulary
             //◆               and wire validation.
             if (!ObservedComparison.Declared(request.Match)) return false;
@@ -861,15 +869,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Invariant:    A declared request rides only an activation, even if a typed request bypassed the rules, and
         //◆               closes strictly inside the original cut, with nonempty method and origin, a rooted path and a
-        //◆               status from 100 to 599.
+        //◆               status from 100 to 599. Its body paths are well formed, each with exactly one expected value
+        //◆               within the literal bound.
         private static bool Declarable(PerformRequest request)
         {
             ExpectedRequest declared = request.ExpectedRequest;
-            return request.Intent == CommandIntent.ActivateTarget
-                && !string.IsNullOrEmpty(declared.Method) && !string.IsNullOrEmpty(declared.Origin)
-                && !string.IsNullOrEmpty(declared.Path) && declared.Path[0] == '/'
-                && declared.Status >= 100 && declared.Status <= 599
-                && declared.CloseAfter > TimeSpan.Zero && declared.CloseAfter < request.Cut.Bound;
+            if (request.Intent != CommandIntent.ActivateTarget
+                || string.IsNullOrEmpty(declared.Method) || string.IsNullOrEmpty(declared.Origin)
+                || string.IsNullOrEmpty(declared.Path) || declared.Path[0] != '/'
+                || declared.Status < 100 || declared.Status > 599
+                || declared.CloseAfter <= TimeSpan.Zero || declared.CloseAfter >= request.Cut.Bound
+                || !declared.BodyFieldsWellFormed() || request.ExpectedValues.Length != declared.BodyFields.Length)
+                return false;
+            foreach (string value in request.ExpectedValues)
+                if (!ExpectedRequest.BodyLiteral(value)) return false;
+            return true;
         }
 
         private static bool ValidRead(PerformRequest request)

@@ -160,6 +160,111 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
+        private const string BodyIdentity = "observed-request-body:POST http://127.0.0.1:4100/api/save";
+        private static readonly ImmutableArray<string> DeclaredFields = ImmutableArray.Create("filters.status", "page");
+        private static readonly ImmutableArray<string> BodyValues = ImmutableArray.Create("\"open\"", "2");
+
+        private static PerformRequest BodyClick(PageLifecycleWorld world, SessionRef session,
+            ImmutableArray<string> paths, ImmutableArray<string> values, string attempt = "click-1")
+        {
+            return new PerformRequest(session, CommandIntent.ActivateTarget, "#save", null, values,
+                world.Attempt(attempt), TimeSpan.FromMilliseconds(100), world.Cut(Budget), BrowserReadSelection.None,
+                expectedRequest: new ExpectedRequest("POST", Origin, "/api/save", 201, Close, paths));
+        }
+
+        private static RequestObservationFacts Body(int matches, int status, params BodyFieldObservation[] seen)
+        {
+            return new RequestObservationFacts(matches, true, status, true,
+                bodyFields: seen == null ? default(ImmutableArray<BodyFieldObservation>) : ImmutableArray.Create(seen));
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Script every body observation beside an otherwise passing status, then a status mismatch
+        //◇               and an ambiguous window that both carry equal body observations.
+        //◇   Because:    A body field must decide only for the one attributable request, a missing member must fail
+        //◇               like a different value, and an unavailable or absent comparison must never pass.
+        [Fact]
+        public void Lifecycle_JudgesDeclaredBodyFields_InAChildDetailOfPathsAndDispositions_WithoutAnyValue()
+        {
+            const BodyFieldObservation Eq = BodyFieldObservation.Equal;
+            const BodyFieldObservation Df = BodyFieldObservation.Differs;
+            const BodyFieldObservation Ms = BodyFieldObservation.Missing;
+            const BodyFieldObservation Un = BodyFieldObservation.Unavailable;
+            var cases = new[]
+            {
+                new { Facts = Body(1, 201, Eq, Eq), Kind = ObjectiveResultKind.Succeeded, Status = "observed", Stage = "body-matches", Seen = new[] { Disposition.Observed, Disposition.Observed }, Matched = new[] { true, true } },
+                new { Facts = Body(1, 201, Eq, Df), Kind = ObjectiveResultKind.Failed, Status = "observed", Stage = "body-differs", Seen = new[] { Disposition.Observed, Disposition.Observed }, Matched = new[] { true, false } },
+                new { Facts = Body(1, 201, Ms, Eq), Kind = ObjectiveResultKind.Failed, Status = "observed", Stage = "body-differs", Seen = new[] { Disposition.Absent, Disposition.Observed }, Matched = new[] { false, true } },
+                new { Facts = Body(1, 201, Un, Un), Kind = ObjectiveResultKind.Unobservable, Status = "observed", Stage = "body-unavailable", Seen = new[] { Disposition.Unavailable, Disposition.Unavailable }, Matched = new[] { false, false } },
+                new { Facts = Body(1, 201, null), Kind = ObjectiveResultKind.Unobservable, Status = "observed", Stage = "not-compared", Seen = new[] { Disposition.Unavailable, Disposition.Unavailable }, Matched = new[] { false, false } },
+                new { Facts = Body(1, 201, Eq), Kind = ObjectiveResultKind.Unobservable, Status = "observed", Stage = "not-compared", Seen = new[] { Disposition.Unavailable, Disposition.Unavailable }, Matched = new[] { false, false } },
+                new { Facts = Body(1, 500, Eq, Eq), Kind = ObjectiveResultKind.Failed, Status = "status-differs", Stage = "body-matches", Seen = new[] { Disposition.Observed, Disposition.Observed }, Matched = new[] { true, true } },
+                new { Facts = Body(2, 201, Eq, Eq), Kind = ObjectiveResultKind.Unobservable, Status = "not-attributable", Stage = "not-compared", Seen = new[] { Disposition.Unavailable, Disposition.Unavailable }, Matched = new[] { false, false } },
+            };
+            for (int at = 0; at < cases.Length; at++)
+            {
+                var each = cases[at];
+                PageLifecycleWorld world = _resources.World();
+                var page = new ScriptedPage(world.Log, "page1");
+                world.Chrome.Prepare(page);
+                SessionRef session = world.Established();
+                ProviderRequestWatch watch = null;
+                page.OnExecute = call => { watch = call.Watch; return Answered(ProviderOperationStatus.Completed, each.Facts); };
+                EffectFacts facts = world.Pages.Perform(BodyClick(world, session, DeclaredFields, BodyValues),
+                    CancellationToken.None);
+                string label = "case " + at + " (" + each.Stage + ")";
+                Assert.True(each.Kind == facts.Conclusion, label + ": " + facts.Conclusion);
+                Assert.Equal(DeclaredFields.ToArray(), watch.BodyFields.ToArray());
+                Assert.Equal(BodyValues.ToArray(), watch.BodyLiterals.ToArray());
+                Assert.Equal(2, facts.Details.Length);
+                CommandDetail status = facts.Details[0];
+                Assert.Equal(Identity, status.Identity);
+                Assert.True(each.Status == status.Stage, label + ": " + status.Stage);
+                Assert.Equal("httpStatus", Assert.Single(status.Cells).Column);
+                CommandDetail body = facts.Details[1];
+                Assert.Equal(BodyIdentity, body.Identity);
+                Assert.Equal(Identity, body.ParentIdentity);
+                Assert.True(each.Stage == body.Stage, label + ": " + body.Stage);
+                Assert.Equal(DeclaredFields.ToArray(), body.Cells.Select(c => c.Column).ToArray());
+                Assert.Equal(each.Seen, body.Cells.Select(c => c.Observation).ToArray());
+                Assert.Equal(each.Matched, body.Cells.Select(c => c.Matched).ToArray());
+                Assert.All(body.Cells, c => Assert.Null(c.ProtectedExpected));
+                Assert.All(body.Cells, c => Assert.Null(c.ProtectedObserved));
+                Assert.All(body.Cells, c => Assert.Equal("json-equals", c.Matcher));
+                Assert.All(facts.Details, d => Assert.DoesNotContain("open", d.Identity + d.Stage));
+            }
+        }
+
+        [Fact]
+        public void Lifecycle_RefusesMalformedBodyPathsOrValues_BeforeAnyDispatch()
+        {
+            PageLifecycleWorld world = _resources.World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            page.OnExecute = call => Answered(ProviderOperationStatus.Completed,
+                Body(1, 201, BodyFieldObservation.Equal, BodyFieldObservation.Equal));
+            var refused = new[]
+            {
+                BodyClick(world, session, DeclaredFields, ImmutableArray.Create("\"open\"")),
+                BodyClick(world, session, DeclaredFields, ImmutableArray.Create("\"open\"", "2", "3")),
+                BodyClick(world, session, DeclaredFields, ImmutableArray.Create("\"open\"", "")),
+                BodyClick(world, session, DeclaredFields, ImmutableArray.Create("\"open\"",
+                    new string('1', ExpectedRequest.MaximumLiteralLength + 1))),
+                BodyClick(world, session, ImmutableArray.Create("page", "page"), BodyValues),
+                BodyClick(world, session, ImmutableArray.Create("a..b", "page"), BodyValues),
+                BodyClick(world, session, ImmutableArray<string>.Empty, ImmutableArray.Create("1")),
+            };
+            for (int at = 0; at < refused.Length; at++)
+            {
+                EffectFacts facts = world.Pages.Perform(refused[at], CancellationToken.None);
+                Assert.True(EffectStatus.Refused == facts.Status, "declaration " + at + ": " + facts.Status);
+                Assert.Equal(BrowserRefusal.Invalid, facts.Refusal);
+            }
+            Assert.Empty(world.Log.Calls().Where(c => c.StartsWith("page1.Execute:", StringComparison.Ordinal)
+                && c != "page1.Execute:Navigate"));
+        }
+
         [Fact]
         public void Lifecycle_RefusesAMisplacedOrImpossibleDeclaration_BeforeAnyDispatch()
         {
@@ -397,6 +502,99 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.False(facts.Responded);
                 Assert.True(facts.ReachedClose);
                 Assert.Equal(RequestObservationVerdict.NoResponse, facts.Verdict(201));
+            });
+        }
+
+        private static readonly ImmutableArray<string> DeclaredFields = ImmutableArray.Create("filters.status", "page",
+            "settings.SelectedPeriod", "filters");
+        private static readonly ImmutableArray<string> BodyValues = ImmutableArray.Create("\"open\"", "2",
+            "[\"PR-1881\"]", "{\"x\":1,\"status\":\"open\"}");
+
+        private static string Sender(string id, string body, int times = 1)
+        {
+            string send = "fetch('/api/search',{method:'POST',headers:{'content-type':'application/json'},body:"
+                + body + "});";
+            var calls = new System.Text.StringBuilder();
+            for (int at = 0; at < times; at++) calls.Append(send);
+            return "<button id=\"" + id + "\" onclick=\"" + calls + "\">" + id + "</button>";
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Every button posts to the same address, so only each one's body differs; the correct body
+        //◇               orders the expected object's members differently, and the wrong one writes 2 as 2.0.
+        //◇   Because:    A comparison by address alone would pass every click; member order must not matter while
+        //◇               number text must; and a non-JSON or ambiguous body, or a body lacking the member, must stay
+        //◇               distinguishable from a wrong value.
+        [Fact]
+        public void Provider_ComparesTheOneMatchsBodyFields_EqualDiffersMissingOrUnavailable_OnTheSameAddress()
+        {
+            WithLoopback(server =>
+            {
+                server.Answer("/page", Html(
+                    Sender("right", "JSON.stringify({filters:{status:'open',x:1},page:2,settings:{SelectedPeriod:['PR-1881']}})")
+                    + Sender("wrong", "'{&quot;filters&quot;:{&quot;status&quot;:&quot;closed&quot;},&quot;page&quot;:2.0,"
+                        + "&quot;settings&quot;:{&quot;SelectedPeriod&quot;:[&quot;PR-1882&quot;]}}'")
+                    + Sender("absent", "JSON.stringify({other:1})")
+                    + Sender("text", "'status=open&amp;page=2'")
+                    + Sender("twice", "'{&quot;page&quot;:2,&quot;page&quot;:2}'")
+                    + Sender("both", "JSON.stringify({filters:{status:'open',x:1},page:2,settings:{SelectedPeriod:['PR-1881']}})", 2)));
+                server.Answer("/api/search", new LoopbackHttpAnswer(201, "{}", "application/json"));
+            }, "/page", (server, page) =>
+            {
+                ProviderRequestWatch watch = new ProviderRequestWatch("POST", server.Origin, "/api/search",
+                    TimeSpan.FromMilliseconds(1200), DeclaredFields, BodyValues);
+                const BodyFieldObservation Eq = BodyFieldObservation.Equal;
+                const BodyFieldObservation Df = BodyFieldObservation.Differs;
+                const BodyFieldObservation Ms = BodyFieldObservation.Missing;
+                const BodyFieldObservation Un = BodyFieldObservation.Unavailable;
+                var expected = new[]
+                {
+                    new { Target = "#right", Seen = new[] { Eq, Eq, Eq, Eq } },
+                    new { Target = "#wrong", Seen = new[] { Df, Df, Df, Df } },
+                    new { Target = "#absent", Seen = new[] { Ms, Ms, Ms, Ms } },
+                    new { Target = "#text", Seen = new[] { Un, Un, Un, Un } },
+                    new { Target = "#twice", Seen = new[] { Un, Un, Un, Un } },
+                };
+                foreach (var each in expected)
+                {
+                    RequestObservationFacts facts = Clicked(page, each.Target, watch);
+                    Assert.Equal(1, facts.Matches);
+                    Assert.True(facts.ReachedClose);
+                    Assert.Equal(RequestObservationVerdict.Observed, facts.Verdict(201));
+                    Assert.False(facts.BodyFields.IsDefault, each.Target);
+                    Assert.Equal(each.Seen, facts.BodyFields.ToArray());
+                }
+                RequestObservationFacts ambiguous = Clicked(page, "#both", watch);
+                Assert.Equal(2, ambiguous.Matches);
+                Assert.True(ambiguous.BodyFields.IsDefault);
+                Assert.Equal(7, Logged(server, "POST", "/api/search"));
+            });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Hand the provider an expected value that is no single unambiguous JSON value, bypassing
+        //◇               the vocabulary and rules.
+        //◇   Because:    It could never compare, so the provider refuses the watch before the click.
+        [Fact]
+        public void Provider_RefusesAWatchWhoseExpectedBodyValueIsNotOneJsonValue_BeforeTheClick()
+        {
+            WithLoopback(server =>
+            {
+                server.Answer("/page", Html(Sender("right", "JSON.stringify({page:2})")));
+                server.Answer("/api/search", new LoopbackHttpAnswer(201, "{}", "application/json"));
+            }, "/page", (server, page) =>
+            {
+                foreach (string literal in new[] { "open", "{\"page\":1,\"page\":2}", "[1,]" })
+                {
+                    ProviderOperationOutcome outcome = page.Page.Execute(CommandIntent.ActivateTarget, "#right", null,
+                        LoopbackProviderPage.Cut(Budget), CancellationToken.None,
+                        new ProviderRequestWatch("POST", server.Origin, "/api/search", TimeSpan.FromMilliseconds(500),
+                            ImmutableArray.Create("page"), ImmutableArray.Create(literal)));
+                    Assert.Equal(ProviderOperationStatus.Failed, outcome.Status);
+                    Assert.False(outcome.DeliveryObserved);
+                    Assert.Equal("watch:invalid", outcome.ProviderCode);
+                }
+                Assert.Equal(0, Logged(server, "POST", "/api/search"));
             });
         }
 

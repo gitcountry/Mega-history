@@ -15,6 +15,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static readonly TimeSpan DefaultOperationTimeout = TimeSpan.FromSeconds(10);
         //◆ Invariant:    The initial timeout has product-default provenance. A reset names its own AuthoredId.
         internal const string DefaultTimeoutSource = "product-default";
+        //◆ Invariant:    An activation that declares a request states its word, target, marker, method, address,
+        //◆               status and close in these leading public cells; body field cells follow them.
+        private const int DeclarationCells = 7;
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
@@ -106,6 +109,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             //◆               owner refuses one on any other intent before replay and admission.
             if (line.ExpectedRequest != null && !Declarable(line.Intent, line.ExpectedRequest, effectiveTimeout))
                 refusal = RefusalExplanation.Invalid;
+            if (line.Intent == CommandIntent.ActivateTarget && !BodyShaped(line)) refusal = RefusalExplanation.Invalid;
 
             string publicCommand = line.Command;
             string publicTarget = line.Target;
@@ -140,6 +144,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     refusal = RefusalExplanation.Invalid;
             }
             else if (line.ServerMethod != ServerRequestMethod.None) refusal = RefusalExplanation.Invalid;
+            //◆ Invariant:    A declared activation's public cells beyond the declaration are rebuilt from its body
+            //◆               paths, so no authored or typed cell can carry a protected value into frozen meaning.
+            if (line.Intent == CommandIntent.ActivateTarget && line.ExpectedRequest != null
+                && !publicFields.IsDefault && publicFields.Length > DeclarationCells)
+                publicFields = WithheldBody(publicFields, line.ExpectedRequest.BodyFields);
             if (line.Intent == CommandIntent.WaitUntil)
             {
                 if (!ValidWaitUntil(line)) refusal = RefusalExplanation.Invalid;
@@ -261,13 +270,37 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 && declared.CloseAfter > TimeSpan.Zero && declared.CloseAfter < budget;
         }
 
+        //◆ Invariant:    An activation's expected values are exactly its declared body paths' protected values, one
+        //◆               per path in order and each within its bound, and the paths are well formed. Values without
+        //◆               a declaration refuse. Whether each value is one JSON value is the vocabulary's and the
+        //◆               provider's to judge.
+        private static bool BodyShaped(AuthoredLine line)
+        {
+            int values = line.ExpectedValues.IsDefault ? 0 : line.ExpectedValues.Length;
+            ExpectedRequest declared = line.ExpectedRequest;
+            if (declared == null) return values == 0;
+            if (!declared.BodyFieldsWellFormed() || values != declared.BodyFields.Length) return false;
+            for (int at = 0; at < values; at++)
+                if (!ExpectedRequest.BodyLiteral(line.ExpectedValues[at])) return false;
+            return true;
+        }
+
+        private static ImmutableArray<string> WithheldBody(ImmutableArray<string> fields, ImmutableArray<string> paths)
+        {
+            var withheld = new string[DeclarationCells + paths.Length];
+            for (int at = 0; at < withheld.Length; at++)
+                withheld[at] = at < DeclarationCells ? fields[at]
+                    : ExpectedRequest.WithheldField(paths[at - DeclarationCells]);
+            return ImmutableArray.Create(withheld);
+        }
+
         //◆ Invariant:    Every declared field distinguishes requests; a declaration differs from its absence.
         private static bool SameDeclaration(ExpectedRequest accepted, ExpectedRequest proposed)
         {
             if (accepted == null || proposed == null) return accepted == null && proposed == null;
             return accepted.Method == proposed.Method && accepted.Origin == proposed.Origin
                 && accepted.Path == proposed.Path && accepted.Status == proposed.Status
-                && accepted.CloseAfter == proposed.CloseAfter;
+                && accepted.CloseAfter == proposed.CloseAfter && SameFields(accepted.BodyFields, proposed.BodyFields);
         }
 
         internal static bool SameRequest(ProtectedCommandMeaning accepted, ProtectedCommandMeaning proposed)

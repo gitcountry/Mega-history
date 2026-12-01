@@ -293,7 +293,7 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             var arrangement = new RecordCourseArrangement("format-version");
             arrangement.Run(() =>
             {
-                Assert.Equal("mega-record-frames/v9", RecordFactPayloads.FormatId);
+                Assert.Equal("mega-record-frames/v10", RecordFactPayloads.FormatId);
                 ImmutableArray<byte> current = RecordFactPayloads.BuildStreamHead(arrangement.Binding,
                     RecordStream.Commands);
                 Assert.True(RecordFactPayloads.DecodeStreamHead(current).Valid);
@@ -307,20 +307,32 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                     other[lastCharAt]);
 
                 //◆ BoundInference:
-                //◆   From:       Every single-digit neighbour of the current version.
+                //◆   From:       Every other last digit of the current two-digit version.
                 //◆   Warrants:   No other version of this family decodes, and each is reported as a recognized
                 //◆               family at an unsupported version rather than as unreadable bytes.
-                foreach (char version in new[] { '2', '3', '4', '5', '6', '7', '8' })
+                foreach (char version in new[] { '1', '2', '3', '4', '5', '6', '7', '8', '9' })
                 {
                     other[lastCharAt] = (byte)version;
                     StreamHeadDecode stated = RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other));
-                    Assert.False(stated.Valid, "version " + version + " was decoded");
-                    Assert.True(stated.UnsupportedFormat, "version " + version + " was not named unsupported");
+                    Assert.False(stated.Valid, "version 1" + version + " was decoded");
+                    Assert.True(stated.UnsupportedFormat, "version 1" + version + " was not named unsupported");
                 }
                 other[lastCharAt] = (byte)'x';
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other)).Valid);
                 Assert.False(RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other)).UnsupportedFormat);
-                other[lastCharAt] = (byte)'8';
+
+                //◆ BoundInference:
+                //◆   From:       The previous single-digit version, framed by dropping one UTF-16 unit and its count.
+                //◆   Warrants:   A V9 head is a recognized family at an unsupported version, and it is the head the
+                //◆               course below must refuse unchanged.
+                other = new byte[current.Length - 2];
+                for (int i = 0, from = 0; from < current.Length; from++)
+                    if (from != lastCharAt - 2 && from != lastCharAt - 1) other[i++] = current[from];
+                other[lastCharAt - 2] = (byte)'9';
+                BitConverter.GetBytes(RecordFactPayloads.FormatId.Length - 1).CopyTo(other, 5);
+                StreamHeadDecode previous = RecordFactPayloads.DecodeStreamHead(ImmutableArray.Create(other));
+                Assert.False(previous.Valid, "version 9 was decoded");
+                Assert.True(previous.UnsupportedFormat, "version 9 was not named unsupported");
 
                 arrangement.Course(out IRecordControl control, out IRecordCommands commands, out IRecordRead read);
                 Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,

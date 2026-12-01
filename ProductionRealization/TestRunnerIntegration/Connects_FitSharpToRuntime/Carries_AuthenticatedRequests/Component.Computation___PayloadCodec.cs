@@ -12,7 +12,7 @@ using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Invariant:    Write and read IPayloadCodec's version-9 order. Refuse other versions at the header and validate
+    //◆ Invariant:    Write and read IPayloadCodec's version-11 order. Refuse other versions at the header and validate
     //◆               each enum against the same declared range in both directions.
     //◇ JustifyNonobviousChoice:
     //◇   Choice:     An explicit read and write for each field.
@@ -20,7 +20,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◇               silently read under this schema.
     internal sealed class PayloadCodec : IPayloadCodec
     {
-        private const byte Version = 10;
+        private const byte Version = 11;
         private const byte ActivateTag = 1;
         private const byte ExecuteTag = 2;
         private const byte EndTag = 3;
@@ -622,7 +622,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         }
 
         //◆ Invariant:    Only an activation writes the declared-request presence flag, then, when present, method,
-        //◆               origin, path, status and close ticks. A declaration on any other intent is unencodable.
+        //◆               origin, path, status, close ticks and the counted body paths. A declaration on any other
+        //◆               intent is unencodable.
         private void WriteDeclaredRequest(MemoryStream s, BinaryWriter w, CommandIntent intent, ExpectedRequest value)
         {
             if (intent != CommandIntent.ActivateTarget)
@@ -637,6 +638,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             WriteText(s, w, value.Path);
             WriteInt(s, w, value.Status);
             WriteLong(s, w, value.CloseAfter.Ticks);
+            WriteTexts(s, w, value.BodyFields);
         }
 
         //◆ Invariant:    Read the presence flag only after an activation. Field validity stays with the rules owner.
@@ -647,7 +649,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             string origin = ReadText(s, r);
             string path = ReadText(s, r);
             int status = r.ReadInt32();
-            return new ExpectedRequest(method, origin, path, status, new TimeSpan(r.ReadInt64()));
+            TimeSpan closeAfter = new TimeSpan(r.ReadInt64());
+            //◆ Invariant:    Body paths are always counted; the absent-list count is damage, not an empty list.
+            ImmutableArray<string> bodyFields = ReadTexts(s, r);
+            if (bodyFields.IsDefault) throw new ArgumentException("body fields");
+            return new ExpectedRequest(method, origin, path, status, closeAfter, bodyFields);
         }
 
         private void WriteInt(MemoryStream s, BinaryWriter w, int value)

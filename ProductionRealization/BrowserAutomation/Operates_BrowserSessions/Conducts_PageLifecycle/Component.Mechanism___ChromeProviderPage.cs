@@ -382,7 +382,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 string origin;
                 string path;
-                if (!Address(watch.Origin + watch.Path, out origin, out path) || string.IsNullOrEmpty(watch.Method))
+                if (!Address(watch.Origin + watch.Path, out origin, out path) || string.IsNullOrEmpty(watch.Method)
+                    || !UsableBody(watch))
                     return Outcome(ProviderOperationStatus.Failed, false, "watch:invalid");
                 Arm(watch, origin, path, cut);
                 RequestObservationFacts facts = null;
@@ -406,12 +407,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     bool closed = !cancellation.IsCancellationRequested
                         && _owner._time.GetElapsedTime(cut.EntryTimestamp) >= watch.CloseAfter
                         && Lost() == ProviderOperationStatus.Completed;
-                    facts = Disarm(closed);
+                    facts = Disarm(watch, closed);
                     return Outcome(ProviderOperationStatus.Completed, true, "completed", facts);
                 }
                 finally
                 {
-                    if (facts == null) Disarm(false);
+                    if (facts == null) Disarm(watch, false);
                 }
             }
 
@@ -432,7 +433,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            private RequestObservationFacts Disarm(bool closed)
+            //◆ Invariant:    Body fields are compared only for the one match of a window that reached its close
+            //◆               point; an ambiguous, empty or unclosed window compares none.
+            private RequestObservationFacts Disarm(ProviderRequestWatch watch, bool closed)
             {
                 IRequest watched;
                 RequestObservationFacts facts;
@@ -444,13 +447,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _watchedTicket = 0;
                     facts = _requestWindow.Seal(closed);
                 }
-                if (_owner._responseProfile == null) return facts;
-                CommandDetail profile;
-                try { profile = facts.Matches == 1 && watched != null
-                    ? _owner.ResponseOrigin(watched.Method, watched.Url, facts.Responded)
-                    : ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
-                catch (Exception) { profile = ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
-                return new RequestObservationFacts(facts.Matches, facts.Responded, facts.Status, facts.ReachedClose, profile);
+                ImmutableArray<BodyFieldObservation> body = watch.BodyFields.Length != 0 && facts.Matches == 1
+                    && facts.ReachedClose ? CompareBody(watched, watch) : default(ImmutableArray<BodyFieldObservation>);
+                CommandDetail profile = null;
+                if (_owner._responseProfile != null)
+                {
+                    try { profile = facts.Matches == 1 && watched != null
+                        ? _owner.ResponseOrigin(watched.Method, watched.Url, facts.Responded)
+                        : ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
+                    catch (Exception) { profile = ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
+                }
+                if (profile == null && body.IsDefault) return facts;
+                return new RequestObservationFacts(facts.Matches, facts.Responded, facts.Status, facts.ReachedClose, profile,
+                    body);
             }
 
             //◆ Precondition: The caller holds the owner gate with a window open.

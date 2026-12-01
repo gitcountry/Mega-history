@@ -712,6 +712,71 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: other)));
         }
 
+        private static ExpectedRequest WithBody(params string[] paths)
+        {
+            return new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/search", 200,
+                TimeSpan.FromMilliseconds(1500), ImmutableArray.Create(paths));
+        }
+
+        private static CommandPreparation PreparedBody(ExpectedRequest declared, params string[] literals)
+        {
+            return AuthoredCommandRules.Prepare(Line(CommandIntent.ActivateTarget,
+                    expectedValues: ImmutableArray.Create(literals), expectedRequest: declared),
+                "s", TimeSpan.FromSeconds(10), "src", currentPoint: false);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       One declaration with two body paths and their two protected values, varied in one path,
+        //◆               value or order, and malformed paths or values on an otherwise admitted activation.
+        //◆   Warrants:   Paths are frozen meaning and values are digested protected input, so either distinguishes
+        //◆               otherwise equal requests while no value reaches the meaning. A malformed set is refused
+        //◆               while staying in the frozen meaning.
+        [Fact]
+        public void Prepare_FreezesBodyPathsAndDigestsTheirValues_RefusesAMalformedSet_AndSameRequestComparesBoth()
+        {
+            ExpectedRequest declared = WithBody("filters.status", "page");
+            CommandPreparation admitted = PreparedBody(declared, "\"open\"", "2");
+            Assert.Equal(RefusalExplanation.None, admitted.Refusal);
+            Assert.Same(declared, admitted.Meaning.ExpectedRequest);
+            Assert.Equal(new[] { "filters.status", "page" }, admitted.Meaning.ExpectedRequest.BodyFields.ToArray());
+            CommandPreparation otherValue = PreparedBody(WithBody("filters.status", "page"), "\"open\"", "3");
+            Assert.Equal(RefusalExplanation.None, otherValue.Refusal);
+            Assert.NotEqual(admitted.Meaning.ProtectedInputDigest, otherValue.Meaning.ProtectedInputDigest);
+            Assert.True(AuthoredCommandRules.SameRequest(admitted.Meaning,
+                PreparedBody(WithBody("filters.status", "page"), "\"open\"", "2").Meaning));
+            Assert.False(AuthoredCommandRules.SameRequest(admitted.Meaning, otherValue.Meaning));
+
+            string[] tooMany = Enumerable.Range(0, ExpectedRequest.MaximumBodyFields + 1).Select(n => "f" + n)
+                .ToArray();
+            var malformed = new[]
+            {
+                PreparedBody(WithBody("page", "page"), "1", "2"),
+                PreparedBody(WithBody(tooMany), tooMany.Select(p => "1").ToArray()),
+                PreparedBody(WithBody(""), "1"),
+                PreparedBody(WithBody((string)null), "1"),
+                PreparedBody(WithBody("a..b"), "1"),
+                PreparedBody(WithBody("a b"), "1"),
+                PreparedBody(WithBody(new string('p', ExpectedRequest.MaximumPathLength + 1)), "1"),
+                PreparedBody(WithBody("page"), ""),
+                PreparedBody(WithBody("page"), (string)null),
+                PreparedBody(WithBody("page"), new string('1', ExpectedRequest.MaximumLiteralLength + 1)),
+                PreparedBody(WithBody("page")),
+                PreparedBody(WithBody("page"), "1", "2"),
+                PreparedBody(WithBody(), "1"),
+                PreparedBody(null, "1"),
+            };
+            for (int at = 0; at < malformed.Length; at++)
+                Assert.True(RefusalExplanation.Invalid == malformed[at].Refusal, "case " + at);
+
+            ProtectedCommandMeaning accepted = Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: declared);
+            Assert.True(AuthoredCommandRules.SameRequest(accepted, Meaning(intent: CommandIntent.ActivateTarget,
+                expectedRequest: WithBody("filters.status", "page"))));
+            foreach (ExpectedRequest other in new[] { WithBody("filters.status"), WithBody("page", "filters.status"),
+                WithBody("filters.status", "pages"), WithBody() })
+                Assert.False(AuthoredCommandRules.SameRequest(accepted,
+                    Meaning(intent: CommandIntent.ActivateTarget, expectedRequest: other)));
+        }
+
         //◆ BoundInference:
         //◆   From:       One status check and its twin that differs only in its expected status.
         //◆   Warrants:   Preparation lets a failed check continue, keeps the ambient budget, digests the expected

@@ -19,7 +19,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         //◆               reads, extends or writes. Every other authenticated version of this family is refused
         //◆               without reading a row, appending, truncating or rewriting a byte, and a field or code
         //◆               beyond this layout is damage.
-        internal const string FormatId = FormatFamily + "9";
+        internal const string FormatId = FormatFamily + "10";
         //◆ Invariant:    Evidence and Commands use separate code bands.
         private const int EvidenceCodeBase = 1000;
         //◆ Invariant:    Session diagnostics requires this schema tag before Identity. A payload without it is
@@ -861,7 +861,8 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
         }
 
         //◆ Invariant:    Only an activation carries the declared-request presence byte and, when present, method,
-        //◆               origin, path, status and close ticks.
+        //◆               origin, path, status, close ticks and the counted body paths. A body path's expected value
+        //◆               is never written.
         private static void PutDeclaredRequest(BinaryWriter writer, CommandIntent intent, ExpectedRequest value)
         {
             if (!EncodableRequest(intent, value))
@@ -874,6 +875,7 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             Put(writer, value.Path);
             writer.Write(value.Status);
             PutSpan(writer, value.CloseAfter);
+            PutTexts(writer, value.BodyFields);
         }
 
         //◆ Invariant:    Read the presence byte only on an activation; field validity stays with the rules owner.
@@ -884,7 +886,11 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
             string origin = TakeText(reader, cap);
             string path = TakeText(reader, cap);
             int status = reader.ReadInt32();
-            return new ExpectedRequest(method, origin, path, status, new TimeSpan(reader.ReadInt64()));
+            TimeSpan closeAfter = new TimeSpan(reader.ReadInt64());
+            int count = TakeCount(reader, cap);
+            string[] bodyFields = new string[count];
+            for (int at = 0; at < count; at++) bodyFields[at] = TakeText(reader, cap);
+            return new ExpectedRequest(method, origin, path, status, closeAfter, ImmutableArray.Create(bodyFields));
         }
 
         //◇ JustifyNonobviousChoice:
