@@ -3394,9 +3394,47 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         [Fact]
-        public void RecordExecutionBoundary_SettlesItsWindowAtOnceAndRecordsItsLossWhenTheRecordAnswersBusy()
+        public void RecordExecutionBoundary_RetiresWithTheOriginalWindowAfterOneBusyAnswer()
         {
             var arrangement = new CaptureLifecycleArrangement("busy-boundary");
+            arrangement.Run(() =>
+            {
+                ICaptureControl control = arrangement.Capture();
+                arrangement.Rules.AnswerOnExecutionBoundary(arrangement.Window(1000L, 9000L, false));
+                arrangement.Pool.AnswerSelect(Borrowed(arrangement, 1L));
+                Assert.Equal(CaptureStanding.Started, control.StartCapture(arrangement.Activation(64,
+                    CaptureLifecycleArrangement.Video(TriggerClass.InterruptionOrBoundaryLoss, EvidenceRequirement.Required)),
+                    arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
+                LifecycleFact loss = Cause(arrangement, "life-chrome-loss", LifecycleFactKind.BoundaryObservation,
+                    BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, OwnClosureScope.None, 9000L);
+                arrangement.Record.BusyOnceOnWindow();
+
+                CaptureAnswer busy = control.RecordExecutionBoundary(loss, arrangement.Cut(), CancellationToken.None);
+
+                Assert.Equal(CaptureStanding.Owed, busy.Standing);
+                Assert.Equal(RecordFault.Busy, busy.Fault);
+                WindowFact original = Assert.Single(arrangement.Record.Windows);
+                Assert.Empty(arrangement.Record.Gaps);
+                Assert.Equal(0, arrangement.Journal.Count("pool.boundary-end:Released"));
+                Assert.Equal(0, arrangement.Journal.Count("pool.boundary-end:Selected"));
+
+                Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
+                    arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L), arrangement.Cut(),
+                    CancellationToken.None).Standing);
+                Assert.Equal(2, arrangement.Record.Windows.Count);
+                Assert.Same(original, arrangement.Record.Windows[1]);
+                Assert.Single(arrangement.Pool.Promised);
+                Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Selected"));
+                Assert.Equal(original.WindowId, Assert.Single(Assert.Single(arrangement.Record.Closures).WindowIds));
+                Assert.Empty(arrangement.Record.Gaps);
+            });
+        }
+
+        [Fact]
+        public void RecordExecutionBoundary_DisclosesOneGapWhenItsBusyWindowCutExpires()
+        {
+            var clock = new UndeliveredTimerClock();
+            var arrangement = new CaptureLifecycleArrangement("busy-boundary-lapsed", clock);
             arrangement.Run(() =>
             {
                 ICaptureControl control = arrangement.Capture();
@@ -3406,26 +3444,24 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     CaptureLifecycleArrangement.Video(TriggerClass.ExecutionTimeout, EvidenceRequirement.Required)),
                     arrangement.Cut(), arrangement.Cut(), CancellationToken.None).Standing);
                 arrangement.Record.BusyOnceOnWindow();
-                Assert.Equal(CaptureStanding.Degraded, control.RecordExecutionBoundary(
-                    Deadline(arrangement, "life-deadline-1", 9000L), arrangement.Cut(),
-                    CancellationToken.None).Standing);
-                Assert.Single(arrangement.Record.Windows);
-                Assert.Equal(SampleAdmissionStanding.Written, arrangement.Series.Admission.Admit(
-                    arrangement.UnknownSample("tick-1", 9500L), arrangement.Cut(),
-                    CancellationToken.None).Standing);
-                Assert.Single(arrangement.Record.Windows);
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+                Assert.Equal(CaptureStanding.Owed, control.RecordExecutionBoundary(
+                    Deadline(arrangement, "life-deadline-1", 9000L), cut, CancellationToken.None).Standing);
+                Assert.Equal(0, arrangement.Journal.Count("pool.boundary-end:Released"));
+
+                clock.Advance(TimeSpan.FromSeconds(1));
+
                 Assert.Equal(CaptureStanding.Retired, control.RetireCapture(
                     arrangement.Terminal(TerminalOutcome.Failed), arrangement.Sample(10000L),
                     arrangement.Cut(), CancellationToken.None).Standing);
-                Assert.Single(arrangement.Record.Windows);
+                WindowFact original = Assert.Single(arrangement.Record.Windows);
                 Assert.Empty(arrangement.Pool.Promised);
                 Assert.Equal(1, arrangement.Journal.Count("pool.boundary-end:Released"));
                 CaptureClosure closure = Assert.Single(arrangement.Record.Closures);
                 Assert.Empty(closure.WindowIds);
                 GapFact gap = Assert.Single(arrangement.Record.Gaps);
-                Assert.Equal("gap-window-boundary-life-deadline-1-ExecutionTimeout", gap.Identity);
-                AssertWindowLoss(gap, arrangement.Record.Windows[0], "Refused/Busy");
-                Assert.Equal<string>(new string[] { gap.Identity }, closure.GapIds);
+                AssertWindowLoss(gap, original, "the original cut elapsed and every submission was established unwritten");
+                Assert.Equal(gap.Identity, Assert.Single(closure.GapIds));
             });
         }
 
