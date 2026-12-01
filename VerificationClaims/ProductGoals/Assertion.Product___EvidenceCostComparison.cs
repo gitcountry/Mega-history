@@ -1150,6 +1150,7 @@ namespace Mega.Tests.ProductGoals
             {
                 var all = new List<JsonElement>();
                 int gapCount = 0;
+                JsonElement resourceGap = default;
                 string after = null;
                 string sourcePin = null;
                 var continuations = new HashSet<string>(StringComparer.Ordinal);
@@ -1184,7 +1185,13 @@ namespace Mega.Tests.ProductGoals
                         Assert.True(!string.IsNullOrEmpty(tick) && ticks.Add(tick), "a series tick was repeated or unnamed");
                         all.Add(sample);
                     }
-                    gapCount += answer.GetProperty("gaps").GetArrayLength();
+                    foreach (JsonElement gap in answer.GetProperty("gaps").EnumerateArray())
+                    {
+                        gapCount++;
+                        if (gap.GetProperty("origin").GetString() != "ResourceSeries") continue;
+                        Assert.Equal(JsonValueKind.Undefined, resourceGap.ValueKind);
+                        resourceGap = gap.Clone();
+                    }
                     JsonElement afterElement = answer.GetProperty("after");
                     after = afterElement.ValueKind == JsonValueKind.Null ? null : afterElement.GetString();
                     if (after == null) Assert.True(status == "Found" && fault == "None",
@@ -1196,7 +1203,7 @@ namespace Mega.Tests.ProductGoals
                     Assert.True(after.Length > 0 && continuations.Add(after), "the series cursor did not advance");
                 }
                 pageCount = page;
-                return AssertMeaningfulResourceSamples(all, host, gapCount);
+                return AssertMeaningfulResourceSamples(all, host, gapCount, resourceGap);
             }
             finally
             {
@@ -1372,12 +1379,16 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Required", series.GetProperty("requirement").GetString());
             Assert.Equal(samples.SampleCount.ToString(CultureInfo.InvariantCulture),
                 series.GetProperty("present").GetString());
-            Assert.Equal(samples.GapCount == 0 ? "Complete" : "Missing", series.GetProperty("standing").GetString());
-            if (samples.GapCount == 0) return;
+            JsonElement gap = samples.ResourceGap;
+            bool resourceMiss = gap.ValueKind != JsonValueKind.Undefined;
+            Assert.Equal(resourceMiss ? "Missing" : "Complete", series.GetProperty("standing").GetString());
+            if (!resourceMiss) return;
 
-            Assert.Equal(1, samples.GapCount);
-            string reason = series.GetProperty("reason").GetString();
-            Assert.StartsWith("resource series: missed intervals ", reason);
+            Assert.Equal("Missing", gap.GetProperty("kind").GetString());
+            Assert.Equal("Required", gap.GetProperty("obligation").GetProperty("requirement").GetString());
+            string reason = gap.GetProperty("reason").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(reason));
+            Assert.Equal(reason, series.GetProperty("reason").GetString());
             Assert.Contains(overviewAnswer.GetProperty("failureItems").GetProperty("items").EnumerateArray(),
                 item => item.GetProperty("kind").GetString() == "required-evidence-gap"
                     && item.GetProperty("reason").GetString() == reason);
@@ -1420,7 +1431,7 @@ namespace Mega.Tests.ProductGoals
         //◆               counters, with nonnegative busy delta and positive capacity delta. The first row lacks a
         //◆               predecessor and may be Unavailable.
         private static SampleSummary AssertMeaningfulResourceSamples(List<JsonElement> samples, JsonElement host,
-            int gapCount)
+            int gapCount, JsonElement resourceGap)
         {
             const string ByteUnit = "byte";
             const string TicksUnit = "tick100ns";
@@ -1551,7 +1562,7 @@ namespace Mega.Tests.ProductGoals
 
             return new SampleSummary(count, cpuObservations, minCpu, maxCpu,
                 cpuObservations > 0 ? sumCpu / cpuObservations : 0.0,
-                minMemory == long.MaxValue ? 0 : minMemory, maxMemory == long.MinValue ? 0 : maxMemory, gapCount);
+                minMemory == long.MaxValue ? 0 : minMemory, maxMemory == long.MinValue ? 0 : maxMemory, gapCount, resourceGap);
         }
 
         //◆ Invariant:    Every measured field accepts Observed or Unavailable in its declared unit. Zero is a valid
@@ -2012,7 +2023,7 @@ namespace Mega.Tests.ProductGoals
         {
             internal SampleSummary(int sampleCount, int cpuObservations, double minCpuSharePercent,
                 double maxCpuSharePercent, double meanCpuSharePercent, long minMemoryInUseBytes,
-                long maxMemoryInUseBytes, int gapCount)
+                long maxMemoryInUseBytes, int gapCount, JsonElement resourceGap)
             {
                 SampleCount = sampleCount;
                 CpuObservations = cpuObservations;
@@ -2022,6 +2033,7 @@ namespace Mega.Tests.ProductGoals
                 MinMemoryInUseBytes = minMemoryInUseBytes;
                 MaxMemoryInUseBytes = maxMemoryInUseBytes;
                 GapCount = gapCount;
+                ResourceGap = resourceGap;
             }
             internal int SampleCount { get; }
             internal int CpuObservations { get; }
@@ -2035,6 +2047,7 @@ namespace Mega.Tests.ProductGoals
             //◆   Warrants:   A missed sampling interval remains visible in the evidence. The case does not require an
             //◆               empty gap list.
             internal int GapCount { get; }
+            internal JsonElement ResourceGap { get; }
         }
     }
 }
