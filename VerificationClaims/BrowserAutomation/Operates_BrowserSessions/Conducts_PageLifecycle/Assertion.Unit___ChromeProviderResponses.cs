@@ -96,8 +96,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◆ Scope:
-        //◆   Covers:     Real page fetch bodies through the route callback, mocked sends and a watched request window
-        //◆               on one shared address, then an unnamed operation's denial before the backend.
+        //◆   Covers:     Real page fetch bodies through the route callback, mocked sends and watched request windows
+        //◆               on one shared address, then an unnamed operation's denial before the backend. A window
+        //◆               names the exact rule only when its body fields' one read names the operation.
         //◆   Excludes:   Query documents, variables and batches; matching reads only the top-level operation name.
         [Fact]
         public void OperationRules_AnswerEachNamedOperationOnOneAddress_AndAnyOtherBodyFollowsTheNoMatchPath()
@@ -123,6 +124,41 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(200, watched.Requests.Status);
                 Assert.Equal("response-profile:native", watched.Requests.ResponseProfile.Identity);
                 Assert.Equal("unattributed", watched.Requests.ResponseProfile.Stage);
+
+                RequestObservationFacts Read(string target, string path)
+                {
+                    ProviderOperationOutcome outcome = page.Page.Execute(CommandIntent.ActivateTarget, target, null,
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None,
+                        new ProviderRequestWatch("POST", server.Origin, path, TimeSpan.FromSeconds(1),
+                            ImmutableArray.Create("operationName"), ImmutableArray.Create("\"Orders\"")));
+                    Assert.Equal(ProviderOperationStatus.Completed, outcome.Status);
+                    Assert.Equal(1, outcome.Requests.Matches);
+                    Assert.True(outcome.Requests.ReachedClose, target);
+                    Assert.Equal(200, outcome.Requests.Status);
+                    return outcome.Requests;
+                }
+                RequestObservationFacts named = Read("#one", "/graphql");
+                Assert.Equal(new[] { BodyFieldObservation.Equal }, named.BodyFields.ToArray());
+                Assert.Equal("response-profile:native:rule:orders", named.ResponseProfile.Identity);
+                Assert.Equal("configured-mock-status-observed", named.ResponseProfile.Stage);
+                RequestObservationFacts valid = Read("#watch-valid", "/graphql-any");
+                Assert.True(Within(() => Text(page, "#watched") != "pending"), "the valid twin was never answered");
+                Assert.Equal("any-orders", Text(page, "#watched"));
+                Assert.Equal(new[] { BodyFieldObservation.Equal }, valid.BodyFields.ToArray());
+                Assert.Equal("response-profile:native:rule:any-orders", valid.ResponseProfile.Identity);
+                Assert.Equal("configured-mock-status-observed", valid.ResponseProfile.Stage);
+                RequestObservationFacts unreadable = Read("#watch-ff", "/graphql-any");
+                Assert.True(Within(() => Text(page, "#watched") != "pending"), "the 0xFF twin was never answered");
+                Assert.Equal("generic", Text(page, "#watched"));
+                Assert.Equal(new[] { BodyFieldObservation.Unavailable }, unreadable.BodyFields.ToArray());
+                Assert.Equal("response-profile:native", unreadable.ResponseProfile.Identity);
+                Assert.Equal("unattributed", unreadable.ResponseProfile.Stage);
+                RequestObservationFacts unnamed = Read("#watch-none", "/graphql-any");
+                Assert.True(Within(() => Text(page, "#watched") != "pending"), "the unnamed body was never answered");
+                Assert.Equal("generic", Text(page, "#watched"));
+                Assert.Equal(new[] { BodyFieldObservation.Missing }, unnamed.BodyFields.ToArray());
+                Assert.Equal("response-profile:native", unnamed.ResponseProfile.Identity);
+                Assert.Equal("unattributed", unnamed.ResponseProfile.Stage);
 
                 ProviderOperationOutcome Send(string operation)
                 {
@@ -162,12 +198,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Pair each positive with its wrong twin on the same route: the under-bound body with eight
         //◇               bodies lacking one bounded top-level name, and raw two-byte UTF-8 with a lone 0xFF in
-        //◇               the query.
+        //◇               the query. The watched pair sends the same raw twins through one window with a field.
         //◇   Because:    The parser reads the name without decoding the query string, so only the twin shows that
-        //◇               the route requires strict UTF-8 throughout the delivered bytes.
+        //◇               the route and the field comparison both require strict UTF-8 throughout the delivered
+        //◇               bytes.
         private const string OperationPage = @"<!doctype html><html><head><link rel='icon' href='data:,'></head><body>
-<p id='result'>pending</p>
+<p id='result'>pending</p><p id='watched'>pending</p>
 <button id='run'>run</button><button id='one'>one</button><button id='deny'>deny</button>
+<button id='watch-valid'>valid</button><button id='watch-ff'>ff</button><button id='watch-none'>none</button>
 <script>
 function raw(middle) {
   const text = new TextEncoder(), head = text.encode('{""operationName"":""Orders"",""query"":""'), tail = text.encode('""}');
@@ -192,6 +230,12 @@ document.getElementById('run').onclick = async () => {
   results.push(await post('/graphql-any', raw([0xFF])));
   document.getElementById('result').textContent = results.join(' '); };
 document.getElementById('one').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Orders' }));
+function watched(body) {
+  document.getElementById('watched').textContent = 'pending';
+  post('/graphql-any', body).then(text => { document.getElementById('watched').textContent = text; }); }
+document.getElementById('watch-valid').onclick = () => watched(raw([0xC3, 0xA9]));
+document.getElementById('watch-ff').onclick = () => watched(raw([0xFF]));
+document.getElementById('watch-none').onclick = () => watched(JSON.stringify({ query: 'Orders' }));
 document.getElementById('deny').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Missing' }));
 </script></body></html>";
 

@@ -434,7 +434,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             //◆ Invariant:    Body fields are compared only for the one match of a window that reached its close
-            //◆               point; an ambiguous, empty or unclosed window compares none.
+            //◆               point; an ambiguous, empty or unclosed window compares none. Only that one decode of the
+            //◆               body can name the match's operation for its profile origin; every other window, and a
+            //◆               body that names none, leaves an operation rule's decision unattributed.
             private RequestObservationFacts Disarm(ProviderRequestWatch watch, bool closed)
             {
                 IRequest watched;
@@ -447,13 +449,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     _watchedTicket = 0;
                     facts = _requestWindow.Seal(closed);
                 }
-                ImmutableArray<BodyFieldObservation> body = watch.BodyFields.Length != 0 && facts.Matches == 1
-                    && facts.ReachedClose ? CompareBody(watched, watch) : default(ImmutableArray<BodyFieldObservation>);
+                ImmutableArray<BodyFieldObservation> body = default(ImmutableArray<BodyFieldObservation>);
+                string operation = null;
+                if (watch.BodyFields.Length != 0 && facts.Matches == 1 && facts.ReachedClose)
+                {
+                    string text = ReadWatchedBody(watched);
+                    using (JsonDocument compared = ComparisonBody(text)) body = CompareBody(compared, watch);
+                    if (_owner._responseOperations) operation = RequestOperation(text);
+                }
                 CommandDetail profile = null;
                 if (_owner._responseProfile != null)
                 {
                     try { profile = facts.Matches == 1 && watched != null
-                        ? _owner.ResponseOrigin(watched.Method, watched.Url, facts.Responded)
+                        ? operation != null
+                            ? _owner.ResponseOrigin(watched.Method, watched.Url, operation, facts.Responded, true)
+                            : _owner.ResponseOrigin(watched.Method, watched.Url, facts.Responded)
                         : ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
                     catch (Exception) { profile = ResponseProfileEvidence.Origin(_owner._responseProfile, null, false); }
                 }

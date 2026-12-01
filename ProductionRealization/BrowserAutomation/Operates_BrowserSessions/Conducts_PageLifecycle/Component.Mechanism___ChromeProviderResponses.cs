@@ -2,8 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -19,8 +17,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IResponseProfileAddresses _responseAddresses;
         private readonly List<ResponseScope> _responseScopes = new List<ResponseScope>();
         private ResponseProfile _responseProfile;
-        private const int MaximumOperationBodyBytes = 256 * 1024;
-        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         private Dictionary<ResponseProfileRule, byte[]> _responseBodies;
         private bool _responseOperations;
         private bool _responseAdmissionClosed;
@@ -205,7 +201,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Invariant:    Matching for a carried origin never grants permission or relatches a fault. It describes
         //◆               the immutable configuration of the exact request whose status the SDK actually observed.
-        //◆               Without its body, a request that an operation rule could decide is unattributed.
+        //◆               Without its body, a request that an operation rule could decide is unattributed; the
+        //◆               operation that the request body's one decode named attributes it to its exact rule.
         private CommandDetail ResponseOrigin(string method, string address, bool statusObserved, bool configured = true)
         {
             if (_responseProfile == null) return null;
@@ -221,40 +218,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ResponseProfileEvidence.Origin(_responseProfile,
                 ResponseProfileMatching.Choose(_responseProfile, method, _responseAddresses.Parse(address), operation),
                 statusObserved, configured);
-        }
-
-        //◆ Invariant:    A body parsed for matching is at most 256 KiB; obtaining the SDK buffer precedes that check.
-        //◆               Only strict UTF-8 throughout, forming a JSON object with exactly one top-level string
-        //◆               operationName, names an operation. Any other body, including absent, larger, malformed,
-        //◆               batched or nested, names none.
-        //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Read the one top-level name; never parse the query document or its variables.
-        //◇   Because:    The rule distinguishes operations sharing one address. A query parser would add a second
-        //◇               reading of the document that no consumer needs.
-        private static string RequestOperation(byte[] body)
-        {
-            if (body == null || body.Length == 0 || body.Length > MaximumOperationBodyBytes) return null;
-            try
-            {
-                //◇ CiteReliedOnFact:
-                //◇   Source:     The raw 0xFF twin in ResponseProfileBrowserUnitTest on the pinned System.Text.Json.
-                //◇   Fact:       Parsing accepts malformed UTF-8 inside a string value it never decodes.
-                StrictUtf8.GetCharCount(body);
-                using (JsonDocument document = JsonDocument.Parse(body))
-                {
-                    if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
-                    string name = null;
-                    int names = 0;
-                    foreach (JsonProperty property in document.RootElement.EnumerateObject())
-                        if (property.NameEquals("operationName") && ++names == 1
-                            && property.Value.ValueKind == JsonValueKind.String)
-                            name = property.Value.GetString();
-                    return names == 1 ? name : null;
-                }
-            }
-            catch (DecoderFallbackException) { return null; }
-            catch (JsonException) { return null; }
-            catch (InvalidOperationException) { return null; }
         }
 
         private bool ResponseFaulted()

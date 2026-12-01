@@ -18,6 +18,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ Invariant:    An activation that declares a request states its word, target, marker, method, address,
         //◆               status and close in these leading public cells; body field cells follow them.
         private const int DeclarationCells = 7;
+        //◆ Invariant:    An undeclared activation states only its word and target in public cells.
+        private const int UndeclaredCells = 2;
+        //◆ Invariant:    Stands in frozen meaning for a declared body path that is not a MemberPath, so a refused
+        //◆               typed path keeps its position but never its text.
+        private const string RefusedBodyPath = "[body path refused]";
         private static readonly TimeSpan MinimumOperationTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaximumOperationTimeout = TimeSpan.FromSeconds(90);
 
@@ -110,6 +115,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             if (line.ExpectedRequest != null && !Declarable(line.Intent, line.ExpectedRequest, effectiveTimeout))
                 refusal = RefusalExplanation.Invalid;
             if (line.Intent == CommandIntent.ActivateTarget && !BodyShaped(line)) refusal = RefusalExplanation.Invalid;
+            ExpectedRequest declared = ValidatedPaths(line.ExpectedRequest);
 
             string publicCommand = line.Command;
             string publicTarget = line.Target;
@@ -144,11 +150,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                     refusal = RefusalExplanation.Invalid;
             }
             else if (line.ServerMethod != ServerRequestMethod.None) refusal = RefusalExplanation.Invalid;
-            //◆ Invariant:    A declared activation's public cells beyond the declaration are rebuilt from its body
-            //◆               paths, so no authored or typed cell can carry a protected value into frozen meaning.
-            if (line.Intent == CommandIntent.ActivateTarget && line.ExpectedRequest != null
+            //◆ Invariant:    A declared activation's public cells beyond the declaration are rebuilt from its validated
+            //◆               body paths, and an undeclared one presenting expected values keeps only its leading
+            //◆               cells, so no authored or typed cell can carry a protected value into frozen meaning.
+            if (line.Intent == CommandIntent.ActivateTarget && declared != null
                 && !publicFields.IsDefault && publicFields.Length > DeclarationCells)
-                publicFields = WithheldBody(publicFields, line.ExpectedRequest.BodyFields);
+                publicFields = WithheldBody(publicFields, declared.BodyFields);
+            else if (line.Intent == CommandIntent.ActivateTarget && declared == null
+                && !line.ExpectedValues.IsDefaultOrEmpty && !publicFields.IsDefault
+                && publicFields.Length > UndeclaredCells)
+                publicFields = ImmutableArray.Create(publicFields[0], publicFields[1]);
             if (line.Intent == CommandIntent.WaitUntil)
             {
                 if (!ValidWaitUntil(line)) refusal = RefusalExplanation.Invalid;
@@ -175,7 +186,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 line.Match,
                 line.Negated,
                 line.ExpectedPatternFlags,
-                line.ExpectedRequest);
+                declared);
 
             return new CommandPreparation(meaning, Classify(line.Intent, line.WaitIntent), refusal);
         }
@@ -285,11 +296,28 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return true;
         }
 
+        //◆ Invariant:    The same declaration when every body path is a MemberPath; otherwise a copy in which each
+        //◆               other path is RefusedBodyPath. A refusal already follows from BodyShaped.
+        private static ExpectedRequest ValidatedPaths(ExpectedRequest declared)
+        {
+            if (declared == null) return null;
+            bool valid = true;
+            for (int at = 0; at < declared.BodyFields.Length; at++)
+                if (!ExpectedRequest.MemberPath(declared.BodyFields[at])) valid = false;
+            if (valid) return declared;
+            var paths = new string[declared.BodyFields.Length];
+            for (int at = 0; at < paths.Length; at++)
+                paths[at] = ExpectedRequest.MemberPath(declared.BodyFields[at]) ? declared.BodyFields[at] : RefusedBodyPath;
+            return new ExpectedRequest(declared.Method, declared.Origin, declared.Path, declared.Status,
+                declared.CloseAfter, ImmutableArray.Create(paths));
+        }
+
         private static ImmutableArray<string> WithheldBody(ImmutableArray<string> fields, ImmutableArray<string> paths)
         {
             var withheld = new string[DeclarationCells + paths.Length];
             for (int at = 0; at < withheld.Length; at++)
                 withheld[at] = at < DeclarationCells ? fields[at]
+                    : paths[at - DeclarationCells] == RefusedBodyPath ? RefusedBodyPath
                     : ExpectedRequest.WithheldField(paths[at - DeclarationCells]);
             return ImmutableArray.Create(withheld);
         }

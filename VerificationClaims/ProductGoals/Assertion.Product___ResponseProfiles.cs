@@ -168,6 +168,77 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
+        //◆ Scope:
+        //◆   Covers:     Two GraphQL operations posted to one address through the stock runner, each answered by
+        //◆               its own profile rule, with no backend request; the second as an expectRequest row with a
+        //◆               body field, whose reviewed origin names that operation's rule.
+        //◆   Excludes:   Body-shape and strict UTF-8 twins, owned by the provider's native cases.
+        [Fact]
+        public void OperationRules_AnswerTwoOperationsOnOneAddressThroughTheStockRunner_AndAWatchedBodyNamesItsRule()
+        {
+            using (var server = new LoopbackHttpServer())
+            {
+                server.Answer("/graphql", new LoopbackHttpAnswer(200, "backend", "text/plain"));
+                server.Answer("/page", new LoopbackHttpAnswer(200, "<!doctype html><link rel='icon' href='data:,'>"
+                    + "<p id='value'>ready</p>" + Operation("orders", "Orders") + Operation("customer", "Customer"),
+                    "text/html"));
+                var runner = StockRunnerCase.OwnStage();
+                string profiles = ProfilesAt(runner);
+                File.WriteAllText(Path.Combine(profiles, "portable.json"), JsonSerializer.Serialize(new
+                {
+                    version = 1, liveHosts = new[] { "127.0.0.1" },
+                    rules = new[]
+                    {
+                        new { id = "orders", method = "POST", url = server.Origin + "/graphql",
+                            operationName = "Orders", status = 200, body = "orders-answer" },
+                        new { id = "customer", method = "POST", url = server.Origin + "/graphql",
+                            operationName = "Customer", status = 201, body = "customer-answer" },
+                    }
+                }), new UTF8Encoding(false));
+                var environment = runner.CompleteEnvironment();
+                SlimRun run = runner.Run(environment,
+                    StockRunnerCase.Step("make-as", "first"),
+                    StockRunnerCase.Step("call-as", "first", "BeginExecution", "operation-attempt",
+                        "operation-invocation", "operation-run", "Profiles.Operations.OneAddress"),
+                    Row("first", "1", "EstablishSession", server.Origin + "/page\tportable"),
+                    Row("first", "2", "ActivateTarget", "#orders"),
+                    Row("first", "3", "VerifyProperty", "#value\ttext\torders-answer"),
+                    Row("first", "4", "ActivateTarget", "#customer\texpectRequest\tPOST\t" + server.Origin
+                        + "/graphql\t201\t1500\toperationName=\"Customer\""),
+                    Row("first", "5", "VerifyProperty", "#value\ttext\tcustomer-answer"),
+                    StockRunnerCase.Step("call-as", "first", "EndExecution"),
+                    StockRunnerCase.Step("call-as", "first", "Dispose"));
+                Assert.True(run.Launch.NormalCompletion && run.Drained, run.Describe());
+                Assert.Equal(FixtureEntryChild.Completed, run.Launch.ExitCode);
+                Assert.Equal("0", run.RunnerExit);
+                Assert.Equal(9, run.Answers.Length);
+                for (int at = 2; at <= 6; at++) Assert.StartsWith("Passed: ", run.Answers[at]);
+                Assert.Equal("Released: Succeeded", run.Answers[7]);
+                Assert.DoesNotContain(server.Requests(), request => request.Path == "/graphql");
+
+                StockRunnerReview.Locate(runner, environment, "operation-run", "Profiles.Operations.OneAddress",
+                    "operation-attempt", out string execution, out string activation);
+                StockRunnerReview.FinalWait(runner, environment, "operation", execution, activation);
+                var timeline = StockRunnerReview.ReadTimeline(runner, environment, execution, activation);
+                JsonElement watched = StockRunnerReview.FindCommand(timeline, "Profiles", "Session", "4");
+                JsonElement[] details = watched.GetProperty("result").GetProperty("observations")
+                    .GetProperty("details").EnumerateArray().ToArray();
+                JsonElement origin = Assert.Single(details, detail => detail.GetProperty("identity").GetString()
+                    .StartsWith("response-profile:", StringComparison.Ordinal));
+                Assert.Equal("response-profile:portable:rule:customer", origin.GetProperty("identity").GetString());
+                Assert.Equal("configured-mock-status-observed", origin.GetProperty("stage").GetString());
+                Assert.Contains(details, detail => detail.GetProperty("stage").GetString() == "body-matches");
+            }
+        }
+
+        private static string Operation(string id, string name)
+        {
+            return "<button id='" + id + "' onclick=\"fetch('/graphql',{method:'POST',headers:{'Content-Type':"
+                + "'application/json'},body:JSON.stringify({operationName:'" + name + "',query:'query " + name
+                + " { id }'})}).then(r=>r.text()).then(t=>{document.getElementById('value').textContent=t})\">"
+                + id + "</button>";
+        }
+
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Hold the external script until the last authored row has returned Passed.
         //◇   Because:    The next verification observes the exact policy failure. A network signal after a denial

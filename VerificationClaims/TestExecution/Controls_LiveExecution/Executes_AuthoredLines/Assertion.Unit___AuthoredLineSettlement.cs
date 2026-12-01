@@ -2102,5 +2102,64 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, healthy.Status);
             Assert.Equal(3, failed.Facts.Admissions().Length);
         }
+
+        private const string ProtectedMarker = "synthetic-protected-marker";
+
+        private static AuthoredLine TypedActivation(ExpectedRequest declared, ImmutableArray<string> values,
+            params string[] fields)
+        {
+            return new AuthoredLine("2", 2, "ActivateTarget", CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
+                "#save", "", values, "group-1", "page-1", ImmutableArray.Create(fields), null,
+                BrowserReadSelection.None, expectedRequest: declared);
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Typed activations, each refused by its body declaration, whose body cell carries one marker:
+        //◆               a well-formed path with one value too many, a malformed path holding the marker, and no
+        //◆               declaration with the marked value and cell still presented.
+        //◆   Warrants:   Only a validated path reaches the admitted meaning, as its withheld cell; a malformed path
+        //◆               and an undeclared tail leave no trace of the marker. The browser is never asked.
+        [Fact]
+        public void Run_RefusesATypedBodyDeclaration_WithoutItsMarkerInTheAdmittedMeaningOrAnyBrowserCall()
+        {
+            string[] declaration = { "ActivateTarget", "#save", "expectRequest", "POST", "http://127.0.0.1:4100/api/save",
+                "201", "1500" };
+            string cell = "filters.status=\"" + ProtectedMarker + "\"";
+            ExpectedRequest Declared(string path)
+            {
+                return new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                    TimeSpan.FromMilliseconds(1500), ImmutableArray.Create(path));
+            }
+            var cases = new[]
+            {
+                new { Line = TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\"", "\"b\""),
+                        declaration.Concat(new[] { cell }).ToArray()),
+                    Fields = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray(),
+                    Paths = new[] { "filters.status" } },
+                new { Line = TypedActivation(Declared(cell), ImmutableArray.Create("\"a\""),
+                        declaration.Concat(new[] { cell }).ToArray()),
+                    Fields = declaration.Concat(new[] { "[body path refused]" }).ToArray(),
+                    Paths = new[] { "[body path refused]" } },
+                new { Line = TypedActivation(null, ImmutableArray.Create("\"" + ProtectedMarker + "\""),
+                        "ActivateTarget", "#save", cell),
+                    Fields = new[] { "ActivateTarget", "#save" },
+                    Paths = (string[])null },
+            };
+            for (int at = 0; at < cases.Length; at++)
+            {
+                World world = NewWorld();
+                GiveSession(world, "S1", 1);
+                LineAnswer refused = world.Run("r-2", cases[at].Line);
+                string label = "case " + at;
+                Assert.True(LineStatus.Passed != refused.Status, label);
+                ProtectedCommandMeaning admitted = world.Facts.Admissions().Last().Command.Meaning;
+                Assert.Equal(cases[at].Fields, admitted.OriginalFields.ToArray());
+                Assert.Equal(cases[at].Paths, admitted.ExpectedRequest?.BodyFields.ToArray());
+                Assert.DoesNotContain(admitted.OriginalFields, f => f.Contains(ProtectedMarker));
+                Assert.True(admitted.ExpectedRequest == null
+                    || admitted.ExpectedRequest.BodyFields.All(p => !p.Contains(ProtectedMarker)), label);
+                Assert.Empty(world.Effects.Requests());
+            }
+        }
     }
 }
