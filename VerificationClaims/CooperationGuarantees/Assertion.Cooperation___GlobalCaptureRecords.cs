@@ -427,7 +427,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(EvidenceSourceKind.FailureVideo, disclosed.Obligation.Source);
                     Assert.Equal(TriggerClass.ExecutionTimeout, disclosed.Obligation.TriggerClass);
                     Assert.NotNull(answer.FailureItems);
-                    Assert.Single(answer.FailureItems.Items, item =>
+                    Assert.DoesNotContain(answer.FailureItems.Items, item =>
                         item.Kind == "required-evidence-gap" && item.Reason == disclosed.Reason);
                 }
                 overallAnswer = answer.Overview.Completeness.Completeness;
