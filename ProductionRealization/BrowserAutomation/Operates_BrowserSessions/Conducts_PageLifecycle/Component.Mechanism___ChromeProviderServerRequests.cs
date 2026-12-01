@@ -50,7 +50,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
                 string address = origin + path;
                 string name = method.ToString().ToUpperInvariant();
-                string operation = string.IsNullOrEmpty(body) ? null : RequestOperation(Encoding.UTF8.GetBytes(body));
+                string operation = _owner._responseOperations && !string.IsNullOrEmpty(body)
+                    ? RequestOperation(Encoding.UTF8.GetBytes(body)) : null;
                 ResponseProfileRouteAnswer choice = null;
                 if (_owner._responseProfile != null)
                 {

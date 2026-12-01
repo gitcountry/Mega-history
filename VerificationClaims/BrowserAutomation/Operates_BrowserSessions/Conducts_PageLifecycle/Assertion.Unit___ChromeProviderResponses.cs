@@ -111,7 +111,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 //◇ JustifyNonobviousChoice:
                 //◇   Choice:     Send each non-matching body to an address whose later rule has no operation.
                 //◇   Because:    A denial would latch the policy fault and deny every later request in this case.
-                Assert.Equal("orders customer generic generic generic generic generic generic generic any-orders generic",
+                Assert.Equal("orders customer generic generic generic generic generic generic generic any-orders generic"
+                    + " any-orders generic",
                     Text(page, "#result"));
 
                 ProviderOperationOutcome watched = page.Page.Execute(CommandIntent.ActivateTarget, "#one", null,
@@ -159,13 +160,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         //◇ JustifyNonobviousChoice:
-        //◇   Choice:     Pair the under-bound body with eight non-matching bodies on the same route.
-        //◇   Because:    Each non-matching body lacks one bounded top-level operation name; the positive shows that
-        //◇               the route read the same name from a large body below the 256 KiB request-body bound.
+        //◇   Choice:     Pair each positive with its wrong twin on the same route: the under-bound body with eight
+        //◇               bodies lacking one bounded top-level name, and raw two-byte UTF-8 with a lone 0xFF in
+        //◇               the query.
+        //◇   Because:    The parser reads the name without decoding the query string, so only the twin shows that
+        //◇               the route requires strict UTF-8 throughout the delivered bytes.
         private const string OperationPage = @"<!doctype html><html><head><link rel='icon' href='data:,'></head><body>
 <p id='result'>pending</p>
 <button id='run'>run</button><button id='one'>one</button><button id='deny'>deny</button>
 <script>
+function raw(middle) {
+  const text = new TextEncoder(), head = text.encode('{""operationName"":""Orders"",""query"":""'), tail = text.encode('""}');
+  return new Uint8Array([...head, ...middle, ...tail]); }
 async function post(path, body) {
   try { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
     return await r.text(); } catch (e) { return 'rejected'; } }
@@ -182,6 +188,8 @@ document.getElementById('run').onclick = async () => {
   results.push(await post('/graphql-any', JSON.stringify({ operationName: 'orders' })));
   results.push(await post('/graphql-any', JSON.stringify({ operationName: 'Orders', query: under })));
   results.push(await post('/graphql-any', JSON.stringify({ operationName: 'Orders', query: over })));
+  results.push(await post('/graphql-any', raw([0xC3, 0xA9])));
+  results.push(await post('/graphql-any', raw([0xFF])));
   document.getElementById('result').textContent = results.join(' '); };
 document.getElementById('one').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Orders' }));
 document.getElementById('deny').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Missing' }));

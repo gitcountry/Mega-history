@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +20,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly List<ResponseScope> _responseScopes = new List<ResponseScope>();
         private ResponseProfile _responseProfile;
         private const int MaximumOperationBodyBytes = 256 * 1024;
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         private Dictionary<ResponseProfileRule, byte[]> _responseBodies;
         private bool _responseOperations;
         private bool _responseAdmissionClosed;
@@ -221,8 +223,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 statusObserved, configured);
         }
 
-        //◆ Invariant:    Only a UTF-8 JSON object of at most 256 KiB with exactly one top-level string operationName
-        //◆               names an operation. Any other body, including absent, larger, batched or nested, names none.
+        //◆ Invariant:    A body parsed for matching is at most 256 KiB; obtaining the SDK buffer precedes that check.
+        //◆               Only strict UTF-8 throughout, forming a JSON object with exactly one top-level string
+        //◆               operationName, names an operation. Any other body, including absent, larger, malformed,
+        //◆               batched or nested, names none.
         //◇ JustifyNonobviousChoice:
         //◇   Choice:     Read the one top-level name; never parse the query document or its variables.
         //◇   Because:    The rule distinguishes operations sharing one address. A query parser would add a second
@@ -232,6 +236,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (body == null || body.Length == 0 || body.Length > MaximumOperationBodyBytes) return null;
             try
             {
+                //◇ CiteReliedOnFact:
+                //◇   Source:     The raw 0xFF twin in ResponseProfileBrowserUnitTest on the pinned System.Text.Json.
+                //◇   Fact:       Parsing accepts malformed UTF-8 inside a string value it never decodes.
+                StrictUtf8.GetCharCount(body);
                 using (JsonDocument document = JsonDocument.Parse(body))
                 {
                     if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
@@ -244,6 +252,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     return names == 1 ? name : null;
                 }
             }
+            catch (DecoderFallbackException) { return null; }
             catch (JsonException) { return null; }
             catch (InvalidOperationException) { return null; }
         }
