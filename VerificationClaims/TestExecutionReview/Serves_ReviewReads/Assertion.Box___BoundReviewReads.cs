@@ -807,8 +807,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 null, null, null, artifact, null);
         }
 
-        //◆ Scope:        Page command failure, irrecoverable job and recorded required gap. Keep a healthy result and
-        //◆               optional gap as negative controls.
+        //◆ Scope:        Page command failure, irrecoverable job and recorded required gap. Keep a healthy result,
+        //◆               an optional gap and an unbound frame-source loss as negative controls.
         [Fact]
         public void ReadFailureItems_PreservesRequiredItemsAcrossFilteringAndPagination()
         {
@@ -817,7 +817,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 ExecutionBinding binding = new ExecutionBinding(root.Physical, "exec-failure-items", "act-01");
                 BoxRecordSource record = new BoxRecordSource();
                 RecordPrefix commands = new RecordPrefix(binding, RecordStream.Commands, "commands-01", 4096, 2, "chain-c-01");
-                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 2, "chain-e-01");
+                RecordPrefix evidence = new RecordPrefix(binding, RecordStream.Evidence, "evidence-01", 4096, 3, "chain-e-01");
                 record.SetSource(binding.ExecutionId, root.Physical, commands, evidence);
 
                 CommandReference failedRef = new CommandReference(binding.ExecutionId, "adm-1", 1);
@@ -850,7 +850,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 RecordedEvidence optionalGapRow = new RecordedEvidence(2, EvidenceFactKind.Gap, null, null, null, null,
                     optionalGap, null, null, null, null);
 
-                record.SetEvidenceRows(evidence, progressRow, requiredGapRow, optionalGapRow);
+                var videoObligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required,
+                    TriggerClass.ContinuedFailure);
+                var frameSourceLoss = new GapFact("gap-frames-Provider-Ordinary", "BrowserFrames", EvidenceSourceKind.BrowserFrames,
+                    GapKind.Missing, "the provider reported frame loss", null, null,
+                    new MissingExtent(Observed(3), Observed(4), "source envelope"), videoObligation, Observed(4));
+                var frameSourceRow = new RecordedEvidence(3, EvidenceFactKind.Gap, null, null, null, null,
+                    frameSourceLoss, null, null, null, null);
+
+                record.SetEvidenceRows(evidence, progressRow, requiredGapRow, optionalGapRow, frameSourceRow);
 
                 ReviewReadsOffer offer = ReviewReadsBox.Create(root.Physical, record, Limits(), TimeProvider.System);
                 root.RegisterRetirements(offer.Retirements);
