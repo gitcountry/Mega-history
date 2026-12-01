@@ -2115,8 +2115,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◆ BoundInference:
         //◆   From:       Typed activations, each refused by its body declaration, whose body cell carries one marker:
-        //◆               a well-formed path with one value too many, a malformed path holding the marker, and no
-        //◆               declaration with the marked value and cell still presented.
+        //◆               a valid path with one value too many, a malformed path, no declaration, and short or full
+        //◆               original cells in which the body value occupies the close position.
         //◆   Warrants:   Only a validated path reaches the admitted meaning, as its withheld cell; a malformed path
         //◆               and an undeclared tail leave no trace of the marker. The browser is never asked.
         [Fact]
@@ -2144,6 +2144,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                         "ActivateTarget", "#save", cell),
                     Fields = new[] { "ActivateTarget", "#save" },
                     Paths = (string[])null },
+                new { Line = TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\"", "\"b\""),
+                        declaration.Take(6).Concat(new[] { cell }).ToArray()),
+                    Fields = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray(),
+                    Paths = new[] { "filters.status" } },
+                new { Line = TypedActivation(Declared("filters.status"), ImmutableArray.Create("\"a\"", "\"b\""),
+                        declaration.Take(6).Concat(new[] { cell, "1500" }).ToArray()),
+                    Fields = declaration.Concat(new[] { "filters.status=" + ExpectedRequest.WithheldValue }).ToArray(),
+                    Paths = new[] { "filters.status" } },
             };
             for (int at = 0; at < cases.Length; at++)
             {
