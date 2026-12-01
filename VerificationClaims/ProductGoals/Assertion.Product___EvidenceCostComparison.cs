@@ -57,7 +57,7 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Scope:
         //◆   Covers:     Compare the same real failure and normal release in two fresh independent hosts. Both have
-        //◆               public resource readings. The required-video arm checks one qualified output and subsequent
+        //◆               public resource readings and preserve reported misses. The video arm checks one qualified output and
         //◆               reclamation. The off arm checks no requested job. Each release kick drains through its own
         //◆               Job.
         //◆   Excludes:   A performance threshold, overlap, dense-prefix or 4096-frame behavior and the full 20-minute
@@ -1271,8 +1271,7 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement body = read.OverviewAnswer.GetProperty("overview");
                 JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                    .GetProperty("standing").GetString());
+                AssertCostResourceSeries(read);
                 JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
                 Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
@@ -1347,9 +1346,7 @@ namespace Mega.Tests.ProductGoals
         {
             using (CommonRead read = ReadCommon(none))
             {
-                JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                    .GetProperty("standing").GetString());
+                AssertCostResourceSeries(read);
 
                 Assert.Equal(0, read.RowGroups.GetProperty("jobs").GetArrayLength());
                 Assert.Equal(0, Roles(read.RowGroups, "VideoOutput").Count);
@@ -1365,6 +1362,27 @@ namespace Mega.Tests.ProductGoals
                 none.ArtifactBytes = 0;
                 none.JobCount = 0;
             }
+        }
+
+        //◆ BoundInference:
+        //◆   From:       Published samples, the required resource standing and its failure item.
+        //◆   Warrants:   Both arms keep useful readings and disclose a missed interval with its reason.
+        private static void AssertCostResourceSeries(CommonRead read)
+        {
+            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+            JsonElement series = CompletenessItem(completeness, "ResourceSeries");
+            Assert.Equal("Required", series.GetProperty("requirement").GetString());
+            Assert.Equal(read.Samples.SampleCount.ToString(CultureInfo.InvariantCulture),
+                series.GetProperty("present").GetString());
+            Assert.Equal(read.Samples.GapCount == 0 ? "Complete" : "Missing", series.GetProperty("standing").GetString());
+            if (read.Samples.GapCount == 0) return;
+
+            Assert.Equal(1, read.Samples.GapCount);
+            string reason = series.GetProperty("reason").GetString();
+            Assert.StartsWith("resource series: missed intervals ", reason);
+            Assert.Contains(read.OverviewAnswer.GetProperty("failureItems").GetProperty("items").EnumerateArray(),
+                item => item.GetProperty("kind").GetString() == "required-evidence-gap"
+                    && item.GetProperty("reason").GetString() == reason);
         }
 
         private static JsonElement CompletenessItem(JsonElement completeness, string source)
