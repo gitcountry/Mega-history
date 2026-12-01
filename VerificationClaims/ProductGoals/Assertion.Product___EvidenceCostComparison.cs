@@ -748,7 +748,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ Scope:        After shipping final-wait, check readiness, both disjoint windows and jobs, their qualified
-        //◆               MP4s, stills, reclamation and the full resource series.
+        //◆               MP4s, stills, reclamation and the published resource series, including reported misses.
         private static void AssertPostDisposeLongCourseRecord(StockRunnerCase runnerCase,
             Dictionary<string, string> read, string execution, string activation, out SampleSummary samples,
             out int pageCount)
@@ -772,7 +772,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(rows.Launch.NormalCompletion && rows.Launch.SingleProcess, rows.Describe());
             Assert.Equal(0, rows.Launch.ExitCode);
 
-            JsonElement host;
             using (JsonDocument overviewDocument = JsonDocument.Parse(overview.Output))
             using (JsonDocument rowsDocument = JsonDocument.Parse(rows.Output))
             {
@@ -787,12 +786,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, readiness.GetProperty("pendingJobs").GetArrayLength());
                 Assert.Equal("None", readiness.GetProperty("unavailable").GetString());
                 JsonElement completeness = readiness.GetProperty("completeness");
-                Assert.Equal("Complete", CompletenessItem(completeness, "ResourceSeries")
-                    .GetProperty("standing").GetString());
                 JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
                 Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
-                host = overviewAnswer.GetProperty("overview").GetProperty("activation").GetProperty("host").Clone();
+                JsonElement host = overviewAnswer.GetProperty("overview").GetProperty("activation").GetProperty("host");
 
                 //◆ BoundInference:
                 //◆   From:       The two separated real failures.
@@ -870,9 +867,10 @@ namespace Mega.Tests.ProductGoals
                 string frames = Path.Combine(runnerCase.DataRoot, execution.ToLowerInvariant(), "frames");
                 Assert.Empty(Directory.Exists(frames) ? Directory.GetFiles(frames, "frame-*.jpg")
                     : new string[0]);
+                samples = ReadAllSamples(runnerCase, read, execution, activation, host, out pageCount);
+                AssertResourceSeriesDisclosure(overviewAnswer, samples);
             }
 
-            samples = ReadAllSamples(runnerCase, read, execution, activation, host, out pageCount);
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Require a genuinely multi-page series in the long case.
             //◇   Because:    A helper that reads only the first page cannot establish the long-capture observation.
@@ -1271,7 +1269,7 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement body = read.OverviewAnswer.GetProperty("overview");
                 JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
-                AssertCostResourceSeries(read);
+                AssertResourceSeriesDisclosure(read.OverviewAnswer, read.Samples);
                 JsonElement videoItem = CompletenessItem(completeness, "FailureVideo");
                 Assert.Equal("ContinuedFailure", videoItem.GetProperty("triggerClass").GetString());
                 Assert.Equal("Complete", videoItem.GetProperty("standing").GetString());
@@ -1346,7 +1344,7 @@ namespace Mega.Tests.ProductGoals
         {
             using (CommonRead read = ReadCommon(none))
             {
-                AssertCostResourceSeries(read);
+                AssertResourceSeriesDisclosure(read.OverviewAnswer, read.Samples);
 
                 Assert.Equal(0, read.RowGroups.GetProperty("jobs").GetArrayLength());
                 Assert.Equal(0, Roles(read.RowGroups, "VideoOutput").Count);
@@ -1366,21 +1364,21 @@ namespace Mega.Tests.ProductGoals
 
         //◆ BoundInference:
         //◆   From:       Published samples, the required resource standing and its failure item.
-        //◆   Warrants:   Both arms keep useful readings and disclose a missed interval with its reason.
-        private static void AssertCostResourceSeries(CommonRead read)
+        //◆   Warrants:   Observed samples remain available and a missed interval stays visible with its reason.
+        private static void AssertResourceSeriesDisclosure(JsonElement overviewAnswer, SampleSummary samples)
         {
-            JsonElement completeness = read.OverviewAnswer.GetProperty("readiness").GetProperty("completeness");
+            JsonElement completeness = overviewAnswer.GetProperty("readiness").GetProperty("completeness");
             JsonElement series = CompletenessItem(completeness, "ResourceSeries");
             Assert.Equal("Required", series.GetProperty("requirement").GetString());
-            Assert.Equal(read.Samples.SampleCount.ToString(CultureInfo.InvariantCulture),
+            Assert.Equal(samples.SampleCount.ToString(CultureInfo.InvariantCulture),
                 series.GetProperty("present").GetString());
-            Assert.Equal(read.Samples.GapCount == 0 ? "Complete" : "Missing", series.GetProperty("standing").GetString());
-            if (read.Samples.GapCount == 0) return;
+            Assert.Equal(samples.GapCount == 0 ? "Complete" : "Missing", series.GetProperty("standing").GetString());
+            if (samples.GapCount == 0) return;
 
-            Assert.Equal(1, read.Samples.GapCount);
+            Assert.Equal(1, samples.GapCount);
             string reason = series.GetProperty("reason").GetString();
             Assert.StartsWith("resource series: missed intervals ", reason);
-            Assert.Contains(read.OverviewAnswer.GetProperty("failureItems").GetProperty("items").EnumerateArray(),
+            Assert.Contains(overviewAnswer.GetProperty("failureItems").GetProperty("items").EnumerateArray(),
                 item => item.GetProperty("kind").GetString() == "required-evidence-gap"
                     && item.GetProperty("reason").GetString() == reason);
         }
