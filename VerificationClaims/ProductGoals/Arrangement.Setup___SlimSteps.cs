@@ -93,6 +93,8 @@ namespace Mega.Tests.ProductGoals
                         bool exited = false;
                         int? exitCode = null;
                         Task<string> errors = runner.StandardError.ReadToEndAsync();
+                        WitWatch.StartWatcher();
+                        WitWatch.Mark("runner " + Number(stock.Pid));
                         report.Add("runner " + Number(stock.Pid) + " " + Number(CreatedTicks(stock.Handle)));
                         Stream input = runner.StandardInput.BaseStream;
                         Stream output = runner.StandardOutput.BaseStream;
@@ -109,6 +111,7 @@ namespace Mega.Tests.ProductGoals
                             {
                                 if (remaining() <= 0) { fault = "the steps budget ended before the next step"; break; }
                                 string[] parts = step.Split(' ');
+                                if (parts[0] == "await-marker" || parts[0] == "pause") WitWatch.Mark("step " + parts[0]);
                                 if (parts[0] == "observe-clock")
                                 {
                                     if (parts.Length != 2 || string.IsNullOrEmpty(ChildText.Decode(parts[1])))
@@ -327,7 +330,11 @@ namespace Mega.Tests.ProductGoals
                                     replyUncollected = true;
                                     continue;
                                 }
+                                string witStep = WitWatch.Label(instruction);
+                                WitWatch.Mark("slim.send " + witStep);
                                 string result = Bounded(() => Exchange(input, output, instruction), Left(budget, stepsBudgetMs, AnswerBoundMs), out fault);
+                                WitWatch.Mark("slim.answer " + witStep + " => " + WitWatch.Answer(result));
+                                WitWatch.Alive(instruction[0]);
                                 if (fault != null) break;
                                 report.Add("answer " + ChildText.Encode(result));
                             }
@@ -364,9 +371,12 @@ namespace Mega.Tests.ProductGoals
             catch (Exception cleanup) { failures.Add(cleanup); }
             try { hostWatch.Dispose(); }
             catch (Exception cleanup) { failures.Add(cleanup); }
+            WitWatch.Mark("runner.exited");
             try
             {
                 int left = Drain(traceDrain ? report : null);
+                WitWatch.Mark("drained " + Number(left));
+                WitWatch.StopWatcher();
                 report.Add("drained " + (left == 1 ? "true" : "false") + " " + Number(left));
                 if (left != 1) ObserveMembers(report, "drain-member ");
             }
