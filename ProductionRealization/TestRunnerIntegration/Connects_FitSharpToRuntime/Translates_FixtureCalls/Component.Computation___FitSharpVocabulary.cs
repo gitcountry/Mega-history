@@ -68,7 +68,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                         ?? ScriptRowFields.Required(cells[2], command));
             if (ScriptRowFields.Is(command, "Navigate"))
                 return ScriptRowFields.Required(target, command) ?? ScriptRowFields.Exactly(cells, 2, command);
-            //◆ Invariant:    An activation is two cells, or seven when it declares one browser request.
+            //◆ Invariant:    An activation is two cells, or seven when it declares one browser request, followed by
+            //◆               one cell per named body field.
             if (ScriptRowFields.Is(command, "ActivateTarget"))
                 return ScriptRowFields.Required(target, command)
                     ?? (cells.Length == 2 ? null : RequestDeclaration.Refusal(cells, command));
@@ -312,8 +313,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None));
             if (ScriptRowFields.Is(command, "ActivateTarget"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null,
-                    target, "", none, null, ScriptRowFields.Selection(BrowserReadKind.None),
-                    expectedRequest: cells.Length == 2 ? null : RequestDeclaration.Of(cells));
+                    target, "", cells.Length == 2 ? none : RequestDeclaration.BodyValues(cells), null,
+                    ScriptRowFields.Selection(BrowserReadKind.None),
+                    expectedRequest: cells.Length == 2 ? null : RequestDeclaration.Of(cells),
+                    publicFields: cells.Length == 2 ? default(ImmutableArray<string>) : RequestDeclaration.PublicFields(cells));
             if (ScriptRowFields.Is(command, "CheckHttpStatus"))
                 return ScriptRowFields.Line(row, authoredId, CommandIntent.CheckHttpStatus, WaitIntent.NotAWait, null,
                     target, "", ImmutableArray.Create(cells[2]), null, ScriptRowFields.Selection(BrowserReadKind.None));

@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
+using System.Text;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -128,6 +130,57 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Appends_ExecutionRecord
                     CommandIntent.EnterText));
                 Assert.Equal(plain.Length - 1, typing.Length);
             });
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Round-trip two body paths, one null, and damage only the stated path count.
+        //◇   Because:    The rule owner judges path validity, so the Record keeps a malformed path exactly, while a
+        //◇               count the remaining bytes cannot satisfy is framing damage.
+        [Fact]
+        public void ExpectedRequest_RoundTripsItsBodyPathsInOrder_AndADamagedPathCountIsRefused()
+        {
+            var arrangement = new RecordCourseArrangement("format-expected-body");
+            arrangement.Run(() =>
+            {
+                var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                    TimeSpan.FromMilliseconds(1500), ImmutableArray.Create("filters.status", null));
+                ImmutableArray<byte> carried = Built(arrangement.DeclaringAdmission("adm-body", 1L, "#save", declared));
+                RecordedCommandDecode decoded = RecordFactPayloads.DecodeCommand(carried, 1L);
+                Assert.True(decoded.Valid);
+                ExpectedRequest back = decoded.Fact.Command.Admission.Meaning.ExpectedRequest;
+                Assert.Equal(new[] { "filters.status", null }, back.BodyFields.ToArray());
+                Assert.Equal(201, back.Status);
+                Assert.Equal(TimeSpan.FromMilliseconds(1500), back.CloseAfter);
+                Assert.Empty(RecordFactPayloads.DecodeCommand(Built(arrangement.DeclaringAdmission("adm-body", 1L,
+                    "#save", new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                        TimeSpan.FromMilliseconds(1500)))), 1L).Fact.Command.Admission.Meaning.ExpectedRequest
+                    .BodyFields);
+
+                //◆ Invariant:    The count is the int32 just before the first path's presence byte and length.
+                byte[] bytes = carried.ToArray();
+                int path = Find(bytes, Encoding.Unicode.GetBytes("filters.status"));
+                Assert.True(path > 9);
+                int count = path - 9;
+                Assert.Equal(2, BitConverter.ToInt32(bytes, count));
+                foreach (int damaged in new[] { -1, 3, int.MaxValue })
+                {
+                    byte[] changed = (byte[])bytes.Clone();
+                    BitConverter.GetBytes(damaged).CopyTo(changed, count);
+                    Assert.False(RecordFactPayloads.DecodeCommand(ImmutableArray.Create(changed), 1L).Valid,
+                        "count " + damaged + " was decoded");
+                }
+            });
+        }
+
+        private static int Find(byte[] haystack, byte[] needle)
+        {
+            for (int at = 0; at + needle.Length <= haystack.Length; at++)
+            {
+                int same = 0;
+                while (same < needle.Length && haystack[at + same] == needle[same]) same++;
+                if (same == needle.Length) return at;
+            }
+            return -1;
         }
 
         //◇ JustifyNonobviousChoice:

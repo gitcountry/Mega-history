@@ -929,7 +929,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit("]");
             }
             //◆ Invariant:    Render a declared request only when the row states one: method, origin, path, expected
-            //◆               status and close ticks. Like the pattern vector, its absence is not a retained null.
+            //◆               status, close ticks and its body paths, never their expected values. Like the pattern
+            //◆               vector, its absence is not a retained null.
             ExpectedRequest declared = value.ExpectedRequest;
             if (declared != null)
             {
@@ -938,7 +939,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Emit(",\"path\":"); JStr(declared.Path);
                 Emit(",\"status\":"); JI32(declared.Status);
                 Emit(",\"closeAfterTicks\":"); JI64(declared.CloseAfter.Ticks);
-                Emit("}");
+                Emit(",\"bodyFields\":[");
+                for (int i = 0; i < declared.BodyFields.Length; i++)
+                {
+                    if (i > 0) Emit(",");
+                    JStr(declared.BodyFields[i]);
+                }
+                Emit("]}");
             }
             Emit("}");
         }

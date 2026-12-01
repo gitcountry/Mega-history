@@ -163,13 +163,14 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts
         //◆   From:       ExpectedPatternFlags.
         //◆   Warrants:   The frozen flags align with expected values. Raw authored cells remain in OriginalFields.
         //◆               Identical text with different interpretation is a different request. A default vector is
-        //◆               all-literal, as in older records.
+        //◆               all-literal.
         public ImmutableArray<bool> ExpectedPatternFlags { get; }
         //◆ BoundInference:
         //◆   From:       ExpectedRequest.
         //◆   Warrants:   The frozen declaration of one browser request this action's window must observe. It is
         //◆               meaning, not a consumed value, so it stays out of the input digest and distinguishes
-        //◆               otherwise equal requests. Null in older records and on rows that declare none.
+        //◆               otherwise equal requests. Null on rows that declare none. Its body paths' expected values
+        //◆               are consumed protected values: digested, never kept here.
         public ExpectedRequest ExpectedRequest { get; }
     }
 

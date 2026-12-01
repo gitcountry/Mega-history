@@ -10,6 +10,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
     //◆               a canonical status from 100 to 599 and canonical close milliseconds. The address has a nonempty
     //◆               authority without user-info and a path, and no query, fragment, backslash, space or control
     //◆               character anywhere. Anything else refuses; the close point's budget is the rules' to judge.
+    //◆ Invariant:    Each cell after the close names one body field as path=value, split at its first equals sign:
+    //◆               a distinct ExpectedRequest member path and one JSON value within the literal bound. At most
+    //◆               MaximumBodyFields follow; the row's public cells keep only each path and the withheld marker.
     //◆ Invariant:    A status check is exactly three cells: a rooted path with no query, fragment, backslash, space or
     //◆               control character, and a canonical status from 100 to 599.
     internal static class RequestDeclaration
@@ -24,12 +27,26 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
         internal static string Refusal(ImmutableArray<string> cells, string command)
         {
             if (!ScriptRowFields.Is(cells[2], Marker)) return "unsupported field for " + command;
-            string shape = ScriptRowFields.Exactly(cells, Cells, command);
-            if (shape != null) return shape;
+            if (cells.Length < Cells) return ScriptRowFields.Exactly(cells, Cells, command);
+            if (cells.Length > Cells + ExpectedRequest.MaximumBodyFields) return "extra field for " + command;
             if (!Method(cells[3])) return "malformed Method field for " + command;
             if (PathStart(cells[4]) < 0) return "malformed Address field for " + command;
             if (Status(cells[5]) < 0) return "malformed Status field for " + command;
-            return Canonical(cells[6], MaximumMilliseconds) < 0 ? "malformed Close field for " + command : null;
+            if (Canonical(cells[6], MaximumMilliseconds) < 0) return "malformed Close field for " + command;
+            for (int at = Cells; at < cells.Length; at++)
+            {
+                string field = cells[at] ?? "";
+                int split = Split(field);
+                if (split < 0) return "malformed Body field for " + command;
+                string path = Path(field);
+                if (!ExpectedRequest.MemberPath(path)) return "malformed Body path for " + command;
+                string literal = ScriptRowFields.CopyText(field, split + 1, field.Length - split - 1);
+                if (!ExpectedRequest.BodyLiteral(literal) || !JsonLiteral.Is(literal))
+                    return "malformed Body value for " + command;
+                for (int before = Cells; before < at; before++)
+                    if (string.Equals(Path(cells[before]), path)) return "repeated Body path for " + command;
+            }
+            return null;
         }
 
         internal static string CheckRefusal(ImmutableArray<string> cells, string command)
@@ -97,7 +114,52 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Translates_Fixtu
             int path = PathStart(address);
             return new ExpectedRequest(cells[3], ScriptRowFields.CopyText(address, 0, path),
                 ScriptRowFields.CopyText(address, path, address.Length - path), (int)Status(cells[5]),
-                new TimeSpan(Canonical(cells[6], MaximumMilliseconds) * TimeSpan.TicksPerMillisecond));
+                new TimeSpan(Canonical(cells[6], MaximumMilliseconds) * TimeSpan.TicksPerMillisecond),
+                Body(cells, false));
+        }
+
+        //◆ Precondition: Refusal accepted the cells.
+        //◆ Invariant:    Each body field's authored JSON value, in path order: the line's protected expected values.
+        internal static ImmutableArray<string> BodyValues(ImmutableArray<string> cells)
+        {
+            return Body(cells, true);
+        }
+
+        //◆ Precondition: Refusal accepted the cells.
+        //◆ Invariant:    The declaration's cells unchanged, then each body field as its path and the withheld marker.
+        internal static ImmutableArray<string> PublicFields(ImmutableArray<string> cells)
+        {
+            var fields = new string[cells.Length];
+            for (int at = 0; at < cells.Length; at++)
+                fields[at] = at < Cells ? cells[at] : ExpectedRequest.WithheldField(Path(cells[at]));
+            return ImmutableArray.Create(fields);
+        }
+
+        private static ImmutableArray<string> Body(ImmutableArray<string> cells, bool values)
+        {
+            var parts = new string[cells.Length - Cells];
+            for (int at = 0; at < parts.Length; at++)
+            {
+                string field = cells[Cells + at];
+                int split = Split(field);
+                parts[at] = values ? ScriptRowFields.CopyText(field, split + 1, field.Length - split - 1)
+                    : ScriptRowFields.CopyText(field, 0, split);
+            }
+            return ImmutableArray.Create(parts);
+        }
+
+        //◆ Invariant:    The index of the field's first equals sign, or -1 when it has none.
+        private static int Split(string field)
+        {
+            for (int at = 0; at < field.Length; at++)
+                if (field[at] == '=') return at;
+            return -1;
+        }
+
+        private static string Path(string field)
+        {
+            int split = Split(field);
+            return split < 0 ? field : ScriptRowFields.CopyText(field, 0, split);
         }
 
         private static bool Method(string field)

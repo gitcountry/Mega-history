@@ -209,9 +209,12 @@ A command admission's `meaning` continues
 `{kind,keyColumn,rowKey,keyElement,columns,attributeName,probeValue,probeText}`.
 `keyElement` is the selector text of a table row keyed by element and null for
 every other selection. `expectedRequest` is
-`{method,origin,path,status,closeAfterTicks}`: the declared method, origin and
-path, the expected status, and the close point in 100-nanosecond ticks from the
-entry of the line's budget. These name the query the row actually asked and the
+`{method,origin,path,status,closeAfterTicks,bodyFields}`: the declared method,
+origin and path, the expected status, the close point in 100-nanosecond ticks
+from the entry of the line's budget, and the declared body member paths in
+authored order, empty when the row names none. A body path's expected value is
+protected input: it appears in no review member, and the row's `originalFields`
+show each body cell as `path=[value withheld]`. These name the query the row actually asked and the
 comparison its verdict was reached under, so a reviewed failure is attributable
 to a predicate rather than to a kind alone. Each is written always, null included,
 by the retained-null rule above: null is that row's own absence of the field, and
@@ -230,6 +233,18 @@ observed address. A completed status check carries one named
 the observed one; for a declared request that is only a single answered match in
 a window that reached its close point. An activation or a check that did not
 complete carries neither detail.
+
+A completed activation whose declared request names body paths also carries one
+child detail named `observed-request-body:METHOD origin/path`, whose parent is
+the `observed-request` detail. It has one `json-equals` cell per declared path,
+in order, whose column is the path and whose expected and observed values are
+always null. A cell is `Observed` and matched when the member equals its
+expected value, `Observed` and unmatched when it differs, `Absent` when the JSON
+body lacks the member, and `Unavailable` when the body was absent, over its
+bound, or not one unambiguous JSON value. Its stage is `body-matches`,
+`body-differs`, `body-unavailable`, or `not-compared` when the window did not
+show one answered attributable match, in which case every cell is
+`Unavailable`. A matching body never decides between several matches.
 
 `ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
 representedTo,availability,windowIds,triggerIds,sessionIds}`.

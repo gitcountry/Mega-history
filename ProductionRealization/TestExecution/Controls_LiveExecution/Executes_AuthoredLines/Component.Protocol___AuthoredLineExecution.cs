@@ -401,6 +401,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
             if (detail == null || detail.ParentIdentity != null || detail.Cells.IsDefault || detail.Cells.Length != 1)
                 return null;
+            if (request != null && request.BodyFields.Length != 0 && detail.Stage == "observed")
+                return BodyFailureMessage(fact.Result.Kind, detail.Identity, request, observations.Details);
             ComparisonCell cell = detail.Cells[0];
             if (cell == null || cell.Row != 0 || cell.Column != "httpStatus" || cell.Matcher != "ordinal-equals"
                 || cell.Matched || detail.Observation != cell.Observation || HttpStatusNumber(cell.ProtectedExpected) == 0)
@@ -439,6 +441,38 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 case "not-closed": return "the request observation window was not confirmed closed";
                 default: return null;
             }
+        }
+
+        //◆ Invariant:    Name only the declared paths and their dispositions, never an expected or observed value.
+        //◆               Only the one body detail under the answered status detail speaks.
+        private static string BodyFailureMessage(ObjectiveResultKind result, string parent, ExpectedRequest request,
+            ImmutableArray<CommandDetail> details)
+        {
+            CommandDetail body = null;
+            foreach (CommandDetail candidate in details)
+            {
+                if (candidate == null || candidate.ParentIdentity != parent || candidate.Identity
+                    != "observed-request-body:" + request.Method + " " + request.Origin + request.Path) continue;
+                if (body != null) return null;
+                body = candidate;
+            }
+            if (body == null || body.Cells.IsDefault || body.Cells.Length != request.BodyFields.Length) return null;
+            if (result == ObjectiveResultKind.Unobservable)
+                return body.Stage == "body-unavailable" ? "the matching request's body was not one readable JSON value"
+                    : body.Stage == "not-compared" ? "the matching request's body was not compared" : null;
+            if (result != ObjectiveResultKind.Failed || body.Stage != "body-differs") return null;
+            string named = null;
+            for (int at = 0; at < body.Cells.Length; at++)
+            {
+                ComparisonCell cell = body.Cells[at];
+                if (cell == null || cell.Column != request.BodyFields[at]) return null;
+                if (cell.Matched) continue;
+                string disposition = cell.Observation == Disposition.Observed ? " differs"
+                    : cell.Observation == Disposition.Absent ? " missing" : null;
+                if (disposition == null) return null;
+                named = (named == null ? "" : named + ", ") + cell.Column + disposition;
+            }
+            return named == null ? null : "the matching request's body did not match its declared fields: " + named;
         }
 
         private static bool SameServerAnswer(CommandDetail detail)

@@ -159,9 +159,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             //◇ JustifyNonobviousChoice:
             //◇   Choice:     Change the header to the version immediately below and above the current one.
             //◇   Because:    The codec refuses either instead of interpreting a different layout or using defaults.
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x09), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0B), ReceiverCut));
-            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x09), "r"));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0A), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x0C), ReceiverCut));
+            Assert.Null(Codec.DecodeExecute(Changed(PayloadVectors.ExecuteProbeFull, 0, 0x0A), "r"));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -177,7 +177,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var line = new AuthoredLine("a", 1, fields[0], CommandIntent.SelectOption, WaitIntent.NotAWait,
                 null, fields[1], fields[2], ImmutableArray<string>.Empty, null, null, fields, null, BrowserReadSelection.None);
             ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "sent", line));
-            Assert.Equal(10, bytes[0]);
+            Assert.Equal(11, bytes[0]);
             AuthoredLine received = Codec.DecodeExecute(bytes, "received").Line;
             Assert.Equal("Choose", received.Command);
             Assert.Equal("Time Mode", received.Target);
@@ -193,11 +193,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 null, null, ImmutableArray.Create("EstablishSession", "https://start.example/", "sample"),
                 null, BrowserReadSelection.None);
             ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "sent", line));
-            Assert.Equal(10, bytes[0]);
+            Assert.Equal(11, bytes[0]);
             ExecuteRequest received = Codec.DecodeExecute(bytes, "received");
             Assert.Equal("sample", received.Line.ProtectedValue);
             Assert.Equal(line.OriginalFields.ToArray(), received.Line.OriginalFields.ToArray());
-            Assert.Null(Codec.DecodeExecute(Changed(bytes.ToArray(), 0, 9), "received"));
+            Assert.Null(Codec.DecodeExecute(Changed(bytes.ToArray(), 0, 10), "received"));
         }
 
         [Fact]
@@ -318,7 +318,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 BrowserReadSelection.None, serverMethod: ServerRequestMethod.Post);
             ImmutableArray<byte> payload = Codec.EncodeExecute(new ExecuteRequest(null, "id", send));
             Assert.False(payload.IsDefault);
-            Assert.Equal(10, (int)payload[0]);
+            Assert.Equal(11, (int)payload[0]);
             AuthoredLine copy = Codec.DecodeExecute(payload, "id").Line;
             Assert.Equal(ServerRequestMethod.Post, copy.ServerMethod);
             Assert.Equal(body, copy.ProtectedValue);
@@ -425,8 +425,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         //◇   Choice:     Compare a declared activation with the same line undeclared by an independently counted
         //◇               length, then corrupt and cut the tail.
         //◇   Because:    Only an activation carries the presence byte, so every other line and every existing vector
-        //◇               keeps its bytes. Presence 1, three texts of 4, 21 and 9 code units, status 4 and ticks 8 give
-        //◇               92 bytes over the undeclared line's own presence byte.
+        //◇               keeps its bytes. Presence 1, three texts of 4, 21 and 9 code units, status 4, ticks 8 and an
+        //◇               empty body-path count 4 give 96 bytes over the undeclared line's own presence byte.
         [Fact]
         public void Execute_CarriesADeclaredRequestOnlyBehindAnActivationsPresenceByte_AndRefusesItElsewhere()
         {
@@ -437,7 +437,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.False(plain.IsDefault);
             Assert.False(carried.IsDefault);
             Assert.Equal(0x00, plain[plain.Length - 1]);
-            Assert.Equal(plain.Length + 92, carried.Length);
+            Assert.Equal(plain.Length + 96, carried.Length);
             Assert.Equal(0x01, carried[plain.Length - 1]);
             Assert.Null(Codec.DecodeExecute(plain, "id").Line.ExpectedRequest);
             ExpectedRequest back = Codec.DecodeExecute(carried, "id").Line.ExpectedRequest;
@@ -459,6 +459,40 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             ImmutableArray<byte> typing = Codec.EncodeExecute(new ExecuteRequest(null, "id",
                 Activation(null, CommandIntent.EnterText)));
             Assert.Equal(plain.Length - 1, typing.Length);
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Carry two body paths beside their protected expected values, then damage the path count.
+        //◇   Because:    The values ride the existing protected expected-value list, so only the paths extend the
+        //◇               declaration; a count beyond the remaining bytes must refuse before allocation.
+        [Fact]
+        public void Execute_CarriesDeclaredBodyPathsInOrder_BesideTheirProtectedValues_AndRefusesADamagedPathCount()
+        {
+            var declared = new ExpectedRequest("POST", "http://127.0.0.1:4100", "/api/save", 201,
+                TimeSpan.FromMilliseconds(1500), ImmutableArray.Create("filters.status", "page"));
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, "#save",
+                "", ImmutableArray.Create("\"open\"", "2"), null, null, default(ImmutableArray<string>), null,
+                BrowserReadSelection.None, expectedRequest: declared);
+            ImmutableArray<byte> carried = Codec.EncodeExecute(new ExecuteRequest(null, "id", line));
+            Assert.Equal(11, carried[0]);
+            AuthoredLine back = Codec.DecodeExecute(carried, "id").Line;
+            Assert.Equal(new[] { "filters.status", "page" }, back.ExpectedRequest.BodyFields.ToArray());
+            Assert.Equal(new[] { "\"open\"", "2" }, back.ExpectedValues.ToArray());
+            Assert.Equal(201, back.ExpectedRequest.Status);
+
+            byte[] bytes = carried.ToArray();
+            byte[] path = System.Text.Encoding.Unicode.GetBytes("filters.status");
+            int at = 0;
+            while (at + path.Length <= bytes.Length && !path.Select((b, i) => bytes[at + i] == b).All(x => x)) at++;
+            int count = at - 8;
+            Assert.Equal(2, BitConverter.ToInt32(bytes, count));
+            foreach (int damaged in new[] { -1, 3, int.MaxValue })
+            {
+                byte[] changed = (byte[])bytes.Clone();
+                BitConverter.GetBytes(damaged).CopyTo(changed, count);
+                Assert.Null(Codec.DecodeExecute(Of(changed), "id"));
+            }
+            Assert.Null(Codec.DecodeExecute(Changed(bytes, 0, 10), "id"));
         }
 
         [Fact]
@@ -791,7 +825,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void ActivationAnswer_CarriesThePredecessorWriterBusyStatusWithNoBindingPolicyOrRefusal()
         {
-            byte[] busy = { 0x0A, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+            byte[] busy = { 0x0B, 0x81, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
             RunActivationAnswer decoded = Codec.DecodeActivationAnswer(Of(busy));
             Assert.Equal(RunActivationStatus.PredecessorWriterBusy, decoded.Status);
             Assert.Null(decoded.Binding);
@@ -878,7 +912,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(terminal.AdmittedThroughSequence, released.Terminal.AdmittedThroughSequence);
             Assert.Equal(terminal.Basis.Kind, released.Terminal.Basis.Kind);
             Assert.Equal(terminal.Basis.FactId, released.Terminal.Basis.FactId);
-            Assert.Null(Codec.DecodeReleaseAnswer(Changed(payload.ToArray(), 0, 7)));
+            Assert.Null(Codec.DecodeReleaseAnswer(Changed(payload.ToArray(), 0, 10)));
             ReleaseAnswer owed = Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(
                 new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, null)));
             Assert.Null(owed.Terminal);

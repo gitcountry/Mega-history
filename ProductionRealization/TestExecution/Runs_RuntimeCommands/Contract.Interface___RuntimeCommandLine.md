@@ -223,7 +223,9 @@ dependency, not as two independently chosen numbers.
 
 Change builds between executions, after the old run has stopped and its
 writers have drained. The [Record format contract](../Keeps_ExecutionFacts/Appends_ExecutionRecord/Component.Computation___RecordFactPayloads.cs)
-names the one format this build reads, extends and writes: V9.
+names the one format this build reads, extends and writes: V10. A V9 Record,
+written before an activation could declare request body fields, is read and
+recovered only by the pinned prior build that wrote it.
 
 An authenticated head naming another version of this family is refused before
 any row is read or any byte changed. Live open answers the incompatible-format
