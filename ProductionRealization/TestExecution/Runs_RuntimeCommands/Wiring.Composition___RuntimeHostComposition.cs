@@ -110,9 +110,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆               Bootstrap supplies its endpoint, and the browser owns only profile children minted under
         //◆               admitted TEMP.
         public static LiveRoot CreateLive(RuntimeDeployment deployment, string endpoint, TimeProvider time,
-            Guid clockContext)
+            Guid clockContext, bool usePreciseUtc)
         {
-            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext));
+            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext, usePreciseUtc));
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
             OwnedProcessesOffer own = OwnedProcessesBox.Create(new OwnedProcessesOptions(time,
                 deployment.RuntimeExecutable));
@@ -150,9 +150,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◇   Because:    They provide window union, selective frame cleanup and completeness without a live capture or
         //◇               review-read capability.
         public static WorkerRoot CreateWorker(RuntimeDeployment deployment, ExecutionBinding kicked,
-            TimeSpan idleBound, TimeProvider time, Guid clockContext)
+            TimeSpan idleBound, TimeProvider time, Guid clockContext, bool usePreciseUtc)
         {
-            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext));
+            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext, usePreciseUtc));
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
             OwnedProcessesOffer own = OwnedProcessesBox.Create(new OwnedProcessesOptions(time,
                 deployment.RuntimeExecutable));
@@ -184,9 +184,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Scope:
         //◆   Covers:     One recovery kick plus retirement of its launch tail, record course and owned-process ledger.
         //◆   Excludes:   Dispatch, reconciliation, encoder or browser ownership.
-        public static RecoveryRoot CreateRecovery(RuntimeDeployment deployment, TimeProvider time, Guid clockContext)
+        public static RecoveryRoot CreateRecovery(RuntimeDeployment deployment, TimeProvider time, Guid clockContext, bool usePreciseUtc)
         {
-            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext));
+            IHostObservation observation = HostMachineBox.Create(new HostMachineOptions(time, clockContext, usePreciseUtc));
             ExecutionFactsOffer facts = ExecutionFactsBox.Create(time, deployment.Resources.MaximumRowBytes);
             OwnedProcessesOffer own = OwnedProcessesBox.Create(new OwnedProcessesOptions(time,
                 deployment.RuntimeExecutable));

@@ -5,9 +5,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     public static class UnitFactory
     {
-        public static IHostObservation Create(TimeProvider time, Guid context)
+        public static IHostObservation Create(TimeProvider time, Guid context, bool usePreciseUtc = false)
         {
-            return new HostObservation(new WindowsCounters(time, context), time);
+            return new HostObservation(new WindowsCounters(time, context, usePreciseUtc), time);
         }
 
         public static IClockContextSource CreateClockContextSource()
