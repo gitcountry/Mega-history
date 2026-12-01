@@ -71,7 +71,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         currentRule = null;
                         status = End(cut, cancellation);
                         if (status != ResponseProfileReadStatus.Frozen) return Failure(status, "the profile read cut ended");
-                        Keys(rule, "id", "method", "url", "status", "headers", "body", "bodyFile", "delayMs");
+                        Keys(rule, "id", "method", "url", "operationName", "status", "headers", "body", "bodyFile", "delayMs");
                         string id = Text(rule, "id"), method = Text(rule, "method"), url = Text(rule, "url");
                         if (!DeploymentFileName.IsLiteral(id) || !ids.Add(id)) throw new FormatException("rule ids must be unique literal names");
                         currentRule = id;
@@ -89,6 +89,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         if (delay < 0 || delay > 60000) throw new FormatException("a fake delay must be 0 to 60000 milliseconds");
                         ImmutableArray<ResponseProfileHeader> headers = rule.TryGetProperty("headers", out supplied)
                             ? Headers(supplied) : ImmutableArray<ResponseProfileHeader>.Empty;
+                        string operation = null;
+                        if (rule.TryGetProperty("operationName", out supplied))
+                        {
+                            operation = supplied.ValueKind == JsonValueKind.String ? supplied.GetString() : null;
+                            if (!OperationName(operation))
+                                throw new FormatException("an operation name must be a GraphQL name of 1 to 128 ASCII characters");
+                            if (method == "GET" || method == "HEAD")
+                                throw new FormatException("an operation rule needs a method whose request can carry a body");
+                        }
                         JsonElement inline, file;
                         bool hasInline = rule.TryGetProperty("body", out inline), hasFile = rule.TryGetProperty("bodyFile", out file);
                         if (hasInline == hasFile) throw new FormatException("a rule needs exactly one body or bodyFile");
@@ -107,7 +116,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         }
                         if ((method == "HEAD" || code == 204 || code == 205) && body.Bytes.Length != 0)
                             throw new FormatException("HEAD, 204 and 205 require an empty body");
-                        responses.Add(new ResponseProfileRule(id, method, address.Url, prefix, code, headers,
+                        responses.Add(new ResponseProfileRule(id, method, address.Url, prefix, operation, code, headers,
                             body.Bytes, body.Sha256, delay));
                         digests.Add(id); digests.Add(body.Sha256);
                     }
@@ -243,6 +252,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal static bool Method(string value)
         { return value == "GET" || value == "HEAD" || value == "POST" || value == "PUT"
             || value == "PATCH" || value == "DELETE" || value == "OPTIONS"; }
+        private static bool OperationName(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 128 || value[0] >= '0' && value[0] <= '9') return false;
+            foreach (char c in value)
+                if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_')) return false;
+            return true;
+        }
         private ResponseProfileAddress AuthoredAddress(string value)
         {
             if (string.IsNullOrEmpty(value) || value.Length > 4096 || value.IndexOf('\\') >= 0

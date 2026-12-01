@@ -44,6 +44,51 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Choose(exactOnly, "GET", exact.Url + "?extra=1").Route);
         }
 
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.ResponseProfiles@1
+        //◇   Fact: An operation rule answers only its exact operation; any other continues in file order.
+        [Fact]
+        public void Match_GivesEachOperationOnOneAddressItsOwnRule_AndAnyOtherOperationContinuesInFileOrder()
+        {
+            const string url = "https://api.example/graphql";
+            var orders = Operation("orders", url, "Orders");
+            var customer = Operation("customer", url, "Customer");
+            var generic = Response("generic", "POST", url, false);
+            var profile = Profile(ImmutableArray<string>.Empty, orders, customer, generic);
+            Assert.Same(orders, Choose(profile, "POST", url, "Orders").Response);
+            Assert.Same(customer, Choose(profile, "POST", url, "Customer").Response);
+            foreach (string other in new[] { "Missing", "orders", "Orders ", null })
+                Assert.Same(generic, Choose(profile, "POST", url, other).Response);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(profile, "PUT", url, "Orders").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(profile, "POST", url + "/other", "Orders").Route);
+
+            var named = Profile(ImmutableArray<string>.Empty, orders, customer);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(named, "POST", url, "Missing").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Choose(named, "POST", url, null).Route);
+            var granted = Profile(ImmutableArray.Create("api.example"), orders, customer);
+            Assert.Equal(ResponseProfileRoute.Live, Choose(granted, "POST", url, "Missing").Route);
+            Assert.Same(orders, Choose(granted, "POST", url, "Orders").Response);
+            Assert.Same(generic, Choose(Profile(ImmutableArray<string>.Empty, generic, orders), "POST", url, "Orders").Response);
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.ResponseProfiles@1
+        //◇   Fact: A label for a request whose body was not read names no rule that an operation could replace.
+        [Fact]
+        public void Attribute_WithoutTheBody_NamesNoRuleWhereAnOperationCouldDecide_AndMatchesAsBeforeElsewhere()
+        {
+            const string url = "https://api.example/graphql";
+            var orders = Operation("orders", url, "Orders");
+            var generic = Response("generic", "POST", url, false);
+            var api = Response("api", "GET", "https://api.example/data", false);
+            var profile = Profile(ImmutableArray.Create("api.example"), orders, generic, api);
+            Assert.Null(Attribute(profile, "POST", url));
+            Assert.Same(api, Attribute(profile, "GET", api.Url).Response);
+            Assert.Equal(ResponseProfileRoute.Live, Attribute(profile, "POST", "https://api.example/other").Route);
+            Assert.Equal(ResponseProfileRoute.Denied, Attribute(profile, "POST", "https://other.example/graphql").Route);
+            Assert.Same(generic, Attribute(Profile(ImmutableArray<string>.Empty, generic, orders), "POST", url).Response);
+        }
+
         [Fact]
         public void Match_SharesCanonicalAddressAndHost_WithoutImposingTheAuthoredRuleLimitOnLiveRequests()
         {
@@ -165,6 +210,55 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         //◇ CiteReliedOnFact:
         //◇   Source: MEGA.ResponseProfiles@1
+        //◇   Fact: An operation name is part of its rule and snapshot; a malformed one supplies no profile.
+        [Fact]
+        public void Read_FreezesAnExactOperationNamePerRule_AndRefusesAMalformedOrBodilessOperationRule()
+        {
+            ResponseProfileFileCase.Run(files =>
+            {
+                ResponseProfileFiles reader = files.Reader(TimeProvider.System);
+                string maximum = "_" + new string('a', 127);
+                files.Text("sample.json", Profile(Post("orders", ",\"operationName\":\"Orders\"") + ","
+                    + Post("customer", ",\"operationName\":\"" + maximum + "\"") + "," + Post("generic", "")));
+                ResponseProfileReadAnswer read = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Frozen, read.Status);
+                Assert.Equal(new[] { "Orders", maximum, null }, read.Profile.Responses.Select(rule => rule.Operation));
+                Assert.Single(read.Profile.Responses.Select(rule => rule.Url).Distinct());
+                files.Text("sample.json", Profile(Post("orders", ",\"operationName\":\"Customer\"") + ","
+                    + Post("customer", ",\"operationName\":\"" + maximum + "\"") + "," + Post("generic", "")));
+                ResponseProfileReadAnswer renamed = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                Assert.Equal(ResponseProfileReadStatus.Frozen, renamed.Status);
+                Assert.NotEqual(read.Profile.SourceSha256, renamed.Profile.SourceSha256);
+                Assert.NotEqual(read.Profile.SnapshotDigest, renamed.Profile.SnapshotDigest);
+                foreach (string invalid in new[]
+                {
+                    Post("bad", ",\"operationName\":1"),
+                    Post("bad", ",\"operationName\":null"),
+                    Post("bad", ",\"operationName\":\"\""),
+                    Post("bad", ",\"operationName\":\"Get-Orders\""),
+                    Post("bad", ",\"operationName\":\"1Orders\""),
+                    Post("bad", ",\"operationName\":\"Orders \""),
+                    Post("bad", ",\"operationName\":\"\\u00c9tat\""),
+                    Post("bad", ",\"operationName\":\"_" + new string('a', 128) + "\""),
+                    Post("bad", ",\"operationName\":\"Orders\"").Replace("\"POST\"", "\"GET\""),
+                    Post("bad", ",\"operationName\":\"Orders\"").Replace("\"POST\"", "\"HEAD\"").Replace("\"x\"", "\"\"")
+                })
+                {
+                    files.Text("sample.json", Profile(invalid));
+                    ResponseProfileReadAnswer answer = reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None);
+                    Assert.True(answer.Status == ResponseProfileReadStatus.Refused,
+                        "expected Refused, got " + answer.Status + " for " + invalid);
+                    Assert.Null(answer.Profile);
+                    Assert.StartsWith("rule bad: ", answer.Reason);
+                }
+                files.Text("sample.json", Profile(Post("bad", ",\"operationName\":\"A\",\"operationName\":\"B\"")));
+                Assert.Equal(ResponseProfileReadStatus.Refused,
+                    reader.Read(files.Root, "sample", Cut(TimeProvider.System), CancellationToken.None).Status);
+            });
+        }
+
+        //◇ CiteReliedOnFact:
+        //◇   Source: MEGA.ResponseProfiles@1
         //◇   Fact: File and aggregate byte bounds refuse before an unbounded payload allocation or partial snapshot.
         [Fact]
         public void Read_EnforcesJsonAndTotalBodyBounds_AndRecoversForTheNextValidRead()
@@ -242,16 +336,27 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
-        private static ResponseProfileRouteAnswer Choose(ResponseProfile profile, string method, string address)
-        { return ResponseProfileMatching.Choose(profile, method, new ResponseProfileAddresses().Parse(address)); }
+        private static ResponseProfileRouteAnswer Choose(ResponseProfile profile, string method, string address,
+            string operation = null)
+        { return ResponseProfileMatching.Choose(profile, method, new ResponseProfileAddresses().Parse(address), operation); }
+        private static ResponseProfileRouteAnswer Attribute(ResponseProfile profile, string method, string address)
+        { return ResponseProfileMatching.AttributeWithoutBody(profile, method, new ResponseProfileAddresses().Parse(address)); }
+        private static ResponseProfile Profile(ImmutableArray<string> hosts, params ResponseProfileRule[] rules)
+        { return new ResponseProfile("sample", "json-hash", "snapshot-hash", hosts, ImmutableArray.Create(rules)); }
         private static string Profile(string rules, string hosts = "")
         { return "{\"version\":1,\"liveHosts\":[" + hosts + "],\"rules\":[" + rules + "]}"; }
         private static string Rule(string id, string body, string extra = "")
         { return "{\"id\":\"" + id + "\",\"method\":\"GET\",\"url\":\"https://api.example/data\",\"status\":200," + body + extra + "}"; }
+        private static string Post(string id, string extra)
+        { return "{\"id\":\"" + id + "\",\"method\":\"POST\",\"url\":\"https://api.example/graphql\",\"status\":200,\"body\":\"x\""
+            + extra + "}"; }
         private static MonotonicCut Cut(TimeProvider time)
         { return new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(10)); }
         private static ResponseProfileRule Response(string id, string method, string url, bool prefix)
-        { return new ResponseProfileRule(id, method, url, prefix, 200,
+        { return new ResponseProfileRule(id, method, url, prefix, null, 200,
+            ImmutableArray<ResponseProfileHeader>.Empty, ImmutableArray.Create((byte)1), "body-hash", 0); }
+        private static ResponseProfileRule Operation(string id, string url, string operation)
+        { return new ResponseProfileRule(id, "POST", url, false, operation, 200,
             ImmutableArray<ResponseProfileHeader>.Empty, ImmutableArray.Create((byte)1), "body-hash", 0); }
     }
 }
