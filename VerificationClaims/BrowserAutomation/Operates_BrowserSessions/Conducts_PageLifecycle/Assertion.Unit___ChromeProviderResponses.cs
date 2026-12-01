@@ -95,6 +95,112 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
         }
 
+        //◆ Scope:
+        //◆   Covers:     Real page fetch bodies through the route callback, mocked sends and a watched request window
+        //◆               on one shared address, then an unnamed operation's denial before the backend.
+        //◆   Excludes:   Query documents, variables and batches; matching reads only the top-level operation name.
+        [Fact]
+        public void OperationRules_AnswerEachNamedOperationOnOneAddress_AndAnyOtherBodyFollowsTheNoMatchPath()
+        {
+            Serve((server, page) =>
+            {
+                ProviderOperationOutcome run = page.Page.Execute(CommandIntent.ActivateTarget, "#run", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                Assert.Equal(ProviderOperationStatus.Completed, run.Status);
+                Assert.True(Within(() => Text(page, "#result") != "pending"), "the page never finished its requests");
+                //◇ JustifyNonobviousChoice:
+                //◇   Choice:     Send each non-matching body to an address whose later rule has no operation.
+                //◇   Because:    A denial would latch the policy fault and deny every later request in this case.
+                Assert.Equal("orders customer generic generic generic generic generic generic generic any-orders generic",
+                    Text(page, "#result"));
+
+                ProviderOperationOutcome watched = page.Page.Execute(CommandIntent.ActivateTarget, "#one", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None,
+                    new ProviderRequestWatch("POST", server.Origin, "/graphql", TimeSpan.FromSeconds(1)));
+                Assert.Equal(ProviderOperationStatus.Completed, watched.Status);
+                Assert.Equal(1, watched.Requests.Matches);
+                Assert.Equal(200, watched.Requests.Status);
+                Assert.Equal("response-profile:native", watched.Requests.ResponseProfile.Identity);
+                Assert.Equal("unattributed", watched.Requests.ResponseProfile.Stage);
+
+                ProviderOperationOutcome Send(string operation)
+                {
+                    return page.Page.Execute(CommandIntent.SendRequest, "/graphql",
+                        "{\"operationName\":\"" + operation + "\",\"query\":\"query " + operation + " { id }\"}",
+                        LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None,
+                        serverMethod: ServerRequestMethod.Post, serverAdmissionId: "fixture-send");
+                }
+                ProviderOperationOutcome customer = Send("Customer");
+                Assert.Equal(201, customer.Checked.Status);
+                Assert.Equal("response-profile:native:rule:customer", customer.Checked.ResponseProfile.Identity);
+                ProviderOperationOutcome orders = Send("Orders");
+                Assert.Equal(200, orders.Checked.Status);
+                Assert.Equal("response-profile:native:rule:orders", orders.Checked.ResponseProfile.Identity);
+
+                page.Page.Execute(CommandIntent.ActivateTarget, "#deny", null,
+                    LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+                Assert.True(Within(() => page.Provider.ReadSessionDiagnostics(0).Events
+                    .Any(item => item.Kind == "response-profile.denied")), "the unnamed operation was never denied");
+                Assert.True(Within(() => NoRouteCallback(page)));
+                Assert.Equal("POST " + server.Origin + "/graphql", Assert.Single(page.Provider.ReadSessionDiagnostics(0).Events,
+                    item => item.Kind == "response-profile.denied").Message);
+                Assert.Equal(0, Count(server, "/graphql"));
+                Assert.Equal(0, Count(server, "/graphql-any"));
+                ResponsePolicyClosure closed = page.Provider.CloseResponsePolicy();
+                Assert.Equal(ResponsePolicyClosureKind.Fault, closed.Kind);
+                Assert.Equal("POST", closed.FirstFault.Method);
+                Assert.Equal(server.Origin + "/graphql", closed.FirstFault.Address);
+            }, html: server => OperationPage, rules: origin =>
+                Operation("orders", origin + "/graphql", "Orders", 200) + ","
+                + Operation("customer", origin + "/graphql", "Customer", 201) + ","
+                + Operation("any-orders", origin + "/graphql-any", "Orders", 200) + ","
+                + "{\"id\":\"generic\",\"method\":\"POST\",\"url\":\"" + origin + "/graphql-any\",\"status\":200,"
+                + "\"body\":\"generic\"}");
+        }
+
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Pair the under-bound body with eight non-matching bodies on the same route.
+        //◇   Because:    Each non-matching body lacks one bounded top-level operation name; the positive shows that
+        //◇               the route read the same name from a large body below the 256 KiB request-body bound.
+        private const string OperationPage = @"<!doctype html><html><head><link rel='icon' href='data:,'></head><body>
+<p id='result'>pending</p>
+<button id='run'>run</button><button id='one'>one</button><button id='deny'>deny</button>
+<script>
+async function post(path, body) {
+  try { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
+    return await r.text(); } catch (e) { return 'rejected'; } }
+document.getElementById('run').onclick = async () => {
+  const under = 'x'.repeat(200000), over = 'x'.repeat(262144), results = [];
+  results.push(await post('/graphql', JSON.stringify({ operationName: 'Orders', query: 'query Orders { id }' })));
+  results.push(await post('/graphql', JSON.stringify({ operationName: 'Customer', query: 'query Customer { id }' })));
+  results.push(await post('/graphql-any'));
+  results.push(await post('/graphql-any', 'operationName=Orders'));
+  results.push(await post('/graphql-any', JSON.stringify([{ operationName: 'Orders' }])));
+  results.push(await post('/graphql-any', '{""operationName"":""Orders"",""operationName"":""Orders""}'));
+  results.push(await post('/graphql-any', JSON.stringify({ variables: { operationName: 'Orders' } })));
+  results.push(await post('/graphql-any', JSON.stringify({ operationName: null })));
+  results.push(await post('/graphql-any', JSON.stringify({ operationName: 'orders' })));
+  results.push(await post('/graphql-any', JSON.stringify({ operationName: 'Orders', query: under })));
+  results.push(await post('/graphql-any', JSON.stringify({ operationName: 'Orders', query: over })));
+  document.getElementById('result').textContent = results.join(' '); };
+document.getElementById('one').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Orders' }));
+document.getElementById('deny').onclick = () => post('/graphql', JSON.stringify({ operationName: 'Missing' }));
+</script></body></html>";
+
+        private static string Operation(string id, string url, string operation, int status)
+        { return "{\"id\":\"" + id + "\",\"method\":\"POST\",\"url\":\"" + url + "\",\"operationName\":\"" + operation
+            + "\",\"status\":" + status.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ",\"body\":\"" + id + "\"}"; }
+
+        private static string Text(LoopbackProviderPage page, string target)
+        {
+            ProviderObservation read = page.Page.Observe(
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                target, LoopbackProviderPage.Cut(LoopbackProviderPage.Budget), CancellationToken.None);
+            return read.Status != ProviderOperationStatus.Completed ? null
+                : Assert.Single(Assert.Single(read.Details).Cells).ProtectedObserved;
+        }
+
         [Fact]
         public void UnmatchedDocument_AbortsBeforeTheBackend_AndClosureKeepsItsExactSessionFault()
         {
@@ -412,7 +518,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         private static void Serve(Action<LoopbackHttpServer, LoopbackProviderPage> body,
             Func<LoopbackHttpServer, string> html = null, int delay = 0, bool live = false, TimeProvider clock = null,
-            bool relay = false)
+            bool relay = false, Func<string, string> rules = null)
         {
             LoopbackProviderPage.Serve(server =>
             {
@@ -433,7 +539,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                         + "{\"id\":\"api\",\"method\":\"GET\",\"url\":\"" + origin + "/api\",\"status\":202,"
                         + "\"headers\":{\"X-Mega\":\"frozen-header\",\"Set-Cookie\":\"native=frozen; Path=/; SameSite=Lax\"},"
                         + "\"body\":\"frozen\",\"delayMs\":" + delay + "},"
-                        + "{\"id\":\"icon\",\"method\":\"GET\",\"url\":\"" + origin + "/favicon.ico\",\"status\":204,\"body\":\"\"}]}");
+                        + "{\"id\":\"icon\",\"method\":\"GET\",\"url\":\"" + origin + "/favicon.ico\",\"status\":204,\"body\":\"\"}"
+                        + (rules == null ? "" : "," + rules(origin)) + "]}");
                     files.Text("page.html", html == null ?
                         "<html><head><link rel='icon' href='data:,'></head><body id='value'>frozen page</body></html>"
                         : html(server));

@@ -127,20 +127,20 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var addresses = new ResponseProfileAddresses();
             SessionRef session = Session(1);
             Assert.Equal(ResponseProfileRoute.Live, policy.Choose(session, "GET", addresses.Parse("https://api.example/"),
-                null, out ResponsePolicyFault absent).Route);
+                null, null, out ResponsePolicyFault absent).Route);
             Assert.Null(absent);
             Assert.Equal(ResponseProfileRoute.Denied, policy.Choose(session, "GET", addresses.Parse("https://other.example/a"),
-                null, out ResponsePolicyFault first).Route);
+                null, null, out ResponsePolicyFault first).Route);
             Assert.NotNull(first);
             Assert.Same(session, first.Session);
             foreach (string address in new[] { "https://another.example/", "https://api.example/" })
             {
                 Assert.Equal(ResponseProfileRoute.Denied, policy.Choose(Session(2), "POST", addresses.Parse(address),
-                    null, out absent).Route);
+                    null, null, out absent).Route);
                 Assert.Null(absent);
             }
             Assert.Same(first, policy.Close().FirstFault);
-            policy.Choose(session, "GET", addresses.Parse("https://api.example/"), null, out absent);
+            policy.Choose(session, "GET", addresses.Parse("https://api.example/"), null, null, out absent);
             Assert.Null(absent);
         }
 

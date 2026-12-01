@@ -20,16 +20,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
     internal sealed class ResponseProfileRule
     {
-        internal ResponseProfileRule(string id, string method, string url, bool prefix, int status,
+        internal ResponseProfileRule(string id, string method, string url, bool prefix, string operation, int status,
             ImmutableArray<ResponseProfileHeader> headers, ImmutableArray<byte> body, string bodySha256, int delayMilliseconds)
         {
-            Id = id; Method = method; Url = url; Prefix = prefix; Status = status; Headers = headers;
+            Id = id; Method = method; Url = url; Prefix = prefix; Operation = operation; Status = status; Headers = headers;
             Body = body; BodySha256 = bodySha256; DelayMilliseconds = delayMilliseconds;
         }
         internal string Id { get; }
         internal string Method { get; }
         internal string Url { get; }
         internal bool Prefix { get; }
+        //◆ Invariant: Null admits any request body; a name admits only that exact top-level JSON operation name.
+        internal string Operation { get; }
         internal int Status { get; }
         internal ImmutableArray<ResponseProfileHeader> Headers { get; }
         internal ImmutableArray<byte> Body { get; }

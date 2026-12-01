@@ -50,6 +50,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
                 string address = origin + path;
                 string name = method.ToString().ToUpperInvariant();
+                string operation = string.IsNullOrEmpty(body) ? null : RequestOperation(Encoding.UTF8.GetBytes(body));
                 ResponseProfileRouteAnswer choice = null;
                 if (_owner._responseProfile != null)
                 {
@@ -57,7 +58,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     lock (_owner._gate)
                         choice = _owner._responseAdmissionClosed
                             ? new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null)
-                            : _owner._responses.Choose(_diagnosticSession, name, parsed, null);
+                            : _owner._responses.Choose(_diagnosticSession, name, parsed, operation, null, out _);
                     if (choice.Route == ResponseProfileRoute.Denied)
                         return Outcome(ProviderOperationStatus.Failed, false, "server-send:profile-denied");
                     if (choice.Route == ResponseProfileRoute.Fake)
@@ -72,7 +73,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     }
                 }
 
-                Task<ServerAnswer> sending = _owner.Run(() => FetchServer(name, address, origin, body, admissionId,
+                Task<ServerAnswer> sending = _owner.Run(() => FetchServer(name, address, origin, body, operation, admissionId,
                     cut, cancellation));
                 ReadFault(sending);
                 Ended ended = _owner.Await(sending, cut, cancellation);
@@ -135,7 +136,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             private async Task<ServerAnswer> FetchServer(string method, string address, string origin, string body,
-                string admissionId, MonotonicCut cut, CancellationToken cancellation)
+                string operation, string admissionId, MonotonicCut cut, CancellationToken cancellation)
             {
                 Task<IAPIResponse> sending;
                 lock (_owner._gate)
@@ -165,7 +166,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                         catch (PlaywrightException) { }
                     }
                     return new ServerAnswer(new HttpStatusCheckFacts(origin, response.Status,
-                        _owner.ResponseOrigin(method, address, true, configured: false), admissionId),
+                        _owner.ResponseOrigin(method, address, operation, true, false), admissionId),
                         bytes);
                 }
                 finally { await response.DisposeAsync().ConfigureAwait(false); }

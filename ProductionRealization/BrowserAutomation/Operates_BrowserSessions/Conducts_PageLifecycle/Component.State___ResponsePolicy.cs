@@ -52,17 +52,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ Precondition: The provider supplies the common canonical address, observed method and its own session.
+        //◆               This form serves a request without a body; the other also carries the operation name the
+        //◆               provider read from the body, or null.
         //◆ Invariant:    The same gate closes admission and freezes the first fault. Choosing a reply is not proof
         //◆               that the SDK submitted, delivered or completed it. Those remain the provider's own facts.
         internal ResponseProfileRouteAnswer Choose(SessionRef session, string method, ResponseProfileAddress address,
             ObservationTime observed)
-        { return Choose(session, method, address, observed, out _); }
+        { return Choose(session, method, address, null, observed, out _); }
 
         //◆ BoundInference:
         //◆   From:       A nonnull newlyLatched fault.
         //◆   Warrants:   This call alone established the first denial; later decisions and closure return none.
         internal ResponseProfileRouteAnswer Choose(SessionRef session, string method, ResponseProfileAddress address,
-            ObservationTime observed, out ResponsePolicyFault newlyLatched)
+            string operation, ObservationTime observed, out ResponsePolicyFault newlyLatched)
         {
             newlyLatched = null;
             lock (this.gate)
@@ -73,7 +75,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 ResponseProfile profile = this.captured != null && this.captured.Status == ResponseProfileReadStatus.Frozen
                     ? this.captured.Profile : null;
                 ResponseProfileRouteAnswer answer = profile != null
-                    ? ResponseProfileMatching.Choose(profile, method, address)
+                    ? ResponseProfileMatching.Choose(profile, method, address, operation)
                     : new ResponseProfileRouteAnswer(ResponseProfileRoute.Denied, null);
                 if (answer.Route == ResponseProfileRoute.Denied && this.firstFault == null)
                 {

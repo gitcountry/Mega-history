@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -17,7 +18,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly IResponseProfileAddresses _responseAddresses;
         private readonly List<ResponseScope> _responseScopes = new List<ResponseScope>();
         private ResponseProfile _responseProfile;
+        private const int MaximumOperationBodyBytes = 256 * 1024;
         private Dictionary<ResponseProfileRule, byte[]> _responseBodies;
+        private bool _responseOperations;
         private bool _responseAdmissionClosed;
 
         private bool PrepareResponses(ResponseProfile profile)
@@ -37,6 +40,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (_responseProfile != null) return ReferenceEquals(profile, _responseProfile);
                 _responseProfile = profile;
                 _responseBodies = bodies;
+                _responseOperations = profile.Responses.Any(rule => rule.Operation != null);
                 return true;
             }
         }
@@ -91,12 +95,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 ResponseProfileAddress address = _responseAddresses.Parse(route.Request.Url);
                 string method = route.Request.Method;
+                string operation = _responseOperations ? RequestOperation(route.Request.PostDataBuffer) : null;
                 ObservationTime observed = ResponseTime();
                 ResponseProfileRouteAnswer answer;
                 lock (_gate)
                 {
                     if (scope.Closed || _responseAdmissionClosed) return;
-                    answer = _responses.Choose(session, method, address, observed, out ResponsePolicyFault first);
+                    answer = _responses.Choose(session, method, address, operation, observed, out ResponsePolicyFault first);
                     if (first != null) RecordResponseFaultLocked(first);
                 }
                 if (answer.Route == ResponseProfileRoute.Fake && answer.Response.DelayMilliseconds != 0)
@@ -198,12 +203,49 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ Invariant:    Matching for a carried origin never grants permission or relatches a fault. It describes
         //◆               the immutable configuration of the exact request whose status the SDK actually observed.
+        //◆               Without its body, a request that an operation rule could decide is unattributed.
         private CommandDetail ResponseOrigin(string method, string address, bool statusObserved, bool configured = true)
         {
             if (_responseProfile == null) return null;
             return ResponseProfileEvidence.Origin(_responseProfile,
-                ResponseProfileMatching.Choose(_responseProfile, method, _responseAddresses.Parse(address)),
+                ResponseProfileMatching.AttributeWithoutBody(_responseProfile, method, _responseAddresses.Parse(address)),
                 statusObserved, configured);
+        }
+
+        private CommandDetail ResponseOrigin(string method, string address, string operation, bool statusObserved,
+            bool configured)
+        {
+            if (_responseProfile == null) return null;
+            return ResponseProfileEvidence.Origin(_responseProfile,
+                ResponseProfileMatching.Choose(_responseProfile, method, _responseAddresses.Parse(address), operation),
+                statusObserved, configured);
+        }
+
+        //◆ Invariant:    Only a UTF-8 JSON object of at most 256 KiB with exactly one top-level string operationName
+        //◆               names an operation. Any other body, including absent, larger, batched or nested, names none.
+        //◇ JustifyNonobviousChoice:
+        //◇   Choice:     Read the one top-level name; never parse the query document or its variables.
+        //◇   Because:    The rule distinguishes operations sharing one address. A query parser would add a second
+        //◇               reading of the document that no consumer needs.
+        private static string RequestOperation(byte[] body)
+        {
+            if (body == null || body.Length == 0 || body.Length > MaximumOperationBodyBytes) return null;
+            try
+            {
+                using (JsonDocument document = JsonDocument.Parse(body))
+                {
+                    if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+                    string name = null;
+                    int names = 0;
+                    foreach (JsonProperty property in document.RootElement.EnumerateObject())
+                        if (property.NameEquals("operationName") && ++names == 1
+                            && property.Value.ValueKind == JsonValueKind.String)
+                            name = property.Value.GetString();
+                    return names == 1 ? name : null;
+                }
+            }
+            catch (JsonException) { return null; }
+            catch (InvalidOperationException) { return null; }
         }
 
         private bool ResponseFaulted()
